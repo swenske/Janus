@@ -360,11 +360,17 @@ func TestCheckinsOnlyCountAfterSince(t *testing.T) {
 // TestOwnData: the data goes to the new image's numeric user - here the
 // one this test runs as, so the walk changes nothing and chown isn't
 // needed; an image that runs as root, or names its user, leaves the
-// data alone; a bad user string is read as none.
+// data alone; a bad user string is read as none. A bare uid means the
+// group of the same number: it's the test's own user and group only
+// when they're equal, not for an account whose primary group differs.
 func TestOwnData(t *testing.T) {
 	u, f := setup(t, "")
 	ctx := context.Background()
-	for _, user := range []string{"", "nobody", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), fmt.Sprintf("%d", os.Getuid())} {
+	users := []string{"", "nobody", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())}
+	if os.Getuid() == os.Getgid() {
+		users = append(users, fmt.Sprintf("%d", os.Getuid()))
+	}
+	for _, user := range users {
 		f.user = user
 		if err := u.ownData(ctx, "img"); err != nil {
 			t.Fatalf("user %q: %v", user, err)
