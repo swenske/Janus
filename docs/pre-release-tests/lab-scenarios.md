@@ -1694,6 +1694,28 @@ pre-release: the removal while `haproxy.cfg` names the file (refused,
 the message), then after taking it out of `haproxy.cfg` (accepted), the
 files left, a reload, `acme status`.
 
+### The anycast address on a dummy interface
+
+Since v2026.12.02-2 (#770, dummy interfaces). Before the update, a
+configuration with a dummy sent to a node of the release, through the
+API and the Controller's network page (refused, nothing changed);
+after it, each node's `network get`, `network status`, routes, links,
+kernel command line and BGP/VRRP/HAProxy configurations compared with
+the ones from before (no `dummy0`, `dummy.numdummies=0`).
+
+| Step | Measured |
+|---|---|
+| Validation: a dummy with a `/24`, a `/64`, mode disabled or DHCP, a gateway, a `mac`, as a VLAN's parent, both VLAN and dummy, named like a physical interface | each refusal's message, the step that refuses (validation or the plan), the physical interface untouched |
+| The network page, light and dark, read-only and Editing | what + Dummy offers (modes), a deliberate refusal shown, console errors, Apply absent read-only |
+| On each BGP node in turn, the anycast `/32` moved from front to a dummy on trial, confirmed 10 s later, under `wrk -t2 -c16` keep-alive on the anycast address and the VIP/anycast probes, the router read every 0.25 s; later moved back the same way | probes lost, `wrk` errors, the router's sessions, multipath routes, BFD and VIP over the run, bytes the dummy sent |
+| Three firmware and three kexec reboots of node 01 with its anycast on the dummy | time to the API, the dummy and its address back, BGP, AVC denials, oops |
+| Trials on node 01: a dummy added then not confirmed, one removed then not confirmed, a name from VLAN to dummy and back, a dummy in "none" mode then static with a `/32` and a `/128` | the links and addresses during and after each trial, the saved configuration |
+| The use case on a temporary machine of the release's previous version, updated: one interface by DHCP, a free test anycast `/32` on a dummy, BIRD announcing it to the router (a BGP connection and rule added for the campaign, the router's export compared with the one from before) | the session over the leased address, HAProxy on the test address, where the `auto` exporters listen, the server certificate's names, a reboot's outage, probes lost at lease renewals (the router's lease time shortened, put back after), a `PATCH` of the machine's network |
+| The upgrade note's rollback, **on the temporary machine only**: with the dummy configured, then with it (and its BIRD route) removed first | the older node's network (names, hostname, `network get`), the router's route to the test address and the probes answered, the configuration after rolling forward |
+
+The nodes' anycast address is back on front at the end, by a confirmed
+trial under the same load, its losses noted.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
