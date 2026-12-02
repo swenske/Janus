@@ -14,6 +14,7 @@ import (
 const (
 	kindPhysical = "physical"
 	kindVLAN     = "vlan"
+	kindDummy    = "dummy"
 	kindLoopback = "loopback"
 	kindOther    = "other"
 )
@@ -34,9 +35,10 @@ type linkInfo struct {
 type ifPlan struct {
 	name       string
 	mode       janusv1alpha1.AddressingMode
-	existing   *linkInfo // nil: a VLAN to create
+	existing   *linkInfo // nil: a VLAN or a dummy to create
 	vlanParent string
 	vlanID     int
+	dummy      bool
 	addrs      []netip.Prefix // managed addresses: static, or the boot lease's
 	gw4, gw6   netip.Addr
 	metric     int
@@ -49,9 +51,9 @@ type rename struct{ from, to string }
 // that exist - pure, so it's tested without a kernel.
 type plan struct {
 	renames     []rename
-	deleteVLANs []linkInfo
+	deleteLinks []linkInfo // VLANs and dummies
 	down        []linkInfo
-	ifaces      []ifPlan // physical interfaces first, then VLANs
+	ifaces      []ifPlan // physical interfaces first, then VLANs, then dummies
 	// dhcp is the interface in DHCP mode whose lease, once there, gives
 	// the node its DNS, domain, NTP and hostname. Empty with the default
 	// configuration until an interface got a lease.
@@ -98,12 +100,13 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 
 	// Nothing configured: DHCP, as the kernel's ip=dhcp did it - every
 	// physical interface asks, the first to get a lease keeps it, and
-	// the others go down. Nothing else is touched but VLANs (none exist
-	// unless a trial made them).
+	// the others go down. Nothing else is touched but VLANs and dummies
+	// (none exist unless a trial made them, or a kernel booted without
+	// the UKI's dummy.numdummies=0 its dummy0).
 	if len(cfg.GetInterfaces()) == 0 {
 		for _, l := range links {
-			if l.kind == kindVLAN {
-				p.deleteVLANs = append(p.deleteVLANs, l)
+			if l.kind == kindVLAN || l.kind == kindDummy {
+				p.deleteLinks = append(p.deleteLinks, l)
 			}
 		}
 		var winner *linkInfo
@@ -137,7 +140,7 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 	final := map[string]*linkInfo{} // final name -> link
 	claimed := map[int]string{}     // link index -> final name
 	for i, ifc := range cfg.GetInterfaces() {
-		if ifc.GetVlan() != nil {
+		if ifc.GetVlan() != nil || ifc.GetDummy() {
 			continue
 		}
 		var l *linkInfo
@@ -188,11 +191,11 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 		}
 	}
 	// A rename's target name may be held only by a link that's renamed
-	// away too (renames go through temporary names), or by a VLAN (VLANs
-	// are deleted before renaming).
+	// away too (renames go through temporary names), or by a VLAN or a
+	// dummy (deleted before renaming: the name is listed as physical).
 	for _, r := range p.renames {
 		l := byName[r.to]
-		if l == nil || l.kind == kindVLAN {
+		if l == nil || l.kind == kindVLAN || l.kind == kindDummy {
 			continue
 		}
 		if _, renamedAway := claimed[l.index]; renamedAway {
@@ -233,7 +236,10 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 			case l.kind == kindVLAN && l.parent == parent.index && l.vlanID == ip.vlanID:
 				ip.existing = l
 			case l.kind == kindVLAN:
-				p.deleteVLANs = append(p.deleteVLANs, *l) // recreated below
+				p.deleteLinks = append(p.deleteLinks, *l) // recreated below
+			case l.kind == kindDummy:
+				// Not listed as a dummy: deleted below, before the VLAN is
+				// created.
 			default:
 				return nil, fmt.Errorf("interface %s: the name is taken by a %s interface", ifc.GetName(), l.kind)
 			}
@@ -243,7 +249,39 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 	}
 	for _, l := range links {
 		if l.kind == kindVLAN && !wantVLAN[l.name] {
-			p.deleteVLANs = append(p.deleteVLANs, l)
+			p.deleteLinks = append(p.deleteLinks, l)
+		}
+	}
+
+	// Dummies: no parent, no link to match - created by name, kept while
+	// listed (their addresses stay put across applies).
+	wantDummy := map[string]bool{}
+	for i, ifc := range cfg.GetInterfaces() {
+		if !ifc.GetDummy() {
+			continue
+		}
+		ip, err := specPlan(ifc, autoMetric(i))
+		if err != nil {
+			return nil, err
+		}
+		ip.dummy = true
+		if l := byName[ifc.GetName()]; l != nil {
+			switch l.kind {
+			case kindDummy:
+				ip.existing = l
+			case kindVLAN:
+				// Not listed as a VLAN: deleted above, before the dummy is
+				// created.
+			default:
+				return nil, fmt.Errorf("interface %s: the name is taken by a %s interface", ifc.GetName(), l.kind)
+			}
+		}
+		wantDummy[ifc.GetName()] = true
+		p.ifaces = append(p.ifaces, ip)
+	}
+	for _, l := range links {
+		if l.kind == kindDummy && !wantDummy[l.name] {
+			p.deleteLinks = append(p.deleteLinks, l)
 		}
 	}
 

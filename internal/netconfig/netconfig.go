@@ -1,5 +1,5 @@
 // Package netconfig is the node's network configuration document -
-// janus.v1alpha1.NetworkConfig (hostname, interfaces and VLANs, DNS,
+// janus.v1alpha1.NetworkConfig (hostname, interfaces, VLANs and dummies, DNS,
 // NTP) - as stored on the persistent STATE partition and given at node
 // creation (Install, `janusctl image seed`, NoCloud user-data): parsing,
 // validation, defaults and persistence. Pure logic and file I/O only;
@@ -217,6 +217,8 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 				fail("%s: a VLAN can't be its own parent", where)
 			case listed[p] != nil && listed[p].GetVlan() != nil:
 				fail("%s: VLAN parent %s is itself a VLAN (stacked VLANs aren't supported)", where, p)
+			case listed[p] != nil && listed[p].GetDummy():
+				fail("%s: VLAN parent %s is a dummy interface", where, p)
 			case listed[p] != nil && listed[p].GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED:
 				fail("%s: VLAN parent %s is disabled", where, p)
 			default:
@@ -225,6 +227,22 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 					fail("%s: VLAN %d on %s is already %s", where, v.GetId(), p, other)
 				}
 				vlans[key] = name
+			}
+		}
+
+		if ifc.GetDummy() {
+			switch {
+			case ifc.GetVlan() != nil:
+				fail("%s: an interface is either a VLAN or a dummy", where)
+			case ifc.GetMac() != "":
+				fail("%s: a dummy interface can't be matched by mac", where)
+			case ifc.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED:
+				// Static or none, as documented: a dummy that's down
+				// holds nothing - left out of the list, it's deleted.
+				fail("%s: a dummy interface is static or none, never disabled - leave it out instead", where)
+			}
+			if ifc.GetGateway() != "" || ifc.GetGateway6() != "" {
+				fail("%s: a dummy interface has no gateway - it reaches no one", where)
 			}
 		}
 
@@ -239,6 +257,9 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 			dhcp = name
 			if ifc.GetVlan() != nil {
 				fail("%s: DHCP isn't available on a VLAN - configure it statically", where)
+			}
+			if ifc.GetDummy() {
+				fail("%s: DHCP isn't available on a dummy interface - configure it statically", where)
 			}
 		}
 
@@ -264,6 +285,14 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 				continue
 			case !p.Addr().IsGlobalUnicast(): // private ranges included
 				fail("%s: address %s isn't a unicast address", where, a)
+				continue
+			case ifc.GetDummy() && !p.IsSingleIP():
+				// A wider prefix gives the dummy a connected route to
+				// that whole network, where nothing answers: typed as
+				// 192.0.2.100/24 next to a LAN in 192.0.2.0/24, the
+				// node's LAN traffic would go into it. A trial reverts
+				// that; a configuration given at installation doesn't.
+				fail("%s: address %s - a dummy interface holds single addresses (/32, /128): a wider prefix would route that network into it", where, a)
 				continue
 			}
 			if other, ok := addrs[p.Addr()]; ok {

@@ -41,7 +41,7 @@ flowchart TB
 | The SELinux policy | `make selinux-policy` (`selinux/`) | Monolithic, hand-written: a domain per daemon, every rule from a real denial |
 | Extensions | `make extensions-amd64` (`extensions/<name>/`) | A manifest and a Dockerfile each, packed into a tar layered onto the root tree - never replacing a file |
 | The root filesystem | `rootfs/assemble.sh` | squashfs and its dm-verity hash tree (`veritysetup format`). The SELinux labels of the executables and `/var/empty`'s mode go in as mksquashfs pseudo-files: no root needed |
-| The kernel image (UKI) | `image/uki/assemble.sh` | `ukify`, with systemd's stub from a pinned Debian - never the build host's. The command line: the dm-verity table with its root hash, `enforcing=1`, the consoles, `ipv6.disable_ipv6=1` (init turns IPv6 on once hardened), `janus.schematic=`. Signed when the release key is given |
+| The kernel image (UKI) | `image/uki/assemble.sh` | `ukify`, with systemd's stub from a pinned Debian - never the build host's. The command line: the dm-verity table with its root hash, `enforcing=1`, the consoles, `ipv6.disable_ipv6=1` (init turns IPv6 on once hardened), `dummy.numdummies=0` (no `dummy0` at boot: janusd creates the dummies the network configuration lists), `janus.schematic=`. Signed when the release key is given |
 | The disk | `image/disk/assemble.sh` | `sgdisk`, `mtools`, `dd seek=`, `debugfs` - no `mount`, no loop device. Both slots, the ESP with both UKIs, an empty STATE |
 | The formats | `image/{kvm-proxmox,kvm,vmware,iso,rpi-uefi}` | `qemu-img` for qcow2 and VMDK; `xorriso` for the hybrid installer ISO, with the release bundle inside. VMDK, ISO and SD card images are [suspended](#suspended-targets) |
 | The update bundle | `image/release/assemble.sh` | Exactly these names - `rootfs.squashfs`, `.sha256`, `rootfs.verity`, `uki-a.efi`, `uki-b.efi` - which an upgrade fetches under a base URL |
@@ -126,5 +126,9 @@ and network cards' drivers - they come back with a kernel of their own,
 whose images name the drivers it has. For
 `raspberry-pi`, first run `make rpi4-kernel-config-refresh
 kernel-built-files` and commit the result: the arm64 kernel config and
-its list of built files aren't refreshed while it's suspended. The next
-release publishes the target again; say so in its notes.
+its list of built files aren't refreshed while it's suspended. Also
+enable what the x86 tracks gained meanwhile and arm64 lacks: `CONFIG_DUMMY`
+(the network configuration's dummy interfaces, added 2026-12-02 - on
+arm64 one is accepted, then fails at apply: `create dummy: operation not
+supported`). The next release publishes the target again; say so in
+its notes.

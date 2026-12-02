@@ -5,7 +5,10 @@
 #   - provisioning: a configuration seeded offline onto the disk
 #     (`janusctl image seed-network`) applies from the first boot - the
 #     DHCP interface renamed by MAC, a static address on a second NIC, a
-#     VLAN on a third, a hostname, and NTP over that VLAN;
+#     VLAN on a third, a dummy holding anycast addresses next to the DHCP
+#     interface (the dummy0 this -append's kernel makes deleted - the
+#     UKI's cmdline has dummy.numdummies=0), a hostname, and NTP
+#     over that VLAN;
 #   - VLAN and NTP for real: the third NIC is a QEMU socket netdev wired
 #     to hack/vlan-ntp-responder.py, which answers ARP and NTP only for
 #     frames tagged with VLAN 100. The guest's clock starts in 2020 (no
@@ -69,7 +72,8 @@ cat > "$WORKDIR/net1.json" <<'EOF'
     {"name": "wan", "mac": "52:54:00:12:34:01", "mode": "ADDRESSING_MODE_DHCP"},
     {"name": "eth1", "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.168.77.10/24"]},
     {"name": "eth2", "mode": "ADDRESSING_MODE_NONE"},
-    {"name": "eth2.100", "vlan": {"parent": "eth2", "id": 100}, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["10.100.0.5/24"]}
+    {"name": "eth2.100", "vlan": {"parent": "eth2", "id": 100}, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["10.100.0.5/24"]},
+    {"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["198.51.100.10/32", "2001:db8:51::10/128"]}
   ],
   "ntp": {"servers": ["10.100.0.1"]}
 }
@@ -180,6 +184,10 @@ check "VLAN created" '^  eth2\.100 +vlan 100 on eth2 ' "$st"
 check "VLAN address" '10\.100\.0\.5/24' "$st"
 check "VLAN parent up without address" '^  eth2 +physical .*\(up\) none' "$st"
 check "default route via the lease" 'default via 10\.0\.2\.2 dev wan metric 1024' "$st"
+check "dummy created next to the DHCP interface" '^  vip0 +dummy .*\(up\) static' "$st"
+check "anycast IPv4 address on the dummy" '198\.51\.100\.10/32' "$st"
+check "anycast IPv6 address on the dummy" '2001:db8:51::10/128' "$st"
+check_not "the kernel's own dummy0 deleted" '^  dummy0 ' "$st"
 check "DNS from the lease" '^dns: 10\.0\.2\.3' "$st"
 # The kernel drops the synchronized status when its clocksource changes
 # (the TSC refined a second after boot) and janusd restores it within
@@ -269,6 +277,8 @@ check "after reboot: the confirmed configuration" '192\.168\.77\.20/24' "$st"
 check_not "after reboot: not a reverted one" '192\.168\.77\.30/' "$st"
 check "after reboot: hostname" '^hostname: lb-test2$' "$st"
 check "after reboot: VLAN" '^  eth2\.100 +vlan 100 on eth2 ' "$st"
+check "after reboot: dummy" '^  vip0 +dummy .*\(up\) static' "$st"
+check "after reboot: its addresses" '198\.51\.100\.10/32' "$st"
 wait_synced '^time: synchronized'
 check "after reboot: clock set again" '^time: synchronized' "$st"
 # Once synchronized, the kernel copies system time to the hardware clock
@@ -293,4 +303,4 @@ if grep -q "avc:.*denied" "$LOG"; then
 fi
 echo "  ok: zero AVC denials (enforcing)"
 
-echo "Network config test OK: offline-seeded configuration with a MAC rename, a static address and a VLAN applied from the first boot; NTP over that VLAN set a 2020 clock before the certificates were made; trials confirmed, reverted when unconfirmed, and reverted when they cut the caller off; the server certificate followed; the confirmed configuration survived a reboot - all under SELinux enforcing"
+echo "Network config test OK: offline-seeded configuration with a MAC rename, a static address, a VLAN and a dummy applied from the first boot; NTP over that VLAN set a 2020 clock before the certificates were made; trials confirmed, reverted when unconfirmed, and reverted when they cut the caller off; the server certificate followed; the confirmed configuration survived a reboot - all under SELinux enforcing"

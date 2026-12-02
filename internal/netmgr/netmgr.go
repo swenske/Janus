@@ -1,6 +1,6 @@
 // Package netmgr applies the node's network configuration
 // (internal/netconfig) to the running system over rtnetlink - links,
-// 802.1Q VLANs, MTUs, static addresses, default routes - plus the
+// 802.1Q VLANs, dummies, MTUs, static addresses, default routes - plus the
 // hostname and /etc/resolv.conf, and runs a new configuration on trial:
 // in effect at once, kept only if confirmed in time, reverted otherwise.
 //
@@ -492,10 +492,10 @@ func writeIfChanged(path string, data []byte) error {
 // --- executing a plan ---
 
 func execute(p *plan) error {
-	for _, l := range p.deleteVLANs {
+	for _, l := range p.deleteLinks {
 		if link, err := netlink.LinkByName(l.name); err == nil {
 			if err := netlink.LinkDel(link); err != nil {
-				return fmt.Errorf("delete VLAN %s: %w", l.name, err)
+				return fmt.Errorf("delete %s %s: %w", l.kind, l.name, err)
 			}
 		}
 	}
@@ -547,7 +547,13 @@ func execute(p *plan) error {
 func executeIface(ip ifPlan, lease netip.Prefix) error {
 	var link netlink.Link
 	var err error
-	if ip.existing == nil { // a VLAN to create
+	switch {
+	case ip.existing != nil:
+	case ip.dummy:
+		if err := netlink.LinkAdd(&netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Name: ip.name}}); err != nil {
+			return fmt.Errorf("create dummy: %w", err)
+		}
+	default: // a VLAN to create
 		parent, err := netlink.LinkByName(ip.vlanParent)
 		if err != nil {
 			return fmt.Errorf("VLAN parent %s: %w", ip.vlanParent, err)
@@ -582,8 +588,10 @@ func executeIface(ip ifPlan, lease netip.Prefix) error {
 		return err
 	}
 	// The segment told the new addresses are here (announce.go) - its
-	// routes set first.
-	defer announce(ip.name, link.Attrs().Index, link.Attrs().HardwareAddr, added)
+	// routes set first. A dummy has no segment.
+	if !ip.dummy {
+		defer announce(ip.name, link.Attrs().Index, link.Attrs().HardwareAddr, added)
+	}
 	proto := netlink.RouteProtocol(unix.RTPROT_STATIC)
 	if ip.mode == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
 		proto = unix.RTPROT_BOOT // what the kernel's boot DHCP used
@@ -877,6 +885,8 @@ func listLinks() ([]linkInfo, error) {
 		switch {
 		case a.Flags&net.FlagLoopback != 0:
 			li.kind = kindLoopback
+		case l.Type() == "dummy":
+			li.kind = kindDummy
 		case l.Type() == "vlan":
 			li.kind = kindVLAN
 			if v, ok := l.(*netlink.Vlan); ok {
@@ -939,7 +949,7 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 		li := byIndex[a.Index]
 		s := &janusv1alpha1.NetworkInterfaceStatus{
 			Name: a.Name, Kind: li.kind, Mac: a.HardwareAddr.String(), Mtu: uint32(a.MTU),
-			Up: a.Flags&net.FlagUp != 0, Carrier: a.OperState == netlink.OperUp || a.Flags&net.FlagLoopback != 0,
+			Up: a.Flags&net.FlagUp != 0, Carrier: a.OperState == netlink.OperUp || a.Flags&net.FlagLoopback != 0 || li.kind == kindDummy,
 			Mode: modes[a.Name],
 		}
 		if li.kind == kindVLAN {

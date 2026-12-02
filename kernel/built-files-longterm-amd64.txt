@@ -1246,6 +1246,7 @@ drivers/md/dm-verity.h
 drivers/md/dm.c
 drivers/md/dm.h
 drivers/misc/eeprom/eeprom_93cx6.c
+drivers/net/dummy.c
 drivers/net/ethernet/intel/e1000/e1000.h
 drivers/net/ethernet/intel/e1000/e1000_ethtool.c
 drivers/net/ethernet/intel/e1000/e1000_hw.c

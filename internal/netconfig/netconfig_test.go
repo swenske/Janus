@@ -71,6 +71,11 @@ func TestValidateRejects(t *testing.T) {
 		"vlan with mac":       `{"interfaces": [{"name": "a", "mac": "52:54:00:00:00:01", "mode": "ADDRESSING_MODE_NONE", "vlan": {"parent": "eth0", "id": 10}}]}`,
 		"two DHCP interfaces": `{"interfaces": [{"name": "eth0"}, {"name": "eth1"}]}`,
 		"DHCP on a VLAN":      `{"interfaces": [{"name": "eth0", "mode": "ADDRESSING_MODE_NONE"}, {"name": "v", "vlan": {"parent": "eth0", "id": 10}}]}`,
+		"DHCP on a dummy":     `{"interfaces": [{"name": "vip0", "dummy": true}]}`,
+		"dummy with mac":      `{"interfaces": [{"name": "vip0", "mac": "52:54:00:00:00:01", "dummy": true, "mode": "ADDRESSING_MODE_NONE"}]}`,
+		"dummy and vlan":      `{"interfaces": [{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_NONE", "vlan": {"parent": "eth0", "id": 10}}]}`,
+		"dummy gateway":       `{"interfaces": [{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.10/32"], "gateway": "192.0.2.1"}]}`,
+		"vlan on a dummy":     `{"interfaces": [{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_NONE"}, {"name": "v", "mode": "ADDRESSING_MODE_NONE", "vlan": {"parent": "vip0", "id": 10}}]}`,
 		"mtu too small":       `{"interfaces": [{"name": "eth0", "mtu": 60}]}`,
 		"dhcp with address":   `{"interfaces": [{"name": "eth0", "addresses": ["192.0.2.1/24"]}]}`,
 		"static no address":   `{"interfaces": [{"name": "eth0", "mode": "ADDRESSING_MODE_STATIC"}]}`,
@@ -98,6 +103,42 @@ func TestValidateAcceptsEmptyAndDHCP(t *testing.T) {
 	for _, doc := range []string{`{}`, `{"interfaces": [{"name": "eth0"}]}`, `{"ntp": {"servers": ["[2001:db8::123]:123", "2001:db8::124"]}}`} {
 		if _, err := Parse([]byte(doc)); err != nil {
 			t.Errorf("%s: %v", doc, err)
+		}
+	}
+}
+
+// The case dummies are for: the physical interface in DHCP mode, the
+// anycast addresses BGP announces on dummies of their own.
+func TestValidateAcceptsDummies(t *testing.T) {
+	doc := `{"interfaces": [
+    {"name": "eth0"},
+    {"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.100/32", "2001:db8::100/128"]},
+    {"name": "vip1", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.101/32"], "mtu": 1500},
+    {"name": "vip2", "dummy": true, "mode": "ADDRESSING_MODE_NONE"}
+  ]}`
+	if _, err := Parse([]byte(doc)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What a dummy refuses, for the reason it's refused: a wider prefix (its
+// connected route would take that network's traffic) and the disabled
+// mode (the documentation says static or none).
+func TestValidateDummyRefusals(t *testing.T) {
+	for doc, want := range map[string]string{
+		`{"interfaces": [{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.100/24"]}]}`:                   "holds single addresses",
+		`{"interfaces": [{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["2001:db8::100/64"]}]}`:                 "holds single addresses",
+		`{"interfaces": [{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.100/31"]}]}`:                   "holds single addresses",
+		`{"interfaces": [{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_DISABLED"}]}`:                                                  "never disabled",
+		`{"interfaces": [{"name": "eth0", "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.10/24", "192.0.2.100/32"]}]}`:                 "",
+		`{"interfaces": [{"name": "eth0"}, {"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.100/32"]}]}`: "",
+	} {
+		_, err := Parse([]byte(doc))
+		switch {
+		case want == "" && err != nil:
+			t.Errorf("%s: %v", doc, err)
+		case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
+			t.Errorf("%s: want an error saying %q, got %v", doc, want, err)
 		}
 	}
 }

@@ -64,8 +64,8 @@ func TestPlanDefault(t *testing.T) {
 	if eth0.addrs[0].String() != "10.0.2.15/24" || eth0.gw4.String() != "10.0.2.2" || eth0.metric != 1024 {
 		t.Errorf("eth0: %+v", eth0)
 	}
-	if len(p.deleteVLANs) != 1 || p.deleteVLANs[0].name != "old.10" {
-		t.Errorf("VLANs left from a trial should go: %v", p.deleteVLANs)
+	if len(p.deleteLinks) != 1 || p.deleteLinks[0].name != "old.10" {
+		t.Errorf("VLANs left from a trial should go: %v", p.deleteLinks)
 	}
 
 	// No lease yet: every physical interface asks.
@@ -138,8 +138,8 @@ func TestPlanStaticAndVLAN(t *testing.T) {
 	if p.ifaces[1].metric != 1024 || p.ifaces[1].gw4.String() != "192.0.2.1" {
 		t.Errorf("eth0: %+v", p.ifaces[1])
 	}
-	if len(p.deleteVLANs) != 1 || p.deleteVLANs[0].name != "eth1.200" {
-		t.Errorf("unlisted VLAN should go: %v", p.deleteVLANs)
+	if len(p.deleteLinks) != 1 || p.deleteLinks[0].name != "eth1.200" {
+		t.Errorf("unlisted VLAN should go: %v", p.deleteLinks)
 	}
 }
 
@@ -151,8 +151,76 @@ func TestPlanRecreatesChangedVLAN(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := p.ifaces[len(p.ifaces)-1]
-	if last.name != "v" || last.existing != nil || len(p.deleteVLANs) != 1 || p.deleteVLANs[0].name != "v" {
-		t.Errorf("a VLAN whose id changed must be deleted and recreated: %+v %v", last, p.deleteVLANs)
+	if last.name != "v" || last.existing != nil || len(p.deleteLinks) != 1 || p.deleteLinks[0].name != "v" {
+		t.Errorf("a VLAN whose id changed must be deleted and recreated: %+v %v", last, p.deleteLinks)
+	}
+}
+
+// The case dummies are for: the physical interface in DHCP mode, the
+// anycast addresses on dummies. The kernel's own dummy0, unlisted, goes.
+func TestPlanDHCPWithDummies(t *testing.T) {
+	cfg := mustCfg(t, `{"interfaces": [
+		{"name": "eth0"},
+		{"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.100/32", "2001:db8::100/128"]},
+		{"name": "vip1", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.101/32"]}
+	]}`)
+	links := append(testLinks(),
+		linkInfo{name: "dummy0", index: 5, kind: kindDummy},
+		linkInfo{name: "vip0", index: 6, kind: kindDummy, up: true})
+	p, err := buildPlan(cfg, links, leasesOf(testLease))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names(p.ifaces) != "eth0:DHCP,vip0:STATIC,vip1:STATIC" || p.dhcp != "eth0" {
+		t.Fatalf("plan: %s dhcp=%s", names(p.ifaces), p.dhcp)
+	}
+	vip0, vip1 := p.ifaces[1], p.ifaces[2]
+	if !vip0.dummy || vip0.existing == nil || vip0.existing.index != 6 || len(vip0.addrs) != 2 {
+		t.Errorf("existing dummy should be kept: %+v", vip0)
+	}
+	if !vip1.dummy || vip1.existing != nil || vip1.gw4.IsValid() {
+		t.Errorf("missing dummy should be created: %+v", vip1)
+	}
+	if len(p.deleteLinks) != 1 || p.deleteLinks[0].name != "dummy0" {
+		t.Errorf("unlisted dummy should go: %v", p.deleteLinks)
+	}
+	if len(p.down) != 2 {
+		t.Errorf("down: %v", p.down)
+	}
+	// The node's main address is the lease's, never a VIP.
+	if m := mainAddresses(p); len(m) != 1 || m[0].String() != "10.0.2.15" {
+		t.Errorf("main addresses: %v", m)
+	}
+}
+
+func TestPlanDummyNames(t *testing.T) {
+	// A VLAN becoming a dummy of the same name: deleted, then created.
+	cfg := mustCfg(t, `{"interfaces": [{"name": "x", "dummy": true, "mode": "ADDRESSING_MODE_NONE"}]}`)
+	links := append(testLinks(), linkInfo{name: "x", index: 12, kind: kindVLAN, parent: 2, vlanID: 20})
+	p, err := buildPlan(cfg, links, leasesOf())
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := p.ifaces[len(p.ifaces)-1]
+	if last.name != "x" || !last.dummy || last.existing != nil || len(p.deleteLinks) != 1 || p.deleteLinks[0].name != "x" {
+		t.Errorf("a VLAN turned dummy must be deleted and created again: %+v %v", last, p.deleteLinks)
+	}
+
+	// And the other way round.
+	cfg = mustCfg(t, `{"interfaces": [{"name": "x", "vlan": {"parent": "eth0", "id": 20}, "mode": "ADDRESSING_MODE_NONE"}]}`)
+	links = append(testLinks(), linkInfo{name: "x", index: 12, kind: kindDummy})
+	if p, err = buildPlan(cfg, links, leasesOf()); err != nil {
+		t.Fatal(err)
+	}
+	last = p.ifaces[len(p.ifaces)-1]
+	if last.name != "x" || last.dummy || last.existing != nil || len(p.deleteLinks) != 1 || p.deleteLinks[0].name != "x" {
+		t.Errorf("a dummy turned VLAN must be deleted and created again: %+v %v", last, p.deleteLinks)
+	}
+
+	// A physical interface's name isn't a dummy's to take.
+	cfg = mustCfg(t, `{"interfaces": [{"name": "eth2", "dummy": true, "mode": "ADDRESSING_MODE_NONE"}]}`)
+	if _, err := buildPlan(cfg, testLinks(), leasesOf()); err == nil || !strings.Contains(err.Error(), "taken by a physical") {
+		t.Errorf("a dummy named as a physical interface: %v", err)
 	}
 }
 

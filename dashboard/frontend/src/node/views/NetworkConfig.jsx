@@ -7,8 +7,8 @@ import { usePoll } from '../hooks.jsx'
 import { useMay } from '../may.js'
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 
-// The node's own network configuration: hostname, interfaces (physical
-// and 802.1Q VLANs), DNS and NTP. Applying is a trial on the node: it
+// The node's own network configuration: hostname, interfaces (physical,
+// 802.1Q VLANs and dummies), DNS and NTP. Applying is a trial on the node: it
 // reverts by itself unless this Controller confirms it, over an address
 // the new configuration keeps, before the timeout.
 
@@ -35,6 +35,7 @@ function toDraft(cfg) {
       name: i.name || '',
       mac: i.mac || '',
       isVlan: !!i.vlan,
+      isDummy: !!i.dummy,
       vlanParent: i.vlan?.parent || '',
       vlanId: i.vlan?.id ? String(i.vlan.id) : '',
       mode: i.mode || 'ADDRESSING_MODE_DHCP',
@@ -57,13 +58,14 @@ function fromDraft(d) {
     cfg.interfaces = d.interfaces.map((i) => {
       const o = { name: i.name.trim() }
       if (i.isVlan) o.vlan = { parent: i.vlanParent.trim(), id: Number(i.vlanId) || 0 }
+      else if (i.isDummy) o.dummy = true
       else if (i.mac.trim()) o.mac = i.mac.trim().toLowerCase()
       if (i.mode !== 'ADDRESSING_MODE_DHCP') o.mode = i.mode
       if (i.mode === 'ADDRESSING_MODE_STATIC') {
         const a = list(i.addresses)
         if (a.length) o.addresses = a
-        if (i.gateway.trim()) o.gateway = i.gateway.trim()
-        if (i.gateway6.trim()) o.gateway6 = i.gateway6.trim()
+        if (i.gateway.trim() && !i.isDummy) o.gateway = i.gateway.trim()
+        if (i.gateway6.trim() && !i.isDummy) o.gateway6 = i.gateway6.trim()
       }
       if (Number(i.mtu)) o.mtu = Number(i.mtu)
       if (Number(i.metric)) o.route_metric = Number(i.metric)
@@ -290,7 +292,7 @@ function StatusPanel({ status }) {
                     </Badge>{' '}
                     <span className="muted small">mtu {i.mtu}</span>
                   </td>
-                  <td>{status.managed && (i.kind === 'physical' || i.kind === 'vlan') ? modeLabel(i.mode) : <span className="muted">-</span>}</td>
+                  <td>{status.managed && (i.kind === 'physical' || i.kind === 'vlan' || i.kind === 'dummy') ? modeLabel(i.mode) : <span className="muted">-</span>}</td>
                   <td className="mono small">
                     {i.addresses?.map((a) => (
                       <div key={a}>{a}</div>
@@ -321,9 +323,13 @@ function InterfaceEditor({ iface, onChange, onRemove, physical }) {
       <div className="grid grid-3">
         <label className="field">
           <span>Name</span>
-          <input className="mono" value={iface.name} placeholder={iface.isVlan ? 'eth0.100' : 'eth0'} onChange={set('name')} />
+          <input className="mono" value={iface.name} placeholder={iface.isVlan ? 'eth0.100' : iface.isDummy ? 'vip0' : 'eth0'} onChange={set('name')} />
         </label>
-        {iface.isVlan ? (
+        {iface.isDummy ? (
+          <p className="muted small" style={{ margin: 0, alignSelf: 'center' }}>
+            Dummy: created by the node, for addresses no link holds - a BGP anycast address. No gateway.
+          </p>
+        ) : iface.isVlan ? (
           <div className="grid grid-2">
             <label className="field">
               <span>VLAN parent</span>
@@ -343,7 +349,8 @@ function InterfaceEditor({ iface, onChange, onRemove, physical }) {
         <label className="field">
           <span>Mode</span>
           <select value={iface.mode} onChange={set('mode')}>
-            {MODES.filter((m) => !(iface.isVlan && m.id === 'ADDRESSING_MODE_DHCP')).map((m) => (
+            {/* A VLAN has no DHCP; a dummy is static or none (the node refuses the rest). */}
+            {MODES.filter((m) => !((iface.isVlan || iface.isDummy) && m.id === 'ADDRESSING_MODE_DHCP') && !(iface.isDummy && m.id === 'ADDRESSING_MODE_DISABLED')).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.label}
               </option>
@@ -351,7 +358,13 @@ function InterfaceEditor({ iface, onChange, onRemove, physical }) {
           </select>
         </label>
       </div>
-      {staticMode && (
+      {staticMode && iface.isDummy && (
+        <label className="field">
+          <span>Addresses (/32 or /128, one per line)</span>
+          <textarea className="mono" rows={2} value={iface.addresses} placeholder="192.0.2.100/32" onChange={set('addresses')} />
+        </label>
+      )}
+      {staticMode && !iface.isDummy && (
         <div className="grid grid-3">
           <label className="field">
             <span>Addresses (CIDR, one per line)</span>
@@ -452,24 +465,31 @@ function Editor({ loaded, status, onApplied, onResult, canApply }) {
     setMode(m)
   }
   const update = (i, v) => setDraft((d) => ({ ...d, interfaces: d.interfaces.map((x, j) => (j === i ? v : x)) }))
-  const add = (isVlan) =>
+  const add = (isVlan, isDummy = false) =>
     setDraft((d) => ({
       ...d,
       interfaces: [
         ...d.interfaces,
-        { name: '', mac: '', isVlan, vlanParent: physical[0]?.name || '', vlanId: '', mode: isVlan ? 'ADDRESSING_MODE_STATIC' : 'ADDRESSING_MODE_STATIC', addresses: '', gateway: '', gateway6: '', mtu: '', metric: '' },
+        { name: '', mac: '', isVlan, isDummy, vlanParent: physical[0]?.name || '', vlanId: '', mode: isVlan ? 'ADDRESSING_MODE_STATIC' : 'ADDRESSING_MODE_STATIC', addresses: '', gateway: '', gateway6: '', mtu: '', metric: '' },
       ],
     }))
   const fromCurrent = () =>
     setDraft((d) => ({
       ...d,
-      interfaces: [...physical, ...(status.interfaces || []).filter((i) => i.kind === 'vlan')].map((i) => ({
+      interfaces: [...physical, ...(status.interfaces || []).filter((i) => i.kind === 'vlan' || i.kind === 'dummy')].map((i) => ({
         name: i.name,
         mac: i.kind === 'physical' ? i.mac : '',
         isVlan: i.kind === 'vlan',
+        isDummy: i.kind === 'dummy',
         vlanParent: i.vlan_parent || '',
         vlanId: i.vlan_id ? String(i.vlan_id) : '',
-        mode: i.dhcp ? 'ADDRESSING_MODE_DHCP' : i.up && (i.addresses || []).some((a) => !a.startsWith('fe80')) ? 'ADDRESSING_MODE_STATIC' : i.up ? 'ADDRESSING_MODE_NONE' : 'ADDRESSING_MODE_DISABLED',
+        mode: i.dhcp
+          ? 'ADDRESSING_MODE_DHCP'
+          : (i.up || i.kind === 'dummy') && (i.addresses || []).some((a) => !a.startsWith('fe80'))
+            ? 'ADDRESSING_MODE_STATIC'
+            : i.up || i.kind === 'dummy' // a dummy is never disabled: static or none
+              ? 'ADDRESSING_MODE_NONE'
+              : 'ADDRESSING_MODE_DISABLED',
         addresses: i.dhcp ? '' : (i.addresses || []).filter((a) => !a.startsWith('fe80')).join('\n'),
         gateway: '',
         gateway6: '',
@@ -569,6 +589,9 @@ function Editor({ loaded, status, onApplied, onResult, canApply }) {
               <button className="small" onClick={() => add(true)}>
                 <Plus size={14} /> VLAN
               </button>
+              <button className="small" onClick={() => add(false, true)} title="An interface of the node's own, for a BGP anycast address">
+                <Plus size={14} /> Dummy
+              </button>
             </div>
           </div>
           {draft.interfaces.length === 0 ? (
@@ -638,7 +661,7 @@ export default function NetworkConfig() {
 
   return (
     <>
-      <PageHeader title="Network" subtitle="Hostname, interfaces, VLANs, DNS and NTP" />
+      <PageHeader title="Network" subtitle="Hostname, interfaces, VLANs, dummies, DNS and NTP" />
       <ErrorBox error={status.error || loadError} />
       {!status.data ? (
         !status.error && <Loading />

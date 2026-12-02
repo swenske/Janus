@@ -57,9 +57,11 @@ the kernel got by DHCP at boot, else the one with an IPv6 gateway. On
 it, one address per IP version: the one whose subnet holds the gateway,
 else the first that isn't a single host's (a `/32` or `/128` - an
 anycast or service address, BGP's), else the first. Keepalived's virtual
-addresses never count. They follow the network: a configuration applied
-on trial, confirmed or reverted moves them with it. A node without any
-such interface listens on every address.
+addresses never count, and a [dummy
+interface](network-configuration.md#interfaces) is never the main
+interface. They follow the network: a configuration applied on trial,
+confirmed or reverted moves them with it. A node without any such
+interface listens on every address.
 
 The other choices: `-address '*'` for every address, `-address IP` for
 one address (a management address). `janusctl system metrics` and the

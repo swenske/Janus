@@ -345,6 +345,15 @@
 # "is not set".
 #   CONFIG_CPU_FREQ=y  # CONFIG_X86_INTEL_PSTATE is not set
 #
+# Dummy interfaces (2026-12-02): janusd creates them over rtnetlink for
+# addresses no link holds - a BGP anycast address next to an interface in
+# DHCP mode. `scripts/config --enable DUMMY` then olddefconfig; the full
+# resolved diff is exactly DUMMY=y. Built in, it would make a dummy0 at
+# boot (numdummies=1): the UKI's command line says dummy.numdummies=0
+# (image/uki/assemble.sh), and janusd deletes one a kernel booted
+# without it made, unless the configuration lists it.
+#   CONFIG_DUMMY=y
+#
 # Deliberately the FULL resolved config (every symbol explicit), not a
 # compact savedefconfig diff: a diff format resolves unlisted symbols
 # against the kernel's own defconfig-derived defaults, which would
@@ -2038,7 +2047,7 @@ CONFIG_DM_VERITY=y
 CONFIG_NETDEVICES=y
 CONFIG_NET_CORE=y
 # CONFIG_BONDING is not set
-# CONFIG_DUMMY is not set
+CONFIG_DUMMY=y
 # CONFIG_WIREGUARD is not set
 # CONFIG_OVPN is not set
 # CONFIG_EQUALIZER is not set

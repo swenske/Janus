@@ -132,12 +132,18 @@ trap 'rm -f "$CMDLINE_FILE"' EXIT
   # (internal/sysctl). An interface up before that would otherwise take a
   # router advertisement or a redirect in the first seconds of a boot -
   # and keep the address and route it gave.
+  #
+  # dummy.numdummies=0: the kernel's dummy driver (built in for the
+  # network configuration's dummy interfaces, internal/netmgr) would
+  # otherwise make a dummy0 at every boot, for janusd to delete unless
+  # the configuration lists it. A kernel without the driver (arm64's,
+  # for now) ignores the parameter.
   case "${UKI_CONSOLE_CHOICE:-serial}" in
   serial) console_args="console=tty0 console=${UKI_CONSOLE:-ttyS0}" ;;
   screen) console_args="console=tty0" ;;
   *) echo "UKI_CONSOLE_CHOICE=$UKI_CONSOLE_CHOICE: serial or screen" >&2; exit 1 ;;
   esac
-  printf '%s panic=-1 dm-mod.create="%s" dm-mod.waitfor=%s,%s root=/dev/dm-0 rootfstype=squashfs ro ipv6.disable_ipv6=1%s%s%s' \
+  printf '%s panic=-1 dm-mod.create="%s" dm-mod.waitfor=%s,%s root=/dev/dm-0 rootfstype=squashfs ro ipv6.disable_ipv6=1 dummy.numdummies=0%s%s%s' \
     "$console_args" "$("$DM_TABLE" "$ROOTFS_DIR" "$DATA_DEV" "$HASH_DEV")" "$DATA_DEV" "$HASH_DEV" "$enforcing_arg" "$schematic_arg" \
     "${UKI_EXTRA_CMDLINE:+ $UKI_EXTRA_CMDLINE}"
 } > "$CMDLINE_FILE"

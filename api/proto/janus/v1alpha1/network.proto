@@ -148,7 +148,8 @@ enum AddressingMode {
 }
 
 message NetworkInterface {
-  // Kernel name: "eth0", or the name a VLAN is created with ("eth0.100").
+  // Kernel name: "eth0", or the name a VLAN or dummy interface is created
+  // with ("eth0.100", "vip0").
   string name = 1;
   // Physical interfaces only: match by MAC address ("52:54:00:12:34:56")
   // instead of name - names depend on probe order, MACs don't. When
@@ -169,6 +170,11 @@ message NetworkInterface {
   // automatic (1024 plus the position in interfaces), so the first
   // listed interface is preferred.
   uint32 route_metric = 9;
+  // A dummy interface, created by the node: a place for addresses that
+  // belong to no link - an anycast address BGP announces, while the
+  // physical interface stays in DHCP mode. Static or none mode only,
+  // single addresses (/32, /128), without gateways.
+  bool dummy = 10;
 }
 
 message NetworkVLAN {
@@ -241,7 +247,7 @@ message NetworkStatusResponse {
 
 message NetworkInterfaceStatus {
   string name = 1;
-  string kind = 2; // "physical", "vlan", "loopback"
+  string kind = 2; // "physical", "vlan", "dummy", "loopback"
   string mac = 3;
   uint32 mtu = 4;
   bool up = 5;      // administratively up

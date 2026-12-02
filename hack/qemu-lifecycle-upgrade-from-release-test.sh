@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # Proves a node of the previous published release updates to this tree's
 # default image, and back: the node operators run today, its STATE (PKI,
-# applied haproxy.cfg) kept - the update that moves default nodes from one
-# kernel track or HAProxy branch to the next (variants.mk) when the
-# release changes a default.
+# applied haproxy.cfg and network configuration) kept - the update that
+# moves default nodes from one kernel track or HAProxy branch to the next
+# (variants.mk) when the release changes a default.
 #
 #   1. the release's janus-kvm.qcow2 (checked against the digest GitHub
 #      gives for the asset) boots under OVMF, enforcing; a configuration
-#      is applied to its HAProxy;
+#      is applied to its HAProxy, and a network configuration like a BGP
+#      node's (static, anycast /32 and /128 beside its address);
 #   2. this tree's default bundle (unsigned: -insecure-skip-signature-
 #      check), put on its STATE before the first boot, is installed with
 #      the automatic revert: the node comes back on the default kernel
 #      track's kernel, says so (Version: the track, the release's
-#      default), confirms itself healthy, still serves its configuration
-#      and still has its CA (no second first boot);
-#   3. Rollback brings the release back.
+#      default), confirms itself healthy, still serves its configuration,
+#      has the same network configuration in effect (and no interface of
+#      its own) and still has its CA (no second first boot);
+#   3. Rollback brings the release back, its network configuration too.
 #
 # Usage: hack/qemu-lifecycle-upgrade-from-release-test.sh <release> <bundle-dir> <janusctl-bin>
 # <bundle-dir> is image/release/assemble.sh's output for this tree's
@@ -138,6 +140,50 @@ EOF
 ctl haproxy apply-config "$WORKDIR/haproxy.cfg" > /dev/null || fail "applying a configuration on $RELEASE"
 [ "$(curl -s -m 5 "http://127.0.0.1:${HOST_APP_PORT}/")" = "kept across the update" ] || fail "the applied configuration doesn't serve"
 
+# A network configuration of its own too, as a BGP node has it: static,
+# the anycast addresses (/32, /128) beside the node's own, a gateway and
+# DNS (QEMU's user network: 10.0.2.15, router .2, DNS .3). The update
+# must keep it as the release applied it - this tree reads what the
+# release wrote, and the release reads it again after the rollback -,
+# and add no interface of its own (no dummy0: the UKI's
+# dummy.numdummies=0).
+IFACE="$(ctl network status | awk '$2 == "physical" && /\(up\)/ {print $1; exit}')"
+[ -n "$IFACE" ] || fail "no physical interface up on $RELEASE: $(ctl network status)"
+cat > "$WORKDIR/net.json" <<EOF
+{
+  "interfaces": [
+    {"name": "$IFACE", "mode": "ADDRESSING_MODE_STATIC",
+     "addresses": ["10.0.2.15/24", "192.0.2.100/32", "2001:db8:100::10/128"], "gateway": "10.0.2.2"}
+  ],
+  "dns": {"servers": ["10.0.2.3"]}
+}
+EOF
+ctl network apply -timeout 30s "$WORKDIR/net.json" > /dev/null || fail "applying a network configuration on $RELEASE"
+NET_GET="$(ctl network get)"
+network_kept() { # $1: on what
+  local st a
+  [ "$(ctl network get)" = "$NET_GET" ] || fail "$1: the network configuration isn't the one $RELEASE applied: $(ctl network get)"
+  st="$(ctl network status)"
+  grep -Eq "^  $IFACE +physical .*\(up\) static$" <<< "$st" || fail "$1: $IFACE isn't up and static: $st"
+  for a in 10.0.2.15/24 192.0.2.100/32 2001:db8:100::10/128; do
+    grep -Eq "^ +$a$" <<< "$st" || fail "$1: $a isn't on the node: $st"
+  done
+  grep -Eq "^  default via 10\.0\.2\.2 dev $IFACE " <<< "$st" || fail "$1: no default route via 10.0.2.2: $st"
+  if grep -Eq '^  [^ ]+ +dummy ' <<< "$st"; then fail "$1: a dummy interface nobody configured: $st"; fi
+  echo "  ok: $1: the network configuration kept ($IFACE static, its anycast /32 and /128, the default route, no dummy)"
+}
+network_kept "$RELEASE"
+# The exporter follows the node's main addresses (its address "auto"):
+# where it listens with this configuration is what the update must keep.
+OLD_EXPORTER=""
+for _ in $(seq 1 10); do
+  now="$(ctl system metrics | grep '^Exporter: ')"
+  if [ "$now" = "$OLD_EXPORTER" ]; then break; fi
+  OLD_EXPORTER="$now"
+  sleep 1
+done
+echo "  ok: with that configuration, ${OLD_EXPORTER#Exporter: }"
+
 ctl lifecycle upgrade -insecure-skip-signature-check -wait-for-health \
   -sha256 "$(cat "$BUNDLE/rootfs.squashfs.sha256" | awk '{print $1}')" /etc/.state/upgrade | tail -3
 wait_boot 2 "$REBOOT_TIMEOUT_SECS"
@@ -170,6 +216,7 @@ if grep -q '^Exporter: http://<node>:10056/metrics$' <<< "$OLD_EXPORTER" && grep
 fi
 grep -q '^auto$' <<< "$(ctl system cat /etc/janus/config/listen-default)" || fail "no listen-default marker on the updated node"
 echo "  ok: the exporter kept where it listened on $RELEASE (${OLD_EXPORTER#Exporter: })"
+network_kept "the updated node"
 
 ctl lifecycle rollback | tail -2
 wait_boot 3 "$REBOOT_TIMEOUT_SECS"
@@ -177,9 +224,10 @@ wait_boot 3 "$REBOOT_TIMEOUT_SECS"
 [ "$(ctl version | awk '/^Node:/ {print $2}')" = "$RUNNING" ] || fail "the rollback didn't bring $RELEASE back"
 grep -qxF "$OLD_EXPORTER" <<< "$(ctl system metrics)" || fail "$RELEASE's exporter doesn't listen where it did: $(ctl system metrics)"
 echo "  ok: rolled back to $RELEASE (kernel $OLD_KERNEL), its exporter where it was"
+network_kept "back on $RELEASE"
 
 if grep -aq "avc:.*denied" "$LOG"; then
   grep -a "avc:.*denied" "$LOG" >&2
   fail "AVC denials"
 fi
-echo "Upgrade-from-release test OK: $RELEASE -> this tree's default image ($default_track kernel $NEW_KERNEL) and back, STATE kept, zero AVC denials"
+echo "Upgrade-from-release test OK: $RELEASE -> this tree's default image ($default_track kernel $NEW_KERNEL) and back, STATE kept (HAProxy and network configurations), zero AVC denials"

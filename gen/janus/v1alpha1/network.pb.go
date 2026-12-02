@@ -345,7 +345,8 @@ func (x *NetworkConfig) GetNtp() *NetworkNTP {
 
 type NetworkInterface struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Kernel name: "eth0", or the name a VLAN is created with ("eth0.100").
+	// Kernel name: "eth0", or the name a VLAN or dummy interface is created
+	// with ("eth0.100", "vip0").
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Physical interfaces only: match by MAC address ("52:54:00:12:34:56")
 	// instead of name - names depend on probe order, MACs don't. When
@@ -365,7 +366,12 @@ type NetworkInterface struct {
 	// Metric of this interface's default routes, DHCP or static. 0:
 	// automatic (1024 plus the position in interfaces), so the first
 	// listed interface is preferred.
-	RouteMetric   uint32 `protobuf:"varint,9,opt,name=route_metric,json=routeMetric,proto3" json:"route_metric,omitempty"`
+	RouteMetric uint32 `protobuf:"varint,9,opt,name=route_metric,json=routeMetric,proto3" json:"route_metric,omitempty"`
+	// A dummy interface, created by the node: a place for addresses that
+	// belong to no link - an anycast address BGP announces, while the
+	// physical interface stays in DHCP mode. Static or none mode only,
+	// single addresses (/32, /128), without gateways.
+	Dummy         bool `protobuf:"varint,10,opt,name=dummy,proto3" json:"dummy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -461,6 +467,13 @@ func (x *NetworkInterface) GetRouteMetric() uint32 {
 		return x.RouteMetric
 	}
 	return 0
+}
+
+func (x *NetworkInterface) GetDummy() bool {
+	if x != nil {
+		return x.Dummy
+	}
+	return false
 }
 
 type NetworkVLAN struct {
@@ -959,7 +972,7 @@ func (x *NetworkStatusResponse) GetManaged() bool {
 type NetworkInterfaceStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // "physical", "vlan", "loopback"
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // "physical", "vlan", "dummy", "loopback"
 	Mac           string                 `protobuf:"bytes,3,opt,name=mac,proto3" json:"mac,omitempty"`
 	Mtu           uint32                 `protobuf:"varint,4,opt,name=mtu,proto3" json:"mtu,omitempty"`
 	Up            bool                   `protobuf:"varint,5,opt,name=up,proto3" json:"up,omitempty"`              // administratively up
@@ -4005,7 +4018,7 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	"interfaces\x18\x02 \x03(\v2 .janus.v1alpha1.NetworkInterfaceR\n" +
 	"interfaces\x12,\n" +
 	"\x03dns\x18\x03 \x01(\v2\x1a.janus.v1alpha1.NetworkDNSR\x03dns\x12,\n" +
-	"\x03ntp\x18\x04 \x01(\v2\x1a.janus.v1alpha1.NetworkNTPR\x03ntp\"\xa6\x02\n" +
+	"\x03ntp\x18\x04 \x01(\v2\x1a.janus.v1alpha1.NetworkNTPR\x03ntp\"\xbc\x02\n" +
 	"\x10NetworkInterface\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\x12/\n" +
@@ -4015,7 +4028,9 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	"\agateway\x18\x06 \x01(\tR\agateway\x12\x1a\n" +
 	"\bgateway6\x18\a \x01(\tR\bgateway6\x12\x10\n" +
 	"\x03mtu\x18\b \x01(\rR\x03mtu\x12!\n" +
-	"\froute_metric\x18\t \x01(\rR\vrouteMetric\"5\n" +
+	"\froute_metric\x18\t \x01(\rR\vrouteMetric\x12\x14\n" +
+	"\x05dummy\x18\n" +
+	" \x01(\bR\x05dummy\"5\n" +
 	"\vNetworkVLAN\x12\x16\n" +
 	"\x06parent\x18\x01 \x01(\tR\x06parent\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\rR\x02id\">\n" +

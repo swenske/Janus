@@ -215,7 +215,7 @@ func printNetworkStatus(st *janusv1alpha1.NetworkStatusResponse) {
 			kind = fmt.Sprintf("vlan %d on %s", i.GetVlanId(), i.GetVlanParent())
 		}
 		mode := ""
-		if st.GetManaged() && (i.GetKind() == "physical" || i.GetKind() == "vlan") {
+		if st.GetManaged() && (i.GetKind() == "physical" || i.GetKind() == "vlan" || i.GetKind() == "dummy") {
 			mode = " " + strings.ToLower(strings.TrimPrefix(i.GetMode().String(), "ADDRESSING_MODE_"))
 		}
 		fmt.Printf("  %-12s %-18s %s mtu %d (%s)%s\n", i.GetName(), kind, i.GetMac(), i.GetMtu(), state, mode)

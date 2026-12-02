@@ -1,6 +1,6 @@
 # Network configuration
 
-A Janus node's hostname, interfaces (physical and 802.1Q VLANs), DNS
+A Janus node's hostname, interfaces (physical, 802.1Q VLANs and dummies), DNS
 resolvers and NTP servers are one JSON document, managed through the API
 (`NetworkService.NetworkConfig*`), `janusctl network`, and the
 Controller's **System › Network** page. The same document can be given
@@ -21,7 +21,8 @@ DHCP, else `pool.ntp.org`.
      "gateway": "192.0.2.1", "gateway6": "2001:db8::1", "mtu": 9000},
     {"name": "eth2", "mode": "ADDRESSING_MODE_NONE"},
     {"name": "eth2.100", "vlan": {"parent": "eth2", "id": 100}, "mode": "ADDRESSING_MODE_STATIC",
-     "addresses": ["10.100.0.5/24"]}
+     "addresses": ["10.100.0.5/24"]},
+    {"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.100/32"]}
   ],
   "dns": {"servers": ["192.0.2.53"], "search": ["example.net"]},
   "ntp": {"servers": ["ntp1.example.net", "ntp2.example.net:123"]}
@@ -48,6 +49,13 @@ in this exact format.
 - **`vlan`** - `{"parent": "eth2", "id": 100}` creates an 802.1Q VLAN
   interface on `parent` (IDs 1-4094). A parent that isn't itself listed is
   brought up without an address.
+- **`dummy`** - `true` creates a dummy interface: a place for addresses
+  no link holds, typically the anycast address [BGP](bgp.md) announces,
+  while the physical interface stays in DHCP mode. Static or `NONE`
+  mode only, no `gateway`, no `mac`; as many as needed. Single addresses
+  only (`/32`, `/128`): a wider prefix would give the dummy a route to
+  that whole network, where nothing answers. amd64 nodes only for now:
+  the Raspberry Pi's kernel has no dummy driver yet.
 - **`mode`**:
   - `ADDRESSING_MODE_DHCP` (the default) - an address from a DHCP
     server, renewed for as long as the node runs ([DHCP](#dhcp-is-the-kernels-for-now)).
@@ -63,7 +71,7 @@ in this exact format.
 
 Once `interfaces` lists anything, it is the whole picture: physical
 interfaces not listed are brought down (unless they carry a listed VLAN),
-and VLANs not listed are deleted. IPv6 link-local addresses are left to
+and VLANs and dummies not listed are deleted. IPv6 link-local addresses are left to
 the kernel; IPv6 is otherwise static: a node accepts no router
 advertisement (the CIS benchmark's 3.3.2.7 - see
 [kernel tuning](guide/kernel-tuning.md#the-cis-benchmark)), so it gets no
