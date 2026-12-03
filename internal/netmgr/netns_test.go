@@ -206,6 +206,12 @@ func TestInNetns(t *testing.T) {
 	checkNotSource(t, "2001:db8:99::1", "2001:db8:7::7")
 	checkNotSource(t, "198.18.0.1", "203.0.113.7")
 	checkAddrs(t, "peer0", "198.51.100.99/24", "2001:db8:7::7/128")
+	// The status tells the others' addresses from the configuration's
+	// own (a configuration started from what's running leaves them out),
+	// and says who installed each route.
+	checkOther(t, m, "eth0", "192.0.2.100/24", "2001:db8::100/64")
+	checkOther(t, m, "peer0", "2001:db8:7::7/128")
+	checkDefaultProtocol(t, m, "eth0", "static")
 	if _, err := m.Confirm(netip.MustParseAddr("192.0.2.10")); err != nil {
 		t.Fatalf("confirm the anycast addresses: %v", err)
 	}
@@ -484,6 +490,47 @@ func hasAddr(name, prefix string) bool {
 		}
 	}
 	return false
+}
+
+// checkOther checks the status's other_addresses for interface name.
+func checkOther(t *testing.T, m *Manager, name string, want ...string) {
+	t.Helper()
+	st, err := m.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range st.GetInterfaces() {
+		if i.GetName() == name {
+			got := slices.Sorted(slices.Values(i.GetOtherAddresses()))
+			if want = slices.Sorted(slices.Values(want)); !slices.Equal(got, want) {
+				t.Errorf("%s other_addresses = %v, want %v (addresses %v)", name, got, want, i.GetAddresses())
+			}
+			return
+		}
+	}
+	t.Errorf("%s isn't in the status", name)
+}
+
+// checkDefaultProtocol checks the status names the protocol of every
+// default route through interface name.
+func checkDefaultProtocol(t *testing.T, m *Manager, name, want string) {
+	t.Helper()
+	st, err := m.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, r := range st.GetRoutes() {
+		if r.GetInterface() == name && r.GetDestination() == "default" {
+			n++
+			if r.GetProtocol() != want {
+				t.Errorf("default route via %s on %s: protocol %q, want %q", r.GetGateway(), name, r.GetProtocol(), want)
+			}
+		}
+	}
+	if n == 0 {
+		t.Errorf("no default route through %s in the status", name)
+	}
 }
 
 func leaseEnd(t *testing.T, m *Manager, name string) int64 {

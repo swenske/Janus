@@ -970,20 +970,26 @@ func (x *NetworkStatusResponse) GetManaged() bool {
 }
 
 type NetworkInterfaceStatus struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // "physical", "vlan", "dummy", "loopback"
-	Mac           string                 `protobuf:"bytes,3,opt,name=mac,proto3" json:"mac,omitempty"`
-	Mtu           uint32                 `protobuf:"varint,4,opt,name=mtu,proto3" json:"mtu,omitempty"`
-	Up            bool                   `protobuf:"varint,5,opt,name=up,proto3" json:"up,omitempty"`              // administratively up
-	Carrier       bool                   `protobuf:"varint,6,opt,name=carrier,proto3" json:"carrier,omitempty"`    // link detected
-	Addresses     []string               `protobuf:"bytes,7,rep,name=addresses,proto3" json:"addresses,omitempty"` // CIDR
-	Mode          AddressingMode         `protobuf:"varint,8,opt,name=mode,proto3,enum=janus.v1alpha1.AddressingMode" json:"mode,omitempty"`
-	Dhcp          *DHCPLease             `protobuf:"bytes,9,opt,name=dhcp,proto3" json:"dhcp,omitempty"` // the DHCP lease, on the interface that holds it
-	VlanParent    string                 `protobuf:"bytes,10,opt,name=vlan_parent,json=vlanParent,proto3" json:"vlan_parent,omitempty"`
-	VlanId        uint32                 `protobuf:"varint,11,opt,name=vlan_id,json=vlanId,proto3" json:"vlan_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Name       string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Kind       string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"` // "physical", "vlan", "dummy", "loopback"
+	Mac        string                 `protobuf:"bytes,3,opt,name=mac,proto3" json:"mac,omitempty"`
+	Mtu        uint32                 `protobuf:"varint,4,opt,name=mtu,proto3" json:"mtu,omitempty"`
+	Up         bool                   `protobuf:"varint,5,opt,name=up,proto3" json:"up,omitempty"`              // administratively up
+	Carrier    bool                   `protobuf:"varint,6,opt,name=carrier,proto3" json:"carrier,omitempty"`    // link detected
+	Addresses  []string               `protobuf:"bytes,7,rep,name=addresses,proto3" json:"addresses,omitempty"` // CIDR
+	Mode       AddressingMode         `protobuf:"varint,8,opt,name=mode,proto3,enum=janus.v1alpha1.AddressingMode" json:"mode,omitempty"`
+	Dhcp       *DHCPLease             `protobuf:"bytes,9,opt,name=dhcp,proto3" json:"dhcp,omitempty"` // the DHCP lease, on the interface that holds it
+	VlanParent string                 `protobuf:"bytes,10,opt,name=vlan_parent,json=vlanParent,proto3" json:"vlan_parent,omitempty"`
+	VlanId     uint32                 `protobuf:"varint,11,opt,name=vlan_id,json=vlanId,proto3" json:"vlan_id,omitempty"`
+	// The global addresses among `addresses` the node's network
+	// configuration didn't put there: another program's (keepalived's
+	// virtual addresses) or the kernel's (SLAAC). A configuration started
+	// from what's running leaves them out. Empty when janusd doesn't manage
+	// the network (`managed` false), and from a node before this field.
+	OtherAddresses []string `protobuf:"bytes,12,rep,name=other_addresses,json=otherAddresses,proto3" json:"other_addresses,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *NetworkInterfaceStatus) Reset() {
@@ -1091,6 +1097,13 @@ func (x *NetworkInterfaceStatus) GetVlanId() uint32 {
 		return x.VlanId
 	}
 	return 0
+}
+
+func (x *NetworkInterfaceStatus) GetOtherAddresses() []string {
+	if x != nil {
+		return x.OtherAddresses
+	}
+	return nil
 }
 
 type DHCPLease struct {
@@ -1204,11 +1217,16 @@ func (x *DHCPLease) GetExpiresUnix() int64 {
 }
 
 type NetworkRoute struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Destination   string                 `protobuf:"bytes,1,opt,name=destination,proto3" json:"destination,omitempty"` // CIDR, "default" for 0.0.0.0/0 and ::/0
-	Gateway       string                 `protobuf:"bytes,2,opt,name=gateway,proto3" json:"gateway,omitempty"`
-	Interface     string                 `protobuf:"bytes,3,opt,name=interface,proto3" json:"interface,omitempty"`
-	Metric        uint32                 `protobuf:"varint,4,opt,name=metric,proto3" json:"metric,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Destination string                 `protobuf:"bytes,1,opt,name=destination,proto3" json:"destination,omitempty"` // CIDR, "default" for 0.0.0.0/0 and ::/0
+	Gateway     string                 `protobuf:"bytes,2,opt,name=gateway,proto3" json:"gateway,omitempty"`
+	Interface   string                 `protobuf:"bytes,3,opt,name=interface,proto3" json:"interface,omitempty"`
+	Metric      uint32                 `protobuf:"varint,4,opt,name=metric,proto3" json:"metric,omitempty"`
+	// Who installed it, as the kernel records it: "static" (the node's
+	// network configuration), "boot" (its DHCP lease), "kernel", "ra" (a
+	// router advertisement), "bird", "keepalived"... Empty from a node
+	// before this field.
+	Protocol      string `protobuf:"bytes,5,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1269,6 +1287,13 @@ func (x *NetworkRoute) GetMetric() uint32 {
 		return x.Metric
 	}
 	return 0
+}
+
+func (x *NetworkRoute) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
 }
 
 type NeighborListRequest struct {
@@ -4068,7 +4093,7 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	"\x04time\x18\x06 \x01(\v2\x1a.janus.v1alpha1.TimeStatusR\x04time\x12#\n" +
 	"\rtrial_pending\x18\a \x01(\bR\ftrialPending\x12/\n" +
 	"\x14trial_revert_at_unix\x18\b \x01(\x03R\x11trialRevertAtUnix\x12\x18\n" +
-	"\amanaged\x18\t \x01(\bR\amanaged\"\xc9\x02\n" +
+	"\amanaged\x18\t \x01(\bR\amanaged\"\xf2\x02\n" +
 	"\x16NetworkInterfaceStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x10\n" +
@@ -4082,7 +4107,8 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	"\vvlan_parent\x18\n" +
 	" \x01(\tR\n" +
 	"vlanParent\x12\x17\n" +
-	"\avlan_id\x18\v \x01(\rR\x06vlanId\"\x93\x02\n" +
+	"\avlan_id\x18\v \x01(\rR\x06vlanId\x12'\n" +
+	"\x0fother_addresses\x18\f \x03(\tR\x0eotherAddresses\"\x93\x02\n" +
 	"\tDHCPLease\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x16\n" +
 	"\x06server\x18\x02 \x01(\tR\x06server\x12\x16\n" +
@@ -4094,12 +4120,13 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	"\x06domain\x18\x06 \x01(\tR\x06domain\x12\x1a\n" +
 	"\bhostname\x18\a \x01(\tR\bhostname\x12#\n" +
 	"\robtained_unix\x18\b \x01(\x03R\fobtainedUnix\x12!\n" +
-	"\fexpires_unix\x18\t \x01(\x03R\vexpiresUnix\"\x80\x01\n" +
+	"\fexpires_unix\x18\t \x01(\x03R\vexpiresUnix\"\x9c\x01\n" +
 	"\fNetworkRoute\x12 \n" +
 	"\vdestination\x18\x01 \x01(\tR\vdestination\x12\x18\n" +
 	"\agateway\x18\x02 \x01(\tR\agateway\x12\x1c\n" +
 	"\tinterface\x18\x03 \x01(\tR\tinterface\x12\x16\n" +
-	"\x06metric\x18\x04 \x01(\rR\x06metric\"3\n" +
+	"\x06metric\x18\x04 \x01(\rR\x06metric\x12\x1a\n" +
+	"\bprotocol\x18\x05 \x01(\tR\bprotocol\"3\n" +
 	"\x13NeighborListRequest\x12\x1c\n" +
 	"\tinterface\x18\x01 \x01(\tR\tinterface\"N\n" +
 	"\x14NeighborListResponse\x126\n" +

@@ -758,6 +758,12 @@ func addAddr(index int, p netip.Prefix) error {
 // listAddrs lists link index's addresses with their flags and protocol -
 // which netlink.AddrList doesn't read.
 func listAddrs(index int) ([]addr, error) {
+	all, err := dumpAddrs()
+	return all[index], err
+}
+
+// dumpAddrs lists every link's addresses, by link index.
+func dumpAddrs() (map[int][]addr, error) {
 	var msgs [][]byte
 	var err error
 	for range 3 { // a dump interrupted by a change meanwhile is redone
@@ -770,12 +776,9 @@ func listAddrs(index int) ([]addr, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list addresses: %w", err)
 	}
-	var out []addr
+	out := map[int][]addr{}
 	for _, m := range msgs {
 		msg := nl.DeserializeIfAddrmsg(m)
-		if int(msg.Index) != index {
-			continue
-		}
 		attrs, err := nl.ParseRouteAttr(m[msg.Len():])
 		if err != nil {
 			return nil, fmt.Errorf("list addresses: %w", err)
@@ -806,7 +809,7 @@ func listAddrs(index int) ([]addr, error) {
 			continue
 		}
 		a.prefix = netip.PrefixFrom(ip.Unmap(), int(msg.Prefixlen))
-		out = append(out, a)
+		out[int(msg.Index)] = append(out[int(msg.Index)], a)
 	}
 	return out, nil
 }
@@ -927,6 +930,10 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 	m.mu.Lock()
 	modes := m.modes
 	dhcp, lease := m.dhcp, m.dhcpLease
+	var bootLease netip.Prefix
+	if k := m.kernelLease; k != nil {
+		bootLease, _ = netip.ParsePrefix(k.Address)
+	}
 	trialPending, revertAt := m.trial != nil, time.Time{}
 	if m.trial != nil {
 		revertAt = m.trial.revertAt
@@ -939,6 +946,7 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 	}
 	resp.Hostname, _ = os.Hostname()
 	infos, _ := listLinks()
+	addrs, _ := dumpAddrs()
 	byIndex := map[int]linkInfo{}
 	for _, li := range infos {
 		byIndex[li.index] = li
@@ -958,11 +966,10 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 				s.VlanParent = p.name
 			}
 		}
-		if addrs, err := netlink.AddrList(l, netlink.FAMILY_ALL); err == nil {
-			for _, ad := range addrs {
-				if p, ok := prefixOf(ad.IPNet); ok {
-					s.Addresses = append(s.Addresses, p.String())
-				}
+		for _, ad := range addrs[a.Index] {
+			s.Addresses = append(s.Addresses, ad.prefix.String())
+			if m.opts.Manage && other(ad, bootLease) {
+				s.OtherAddresses = append(s.OtherAddresses, ad.prefix.String())
 			}
 		}
 		if dhcp == a.Name && lease != nil {
@@ -977,7 +984,7 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 			continue
 		}
 		for _, r := range routes {
-			nr := &janusv1alpha1.NetworkRoute{Destination: "default", Metric: uint32(r.Priority)}
+			nr := &janusv1alpha1.NetworkRoute{Destination: "default", Metric: uint32(r.Priority), Protocol: routeProtocol(r.Protocol)}
 			if !isDefault(r.Dst) {
 				nr.Destination = r.Dst.String()
 			}
@@ -993,6 +1000,23 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 
 	resp.DnsServers, resp.DnsSearch = readResolvConf(m.opts.ResolvConfPath)
 	return resp, nil
+}
+
+// other reports whether a is a global address the node's configuration
+// didn't put there - neither netmgr's (ownProto, its DHCP leases
+// included) nor bootLease, the kernel's: keepalived's virtual addresses,
+// SLAAC's. Link-local and loopback addresses aren't counted.
+func other(a addr, bootLease netip.Prefix) bool {
+	return a.prefix.Addr().IsGlobalUnicast() && a.proto != ownProto && a.prefix != bootLease
+}
+
+// routeProtocol names a route's protocol (RTPROT_*) as ip route does -
+// vishvananda/netlink gives keepalived's as a number.
+func routeProtocol(p netlink.RouteProtocol) string {
+	if p == unix.RTPROT_KEEPALIVED {
+		return "keepalived"
+	}
+	return p.String()
 }
 
 func readResolvConf(path string) (servers, search []string) {
