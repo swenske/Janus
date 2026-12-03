@@ -1716,6 +1716,44 @@ the ones from before (no `dummy0`, `dummy.numdummies=0`).
 The nodes' anycast address is back on front at the end, by a confirmed
 trial under the same load, its losses noted.
 
+### Safe rollbacks
+
+Since v2026.12.03 (#771, a release that doesn't know a setting the node
+uses is refused). The most important part is the absence of false
+refusals: a refusal that blocks a legitimate rollback would block the
+release.
+
+| Step | Measured |
+|---|---|
+| After the update, each node's other slot on the previous release, which knows everything the nodes use: `lifecycle rollback` and back, without any flag, on a BGP/VRRP node, the Let's Encrypt machine and the longterm machine | refused or not, the time of each leg, `network get`, `network status` (marks aside) and the HAProxy configuration against the state from before; `acme status` |
+| `VersionResponse.settings` read on every node (grpcurl) | the keys per document, `network:interfaces.dummy` among them; nothing from an older node |
+| A temporary machine of the release before the dummy interfaces, DHCP on its management interface, facing the new Controller | the network page light and dark (+ Dummy greyed, its explanation, console errors), a dummy sent through the Controller's relay (status, message), the same through `janusctl network apply` (refused before sending: the node's log) |
+| The same machine updated (its other slot on the old release), a dummy with a free test `/32` confirmed, then: `lifecycle rollback` | the message against the notes, the slot, the boot ID, the configuration |
+| `lifecycle upgrade -wait-for-health` to the old release's bundle (the machine's schematic) by URL, served on the lab's network | the refusal after the slot's write, "slot X now holds it", no reboot |
+| The Terraform path: `PATCH /api/machines/<id>` with the old version - the node downloads from the image factory, so it needs a way out (a front interface with a gateway added by a `PATCH` of its NICs if it has none) | the record back to `ready`, its `error`, the machine's journal, no reboot |
+| `lifecycle rollback -allow-settings-loss`, then back on the leased address | the old node's network (names, hostname, which interface keeps a lease, the others), against the notes and the updates guide; the configuration whole after rolling forward |
+| The dummy removed, `lifecycle rollback` without the flag, and back | accepted, the old node on its own configuration |
+
+Install isn't run: it needs a blank disk, and nothing is attached
+outside the Controller to a machine it owns. The temporary machine is
+destroyed at the end.
+
+### Start from what's running on a VRRP master
+
+Since v2026.12.03 (#774: the network page's draft takes each interface's
+own addresses and a static interface's gateway; `network status` and
+the Interfaces table mark the addresses the configuration didn't put
+there).
+
+| Step | Measured |
+|---|---|
+| On the release before, for reference: the draft on the VRRP master | whether the VIP is copied as a static address, the gateway |
+| The node page in the pinned Chromium, light and dark, on the VRRP master: the Interfaces table and "Start from what's running" (the draft read in the JSON tab) | the VIP marked "not configured" and nothing else, the draft against `network get` (each difference explained), console errors |
+| The draft applied on trial and confirmed 10 s later (through `janusctl` when the page keeps Apply disabled for an unchanged draft), under `wrk -t2 -c16` keep-alive on the anycast address, the VIP/anycast probes and the router read every 0.25 s | probes lost, `wrk` errors, the router's sessions, routes, BFD and VIP over the run, `network get` after |
+| The VIP moved to the backup (the master drained), then back | the VIP marked on the backup, the backup's draft against its `network get` |
+| A node with DHCP and a dummy | the draft: DHCP without a gateway, the dummy kept |
+| Read-only | Apply absent |
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
