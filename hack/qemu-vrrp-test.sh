@@ -172,6 +172,15 @@ got_vip a || fail "A is MASTER without the virtual IP"
 if has_vip b; then fail "B holds the virtual IP while backup"; fi
 echo "  ok: A is master with the virtual IP, B is backup"
 
+# The status tells keepalived's address from the configuration's own
+# (#774: a configuration started from what's running copied the VIP as
+# a static address), and says who installed each route.
+st="$(ctl a network status)"
+grep -Eq '^ +192\.168\.77\.100/24 \(not configured\)$' <<<"$st" || fail "the virtual IP isn't marked as not configured: $st"
+grep -Eq '^ +192\.168\.77\.1/24$' <<<"$st" || fail "A's own address is marked, or missing: $st"
+grep -Eq '^  default via [0-9.]+ dev eth0 metric [0-9]+ proto boot$' <<<"$st" || fail "the lease's default route doesn't say proto boot: $st"
+echo "  ok: the status marks the virtual IP as not configured, routes say who installed them"
+
 # keepalived, and the VRRP process it forks, behind HAProxy and ahead of
 # the other extensions for the OOM killer (its manifest, internal/oomadj).
 pids="$(ctl a system ps | awk 'index($0, "/usr/local/sbin/keepalived") {print $1}')"

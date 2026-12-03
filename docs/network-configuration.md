@@ -160,6 +160,17 @@ the document as a form or as JSON; the diff is shown before applying.
 When the node answers on a new address after the change, the Controller
 records it and keeps managing the node there.
 
+The status marks the addresses the configuration didn't put there
+`(not configured)`: keepalived's virtual IPs, the kernel's SLAAC
+addresses. Each route says who installed it (`proto static` for the
+configuration's, `boot` for a DHCP lease's, `ra`, `bird`...). The form's
+**Start from what's running** leaves those addresses out and takes each
+interface's gateways from the default routes the configuration
+installed - a VIP copied as a static address would have every node
+answer for it. A node on an older version tells neither: the form then
+takes every address and any default route, and the diff shows them
+before you apply.
+
 Each address the node adds - a change, a revert, a DHCP lease - is
 announced on its interface, three times a second apart: a gratuitous
 ARP for an IPv4 address, an unsolicited Neighbour Advertisement for an
