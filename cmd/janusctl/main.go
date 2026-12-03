@@ -674,7 +674,7 @@ func runPKI(conn *grpc.ClientConn, args []string) {
 
 // allowSettingsLossHelp is -allow-settings-loss's help, rollback's and
 // upgrade's.
-const allowSettingsLossHelp = "go back to a release that doesn't know a setting the node uses all the same - it boots without it, and without the whole document when it reads that one strictly (the network configuration, up to v2026.12.02-2: DHCP on every interface). Without it, the node refuses and names the settings to remove first"
+const allowSettingsLossHelp = "go back to a release that doesn't know a setting the node uses all the same - it boots without it, and without the whole document when it reads that one strictly (the network configuration, up to v2026.12.02-2: the defaults - the first interface to get a DHCP lease keeps it, the others go down). Without it, the node refuses and names the settings to remove first"
 
 func runLifecycle(conn *grpc.ClientConn, args []string) {
 	if len(args) == 0 {
@@ -696,7 +696,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		logsSizeMB := fs.Int("logs-size-mb", 0, "the LOGS partition's size in MiB - the node's logs kept across reboots; 0: 5 % of the disk, between 512 MiB and 8 GiB, none under 4 GiB; -1: none")
 		insecureSkip := fs.Bool("insecure-skip-signature-check", false, "accept UKIs not signed by a Janus release key - development bundles only: without the check, whoever can alter the bundle on its way to the node controls what it boots")
 		allowHardware := fs.Bool("allow-unsupported-hardware", false, "accept a bundle whose kernel has no driver for the node's boot disk (install: the target disk) or one of its network interfaces - without it, it's refused: the node would never find its disk, or lose that network. Only for a machine whose devices change before it boots the release")
-		allowLoss := fs.Bool("allow-settings-loss", false, "install a release that doesn't know a setting -network-config uses all the same - it boots without it, and without the whole network configuration when it reads it strictly (up to v2026.12.02-2: DHCP on every interface). Without it, the node refuses and names the settings")
+		allowLoss := fs.Bool("allow-settings-loss", false, "install a release that doesn't know a setting -network-config uses all the same - it boots without it, and without the whole network configuration when it reads it strictly (up to v2026.12.02-2: the defaults - the first interface to get a DHCP lease keeps it, the others go down). Without it, the node refuses and names the settings")
 		_ = fs.Parse(args[1:])
 		if fs.NArg() != 2 {
 			fmt.Fprintln(os.Stderr, "usage: janusctl lifecycle install [-sha256 HEX] [-controller-address HOST:PORT -controller-ca FILE [-controller-fleet-root FILE] [-registration-token TOKEN]] [-network-config FILE] [-fleet-root FILE -fleet-bundle FILE] [-logs-size-mb MIB] [-insecure-skip-signature-check] [-allow-unsupported-hardware] [-allow-settings-loss] DISK BUNDLE_DIR")
