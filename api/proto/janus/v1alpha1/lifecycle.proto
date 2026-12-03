@@ -2,7 +2,6 @@ syntax = "proto3";
 
 package janus.v1alpha1;
 
-import "google/protobuf/empty.proto";
 import "janus/v1alpha1/network.proto";
 import "janus/v1alpha1/system.proto";
 
@@ -36,8 +35,10 @@ service LifecycleService {
   // Rollback switches the bootloader default back to the other A/B slot
   // and reboots, without needing a new image. The slot is checked against
   // the kernel image staged for it first: one an update wrote part of and
-  // gave up on is refused.
-  rpc Rollback(google.protobuf.Empty) returns (RollbackResponse);
+  // gave up on is refused. So is a release that doesn't know a setting
+  // the node uses (internal/settingscompat) - unless
+  // allow_settings_loss.
+  rpc Rollback(RollbackRequest) returns (RollbackResponse);
 
   // UploadReleaseFile streams one release-bundle file (one of
   // "rootfs.squashfs", "rootfs.verity", "uki-a.efi", "uki-b.efi" - the
@@ -87,6 +88,15 @@ message ImageSource {
   // node left to roll it back, or the node would lose that network. Only
   // for a machine whose devices change before it boots the release.
   bool allow_unsupported_hardware = 5;
+  // Accept a bundle whose janusd doesn't know a setting this node uses -
+  // Install: one network_config sets - (an older release -
+  // internal/settingscompat): it would boot without it - without the
+  // whole document when that release reads it strictly (the network
+  // configuration, up to v2026.12.02-2: DHCP on every interface). Off,
+  // the call refuses, naming the settings to remove first - Upgrade once
+  // it has written the slot, which Rollback then refuses for the same
+  // reason.
+  bool allow_settings_loss = 6;
 }
 
 message InstallRequest {
@@ -170,6 +180,16 @@ message UpgradeResponse {
   string stage = 1;
   double progress = 2;
   string message = 3;
+}
+
+// Wire-compatible with google.protobuf.Empty, what Rollback took before.
+message RollbackRequest {
+  // Go back to a release that doesn't know a setting the node uses all
+  // the same: it boots without it - without the whole document when that
+  // release reads it strictly (the network configuration, up to
+  // v2026.12.02-2: DHCP on every interface). Off, Rollback refuses and
+  // names the settings to remove first.
+  bool allow_settings_loss = 1;
 }
 
 message RollbackResponse {

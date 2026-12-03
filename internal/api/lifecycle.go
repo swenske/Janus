@@ -17,7 +17,6 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/emptypb"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/bootcommit"
@@ -335,7 +334,7 @@ func writePartitionFile(device string, data []byte) error {
 	return f.Close()
 }
 
-func (l *Lifecycle) Rollback(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.RollbackResponse, error) {
+func (l *Lifecycle) Rollback(_ context.Context, req *janusv1alpha1.RollbackRequest) (*janusv1alpha1.RollbackResponse, error) {
 	unlock, err := lockSlots()
 	if err != nil {
 		return nil, err
@@ -354,6 +353,19 @@ func (l *Lifecycle) Rollback(_ context.Context, _ *emptypb.Empty) (*janusv1alpha
 			return nil, status.Errorf(codes.FailedPrecondition, "%v - was image/disk/activate-slot.sh ever run for this disk?", err)
 		}
 		return nil, status.Errorf(codes.FailedPrecondition, "slot %s doesn't hold what its kernel image boots - %v: an update to it failed or was refused part way. Rollback would leave the node unable to boot; update it again instead", bc.targetSlot, err)
+	}
+
+	// The release there must know the settings the node uses: STATE is
+	// both slots'.
+	if dev, ok := bootslot.SlotDataDevice(bc.disk, bc.targetSlot); ok {
+		image, imageErr := readSlotImage(dev)
+		note, err := checkSettings(nodeSettings(), image, imageErr, req.GetAllowSettingsLoss())
+		if err != nil {
+			return nil, status.Errorf(codes.FailedPrecondition, "Rollback refused: slot %s holds %v", bc.targetSlot, err)
+		}
+		if note != "" {
+			log.Printf("lifecycle: rollback to slot %s: %s", bc.targetSlot, note)
+		}
 	}
 
 	if err := espswitch.Activate(bc.espDevice, bc.targetSlot); err != nil {
@@ -569,11 +581,22 @@ func (l *Lifecycle) Upgrade(req *janusv1alpha1.UpgradeRequest, stream janusv1alp
 		return status.Errorf(status.Code(err), "%s - slot %s now holds it, and Rollback won't switch to it", status.Convert(err).Message(), bc.targetSlot)
 	}
 	slotWritten(bc.targetSlot, image, imageErr, false)
+	// Its janusd must know the settings the node uses - an older
+	// release's may not: STATE is both slots'.
+	settingsNote, err := checkSettings(nodeSettings(), image, imageErr, req.GetSource().GetAllowSettingsLoss())
+	if err != nil {
+		return status.Errorf(codes.FailedPrecondition, "rootfs.squashfs is %v - slot %s now holds it, which Rollback refuses for the same reason", err, bc.targetSlot)
+	}
 	if err := send("verifying", 0.45, describeImage(image, imageErr, l.Version)); err != nil {
 		return err
 	}
 	if hardware != "" {
 		if err := send("verifying", 0.46, "rootfs.squashfs: "+hardware); err != nil {
+			return err
+		}
+	}
+	if settingsNote != "" {
+		if err := send("verifying", 0.47, "rootfs.squashfs is "+settingsNote); err != nil {
 			return err
 		}
 	}

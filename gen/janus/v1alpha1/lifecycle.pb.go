@@ -9,7 +9,6 @@ package janusv1alpha1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -57,8 +56,17 @@ type ImageSource struct {
 	// node left to roll it back, or the node would lose that network. Only
 	// for a machine whose devices change before it boots the release.
 	AllowUnsupportedHardware bool `protobuf:"varint,5,opt,name=allow_unsupported_hardware,json=allowUnsupportedHardware,proto3" json:"allow_unsupported_hardware,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// Accept a bundle whose janusd doesn't know a setting this node uses -
+	// Install: one network_config sets - (an older release -
+	// internal/settingscompat): it would boot without it - without the
+	// whole document when that release reads it strictly (the network
+	// configuration, up to v2026.12.02-2: DHCP on every interface). Off,
+	// the call refuses, naming the settings to remove first - Upgrade once
+	// it has written the slot, which Rollback then refuses for the same
+	// reason.
+	AllowSettingsLoss bool `protobuf:"varint,6,opt,name=allow_settings_loss,json=allowSettingsLoss,proto3" json:"allow_settings_loss,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ImageSource) Reset() {
@@ -122,6 +130,13 @@ func (x *ImageSource) GetAllowSchematicChange() bool {
 func (x *ImageSource) GetAllowUnsupportedHardware() bool {
 	if x != nil {
 		return x.AllowUnsupportedHardware
+	}
+	return false
+}
+
+func (x *ImageSource) GetAllowSettingsLoss() bool {
+	if x != nil {
+		return x.AllowSettingsLoss
 	}
 	return false
 }
@@ -481,6 +496,56 @@ func (x *UpgradeResponse) GetMessage() string {
 	return ""
 }
 
+// Wire-compatible with google.protobuf.Empty, what Rollback took before.
+type RollbackRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Go back to a release that doesn't know a setting the node uses all
+	// the same: it boots without it - without the whole document when that
+	// release reads it strictly (the network configuration, up to
+	// v2026.12.02-2: DHCP on every interface). Off, Rollback refuses and
+	// names the settings to remove first.
+	AllowSettingsLoss bool `protobuf:"varint,1,opt,name=allow_settings_loss,json=allowSettingsLoss,proto3" json:"allow_settings_loss,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *RollbackRequest) Reset() {
+	*x = RollbackRequest{}
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RollbackRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RollbackRequest) ProtoMessage() {}
+
+func (x *RollbackRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RollbackRequest.ProtoReflect.Descriptor instead.
+func (*RollbackRequest) Descriptor() ([]byte, []int) {
+	return file_janus_v1alpha1_lifecycle_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RollbackRequest) GetAllowSettingsLoss() bool {
+	if x != nil {
+		return x.AllowSettingsLoss
+	}
+	return false
+}
+
 type RollbackResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ActiveSlot    string                 `protobuf:"bytes,1,opt,name=active_slot,json=activeSlot,proto3" json:"active_slot,omitempty"` // "A" or "B" after the switch
@@ -490,7 +555,7 @@ type RollbackResponse struct {
 
 func (x *RollbackResponse) Reset() {
 	*x = RollbackResponse{}
-	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[5]
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -502,7 +567,7 @@ func (x *RollbackResponse) String() string {
 func (*RollbackResponse) ProtoMessage() {}
 
 func (x *RollbackResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[5]
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -515,7 +580,7 @@ func (x *RollbackResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollbackResponse.ProtoReflect.Descriptor instead.
 func (*RollbackResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1alpha1_lifecycle_proto_rawDescGZIP(), []int{5}
+	return file_janus_v1alpha1_lifecycle_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RollbackResponse) GetActiveSlot() string {
@@ -549,7 +614,7 @@ type UploadReleaseFileRequest struct {
 
 func (x *UploadReleaseFileRequest) Reset() {
 	*x = UploadReleaseFileRequest{}
-	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[6]
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -561,7 +626,7 @@ func (x *UploadReleaseFileRequest) String() string {
 func (*UploadReleaseFileRequest) ProtoMessage() {}
 
 func (x *UploadReleaseFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[6]
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -574,7 +639,7 @@ func (x *UploadReleaseFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadReleaseFileRequest.ProtoReflect.Descriptor instead.
 func (*UploadReleaseFileRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1alpha1_lifecycle_proto_rawDescGZIP(), []int{6}
+	return file_janus_v1alpha1_lifecycle_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *UploadReleaseFileRequest) GetFilename() string {
@@ -610,7 +675,7 @@ type UploadReleaseFileResponse struct {
 
 func (x *UploadReleaseFileResponse) Reset() {
 	*x = UploadReleaseFileResponse{}
-	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[7]
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -622,7 +687,7 @@ func (x *UploadReleaseFileResponse) String() string {
 func (*UploadReleaseFileResponse) ProtoMessage() {}
 
 func (x *UploadReleaseFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[7]
+	mi := &file_janus_v1alpha1_lifecycle_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -635,7 +700,7 @@ func (x *UploadReleaseFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadReleaseFileResponse.ProtoReflect.Descriptor instead.
 func (*UploadReleaseFileResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1alpha1_lifecycle_proto_rawDescGZIP(), []int{7}
+	return file_janus_v1alpha1_lifecycle_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UploadReleaseFileResponse) GetStagingDir() string {
@@ -656,13 +721,14 @@ var File_janus_v1alpha1_lifecycle_proto protoreflect.FileDescriptor
 
 const file_janus_v1alpha1_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"\x1ejanus/v1alpha1/lifecycle.proto\x12\x0ejanus.v1alpha1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1cjanus/v1alpha1/network.proto\x1a\x1bjanus/v1alpha1/system.proto\"\xfa\x01\n" +
+	"\x1ejanus/v1alpha1/lifecycle.proto\x12\x0ejanus.v1alpha1\x1a\x1cjanus/v1alpha1/network.proto\x1a\x1bjanus/v1alpha1/system.proto\"\xaa\x02\n" +
 	"\vImageSource\x12\x1c\n" +
 	"\treference\x18\x01 \x01(\tR\treference\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12A\n" +
 	"\x1dinsecure_skip_signature_check\x18\x03 \x01(\bR\x1ainsecureSkipSignatureCheck\x124\n" +
 	"\x16allow_schematic_change\x18\x04 \x01(\bR\x14allowSchematicChange\x12<\n" +
-	"\x1aallow_unsupported_hardware\x18\x05 \x01(\bR\x18allowUnsupportedHardware\"\xd5\x03\n" +
+	"\x1aallow_unsupported_hardware\x18\x05 \x01(\bR\x18allowUnsupportedHardware\x12.\n" +
+	"\x13allow_settings_loss\x18\x06 \x01(\bR\x11allowSettingsLoss\"\xd5\x03\n" +
 	"\x0eInstallRequest\x123\n" +
 	"\x06source\x18\x01 \x01(\v2\x1b.janus.v1alpha1.ImageSourceR\x06source\x12\x12\n" +
 	"\x04disk\x18\x02 \x01(\tR\x04disk\x12-\n" +
@@ -689,7 +755,9 @@ const file_janus_v1alpha1_lifecycle_proto_rawDesc = "" +
 	"\x0fUpgradeResponse\x12\x14\n" +
 	"\x05stage\x18\x01 \x01(\tR\x05stage\x12\x1a\n" +
 	"\bprogress\x18\x02 \x01(\x01R\bprogress\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"3\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"A\n" +
+	"\x0fRollbackRequest\x12.\n" +
+	"\x13allow_settings_loss\x18\x01 \x01(\bR\x11allowSettingsLoss\"3\n" +
 	"\x10RollbackResponse\x12\x1f\n" +
 	"\vactive_slot\x18\x01 \x01(\tR\n" +
 	"activeSlot\"`\n" +
@@ -700,11 +768,11 @@ const file_janus_v1alpha1_lifecycle_proto_rawDesc = "" +
 	"\x19UploadReleaseFileResponse\x12\x1f\n" +
 	"\vstaging_dir\x18\x01 \x01(\tR\n" +
 	"stagingDir\x12#\n" +
-	"\rbytes_written\x18\x02 \x01(\x04R\fbytesWritten2\xe0\x02\n" +
+	"\rbytes_written\x18\x02 \x01(\x04R\fbytesWritten2\xe9\x02\n" +
 	"\x10LifecycleService\x12L\n" +
 	"\aInstall\x12\x1e.janus.v1alpha1.InstallRequest\x1a\x1f.janus.v1alpha1.InstallResponse0\x01\x12L\n" +
-	"\aUpgrade\x12\x1e.janus.v1alpha1.UpgradeRequest\x1a\x1f.janus.v1alpha1.UpgradeResponse0\x01\x12D\n" +
-	"\bRollback\x12\x16.google.protobuf.Empty\x1a .janus.v1alpha1.RollbackResponse\x12j\n" +
+	"\aUpgrade\x12\x1e.janus.v1alpha1.UpgradeRequest\x1a\x1f.janus.v1alpha1.UpgradeResponse0\x01\x12M\n" +
+	"\bRollback\x12\x1f.janus.v1alpha1.RollbackRequest\x1a .janus.v1alpha1.RollbackResponse\x12j\n" +
 	"\x11UploadReleaseFile\x12(.janus.v1alpha1.UploadReleaseFileRequest\x1a).janus.v1alpha1.UploadReleaseFileResponse(\x01B;Z9github.com/swenske/Janus/gen/janus/v1alpha1;janusv1alpha1b\x06proto3"
 
 var (
@@ -719,33 +787,33 @@ func file_janus_v1alpha1_lifecycle_proto_rawDescGZIP() []byte {
 	return file_janus_v1alpha1_lifecycle_proto_rawDescData
 }
 
-var file_janus_v1alpha1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_janus_v1alpha1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_janus_v1alpha1_lifecycle_proto_goTypes = []any{
 	(*ImageSource)(nil),               // 0: janus.v1alpha1.ImageSource
 	(*InstallRequest)(nil),            // 1: janus.v1alpha1.InstallRequest
 	(*InstallResponse)(nil),           // 2: janus.v1alpha1.InstallResponse
 	(*UpgradeRequest)(nil),            // 3: janus.v1alpha1.UpgradeRequest
 	(*UpgradeResponse)(nil),           // 4: janus.v1alpha1.UpgradeResponse
-	(*RollbackResponse)(nil),          // 5: janus.v1alpha1.RollbackResponse
-	(*UploadReleaseFileRequest)(nil),  // 6: janus.v1alpha1.UploadReleaseFileRequest
-	(*UploadReleaseFileResponse)(nil), // 7: janus.v1alpha1.UploadReleaseFileResponse
-	(*NetworkConfig)(nil),             // 8: janus.v1alpha1.NetworkConfig
-	(RebootMode)(0),                   // 9: janus.v1alpha1.RebootMode
-	(*emptypb.Empty)(nil),             // 10: google.protobuf.Empty
+	(*RollbackRequest)(nil),           // 5: janus.v1alpha1.RollbackRequest
+	(*RollbackResponse)(nil),          // 6: janus.v1alpha1.RollbackResponse
+	(*UploadReleaseFileRequest)(nil),  // 7: janus.v1alpha1.UploadReleaseFileRequest
+	(*UploadReleaseFileResponse)(nil), // 8: janus.v1alpha1.UploadReleaseFileResponse
+	(*NetworkConfig)(nil),             // 9: janus.v1alpha1.NetworkConfig
+	(RebootMode)(0),                   // 10: janus.v1alpha1.RebootMode
 }
 var file_janus_v1alpha1_lifecycle_proto_depIdxs = []int32{
 	0,  // 0: janus.v1alpha1.InstallRequest.source:type_name -> janus.v1alpha1.ImageSource
-	8,  // 1: janus.v1alpha1.InstallRequest.network_config:type_name -> janus.v1alpha1.NetworkConfig
+	9,  // 1: janus.v1alpha1.InstallRequest.network_config:type_name -> janus.v1alpha1.NetworkConfig
 	0,  // 2: janus.v1alpha1.UpgradeRequest.source:type_name -> janus.v1alpha1.ImageSource
-	9,  // 3: janus.v1alpha1.UpgradeRequest.reboot_mode:type_name -> janus.v1alpha1.RebootMode
+	10, // 3: janus.v1alpha1.UpgradeRequest.reboot_mode:type_name -> janus.v1alpha1.RebootMode
 	1,  // 4: janus.v1alpha1.LifecycleService.Install:input_type -> janus.v1alpha1.InstallRequest
 	3,  // 5: janus.v1alpha1.LifecycleService.Upgrade:input_type -> janus.v1alpha1.UpgradeRequest
-	10, // 6: janus.v1alpha1.LifecycleService.Rollback:input_type -> google.protobuf.Empty
-	6,  // 7: janus.v1alpha1.LifecycleService.UploadReleaseFile:input_type -> janus.v1alpha1.UploadReleaseFileRequest
+	5,  // 6: janus.v1alpha1.LifecycleService.Rollback:input_type -> janus.v1alpha1.RollbackRequest
+	7,  // 7: janus.v1alpha1.LifecycleService.UploadReleaseFile:input_type -> janus.v1alpha1.UploadReleaseFileRequest
 	2,  // 8: janus.v1alpha1.LifecycleService.Install:output_type -> janus.v1alpha1.InstallResponse
 	4,  // 9: janus.v1alpha1.LifecycleService.Upgrade:output_type -> janus.v1alpha1.UpgradeResponse
-	5,  // 10: janus.v1alpha1.LifecycleService.Rollback:output_type -> janus.v1alpha1.RollbackResponse
-	7,  // 11: janus.v1alpha1.LifecycleService.UploadReleaseFile:output_type -> janus.v1alpha1.UploadReleaseFileResponse
+	6,  // 10: janus.v1alpha1.LifecycleService.Rollback:output_type -> janus.v1alpha1.RollbackResponse
+	8,  // 11: janus.v1alpha1.LifecycleService.UploadReleaseFile:output_type -> janus.v1alpha1.UploadReleaseFileResponse
 	8,  // [8:12] is the sub-list for method output_type
 	4,  // [4:8] is the sub-list for method input_type
 	4,  // [4:4] is the sub-list for extension type_name
@@ -766,7 +834,7 @@ func file_janus_v1alpha1_lifecycle_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_janus_v1alpha1_lifecycle_proto_rawDesc), len(file_janus_v1alpha1_lifecycle_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

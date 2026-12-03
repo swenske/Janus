@@ -540,6 +540,7 @@ var commands = &command{name: "janusctl", subs: []*command{
 			valFlag("logs-size-mb", "MIB", "the LOGS partition's size (-1: none; default 5 % of the disk)", argNone),
 			boolFlag("insecure-skip-signature-check", "accept unsigned UKIs - development only"),
 			boolFlag("allow-unsupported-hardware", "accept a kernel without a driver for the disk or a network interface"),
+			boolFlag("allow-settings-loss", "accept a release that doesn't know a setting -network-config uses"),
 		}, pos: []argKind{argRemote, argRemote}, required: 2},
 		{name: "upgrade", args: "BUNDLE_DIR|URL", help: "write a release to the inactive slot and reboot into it", flags: []flagDef{
 			valFlag("sha256", "HEX", "rootfs.squashfs's expected SHA-256", argNone),
@@ -548,9 +549,12 @@ var commands = &command{name: "janusctl", subs: []*command{
 			boolFlag("insecure-skip-signature-check", "accept unsigned UKIs - development only"),
 			boolFlag("allow-schematic-change", "accept another image schematic"),
 			boolFlag("allow-unsupported-hardware", "accept a kernel without a driver for the boot disk or a network interface"),
+			boolFlag("allow-settings-loss", "accept a release that doesn't know a setting the node uses"),
 			boolFlag("kexec", "reboot into the new slot without the firmware (seconds, not a POST)"),
 		}, pos: []argKind{argRemote}, required: 1},
-		{name: "rollback", help: "boot the other slot"},
+		{name: "rollback", help: "boot the other slot", flags: []flagDef{
+			boolFlag("allow-settings-loss", "go back to a release that doesn't know a setting the node uses"),
+		}},
 		{name: "upload-release", args: "BUNDLE_DIR", help: "stream a local release bundle to the node", pos: []argKind{argDir}, required: 1},
 	}},
 	{name: "image", offline: true, help: "write onto a disk image, offline", subs: []*command{

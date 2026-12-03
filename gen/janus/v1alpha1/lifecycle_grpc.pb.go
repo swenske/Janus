@@ -11,7 +11,6 @@ import (
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
-	emptypb "google.golang.org/protobuf/types/known/emptypb"
 )
 
 // This is a compile-time assertion to ensure that this generated file
@@ -56,8 +55,10 @@ type LifecycleServiceClient interface {
 	// Rollback switches the bootloader default back to the other A/B slot
 	// and reboots, without needing a new image. The slot is checked against
 	// the kernel image staged for it first: one an update wrote part of and
-	// gave up on is refused.
-	Rollback(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*RollbackResponse, error)
+	// gave up on is refused. So is a release that doesn't know a setting
+	// the node uses (internal/settingscompat) - unless
+	// allow_settings_loss.
+	Rollback(ctx context.Context, in *RollbackRequest, opts ...grpc.CallOption) (*RollbackResponse, error)
 	// UploadReleaseFile streams one release-bundle file (one of
 	// "rootfs.squashfs", "rootfs.verity", "uki-a.efi", "uki-b.efi" - the
 	// fixed set image/release/assemble.sh produces) to a local staging
@@ -118,7 +119,7 @@ func (c *lifecycleServiceClient) Upgrade(ctx context.Context, in *UpgradeRequest
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type LifecycleService_UpgradeClient = grpc.ServerStreamingClient[UpgradeResponse]
 
-func (c *lifecycleServiceClient) Rollback(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*RollbackResponse, error) {
+func (c *lifecycleServiceClient) Rollback(ctx context.Context, in *RollbackRequest, opts ...grpc.CallOption) (*RollbackResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RollbackResponse)
 	err := c.cc.Invoke(ctx, LifecycleService_Rollback_FullMethodName, in, out, cOpts...)
@@ -171,8 +172,10 @@ type LifecycleServiceServer interface {
 	// Rollback switches the bootloader default back to the other A/B slot
 	// and reboots, without needing a new image. The slot is checked against
 	// the kernel image staged for it first: one an update wrote part of and
-	// gave up on is refused.
-	Rollback(context.Context, *emptypb.Empty) (*RollbackResponse, error)
+	// gave up on is refused. So is a release that doesn't know a setting
+	// the node uses (internal/settingscompat) - unless
+	// allow_settings_loss.
+	Rollback(context.Context, *RollbackRequest) (*RollbackResponse, error)
 	// UploadReleaseFile streams one release-bundle file (one of
 	// "rootfs.squashfs", "rootfs.verity", "uki-a.efi", "uki-b.efi" - the
 	// fixed set image/release/assemble.sh produces) to a local staging
@@ -201,7 +204,7 @@ func (UnimplementedLifecycleServiceServer) Install(*InstallRequest, grpc.ServerS
 func (UnimplementedLifecycleServiceServer) Upgrade(*UpgradeRequest, grpc.ServerStreamingServer[UpgradeResponse]) error {
 	return status.Error(codes.Unimplemented, "method Upgrade not implemented")
 }
-func (UnimplementedLifecycleServiceServer) Rollback(context.Context, *emptypb.Empty) (*RollbackResponse, error) {
+func (UnimplementedLifecycleServiceServer) Rollback(context.Context, *RollbackRequest) (*RollbackResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Rollback not implemented")
 }
 func (UnimplementedLifecycleServiceServer) UploadReleaseFile(grpc.ClientStreamingServer[UploadReleaseFileRequest, UploadReleaseFileResponse]) error {
@@ -251,7 +254,7 @@ func _LifecycleService_Upgrade_Handler(srv interface{}, stream grpc.ServerStream
 type LifecycleService_UpgradeServer = grpc.ServerStreamingServer[UpgradeResponse]
 
 func _LifecycleService_Rollback_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(emptypb.Empty)
+	in := new(RollbackRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -263,7 +266,7 @@ func _LifecycleService_Rollback_Handler(srv interface{}, ctx context.Context, de
 		FullMethod: LifecycleService_Rollback_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(LifecycleServiceServer).Rollback(ctx, req.(*emptypb.Empty))
+		return srv.(LifecycleServiceServer).Rollback(ctx, req.(*RollbackRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }

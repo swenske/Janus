@@ -116,6 +116,7 @@ func (s *System) Version(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Ve
 		SchematicId:   CurrentSchematic(),
 		Arch:          runtime.GOARCH,
 		SecureBoot:    secureBootState(secureboot.Current()),
+		Settings:      selfSettings(),
 	}
 	if s.Extensions != nil {
 		for _, m := range s.Extensions.Manifests() {

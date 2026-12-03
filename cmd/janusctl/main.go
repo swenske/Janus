@@ -672,6 +672,10 @@ func runPKI(conn *grpc.ClientConn, args []string) {
 	}
 }
 
+// allowSettingsLossHelp is -allow-settings-loss's help, rollback's and
+// upgrade's.
+const allowSettingsLossHelp = "go back to a release that doesn't know a setting the node uses all the same - it boots without it, and without the whole document when it reads that one strictly (the network configuration, up to v2026.12.02-2: DHCP on every interface). Without it, the node refuses and names the settings to remove first"
+
 func runLifecycle(conn *grpc.ClientConn, args []string) {
 	if len(args) == 0 {
 		usage()
@@ -692,9 +696,10 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		logsSizeMB := fs.Int("logs-size-mb", 0, "the LOGS partition's size in MiB - the node's logs kept across reboots; 0: 5 % of the disk, between 512 MiB and 8 GiB, none under 4 GiB; -1: none")
 		insecureSkip := fs.Bool("insecure-skip-signature-check", false, "accept UKIs not signed by a Janus release key - development bundles only: without the check, whoever can alter the bundle on its way to the node controls what it boots")
 		allowHardware := fs.Bool("allow-unsupported-hardware", false, "accept a bundle whose kernel has no driver for the node's boot disk (install: the target disk) or one of its network interfaces - without it, it's refused: the node would never find its disk, or lose that network. Only for a machine whose devices change before it boots the release")
+		allowLoss := fs.Bool("allow-settings-loss", false, "install a release that doesn't know a setting -network-config uses all the same - it boots without it, and without the whole network configuration when it reads it strictly (up to v2026.12.02-2: DHCP on every interface). Without it, the node refuses and names the settings")
 		_ = fs.Parse(args[1:])
 		if fs.NArg() != 2 {
-			fmt.Fprintln(os.Stderr, "usage: janusctl lifecycle install [-sha256 HEX] [-controller-address HOST:PORT -controller-ca FILE [-controller-fleet-root FILE] [-registration-token TOKEN]] [-network-config FILE] [-fleet-root FILE -fleet-bundle FILE] [-logs-size-mb MIB] [-insecure-skip-signature-check] [-allow-unsupported-hardware] DISK BUNDLE_DIR")
+			fmt.Fprintln(os.Stderr, "usage: janusctl lifecycle install [-sha256 HEX] [-controller-address HOST:PORT -controller-ca FILE [-controller-fleet-root FILE] [-registration-token TOKEN]] [-network-config FILE] [-fleet-root FILE -fleet-bundle FILE] [-logs-size-mb MIB] [-insecure-skip-signature-check] [-allow-unsupported-hardware] [-allow-settings-loss] DISK BUNDLE_DIR")
 			os.Exit(2)
 		}
 		disk, bundleDir := fs.Arg(0), fs.Arg(1)
@@ -748,7 +753,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		c, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		defer cancel()
 		stream, err := janusv1alpha1.NewLifecycleServiceClient(conn).Install(c, &janusv1alpha1.InstallRequest{
-			Source:                  &janusv1alpha1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowUnsupportedHardware: *allowHardware},
+			Source:                  &janusv1alpha1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowUnsupportedHardware: *allowHardware, AllowSettingsLoss: *allowLoss},
 			Disk:                    disk,
 			ControllerAddress:       *controllerAddress,
 			ControllerCaCert:        controllerCACert,
@@ -774,9 +779,16 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		}
 
 	case "rollback":
+		fs := flag.NewFlagSet("lifecycle rollback", flag.ExitOnError)
+		allowLoss := fs.Bool("allow-settings-loss", false, allowSettingsLossHelp)
+		_ = fs.Parse(args[1:])
+		if fs.NArg() != 0 {
+			fmt.Fprintln(os.Stderr, "usage: janusctl lifecycle rollback [-allow-settings-loss]")
+			os.Exit(2)
+		}
 		c, cancel := ctx()
 		defer cancel()
-		resp, err := janusv1alpha1.NewLifecycleServiceClient(conn).Rollback(c, &emptypb.Empty{})
+		resp, err := janusv1alpha1.NewLifecycleServiceClient(conn).Rollback(c, &janusv1alpha1.RollbackRequest{AllowSettingsLoss: *allowLoss})
 		if err != nil {
 			log.Fatalf("Rollback: %v", err)
 		}
@@ -791,9 +803,10 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		allowSchematic := fs.Bool("allow-schematic-change", false, "accept a bundle built from another image schematic than the node's own - without it, an update that would drop the node's extensions is refused")
 		allowHardware := fs.Bool("allow-unsupported-hardware", false, "accept a bundle whose kernel has no driver for the node's boot disk (install: the target disk) or one of its network interfaces - without it, it's refused: the node would never find its disk, or lose that network. Only for a machine whose devices change before it boots the release")
 		kexecMode := fs.Bool("kexec", false, "reboot into the new slot by jumping into its kernel, without going through the firmware - seconds instead of a server's POST; when the node can't (Secure Boot and an unsigned bundle), it reboots through the firmware and says so")
+		allowLoss := fs.Bool("allow-settings-loss", false, allowSettingsLossHelp)
 		_ = fs.Parse(args[1:])
 		if fs.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "usage: janusctl lifecycle upgrade [-sha256 HEX] [-wait-for-health] [-health-timeout SECONDS] [-insecure-skip-signature-check] [-allow-schematic-change] [-allow-unsupported-hardware] [-kexec] BUNDLE_DIR")
+			fmt.Fprintln(os.Stderr, "usage: janusctl lifecycle upgrade [-sha256 HEX] [-wait-for-health] [-health-timeout SECONDS] [-insecure-skip-signature-check] [-allow-schematic-change] [-allow-unsupported-hardware] [-allow-settings-loss] [-kexec] BUNDLE_DIR")
 			os.Exit(2)
 		}
 		bundleDir := fs.Arg(0)
@@ -813,7 +826,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		c, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		stream, err := janusv1alpha1.NewLifecycleServiceClient(conn).Upgrade(c, &janusv1alpha1.UpgradeRequest{
-			Source:               &janusv1alpha1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowSchematicChange: *allowSchematic, AllowUnsupportedHardware: *allowHardware},
+			Source:               &janusv1alpha1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowSchematicChange: *allowSchematic, AllowUnsupportedHardware: *allowHardware, AllowSettingsLoss: *allowLoss},
 			WaitForHealth:        *waitForHealth,
 			HealthTimeoutSeconds: uint32(*healthTimeout),
 			RebootMode:           rebootMode(*kexecMode),
