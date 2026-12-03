@@ -226,7 +226,8 @@ network_kept "the updated node"
 
 # A setting the release doesn't know (#771): a dummy interface, which a
 # release before them can't read - it reads the network configuration
-# whole or not at all, and would come up on DHCP. Rollback refuses to go
+# whole or not at all, and would come up on its defaults (the first
+# interface to get a DHCP lease, the others down). Rollback refuses to go
 # back to it; so does an update to its own bundle, once it has written
 # the slot - which held that release already, so the rollback after goes
 # through. history.json says which releases know it.

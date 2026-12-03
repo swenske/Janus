@@ -60,7 +60,8 @@ type ImageSource struct {
 	// Install: one network_config sets - (an older release -
 	// internal/settingscompat): it would boot without it - without the
 	// whole document when that release reads it strictly (the network
-	// configuration, up to v2026.12.02-2: DHCP on every interface). Off,
+	// configuration, up to v2026.12.02-2: the defaults - the first
+	// interface to get a DHCP lease keeps it, the others go down). Off,
 	// the call refuses, naming the settings to remove first - Upgrade once
 	// it has written the slot, which Rollback then refuses for the same
 	// reason.
@@ -502,7 +503,8 @@ type RollbackRequest struct {
 	// Go back to a release that doesn't know a setting the node uses all
 	// the same: it boots without it - without the whole document when that
 	// release reads it strictly (the network configuration, up to
-	// v2026.12.02-2: DHCP on every interface). Off, Rollback refuses and
+	// v2026.12.02-2: the defaults - the first interface to get a DHCP lease
+	// keeps it, the others go down). Off, Rollback refuses and
 	// names the settings to remove first.
 	AllowSettingsLoss bool `protobuf:"varint,1,opt,name=allow_settings_loss,json=allowSettingsLoss,proto3" json:"allow_settings_loss,omitempty"`
 	unknownFields     protoimpl.UnknownFields

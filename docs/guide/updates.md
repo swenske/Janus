@@ -239,8 +239,10 @@ Encrypt's, the exporters', the log forwarding, the kernel parameters.
 A release older than an option the node uses would boot without it: a
 [dummy interface](../network-configuration.md#interfaces), say, which
 came with v2026.12.02-2. Up to that release, the network configuration
-is even read whole or not at all: the node would come up on DHCP on
-every interface. So `lifecycle rollback` refuses a release that doesn't
+is even read whole or not at all: the node would come up on its
+defaults - the first interface to get a DHCP lease keeps it, the others
+go down, and the static addresses, VLANs and anycast addresses are
+gone. So `lifecycle rollback` refuses a release that doesn't
 know a setting the node uses, and names it:
 
 ```text
@@ -249,7 +251,11 @@ Rollback: rpc error: code = FailedPrecondition desc = Rollback refused: slot A h
 
 Take the option out first - apply a configuration without it - then go
 back. `-allow-settings-loss` goes back all the same, for whoever knows
-what is lost. `lifecycle upgrade` to an older release checks the same
+what is lost. Mind BGP: BIRD reads its own configuration, so a node
+whose anycast address was on a dummy goes on announcing it without
+holding it, and the router sends its share of that traffic into a black
+hole - take the address out of BIRD's configuration too, unless another
+interface holds it. `lifecycle upgrade` to an older release checks the same
 once it has written the slot (`-allow-settings-loss` there too): the
 slot then holds that release, which `rollback` refuses as well.
 `lifecycle install -network-config` checks the release it writes the
