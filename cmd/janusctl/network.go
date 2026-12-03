@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -220,7 +221,13 @@ func printNetworkStatus(st *janusv1alpha1.NetworkStatusResponse) {
 		}
 		fmt.Printf("  %-12s %-18s %s mtu %d (%s)%s\n", i.GetName(), kind, i.GetMac(), i.GetMtu(), state, mode)
 		for _, a := range i.GetAddresses() {
-			fmt.Printf("  %-12s   %s\n", "", a)
+			// Another program's (keepalived's) or the kernel's (SLAAC):
+			// not the node's configuration.
+			note := ""
+			if slices.Contains(i.GetOtherAddresses(), a) {
+				note = " (not configured)"
+			}
+			fmt.Printf("  %-12s   %s%s\n", "", a, note)
 		}
 		if l := i.GetDhcp(); l != nil {
 			// No expiry: an older node's lease, the kernel's at boot.
@@ -237,7 +244,11 @@ func printNetworkStatus(st *janusv1alpha1.NetworkStatusResponse) {
 		if r.GetGateway() != "" {
 			via = " via " + r.GetGateway()
 		}
-		fmt.Printf("  %s%s dev %s metric %d\n", r.GetDestination(), via, r.GetInterface(), r.GetMetric())
+		proto := ""
+		if p := r.GetProtocol(); p != "" {
+			proto = " proto " + p
+		}
+		fmt.Printf("  %s%s dev %s metric %d%s\n", r.GetDestination(), via, r.GetInterface(), r.GetMetric(), proto)
 	}
 	fmt.Printf("\ndns: %s", strings.Join(st.GetDnsServers(), " "))
 	if len(st.GetDnsSearch()) > 0 {
