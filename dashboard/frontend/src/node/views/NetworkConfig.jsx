@@ -5,6 +5,7 @@ import { hunks, lineDiff } from '../../shared/diff.js'
 import { dateTime, duration } from '../format.js'
 import { usePoll } from '../hooks.jsx'
 import { useMay } from '../may.js'
+import { interfacesFromStatus } from '../network.js'
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 
 // The node's own network configuration: hostname, interfaces (physical,
@@ -295,7 +296,15 @@ function StatusPanel({ status }) {
                   <td>{status.managed && (i.kind === 'physical' || i.kind === 'vlan' || i.kind === 'dummy') ? modeLabel(i.mode) : <span className="muted">-</span>}</td>
                   <td className="mono small">
                     {i.addresses?.map((a) => (
-                      <div key={a}>{a}</div>
+                      <div key={a}>
+                        {a}
+                        {i.other_addresses?.includes(a) && (
+                          <span className="muted" title="Not from the node's network configuration: another program's (a keepalived virtual address) or the kernel's (SLAAC)">
+                            {' '}
+                            · not configured
+                          </span>
+                        )}
+                      </div>
                     ))}
                     {i.dhcp && (
                       <div className="muted" title={Number(i.dhcp.expires_unix) > 0 ? 'Renewed by the node' : 'Obtained by the kernel at boot, never renewed'}>
@@ -473,30 +482,7 @@ function Editor({ loaded, status, onApplied, onResult, canApply }) {
         { name: '', mac: '', isVlan, isDummy, vlanParent: physical[0]?.name || '', vlanId: '', mode: isVlan ? 'ADDRESSING_MODE_STATIC' : 'ADDRESSING_MODE_STATIC', addresses: '', gateway: '', gateway6: '', mtu: '', metric: '' },
       ],
     }))
-  const fromCurrent = () =>
-    setDraft((d) => ({
-      ...d,
-      interfaces: [...physical, ...(status.interfaces || []).filter((i) => i.kind === 'vlan' || i.kind === 'dummy')].map((i) => ({
-        name: i.name,
-        mac: i.kind === 'physical' ? i.mac : '',
-        isVlan: i.kind === 'vlan',
-        isDummy: i.kind === 'dummy',
-        vlanParent: i.vlan_parent || '',
-        vlanId: i.vlan_id ? String(i.vlan_id) : '',
-        mode: i.dhcp
-          ? 'ADDRESSING_MODE_DHCP'
-          : (i.up || i.kind === 'dummy') && (i.addresses || []).some((a) => !a.startsWith('fe80'))
-            ? 'ADDRESSING_MODE_STATIC'
-            : i.up || i.kind === 'dummy' // a dummy is never disabled: static or none
-              ? 'ADDRESSING_MODE_NONE'
-              : 'ADDRESSING_MODE_DISABLED',
-        addresses: i.dhcp ? '' : (i.addresses || []).filter((a) => !a.startsWith('fe80')).join('\n'),
-        gateway: '',
-        gateway6: '',
-        mtu: '',
-        metric: '',
-      })),
-    }))
+  const fromCurrent = () => setDraft((d) => ({ ...d, interfaces: interfacesFromStatus(status) }))
 
   const apply = async (cfg, title) => {
     const d = hunks(lineDiff(current, pretty(cfg)))
