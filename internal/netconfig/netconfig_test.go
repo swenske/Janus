@@ -170,6 +170,20 @@ func TestSaveLoad(t *testing.T) {
 	if _, _, err := Load(); err == nil {
 		t.Error("a corrupt stored configuration loaded")
 	}
+
+	// What a newer janusd saved: what this one doesn't know is left out,
+	// the rest read - where a user's document with it is refused.
+	newer := `{"hostname": "lb1", "interfaces": [{"name": "eth0", "mode": "ADDRESSING_MODE_BOND", "bond": {"members": ["eth1"]}}], "newer": true}`
+	if err := os.WriteFile(filepath.Join(Dir, FileName), []byte(newer), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err = Load()
+	if err != nil || got.GetHostname() != "lb1" || len(got.GetInterfaces()) != 1 || got.GetInterfaces()[0].GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+		t.Errorf("a newer janusd's configuration: %v, %v", got, err)
+	}
+	if _, err := Parse([]byte(newer)); err == nil {
+		t.Error("a user's configuration with fields Janus doesn't know parsed")
+	}
 }
 
 func TestEffective(t *testing.T) {

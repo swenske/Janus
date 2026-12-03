@@ -4253,7 +4253,6 @@ net/core/dev_api.c
 net/core/dev_ioctl.c
 net/core/devmem.h
 net/core/dst.c
-net/core/dst_cache.c
 net/core/failover.c
 net/core/fib_notifier.c
 net/core/fib_rules.c
@@ -4263,7 +4262,6 @@ net/core/flow_offload.c
 net/core/gen_estimator.c
 net/core/gen_stats.c
 net/core/gro.c
-net/core/gro_cells.c
 net/core/gso.c
 net/core/hotdata.c
 net/core/link_watch.c
@@ -4366,7 +4364,6 @@ net/ipv4/ip_input.c
 net/ipv4/ip_options.c
 net/ipv4/ip_output.c
 net/ipv4/ip_sockglue.c
-net/ipv4/ip_tunnel.c
 net/ipv4/ip_tunnel_core.c
 net/ipv4/ipconfig.c
 net/ipv4/metrics.c
@@ -4405,7 +4402,6 @@ net/ipv4/tcp_recovery.c
 net/ipv4/tcp_sigpool.c
 net/ipv4/tcp_timer.c
 net/ipv4/tcp_ulp.c
-net/ipv4/tunnel4.c
 net/ipv4/udp.c
 net/ipv4/udp_impl.h
 net/ipv4/udp_offload.c
@@ -4458,7 +4454,6 @@ net/ipv6/reassembly.c
 net/ipv6/route.c
 net/ipv6/rpl.c
 net/ipv6/seg6.c
-net/ipv6/sit.c
 net/ipv6/syncookies.c
 net/ipv6/sysctl_net_ipv6.c
 net/ipv6/tcp_ipv6.c

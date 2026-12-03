@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { getJSON, postJSON } from '../api.js'
 import { hunks, lineDiff } from '../../shared/diff.js'
 import { dateTime, duration } from '../format.js'
-import { usePoll } from '../hooks.jsx'
+import { useNodeStatus, usePoll } from '../hooks.jsx'
 import { useMay } from '../may.js'
 import { interfacesFromStatus } from '../network.js'
+import { knows } from '../settings.js'
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 
 // The node's own network configuration: hostname, interfaces (physical,
@@ -474,6 +475,9 @@ function Editor({ loaded, status, onApplied, onResult, canApply }) {
     setMode(m)
   }
   const update = (i, v) => setDraft((d) => ({ ...d, interfaces: d.interfaces.map((x, j) => (j === i ? v : x)) }))
+  // An option the node's release doesn't know isn't offered (#771).
+  const { overview } = useNodeStatus()
+  const dummyKnown = knows(overview.data?.settings, 'network', 'interfaces.dummy')
   const add = (isVlan, isDummy = false) =>
     setDraft((d) => ({
       ...d,
@@ -575,7 +579,12 @@ function Editor({ loaded, status, onApplied, onResult, canApply }) {
               <button className="small" onClick={() => add(true)}>
                 <Plus size={14} /> VLAN
               </button>
-              <button className="small" onClick={() => add(false, true)} title="An interface of the node's own, for a BGP anycast address">
+              <button
+                className="small"
+                onClick={() => add(false, true)}
+                disabled={!dummyKnown}
+                title={dummyKnown ? "An interface of the node's own, for a BGP anycast address" : "This node's release doesn't know dummy interfaces - update it first"}
+              >
                 <Plus size={14} /> Dummy
               </button>
             </div>

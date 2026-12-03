@@ -55,7 +55,11 @@ in this exact format.
   mode only, no `gateway`, no `mac`; as many as needed. Single addresses
   only (`/32`, `/128`): a wider prefix would give the dummy a route to
   that whole network, where nothing answers. amd64 nodes only for now:
-  the Raspberry Pi's kernel has no dummy driver yet.
+  the Raspberry Pi's kernel has no dummy driver yet. Since v2026.12.02-2:
+  a node running an older release is refused one (`this node runs Janus
+  v2026.12.02, which doesn't know the network configuration:
+  interfaces.dummy - update it first`), and a node using one doesn't go
+  back to such a release ([going back](guide/updates.md#a-setting-the-release-doesnt-know)).
 - **`mode`**:
   - `ADDRESSING_MODE_DHCP` (the default) - an address from a DHCP
     server, renewed for as long as the node runs ([DHCP](#dhcp-is-the-kernels-for-now)).

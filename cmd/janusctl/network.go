@@ -15,11 +15,31 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/netconfig"
+	"github.com/swenske/Janus/internal/settingscompat"
 )
+
+// nodeMisses says what of document doc in m the node doesn't know (its
+// Version: the settings it reads, else its release's history), "" when it
+// knows it all or can't be asked - the call that follows then says. gRPC
+// would drop such an option and the node apply the rest without it.
+func nodeMisses(sys janusv1alpha1.SystemServiceClient, doc string, m proto.Message) string {
+	c, cancel := ctx()
+	defer cancel()
+	v, err := sys.Version(c, &emptypb.Empty{})
+	if err != nil {
+		return ""
+	}
+	missing := settingscompat.NodeMisses(v.GetVersion(), v.GetSettings(), map[string][]string{doc: settingscompat.ProtoUsed(m.ProtoReflect())})
+	if missing == nil {
+		return ""
+	}
+	return settingscompat.NodeRefusal(v.GetVersion(), missing)
+}
 
 // redialer opens a connection to another endpoint of the same node, with
 // the same credentials - network apply confirms over the node's new
@@ -54,7 +74,7 @@ func runNetwork(conn *grpc.ClientConn, endpoint string, redial redialer, args []
 		os.Stdout.Write(data)
 		fmt.Println()
 	case "apply":
-		runNetworkApply(client, endpoint, redial, args[1:])
+		runNetworkApply(client, janusv1alpha1.NewSystemServiceClient(conn), endpoint, redial, args[1:])
 	case "confirm":
 		c, cancel := ctx()
 		defer cancel()
@@ -78,7 +98,7 @@ func runNetwork(conn *grpc.ClientConn, endpoint string, redial redialer, args []
 	}
 }
 
-func runNetworkApply(client janusv1alpha1.NetworkServiceClient, endpoint string, redial redialer, args []string) {
+func runNetworkApply(client janusv1alpha1.NetworkServiceClient, sys janusv1alpha1.SystemServiceClient, endpoint string, redial redialer, args []string) {
 	fs := flag.NewFlagSet("network apply", flag.ExitOnError)
 	timeout := fs.Duration("timeout", netconfig.DefaultConfirmTimeout, "how long the node waits for the confirmation before reverting (5s-5m)")
 	noConfirm := fs.Bool("no-confirm", false, "apply only - confirm yourself with `janusctl network confirm`, over an address the new configuration keeps, before the timeout")
@@ -97,6 +117,9 @@ func runNetworkApply(client janusv1alpha1.NetworkServiceClient, endpoint string,
 	check("read the configuration", err)
 	cfg, err := netconfig.Parse(data)
 	check("configuration", err)
+	if msg := nodeMisses(sys, "network", cfg); msg != "" {
+		log.Fatalf("configuration: %s", msg)
+	}
 
 	c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

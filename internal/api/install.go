@@ -25,6 +25,7 @@ import (
 	"github.com/swenske/Janus/internal/logvol"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/pki"
+	"github.com/swenske/Janus/internal/settingscompat"
 	"github.com/swenske/Janus/internal/verity"
 )
 
@@ -172,7 +173,7 @@ func (l *Lifecycle) Install(req *janusv1alpha1.InstallRequest, stream janusv1alp
 		return err
 	}
 	// Its kernel must drive the machine the disk will boot.
-	image, _ := readSlotImage(squashfsPath)
+	image, imageErr := readSlotImage(squashfsPath)
 	hardware, err := l.checkHardware(req.GetSource(), image, diskPath)
 	if err != nil {
 		return err
@@ -180,6 +181,20 @@ func (l *Lifecycle) Install(req *janusv1alpha1.InstallRequest, stream janusv1alp
 	if hardware != "" {
 		if err := send("verifying", 0.13, "rootfs.squashfs: "+hardware); err != nil {
 			return err
+		}
+	}
+	// Its janusd must read the network configuration given, written
+	// onto the new STATE.
+	if nc := req.GetNetworkConfig(); nc != nil {
+		u := settingsUse{used: map[string][]string{"network": settingscompat.ProtoUsed(nc.ProtoReflect())}, whose: "network_config sets", act: "install it", acting: "installing it"}
+		note, err := checkSettings(u, image, imageErr, req.GetSource().GetAllowSettingsLoss())
+		if err != nil {
+			return status.Errorf(codes.FailedPrecondition, "rootfs.squashfs is %v", err)
+		}
+		if note != "" {
+			if err := send("verifying", 0.14, "rootfs.squashfs is "+note); err != nil {
+				return err
+			}
 		}
 	}
 

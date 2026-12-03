@@ -60,7 +60,7 @@ func Load() (cfg *janusv1alpha1.NetworkConfig, isDefault bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
-	cfg, err = Parse(data)
+	cfg, err = parse(data, protojson.UnmarshalOptions{DiscardUnknown: true})
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: %w", filepath.Join(Dir, FileName), err)
 	}
@@ -120,9 +120,18 @@ func Save(cfg *janusv1alpha1.NetworkConfig) error {
 // Parse reads the JSON form of a NetworkConfig (protojson field names,
 // either snake_case or lowerCamelCase) and validates it. Unknown fields
 // are errors, so a typo isn't silently ignored.
+//
+// Load reads what janusd saved leniently instead: what a newer janusd
+// saved, read after a rollback, leaves out what it doesn't know rather
+// than the whole configuration - a rollback refuses to go back below an
+// option the node uses anyway (internal/settingscompat), unless told to.
 func Parse(data []byte) (*janusv1alpha1.NetworkConfig, error) {
+	return parse(data, protojson.UnmarshalOptions{})
+}
+
+func parse(data []byte, opts protojson.UnmarshalOptions) (*janusv1alpha1.NetworkConfig, error) {
 	cfg := &janusv1alpha1.NetworkConfig{}
-	if err := protojson.Unmarshal(data, cfg); err != nil {
+	if err := opts.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parse network configuration: %w", err)
 	}
 	if err := Validate(cfg); err != nil {

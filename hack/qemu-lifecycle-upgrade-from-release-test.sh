@@ -16,7 +16,13 @@
 #      default), confirms itself healthy, still serves its configuration,
 #      has the same network configuration in effect (and no interface of
 #      its own) and still has its CA (no second first boot);
-#   3. Rollback brings the release back, its network configuration too.
+#   3. a setting the release doesn't know (#771) - a dummy interface,
+#      for a release before them (only then: PREV_RELEASE=v2026.12.01-3
+#      proves it): Rollback refuses to go back, and so does an update to
+#      the release's own bundle (from GitHub: the node needs the
+#      internet), each naming it; taken out, the configuration is the
+#      release's again;
+#   4. Rollback brings the release back, its network configuration too.
 #
 # Usage: hack/qemu-lifecycle-upgrade-from-release-test.sh <release> <bundle-dir> <janusctl-bin>
 # <bundle-dir> is image/release/assemble.sh's output for this tree's
@@ -217,6 +223,58 @@ fi
 grep -q '^auto$' <<< "$(ctl system cat /etc/janus/config/listen-default)" || fail "no listen-default marker on the updated node"
 echo "  ok: the exporter kept where it listened on $RELEASE (${OLD_EXPORTER#Exporter: })"
 network_kept "the updated node"
+
+# A setting the release doesn't know (#771): a dummy interface, which a
+# release before them can't read - it reads the network configuration
+# whole or not at all, and would come up on DHCP. Rollback refuses to go
+# back to it; so does an update to its own bundle, once it has written
+# the slot - which held that release already, so the rollback after goes
+# through. history.json says which releases know it.
+release_knows() { # $1: document, $2: key
+  python3 -c '
+import json, re, sys
+h, v, doc, key = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3], sys.argv[4]
+def order(s):
+    return tuple(int(x or 0) for x in re.match(r"^v(\d+)\.(\d+)\.(\d+)(?:-(\d+))?", s).groups())
+span = h["documents"].get(doc, {}).get(key)
+sys.exit(0 if span and order(span["since"]) <= order(v) and (not span.get("until") or order(v) < order(span["until"])) else 1)
+' "$ROOT/internal/settingscompat/history.json" "$RELEASE" "$1" "$2"
+}
+if release_knows network interfaces.dummy; then
+  echo "  skipped: $RELEASE knows dummy interfaces - nothing to refuse (PREV_RELEASE=v2026.12.01-3 proves it)"
+else
+  cat > "$WORKDIR/net-dummy.json" <<JSON
+{
+  "interfaces": [
+    {"name": "$IFACE", "mode": "ADDRESSING_MODE_STATIC", "addresses": ["10.0.2.15/24"], "gateway": "10.0.2.2"},
+    {"name": "anycast0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.0.2.100/32", "2001:db8:100::10/128"]}
+  ],
+  "dns": {"servers": ["10.0.2.3"]}
+}
+JSON
+  ctl network apply -timeout 30s "$WORKDIR/net-dummy.json" > /dev/null || fail "applying a dummy interface on the updated node"
+  grep -Eq '^  anycast0 +dummy ' <<< "$(ctl network status)" || fail "no dummy interface on the updated node: $(ctl network status)"
+  if out="$(ctl lifecycle rollback 2>&1)"; then fail "Rollback to $RELEASE went through with a dummy interface it doesn't know: $out"; fi
+  grep -qF "Rollback refused: slot A holds Janus $RELEASE, which doesn't know settings this node uses (the network configuration: interfaces.dummy): it would boot without them, and without the rest of the network configuration" <<< "$out" ||
+    fail "Rollback wasn't refused for the dummy interface: $out"
+  echo "  ok: Rollback to $RELEASE refused while a dummy interface is configured:"
+  tail -1 <<< "$out" | sed 's/^/      /'
+  SUM="$(python3 -c '
+import json, sys
+for a in json.load(open(sys.argv[1]))["assets"]:
+    if a["name"] == "rootfs.squashfs":
+        print(a["digest"].removeprefix("sha256:"))' "$WORKDIR/release.json")"
+  [ -n "$SUM" ] || fail "$RELEASE has no rootfs.squashfs with a digest"
+  if out="$(ctl lifecycle upgrade -sha256 "$SUM" "https://github.com/$REPO/releases/download/$RELEASE" 2>&1)"; then
+    fail "an update to $RELEASE's bundle went through with a dummy interface it doesn't know: $out"
+  fi
+  grep -qF "rootfs.squashfs is Janus $RELEASE, which doesn't know settings this node uses (the network configuration: interfaces.dummy)" <<< "$out" ||
+    fail "the update to $RELEASE's bundle wasn't refused for the dummy interface: $out"
+  echo "  ok: an update to $RELEASE's own bundle refused too, once written:"
+  tail -1 <<< "$out" | sed 's/^/      /'
+  ctl network apply -timeout 30s "$WORKDIR/net.json" > /dev/null || fail "taking the dummy interface out"
+  network_kept "the updated node, its dummy taken out"
+fi
 
 ctl lifecycle rollback | tail -2
 wait_boot 3 "$REBOOT_TIMEOUT_SECS"

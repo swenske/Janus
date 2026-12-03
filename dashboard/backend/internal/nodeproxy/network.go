@@ -20,6 +20,7 @@ import (
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/netconfig"
+	"github.com/swenske/Janus/internal/settingscompat"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
@@ -144,6 +145,13 @@ func registerNetworkRoutes(mux *http.ServeMux, node *store.Node, st *store.Store
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		// An option the node doesn't know: gRPC would drop it, and the
+		// node apply the rest as something else (a dummy interface read
+		// as a physical one it can't find).
+		if msg := nodeMisses(r.Context(), node, "network", cfg); msg != "" {
+			http.Error(w, msg, http.StatusConflict)
+			return
+		}
 		res, httpStatus, err := applyNetwork(r.Context(), node, cfg, req.ConfirmTimeoutSeconds)
 		if err != nil {
 			http.Error(w, err.Error(), httpStatus)
@@ -171,6 +179,27 @@ func registerNetworkRoutes(mux *http.ServeMux, node *store.Node, st *store.Store
 		}
 		writeJSONBody(w, http.StatusOK, res)
 	})
+}
+
+// nodeMisses says what of document doc in m the node doesn't know (its
+// Version: the settings it reads, else its release's history), "" when
+// it knows it all or can't be asked - the call that follows then says.
+func nodeMisses(ctx context.Context, node *store.Node, doc string, m proto.Message) string {
+	conn, err := dialNode(node)
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, unaryTimeout)
+	defer cancel()
+	v, err := janusv1alpha1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{})
+	if err != nil {
+		return ""
+	}
+	missing := settingscompat.NodeMisses(v.GetVersion(), v.GetSettings(), map[string][]string{doc: settingscompat.ProtoUsed(m.ProtoReflect())})
+	if missing == nil {
+		return ""
+	}
+	return settingscompat.NodeRefusal(v.GetVersion(), missing)
 }
 
 // applyNetwork puts cfg on trial on the node. The stream may break once
