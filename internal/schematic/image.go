@@ -26,6 +26,12 @@ type ImageInfo struct {
 	Kernel  ImageComponent `json:"kernel"`
 	// Console is where the image's console goes: "serial" or "screen".
 	Console string `json:"console,omitempty"`
+	// Settings is, by settings document a node keeps on STATE, the keys
+	// the image's janusd reads in it (internal/settingscompat): Rollback
+	// and Upgrade refuse to boot it on a node whose settings use one it
+	// doesn't know. Absent from older images: settingscompat keeps
+	// their history.
+	Settings map[string][]string `json:"settings,omitempty"`
 }
 
 // ImageComponent is a HAProxy branch or kernel track an image is built

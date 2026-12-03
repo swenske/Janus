@@ -56,6 +56,18 @@ refuses a release whose root filesystem doesn't fit. Such a node is
 replaced rather than repartitioned: recycled, or its state moved to a
 new node ([updating nodes](guide/updates.md#when-a-release-doesnt-fit)).
 
+STATE being both slots', the settings on it must suit both releases
+(#771): a release reads the documents it keeps there leniently - what a
+newer one wrote, it leaves out - and `internal/settingscompat` lists,
+from the types themselves, every option of every stored document. Each
+image carries what its janusd reads (`image.json`'s `settings`); for the
+releases before that, `history.json` (`hack/settingshistory`, from each
+release tag's protos). Rollback and Upgrade refuse a release that
+doesn't know an option the node uses unless told to; `Version` says
+what the node reads, so the Controller and janusctl never send it one
+it doesn't. A new option's zero value means what its absence did - an
+older release does without it.
+
 Only one slot is active at a time. `LifecycleService.Upgrade` writes the
 new image to the *inactive* slot, switches the ESP's default image,
 reboots, and watches the new slot's health; if it doesn't report healthy

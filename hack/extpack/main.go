@@ -62,6 +62,7 @@ import (
 
 	"github.com/swenske/Janus/internal/extensions"
 	"github.com/swenske/Janus/internal/schematic"
+	"github.com/swenske/Janus/internal/settingscompat/stored"
 	"github.com/swenske/Janus/internal/variants"
 )
 
@@ -598,6 +599,9 @@ func imageInfo(args []string) {
 		}
 		info.Kernel.Flavor, info.Kernel.Drivers = set.KernelFlavor, set.KernelDrivers
 	}
+	// What its janusd reads of the settings a node keeps: this
+	// checkout's, the one the image's janusd is built from.
+	info.Settings = stored.Self()
 	data, _ := json.MarshalIndent(info, "", "  ")
 	if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
 		log.Fatal(err)

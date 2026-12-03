@@ -1876,7 +1876,7 @@ Install, upgrade, roll back.
 Partition a blank disk and write a release (paths on the node).
 
 ```text
-janusctl lifecycle install [-sha256 HEX] [-controller-address HOST:PORT] [-controller-ca FILE] [-controller-fleet-root FILE] [-network-config FILE] [-fleet-root FILE] [-fleet-bundle FILE] [-registration-token TOKEN] [-logs-size-mb MIB] [-insecure-skip-signature-check] [-allow-unsupported-hardware] DISK BUNDLE_DIR
+janusctl lifecycle install [-sha256 HEX] [-controller-address HOST:PORT] [-controller-ca FILE] [-controller-fleet-root FILE] [-network-config FILE] [-fleet-root FILE] [-fleet-bundle FILE] [-registration-token TOKEN] [-logs-size-mb MIB] [-insecure-skip-signature-check] [-allow-unsupported-hardware] [-allow-settings-loss] DISK BUNDLE_DIR
 ```
 
 | Flag | |
@@ -1892,13 +1892,14 @@ janusctl lifecycle install [-sha256 HEX] [-controller-address HOST:PORT] [-contr
 | `-logs-size-mb MIB` | the LOGS partition's size (-1: none; default 5 % of the disk) |
 | `-insecure-skip-signature-check` | accept unsigned UKIs - development only |
 | `-allow-unsupported-hardware` | accept a kernel without a driver for the disk or a network interface |
+| `-allow-settings-loss` | accept a release that doesn't know a setting -network-config uses |
 
 #### janusctl lifecycle upgrade
 
 Write a release to the inactive slot and reboot into it.
 
 ```text
-janusctl lifecycle upgrade [-sha256 HEX] [-wait-for-health] [-health-timeout SECONDS] [-insecure-skip-signature-check] [-allow-schematic-change] [-allow-unsupported-hardware] [-kexec] BUNDLE_DIR|URL
+janusctl lifecycle upgrade [-sha256 HEX] [-wait-for-health] [-health-timeout SECONDS] [-insecure-skip-signature-check] [-allow-schematic-change] [-allow-unsupported-hardware] [-allow-settings-loss] [-kexec] BUNDLE_DIR|URL
 ```
 
 | Flag | |
@@ -1909,6 +1910,7 @@ janusctl lifecycle upgrade [-sha256 HEX] [-wait-for-health] [-health-timeout SEC
 | `-insecure-skip-signature-check` | accept unsigned UKIs - development only |
 | `-allow-schematic-change` | accept another image schematic |
 | `-allow-unsupported-hardware` | accept a kernel without a driver for the boot disk or a network interface |
+| `-allow-settings-loss` | accept a release that doesn't know a setting the node uses |
 | `-kexec` | reboot into the new slot without the firmware (seconds, not a POST) |
 
 #### janusctl lifecycle rollback
@@ -1916,8 +1918,12 @@ janusctl lifecycle upgrade [-sha256 HEX] [-wait-for-health] [-health-timeout SEC
 Boot the other slot.
 
 ```text
-janusctl lifecycle rollback
+janusctl lifecycle rollback [-allow-settings-loss]
 ```
+
+| Flag | |
+|---|---|
+| `-allow-settings-loss` | go back to a release that doesn't know a setting the node uses |
 
 #### janusctl lifecycle upload-release
 

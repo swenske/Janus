@@ -582,6 +582,12 @@ message VersionResponse {
   // 128 MiB slots - a disk keeps its slots for good. 0 when this boot
   // isn't from an A/B slot, or from a node that doesn't say.
   uint64 slot_bytes = 15;
+  // The settings this node's janusd reads, as "document:key" -
+  // "network:interfaces.dummy", "network:interfaces.mode=ADDRESSING_MODE_STATIC"
+  // (internal/settingscompat): what a client may set on it. Empty from a
+  // node before this field - its version then tells, from
+  // settingscompat's history.
+  repeated string settings = 16;
 }
 
 // SecureBoot: whether a node's firmware enforces UEFI Secure Boot - with

@@ -232,6 +232,41 @@ slot - the release it ran before, with the same configuration;
 against its kernel image first: one an update wrote part of and gave up
 on is refused.
 
+### A setting the release doesn't know
+
+Both slots share the node's settings - its network configuration, Let's
+Encrypt's, the exporters', the log forwarding, the kernel parameters.
+A release older than an option the node uses would boot without it: a
+[dummy interface](../network-configuration.md#interfaces), say, which
+came with v2026.12.02-2. Up to that release, the network configuration
+is even read whole or not at all: the node would come up on DHCP on
+every interface. So `lifecycle rollback` refuses a release that doesn't
+know a setting the node uses, and names it:
+
+```text
+Rollback: rpc error: code = FailedPrecondition desc = Rollback refused: slot A holds Janus v2026.12.02, which doesn't know settings this node uses (the network configuration: interfaces.dummy): it would boot without them, and without the rest of the network configuration - it reads it whole or not at all; remove them first, or go back all the same with allow_settings_loss (janusctl -allow-settings-loss)
+```
+
+Take the option out first - apply a configuration without it - then go
+back. `-allow-settings-loss` goes back all the same, for whoever knows
+what is lost. `lifecycle upgrade` to an older release checks the same
+once it has written the slot (`-allow-settings-loss` there too): the
+slot then holds that release, which `rollback` refuses as well.
+`lifecycle install -network-config` checks the release it writes the
+same way against the configuration given.
+
+Each image says which settings its janusd reads (`image.json`); for an
+image from before that, the node knows from the releases' history which
+options of its network configuration and Let's Encrypt settings each
+release read - the documents a release may drop whole. The releases that
+check it also read every stored setting leniently: an option they don't know
+is left out, the rest kept. The other way round, the Controller's pages
+offer only what the node's release knows (**Dummy** is greyed on an
+older node), and the Controller and `janusctl network apply` refuse to
+send one an option it doesn't know (`this node runs Janus v2026.12.02,
+which doesn't know the network configuration: interfaces.dummy - update
+it first`).
+
 ## When a release doesn't fit
 
 A disk keeps the slots it was installed with: 128 MiB each since the

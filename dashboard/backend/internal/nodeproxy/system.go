@@ -24,6 +24,7 @@ import (
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/pki"
+	"github.com/swenske/Janus/internal/settingscompat"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
@@ -62,6 +63,10 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			return nil, err
 		}
 		out := map[string]any{"hostname": h.GetHostname(), "version": v, "system": st}
+		// What the node reads of the settings it keeps - what its pages
+		// may offer: its own word, else its release's history; null
+		// when neither tells (internal/settingscompat).
+		out["settings"] = settingscompat.Known(v.GetVersion(), settingscompat.Unflatten(v.GetSettings()))
 		// The CPU is a nice-to-have on this page: without it, the rest
 		// is still worth showing.
 		if cpu, err := c.CPUInfo(ctx, empty); err == nil {

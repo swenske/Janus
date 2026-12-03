@@ -367,3 +367,13 @@ func EditableParams() []*Param {
 	}
 	return out
 }
+
+// EditableNames are the whitelist's names: what the saved file may set
+// (internal/settingscompat).
+func EditableNames() []string {
+	var out []string
+	for _, p := range EditableParams() {
+		out = append(out, p.Name)
+	}
+	return out
+}
