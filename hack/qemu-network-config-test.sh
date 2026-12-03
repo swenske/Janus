@@ -7,8 +7,8 @@
 #     DHCP interface renamed by MAC, a static address on a second NIC, a
 #     VLAN on a third, a dummy holding anycast addresses next to the DHCP
 #     interface (the dummy0 this -append's kernel makes deleted - the
-#     UKI's cmdline has dummy.numdummies=0), a hostname, and NTP
-#     over that VLAN;
+#     UKI's cmdline has dummy.numdummies=0) and no sit0 (no SIT driver
+#     in the kernel), a hostname, and NTP over that VLAN;
 #   - VLAN and NTP for real: the third NIC is a QEMU socket netdev wired
 #     to hack/vlan-ntp-responder.py, which answers ARP and NTP only for
 #     frames tagged with VLAN 100. The guest's clock starts in 2020 (no
@@ -188,6 +188,7 @@ check "dummy created next to the DHCP interface" '^  vip0 +dummy .*\(up\) static
 check "anycast IPv4 address on the dummy" '198\.51\.100\.10/32' "$st"
 check "anycast IPv6 address on the dummy" '2001:db8:51::10/128' "$st"
 check_not "the kernel's own dummy0 deleted" '^  dummy0 ' "$st"
+check_not "no SIT fallback device (the kernel has no IPV6_SIT)" '^  sit0 ' "$st"
 check "DNS from the lease" '^dns: 10\.0\.2\.3' "$st"
 # The kernel drops the synchronized status when its clocksource changes
 # (the TSC refined a second after boot) and janusd restores it within
