@@ -1294,6 +1294,13 @@ janusctl and Terraform don't see it.
   busy, a toast on success, the real error on failure.
 - Explain the non-obvious once, near the control (what a soft stop does,
   why a module shows "n/a"), not in a separate help page.
+- **An option the node's release doesn't know is greyed, and says why
+  in a line under it** - a tooltip alone is nothing on a touch screen,
+  and read-only mode greys things too: `knows()` decides,
+  `needs()` (`src/node/settings.js`) names the release it needs and the
+  one the node runs - **+ Dummy** on System › Network (#783). A new
+  option gated this way gets its release in `since` (its test checks it
+  against `internal/settingscompat/history.json`).
 
 ## Backend (dashboard/backend/internal/nodeproxy)
 

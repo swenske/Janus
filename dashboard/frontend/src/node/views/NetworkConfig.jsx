@@ -6,7 +6,7 @@ import { dateTime, duration } from '../format.js'
 import { useNodeStatus, usePoll } from '../hooks.jsx'
 import { useMay } from '../may.js'
 import { interfacesFromStatus } from '../network.js'
-import { knows } from '../settings.js'
+import { knows, needs } from '../settings.js'
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 
 // The node's own network configuration: hostname, interfaces (physical,
@@ -589,6 +589,11 @@ function Editor({ loaded, status, onApplied, onResult, canApply }) {
               </button>
             </div>
           </div>
+          {!dummyKnown && (
+            <p className="muted small" style={{ margin: 0 }}>
+              Dummy interfaces need {needs('network', 'interfaces.dummy', overview.data?.version?.version)}: <a href="#/system/update">update it</a> first.
+            </p>
+          )}
           {draft.interfaces.length === 0 ? (
             <p className="muted small" style={{ margin: 0 }}>
               None listed: DHCP - the first interface to get a lease keeps it. Once any is listed, exactly those are configured and other physical interfaces are left down (unless they carry a listed
