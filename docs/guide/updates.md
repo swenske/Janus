@@ -268,7 +268,8 @@ release read - the documents a release may drop whole. The releases that
 check it also read every stored setting leniently: an option they don't know
 is left out, the rest kept. The other way round, the Controller's pages
 offer only what the node's release knows (**Dummy** is greyed on an
-older node), and the Controller and `janusctl network apply` refuse to
+older node, a line under it naming the release it needs), and the
+Controller and `janusctl network apply` refuse to
 send one an option it doesn't know (`this node runs Janus v2026.12.02,
 which doesn't know the network configuration: interfaces.dummy - update
 it first`).
