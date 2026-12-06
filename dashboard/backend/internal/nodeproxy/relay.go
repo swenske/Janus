@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,19 +40,31 @@ type relayProgress struct {
 	Percent uint32 `json:"percent,omitempty"`
 }
 
-// relayHTTPClient fetches bundles; a var for tests. It follows a
-// redirect only to the same host, so a server can't bounce the fetch to
-// an internal address (security review 2026-11-05 #11).
-var relayHTTPClient = &http.Client{
-	CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 10 {
-			return fmt.Errorf("stopped after 10 redirects")
-		}
-		if req.URL.Host != via[0].URL.Host {
-			return fmt.Errorf("refusing a redirect to another host (%s)", req.URL.Host)
-		}
+// relayHTTPClient fetches bundles; a var for tests.
+var relayHTTPClient = &http.Client{CheckRedirect: relayRedirect}
+
+// releaseAssetHosts are the hosts a release's assets are served from: a
+// GitHub download (github.com/<repo>/releases/download/...) answers with
+// a redirect to the first, the image factory's for the default schematic
+// with one to github.com.
+var releaseAssetHosts = []string{"release-assets.githubusercontent.com", "objects.githubusercontent.com", "github.com"}
+
+// relayRedirect follows a redirect to the same host, or over https to
+// GitHub's release assets - never elsewhere, so a server can't bounce
+// the fetch to an internal address (security review 2026-11-05 #11,
+// JANUS-2026-014). Same-host only, it refused every release on GitHub:
+// their downloads all redirect to its asset host.
+func relayRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return fmt.Errorf("stopped after 10 redirects")
+	}
+	if req.URL.Host == via[0].URL.Host {
 		return nil
-	},
+	}
+	if req.URL.Scheme == "https" && req.URL.Port() == "" && slices.Contains(releaseAssetHosts, strings.ToLower(req.URL.Hostname())) {
+		return nil
+	}
+	return fmt.Errorf("refusing a redirect to another host (%s)", req.URL.Host)
 }
 
 // relayRequest is POST /api/lifecycle/upgrade-relay's body - the same as
@@ -161,10 +174,48 @@ func relayUpgrade(ctx context.Context, client janusv1alpha1.LifecycleServiceClie
 	out.send(relayProgress{Stage: "done", Message: last.GetMessage()})
 }
 
+// RelayUpgrade is the Controller-delivered update for the Controller's
+// own jobs - a machine's update, a cluster member's - when the node
+// can't download the bundle itself (CantFetch): the Controller downloads
+// the bundle at source's base URL, pushes it to node and has the node
+// install it from there, checking it as ever. It returns what the node
+// said last, as Upgrade.
+func RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+	base, err := url.Parse(strings.TrimRight(source.GetReference(), "/"))
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
+		return "", fmt.Errorf("%q isn't a bundle's http(s):// base URL", source.GetReference())
+	}
+	conn, err := dialNode(node)
+	if err != nil {
+		return "", err
+	}
+	return relayTo(ctx, janusv1alpha1.NewLifecycleServiceClient(conn), base.String(), source, mode)
+}
+
+// relayTo is RelayUpgrade on the node client talks to.
+func relayTo(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, base string, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+	var stagingDir, squashfsSHA string
+	for _, name := range relayFiles {
+		dir, sum, err := pushFile(ctx, client, base+"/"+name, name, name == "rootfs.squashfs", noProgress{})
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", name, err)
+		}
+		stagingDir = dir
+		if sum != "" {
+			squashfsSHA = sum
+		}
+	}
+	if want := strings.ToLower(strings.TrimSpace(source.GetSha256())); want != "" && want != squashfsSHA {
+		return "", fmt.Errorf("rootfs.squashfs's sha256 is %s, not %s - the bundle isn't the one expected", squashfsSHA, want)
+	}
+	staged := &janusv1alpha1.ImageSource{Reference: stagingDir, Sha256: squashfsSHA, InsecureSkipSignatureCheck: source.GetInsecureSkipSignatureCheck(), AllowSchematicChange: source.GetAllowSchematicChange()}
+	return upgradeFrom(ctx, client, staged, mode)
+}
+
 // pushFile downloads one bundle file and streams it to the node as it
 // arrives, reporting progress; with sum, it also returns the file's
 // sha256.
-func pushFile(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, src, name string, sum bool, out *progressWriter) (stagingDir, sha string, err error) {
+func pushFile(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, src, name string, sum bool, out progressSink) (stagingDir, sha string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
 	if err != nil {
 		return "", "", err
@@ -203,7 +254,7 @@ type progressReader struct {
 	n     int64
 	total int64
 	file  string
-	out   *progressWriter
+	out   progressSink
 	last  time.Time
 }
 
@@ -224,6 +275,15 @@ func (p *progressReader) report(final bool) {
 	}
 	p.out.send(relayProgress{Stage: "download", File: p.file, Bytes: p.n, Total: p.total})
 }
+
+// progressSink takes the relay's progress: a page's NDJSON answer, or
+// nothing (RelayUpgrade).
+type progressSink interface{ send(relayProgress) }
+
+// noProgress drops it.
+type noProgress struct{}
+
+func (noProgress) send(relayProgress) {}
 
 // progressWriter writes NDJSON lines, flushed at once.
 type progressWriter struct {

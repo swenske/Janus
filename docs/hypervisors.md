@@ -797,12 +797,29 @@ from its node and its hypervisor:
 
 So a change made on the node's page, with `janusctl` or on the hypervisor
 shows up on the card. It's in its history ("changed outside the
-Controller") and in Terraform's next plan.
+Controller") and in Terraform's next plan. A machine created with a
+given version follows the one its node runs - updated from its page,
+say: a recycle or a scale-out then clones the version it runs, not the
+one it was created with. One created with the newest release (no
+version given) stays so.
 
 The name isn't read back: a hostname changed on the node's page is shown
 beside it. A network change through the API or Terraform is merged into
 the node's own configuration: what only its page manages - VLANs, MTUs,
 search domains, route metrics - stays.
+
+**A version update through the API or Terraform** is the node's own
+[A/B update](guide/updates.md):
+- A release that doesn't know a setting the node uses - a [dummy
+  interface](network-configuration.md#interfaces) on a release from
+  before them - is refused at once (`409`), nothing downloaded nor
+  written: the node would otherwise write it into its other slot, the
+  one a rollback boots, before refusing it ([a setting the release
+  doesn't know](guide/updates.md#a-setting-the-release-doesnt-know)).
+- The node downloads the bundle itself. One that can't - a network with
+  no way out to the image factory - gets it from the Controller, which
+  downloads it and pushes it to the node, as its page's Update does
+  ("The Controller pushes it"); the machine's history says so.
 
 **Adding or removing `qemu-guest-agent` on Proxmox VE** turns the VM's
 guest agent option on or off too. Proxmox applies it only at a stop and

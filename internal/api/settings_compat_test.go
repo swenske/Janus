@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/internal/schematic"
 	"github.com/swenske/Janus/internal/settingscompat/stored"
@@ -66,5 +70,25 @@ func TestCheckSettings(t *testing.T) {
 	used = map[string][]string{"network": {"interfaces", "interfaces.name"}}
 	if note, err := checkSettings(nodeSettings(), &schematic.ImageInfo{Version: "v2026.10.01"}, nil, false); err != nil || note != "" {
 		t.Errorf("nothing new: %q, %v", note, err)
+	}
+}
+
+// Version says what the node's settings use (#782): what a client checks
+// a release against before asking for an update.
+func TestVersionReportsTheSettingsUsed(t *testing.T) {
+	defer func(f func() (map[string][]string, error)) { settingsUsed = f }(settingsUsed)
+	settingsUsed = func() (map[string][]string, error) {
+		return map[string][]string{"network": {"interfaces", "interfaces.dummy"}, "metrics": {"address"}}, errors.New("console.json: unreadable")
+	}
+	resp, err := (&System{}).Version(context.Background(), &emptypb.Empty{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := resp.GetSettingsUsed(), []string{"metrics:address", "network:interfaces", "network:interfaces.dummy"}; !slices.Equal(got, want) {
+		t.Errorf("settings_used = %v, want %v", got, want)
+	}
+	settingsUsed = func() (map[string][]string, error) { return map[string][]string{}, nil }
+	if resp, _ := (&System{}).Version(context.Background(), &emptypb.Empty{}); len(resp.GetSettingsUsed()) != 0 {
+		t.Errorf("none used: %v", resp.GetSettingsUsed())
 	}
 }

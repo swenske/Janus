@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,6 +40,13 @@ type fakeNodes struct {
 	upgrades   []*janusv1alpha1.ImageSource
 	modes      []janusv1alpha1.RebootMode
 	upgradeErr error
+	// cantFetch: Upgrade fails as a node that can't reach the bundle's
+	// server does; relays: what RelayUpgrade was asked, relayErr its
+	// failure. settingsUsed: what the node says its settings use.
+	cantFetch    bool
+	relays       []*janusv1alpha1.ImageSource
+	relayErr     error
+	settingsUsed map[string][]string
 	// What auto-scaling reads: the load - its CPUs and memory those of
 	// the fake virtual machine with followSize, as a node onlines what
 	// it's given -, HAProxy's configuration, the kernel parameters.
@@ -174,6 +182,26 @@ func (f *fakeNodes) Upgrade(_ context.Context, _ *store.Node, src *janusv1alpha1
 	if f.upgradeErr != nil {
 		return "", f.upgradeErr
 	}
+	if f.cantFetch {
+		// The node's own words (internal/api/lifecycle.go).
+		return "", fmt.Errorf("uki-b.efi: GET %s/uki-b.efi: dial tcp 192.0.2.7:443: connect: network is unreachable - 5 tries - if the node can't reach that server, have the Controller push the bundle to it (Update, \"The Controller pushes it\") or upload it (janusctl lifecycle upload-release)", src.Reference)
+	}
+	return f.install(src, mode)
+}
+
+// RelayUpgrade: the bundle pushed, the node installs it all the same.
+func (f *fakeNodes) RelayUpgrade(_ context.Context, _ *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.relays = append(f.relays, src)
+	if f.relayErr != nil {
+		return "", f.relayErr
+	}
+	return f.install(src, mode)
+}
+
+// install is the update, f locked.
+func (f *fakeNodes) install(src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
 	f.upgrades = append(f.upgrades, src)
 	f.modes = append(f.modes, mode)
 	// The bundle's version and schematic (ResolveBundle's URL), as the
@@ -198,7 +226,7 @@ func (f *fakeNodes) Upgrade(_ context.Context, _ *store.Node, src *janusv1alpha1
 func (f *fakeNodes) Info(context.Context, *store.Node) (*nodeproxy.NodeInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return &nodeproxy.NodeInfo{Version: f.version, Schematic: f.schematic, Extensions: f.extensions, HAProxy: f.haproxy, Kernel: f.kernel, SecureBoot: f.secureBoot}, nil
+	return &nodeproxy.NodeInfo{Version: f.version, Schematic: f.schematic, Extensions: f.extensions, HAProxy: f.haproxy, Kernel: f.kernel, SecureBoot: f.secureBoot, SettingsUsed: f.settingsUsed}, nil
 }
 
 func (f *fakeNodes) Network(context.Context, *store.Node) (*janusv1alpha1.NetworkConfig, error) {
@@ -838,4 +866,141 @@ func TestMachineExtensionRequirements(t *testing.T) {
 		t.Errorf("with bird: %d %s", code, out)
 	}
 	waitReady(t, a, m.ID)
+}
+
+// A release that would lose a setting the node uses is refused before
+// anything starts (#782): the node would otherwise write it into the
+// slot a rollback boots, or not get that far without a way out to the
+// image factory. What can't be told before the node has the release is
+// left to the node.
+func TestMachineUpdateRefusesALosingRelease(t *testing.T) {
+	a, fake := newTestApp(t)
+	m, f := readyMachine(t, a, addTrustedHypervisor(t, a), fake)
+	f.mu.Lock()
+	f.version = "v2026.12.03"
+	f.settingsUsed = map[string][]string{"network": {"interfaces", "interfaces.dummy", "interfaces.name"}}
+	f.mu.Unlock()
+	if err := a.runner.sync(context.Background(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	code, body := patch(t, a, m.ID, map[string]any{"version": "v2026.12.01-3"})
+	want := "Janus v2026.12.01-3 doesn't know settings this node uses (the network configuration: interfaces.dummy): it would boot without them, and without the rest of the network configuration - it reads it whole or not at all; remove them first - or update the node with janusctl lifecycle upgrade -allow-settings-loss"
+	if code != http.StatusConflict || !strings.Contains(body, want) {
+		t.Fatalf("PATCH: %d %s", code, body)
+	}
+	got, _ := a.machines.Get(m.ID)
+	if len(f.upgrades)+len(f.relays) > 0 || got.Phase != machines.PhaseReady || got.Error != "" || got.Spec.Version != "v2026.12.03" {
+		t.Errorf("touched: %d updates, phase %s, error %q, spec %s", len(f.upgrades)+len(f.relays), got.Phase, got.Error, got.Spec.Version)
+	}
+
+	// A release that knows it, one after the history (it says what it
+	// knows in its image only): the node's to check.
+	for _, v := range []string{"v2026.12.02-2", "v2027.01.05"} {
+		if code, body := patch(t, a, m.ID, map[string]any{"version": v}); code != http.StatusAccepted {
+			t.Fatalf("%s: %d %s", v, code, body)
+		}
+		if got := waitReady(t, a, m.ID); got.Error != "" || got.Version != v {
+			t.Fatalf("%s: error %q, runs %s", v, got.Error, got.Version)
+		}
+	}
+	// A node that doesn't say what it uses: the node's to check too.
+	f.mu.Lock()
+	f.settingsUsed = nil
+	f.mu.Unlock()
+	if code, body := patch(t, a, m.ID, map[string]any{"version": "v2026.12.01-3"}); code != http.StatusAccepted {
+		t.Fatalf("a node that doesn't say: %d %s", code, body)
+	}
+	waitReady(t, a, m.ID)
+}
+
+// A node that can't download the update - no way out to the image
+// factory - gets it pushed by the Controller (#782).
+func TestMachineUpdatePushesWhenTheNodeCantFetch(t *testing.T) {
+	a, fake := newTestApp(t)
+	m, f := readyMachine(t, a, addTrustedHypervisor(t, a), fake)
+	f.cantFetch = true
+	if code, body := patch(t, a, m.ID, map[string]any{"version": "v2026.10.29"}); code != http.StatusAccepted {
+		t.Fatalf("PATCH: %d %s", code, body)
+	}
+	got := waitReady(t, a, m.ID)
+	if got.Error != "" || got.Version != "v2026.10.29" || got.Spec.Version != "v2026.10.29" {
+		t.Fatalf("error %q, runs %s, spec %s", got.Error, got.Version, got.Spec.Version)
+	}
+	if len(f.relays) != 1 || !strings.HasPrefix(f.relays[0].GetReference(), "https://bundles/v2026.10.29/") || f.relays[0].GetSha256() == "" {
+		t.Fatalf("pushed: %v", f.relays)
+	}
+	said := false
+	for _, e := range got.Events {
+		if strings.Contains(e.Message, "the node can't download the update (uki-b.efi: GET https://bundles/v2026.10.29/") &&
+			strings.Contains(e.Message, "network is unreachable - 5 tries) - the Controller downloads it and pushes it to the node") {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("not said: %+v", got.Events)
+	}
+
+	// The push failing: the machine says so.
+	f.mu.Lock()
+	f.relayErr = errors.New("rootfs.squashfs: download: 404 Not Found")
+	f.mu.Unlock()
+	if code, body := patch(t, a, m.ID, map[string]any{"version": "v2026.10.30"}); code != http.StatusAccepted {
+		t.Fatalf("PATCH: %d %s", code, body)
+	}
+	if got := waitReady(t, a, m.ID); got.Error != "update failed: update: pushed by the Controller: rootfs.squashfs: download: 404 Not Found" || got.Version != "v2026.10.29" {
+		t.Errorf("error %q, runs %s", got.Error, got.Version)
+	}
+}
+
+// The spec's version follows the one the node runs (#784): updated from
+// its page or janusctl - or a failed update -, the record doesn't keep a
+// version nothing runs, which a recycle or a scale-out would clone.
+func TestMachineSyncFollowsTheVersion(t *testing.T) {
+	a, fake := newTestApp(t)
+	m, f := readyMachine(t, a, addTrustedHypervisor(t, a), fake)
+	setNode := func(v string) {
+		f.mu.Lock()
+		f.version = v
+		f.mu.Unlock()
+		if err := a.runner.syncAs(context.Background(), m.ID, outsideChange); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setNode("v2026.10.29")
+	got, _ := a.machines.Get(m.ID)
+	if got.Version != "v2026.10.29" || got.Spec.Version != "v2026.10.29" {
+		t.Errorf("updated from its page: runs %s, spec %s", got.Version, got.Spec.Version)
+	}
+	// A record from before: the version it runs, its spec the old one.
+	_, _ = a.machines.Update(m.ID, func(m *machines.Machine) error { m.Spec.Version = "v2026.10.02-4"; return nil })
+	setNode("v2026.10.29")
+	got, _ = a.machines.Get(m.ID)
+	if got.Spec.Version != "v2026.10.29" || !strings.Contains(got.Events[len(got.Events)-1].Message, "its version v2026.10.02-4 → v2026.10.29, the one it runs") {
+		t.Errorf("an old record: spec %s, last event %q", got.Spec.Version, got.Events[len(got.Events)-1].Message)
+	}
+	// A build that isn't a release isn't one to ask for.
+	setNode("v2026.10.29-3-g2f1eaeb3")
+	if got, _ := a.machines.Get(m.ID); got.Version != "v2026.10.29-3-g2f1eaeb3" || got.Spec.Version != "v2026.10.29" {
+		t.Errorf("a build: runs %s, spec %s", got.Version, got.Spec.Version)
+	}
+	// An empty spec - the newest release when it was made - stays so.
+	_, _ = a.machines.Update(m.ID, func(m *machines.Machine) error { m.Spec.Version = ""; return nil })
+	setNode("v2026.10.30")
+	if got, _ := a.machines.Get(m.ID); got.Version != "v2026.10.30" || got.Spec.Version != "" {
+		t.Errorf("an empty spec: runs %s, spec %q", got.Version, got.Spec.Version)
+	}
+
+	// A failed update leaves the version it runs, in both (the lab's
+	// v2026.12.03 campaign, finding 3).
+	_, _ = a.machines.Update(m.ID, func(m *machines.Machine) error { m.Spec.Version = "v2026.10.30"; return nil })
+	f.mu.Lock()
+	f.upgradeErr = errors.New("rootfs.squashfs is Janus v2026.10.02-4, which doesn't know settings this node uses")
+	f.mu.Unlock()
+	if code, body := patch(t, a, m.ID, map[string]any{"version": "v2026.10.02-4"}); code != http.StatusAccepted {
+		t.Fatalf("PATCH: %d %s", code, body)
+	}
+	if got := waitReady(t, a, m.ID); got.Error == "" || got.Version != "v2026.10.30" || got.Spec.Version != "v2026.10.30" {
+		t.Errorf("after a refused update: error %q, runs %s, spec %s", got.Error, got.Version, got.Spec.Version)
+	}
 }

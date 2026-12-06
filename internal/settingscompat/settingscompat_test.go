@@ -266,3 +266,36 @@ func TestNodeMisses(t *testing.T) {
 		t.Errorf("a node that can't be told = %v", m)
 	}
 }
+
+// Loss words what's lost; History.Loss tells it for a release the
+// history covers, and only then (#782).
+func TestLoss(t *testing.T) {
+	used := map[string][]string{"network": {"interfaces", "interfaces.dummy"}, "metrics": {"address"}}
+	known := Schema{"network": {"interfaces"}, "metrics": {"port"}}
+	strict := func(doc string) bool { return doc == "network" }
+	want := "settings this node uses (the Janus exporter's settings: address; the network configuration: interfaces.dummy): it would boot without them, and without the rest of the network configuration - it reads it whole or not at all"
+	if got := Loss(used, known, strict, "this node uses"); got != want {
+		t.Errorf("Loss:\n got %s\nwant %s", got, want)
+	}
+	if got := Loss(used, known, func(string) bool { return false }, "this node uses"); !strings.HasSuffix(got, "): it would boot without them") {
+		t.Errorf("lenient: %s", got)
+	}
+	if got := Loss(used, Schema{"network": {"interfaces", "interfaces.dummy"}, "metrics": {"address"}}, strict, "this node uses"); got != "" {
+		t.Errorf("nothing lost: %q", got)
+	}
+
+	h := TheHistory()
+	loss, ok := h.Loss(used, "v2026.12.02", "this node uses")
+	if !ok || loss != "settings this node uses (the network configuration: interfaces.dummy): it would boot without them, and without the rest of the network configuration - it reads it whole or not at all" {
+		t.Errorf("v2026.12.02: %q %v", loss, ok)
+	}
+	if loss, ok := h.Loss(used, "v2026.12.02-2", "this node uses"); !ok || loss != "" {
+		t.Errorf("v2026.12.02-2 knows dummy interfaces: %q %v", loss, ok)
+	}
+	// After the history, a build, not a release: can't be told here.
+	for _, v := range []string{"v2026.12.03", "v2027.01.05", "v2026.12.02-2-5-g2f1eaeb3", "dev", ""} {
+		if loss, ok := h.Loss(used, v, "this node uses"); ok || loss != "" {
+			t.Errorf("%q told: %q", v, loss)
+		}
+	}
+}

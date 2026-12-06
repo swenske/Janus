@@ -588,6 +588,14 @@ message VersionResponse {
   // node before this field - its version then tells, from
   // settingscompat's history.
   repeated string settings = 16;
+  // The settings this node's stored documents use, as "document:key"
+  // like settings: what a release must know for the node to boot it
+  // with them - what Rollback and Upgrade check. A client checks a
+  // release against it before asking for an update: the Controller
+  // refuses a machine's or a cluster's update to a release that would
+  // lose one. Empty from a node before this field, or one that uses
+  // none.
+  repeated string settings_used = 17;
 }
 
 // SecureBoot: whether a node's firmware enforces UEFI Secure Boot - with

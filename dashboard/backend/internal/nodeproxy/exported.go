@@ -15,6 +15,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/schematic"
+	"github.com/swenske/Janus/internal/settingscompat"
 )
 
 // Shutdown asks node to power off cleanly (it stops HAProxy first) -
@@ -102,7 +103,13 @@ func Upgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageS
 	if err != nil {
 		return "", err
 	}
-	stream, err := janusv1alpha1.NewLifecycleServiceClient(conn).Upgrade(ctx, &janusv1alpha1.UpgradeRequest{Source: source, WaitForHealth: true, RebootMode: mode})
+	return upgradeFrom(ctx, janusv1alpha1.NewLifecycleServiceClient(conn), source, mode)
+}
+
+// upgradeFrom has the node install the bundle at source, returning
+// what it said last - once it reboots.
+func upgradeFrom(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+	stream, err := client.Upgrade(ctx, &janusv1alpha1.UpgradeRequest{Source: source, WaitForHealth: true, RebootMode: mode})
 	if err != nil {
 		return "", errors.New(status.Convert(err).Message())
 	}
@@ -128,10 +135,21 @@ func Upgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageS
 	return said, nil
 }
 
-// NodeInfo is what node runs: its Janus version, image schematic and
-// that schematic's extensions, HAProxy branch and kernel track ("" for
-// the release's default), and what its firmware does with Secure Boot
-// (SecureBootName).
+// cantFetchHint is how a node's Upgrade ends the error of a bundle it
+// couldn't download (internal/api/lifecycle.go, since v2026.10.01-3).
+const cantFetchHint = " - if the node can't reach that server"
+
+// CantFetch reports whether err - Upgrade's - says the node couldn't
+// download the bundle from its URL, and why, the advice left out: the
+// Controller can push it then (RelayUpgrade).
+func CantFetch(err error) (why string, ok bool) {
+	if err == nil {
+		return "", false
+	}
+	why, _, ok = strings.Cut(err.Error(), cantFetchHint)
+	return why, ok
+}
+
 type NodeInfo struct {
 	Version    string
 	Schematic  string
@@ -139,6 +157,10 @@ type NodeInfo struct {
 	HAProxy    string
 	Kernel     string
 	SecureBoot string
+	// SettingsUsed is, by document, the settings the node's stored
+	// documents use (VersionResponse.settings_used): nil from a node
+	// that doesn't say.
+	SettingsUsed map[string][]string
 }
 
 // SecureBootName is a node's Secure Boot state as the Controller's API
@@ -165,7 +187,7 @@ func GetNodeInfo(ctx context.Context, node *store.Node) (*NodeInfo, error) {
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}
-	info := &NodeInfo{Version: v.GetVersion(), Schematic: v.GetSchematicId(), SecureBoot: SecureBootName(v.GetSecureBoot())}
+	info := &NodeInfo{Version: v.GetVersion(), Schematic: v.GetSchematicId(), SecureBoot: SecureBootName(v.GetSecureBoot()), SettingsUsed: settingscompat.Unflatten(v.GetSettingsUsed())}
 	if info.Schematic == "" {
 		info.Schematic = schematic.DefaultID()
 	}
