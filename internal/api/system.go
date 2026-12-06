@@ -33,6 +33,7 @@ import (
 	"github.com/swenske/Janus/internal/ring"
 	"github.com/swenske/Janus/internal/schematic"
 	"github.com/swenske/Janus/internal/secureboot"
+	"github.com/swenske/Janus/internal/settingscompat"
 	"github.com/swenske/Janus/internal/statexfer"
 	"github.com/swenske/Janus/internal/sysctl"
 )
@@ -117,6 +118,11 @@ func (s *System) Version(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Ve
 		Arch:          runtime.GOARCH,
 		SecureBoot:    secureBootState(secureboot.Current()),
 		Settings:      selfSettings(),
+	}
+	// What its settings use (what could be read: settingsUsed's error
+	// is Rollback's and Upgrade's to log).
+	if used, _ := settingsUsed(); len(used) > 0 {
+		resp.SettingsUsed = settingscompat.Schema(used).Flatten()
 	}
 	if s.Extensions != nil {
 		for _, m := range s.Extensions.Manifests() {

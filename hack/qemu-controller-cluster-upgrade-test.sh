@@ -18,6 +18,11 @@
 # service, the stick table entry kept, the journal complete - and no AVC
 # denial.
 #
+# QEMU_CCUPGRADE_NO_WAY_OUT=1: the nodes reach nothing outside (slirp's
+# restrict=on - the Controller still reaches them through hostfwd): they
+# can't fetch the bundle from GitHub, and the Controller pushes it to
+# each of them instead (#782), the journal saying so.
+#
 # Needs the internet (GitHub). Usage:
 #   hack/qemu-controller-cluster-upgrade-test.sh <from-release> <to-release> <dashboardd-bin> <janusctl-bin>
 set -euo pipefail
@@ -32,6 +37,7 @@ DASHBOARDD="${3:?$USAGE}"
 CTL_BIN="${4:?$USAGE}"
 REPO="${GITHUB_REPOSITORY:-swenske/Janus}"
 TIMEOUT="${QEMU_CCUPGRADE_TIMEOUT:-150}"
+NO_WAY_OUT="${QEMU_CCUPGRADE_NO_WAY_OUT:-}"
 BASE="${QEMU_CCUPGRADE_BASE_PORT:-$((19340 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 MCAST="${QEMU_CCUPGRADE_MCAST:-230.0.0.$((RANDOM % 200 + 20)):$((20000 + RANDOM % 20000))}"
 OVMF_CODE="${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}"
@@ -95,7 +101,7 @@ node() { # node INDEX: http on BASE+10*i, API on +1
     -drive if=pflash,format=raw,file="$WORKDIR/$i.vars" \
     -drive file="$WORKDIR/$i.img",format=raw,if=virtio \
     -nographic -display none -monitor none -m 1024M \
-    -netdev "user,id=net0,hostfwd=tcp::$((BASE + 10 * i))-:8080,hostfwd=tcp::$((BASE + 10 * i + 1))-:9505" \
+    -netdev "user,id=net0${NO_WAY_OUT:+,restrict=on},hostfwd=tcp::$((BASE + 10 * i))-:8080,hostfwd=tcp::$((BASE + 10 * i + 1))-:9505" \
     -device "virtio-net-pci,netdev=net0,mac=52:54:00:aa:03:0$i" \
     -netdev "socket,id=lan,mcast=$MCAST,localaddr=127.0.0.1" \
     -device "virtio-net-pci,netdev=lan,mac=52:54:00:bb:03:0$i" \
@@ -222,7 +228,7 @@ wait_for 1800 "the update" idle
 err="$(cluster_error)"
 [ -z "$err" ] || fail "the update: $err"
 journal="$(api GET "/api/clusters/$CID/journal?n=200" | python3 -c 'import json,sys; [print(e["message"]) for e in reversed(json.load(sys.stdin))]')"
-echo "$journal" | grep -E 'updat|drain|reboot|runs Janus|back in service|balancer' | sed 's/^/    /'
+echo "$journal" | grep -E 'updat|drain|reboot|runs Janus|back in service|balancer|download' | sed 's/^/    /'
 check "the order" "updating edge to Janus $TO, one at a time: lb-1, lb-2" "$journal"
 for i in $NODES; do
   check "lb-$i drained" "lb-$i drained" "$journal"
@@ -237,9 +243,15 @@ for i in $NODES; do
   wait_for 60 "lb-$i's peers up after the update" peers_up "$i" 1
 done
 check "the update's end" "edge runs Janus $TO: 2 member\(s\) updated, 0 already on it" "$journal"
+how="from GitHub's signed bundle"
+if [ -n "$NO_WAY_OUT" ]; then
+  pushed="$(grep -c "the node can't download the update (.*) - the Controller downloads it and pushes it to the node" <<<"$journal" || true)"
+  [ "$pushed" = 2 ] || fail "the Controller pushed the bundle to $pushed member(s), not 2"
+  how="from GitHub's signed bundle, pushed by the Controller - the nodes had no way out"
+fi
 view="$(api GET "/api/clusters/$CID")"
 check "the view says each member's release" "\"release\": ?\"$TO\"" "$view"
-echo "  ok: lb-1 then lb-2 updated by the Controller to $TO from GitHub's signed bundle - each drained, back on slot B, drained again until its tables were learnt ($FROM keeps no drain across a reboot), in service; the stick table entry kept"
+echo "  ok: lb-1 then lb-2 updated by the Controller to $TO $how - each drained, back on slot B, drained again until its tables were learnt ($FROM keeps no drain across a reboot), in service; the stick table entry kept"
 
 for i in $NODES; do
   if grep -a "avc:.*denied" "$WORKDIR/$i.log"; then fail "AVC denials on node $i"; fi

@@ -288,3 +288,33 @@ func Describe(missing map[string][]string, what func(doc string) string) string 
 	}
 	return strings.Join(parts, "; ")
 }
+
+// Loss says what a release that knows known would lose of the settings
+// used, for a person - "settings this node uses (the network
+// configuration: interfaces.dummy): it would boot without them, and
+// without the rest of the network configuration - it reads it whole or
+// not at all" -, whose saying whose they are ("this node uses") and
+// strict which documents the release reads whole or not at all. "" when
+// it knows them all.
+func Loss(used map[string][]string, known Schema, strict func(doc string) bool, whose string) string {
+	missing := Missing(used, known)
+	if len(missing) == 0 {
+		return ""
+	}
+	var whole []string
+	for doc := range missing {
+		if strict(doc) {
+			whole = append(whole, What(doc))
+		}
+	}
+	slices.Sort(whole)
+	consequence := "it would boot without them"
+	if len(whole) > 0 {
+		pronoun := "it"
+		if len(whole) > 1 {
+			pronoun = "each"
+		}
+		consequence = fmt.Sprintf("it would boot without them, and without the rest of %s - it reads %s whole or not at all", strings.Join(whole, " and "), pronoun)
+	}
+	return fmt.Sprintf("settings %s (%s): %s", whose, Describe(missing, What), consequence)
+}

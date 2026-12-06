@@ -2504,7 +2504,15 @@ type VersionResponse struct {
 	// (internal/settingscompat): what a client may set on it. Empty from a
 	// node before this field - its version then tells, from
 	// settingscompat's history.
-	Settings      []string `protobuf:"bytes,16,rep,name=settings,proto3" json:"settings,omitempty"`
+	Settings []string `protobuf:"bytes,16,rep,name=settings,proto3" json:"settings,omitempty"`
+	// The settings this node's stored documents use, as "document:key"
+	// like settings: what a release must know for the node to boot it
+	// with them - what Rollback and Upgrade check. A client checks a
+	// release against it before asking for an update: the Controller
+	// refuses a machine's or a cluster's update to a release that would
+	// lose one. Empty from a node before this field, or one that uses
+	// none.
+	SettingsUsed  []string `protobuf:"bytes,17,rep,name=settings_used,json=settingsUsed,proto3" json:"settings_used,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2647,6 +2655,13 @@ func (x *VersionResponse) GetSlotBytes() uint64 {
 func (x *VersionResponse) GetSettings() []string {
 	if x != nil {
 		return x.Settings
+	}
+	return nil
+}
+
+func (x *VersionResponse) GetSettingsUsed() []string {
+	if x != nil {
+		return x.SettingsUsed
 	}
 	return nil
 }
@@ -8476,7 +8491,7 @@ const file_janus_v1alpha1_system_proto_rawDesc = "" +
 	"is_default\x18\x02 \x01(\bR\tisDefault\x12\x1c\n" +
 	"\tlistening\x18\x03 \x01(\bR\tlistening\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12/\n" +
-	"\x13effective_addresses\x18\x05 \x03(\tR\x12effectiveAddresses\"\x8e\x05\n" +
+	"\x13effective_addresses\x18\x05 \x03(\tR\x12effectiveAddresses\"\xb3\x05\n" +
 	"\x0fVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x1d\n" +
 	"\n" +
@@ -8502,7 +8517,8 @@ const file_janus_v1alpha1_system_proto_rawDesc = "" +
 	"secureBoot\x12\x1d\n" +
 	"\n" +
 	"slot_bytes\x18\x0f \x01(\x04R\tslotBytes\x12\x1a\n" +
-	"\bsettings\x18\x10 \x03(\tR\bsettings\"\xe4\x01\n" +
+	"\bsettings\x18\x10 \x03(\tR\bsettings\x12#\n" +
+	"\rsettings_used\x18\x11 \x03(\tR\fsettingsUsed\"\xe4\x01\n" +
 	"\tSlotImage\x12\x12\n" +
 	"\x04slot\x18\x01 \x01(\tR\x04slot\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +

@@ -11,6 +11,7 @@ import (
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/schematic"
+	"github.com/swenske/Janus/internal/settingscompat"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/machines"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
@@ -261,6 +262,19 @@ func (a *app) planClusterUpgrade(ctx context.Context, c *clusters.Cluster, req c
 		}
 		p.members[m.Name] = mu
 	}
+	// A release that would lose settings a member uses is refused before
+	// any member is touched (#782): the node itself would refuse it only
+	// once its other slot - the one a rollback boots - holds it. A member
+	// that doesn't answer now is checked by itself.
+	for _, m := range order {
+		v, err := a.clusters.Nodes.Version(ctx, m)
+		if err != nil {
+			continue
+		}
+		if why := settingsRefusal(settingscompat.Unflatten(v.GetSettingsUsed()), v.GetVersion(), req.Version); why != "" {
+			return nil, &requestError{http.StatusConflict, m.Name + ": " + why}
+		}
+	}
 	// Healthy first: checked for the first member the update touches.
 	for _, m := range order {
 		v, err := a.clusters.Nodes.Version(ctx, m)
@@ -338,7 +352,13 @@ func (a *app) upgradeMemberNode(ctx context.Context, id string, m clusters.Membe
 	uctx, cancel := context.WithTimeout(ctx, upgradeTimeout)
 	defer cancel()
 	src := &janusv1alpha1.ImageSource{Reference: b.BaseURL, Sha256: b.SHA256, AllowSchematicChange: mu.change}
-	how, err := nodes.Upgrade(uctx, mu.node, src, mu.mode)
+	how, err := upgradeNode(uctx, mu.node, src, mu.mode, func(format string, args ...any) {
+		if mu.machineID != "" {
+			a.runner.logEvent(mu.machineID, format, args...)
+		} else {
+			a.clusters.Journal(id, actor, "upgrade", m.Name, 0, format, args...)
+		}
+	})
 	if err != nil {
 		return "", err
 	}

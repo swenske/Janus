@@ -16,6 +16,7 @@ import (
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/schematic"
+	"github.com/swenske/Janus/internal/settingscompat"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/autoscale"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
@@ -52,6 +53,9 @@ type nodeAPI interface {
 	// answers then - the store following it.
 	ApplyNetwork(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1alpha1.NetworkConfig, window time.Duration) error
 	Upgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error)
+	// RelayUpgrade: the same bundle downloaded by the Controller and
+	// pushed to the node, for a node that can't download it.
+	RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error)
 	Info(ctx context.Context, node *store.Node) (*nodeproxy.NodeInfo, error)
 	Network(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkConfig, error)
 	NetworkStatus(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkStatusResponse, error)
@@ -79,6 +83,10 @@ func (realNodeAPI) ApplyNetwork(ctx context.Context, node *store.Node, st *store
 
 func (realNodeAPI) Upgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
 	return nodeproxy.Upgrade(ctx, node, source, mode)
+}
+
+func (realNodeAPI) RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+	return nodeproxy.RelayUpgrade(ctx, node, source, mode)
 }
 
 func (realNodeAPI) Info(ctx context.Context, node *store.Node) (*nodeproxy.NodeInfo, error) {
@@ -611,6 +619,19 @@ func (a *app) handleMachineUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "the machine's node is gone")
 		return
 	}
+	if p.upgrade && p.version != m.Version {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		info, err := nodes.Info(ctx, node)
+		cancel()
+		// A node that doesn't answer now is checked by itself: Upgrade
+		// refuses the release all the same.
+		if err == nil {
+			if why := settingsRefusal(info.SettingsUsed, info.Version, p.version); why != "" {
+				writeError(w, http.StatusConflict, why)
+				return
+			}
+		}
+	}
 	if len(p.removed) > 0 || len(p.moved) > 0 {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		mac, err := controlMAC(ctx, node)
@@ -806,7 +827,7 @@ func (r *machineRunner) updateSteps(ctx context.Context, id string, p *updatePla
 		if p.next.UpdateRebootMode == "kexec" {
 			mode = janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC
 		}
-		how, err := nodes.Upgrade(uctx, node, src, mode)
+		how, err := upgradeNode(uctx, node, src, mode, func(format string, args ...any) { r.logEvent(id, format, args...) })
 		if err != nil {
 			return fmt.Errorf("update: %w", err)
 		}
@@ -823,7 +844,14 @@ func (r *machineRunner) updateSteps(ctx context.Context, id string, p *updatePla
 			// What it runs too, as waitNode saw it: the machine is ready
 			// with it (a Terraform apply reads it then), not only once the
 			// read-back after the job has run.
-			m.Spec.Version, m.Version, m.Schematic = p.next.Version, b.Version, b.Schematic
+			// A spec that names its version names this one (#784) -
+			// the version asked for, or the one it ran with another
+			// image; an empty one (the newest when it was created)
+			// stays so.
+			if p.next.Version != "" {
+				m.Spec.Version = b.Version
+			}
+			m.Version, m.Schematic = b.Version, b.Schematic
 			m.Log("the node runs Janus %s", b.Version)
 			return nil
 		}); err != nil {
@@ -831,6 +859,45 @@ func (r *machineRunner) updateSteps(ctx context.Context, id string, p *updatePla
 		}
 	}
 	return nil
+}
+
+// upgradeNode has node update itself from the bundle at src: the node
+// downloads it, and when it can't - a network with no way out to the
+// image factory - the Controller downloads it and pushes it to the node
+// (#782), as a node page's Update does when asked ("The Controller
+// pushes it"). say tells the machine's or the cluster's history.
+func upgradeNode(ctx context.Context, node *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode, say func(format string, args ...any)) (string, error) {
+	how, err := nodes.Upgrade(ctx, node, src, mode)
+	why, cant := nodeproxy.CantFetch(err)
+	if !cant {
+		return how, err
+	}
+	say("the node can't download the update (%s) - the Controller downloads it and pushes it to the node", why)
+	how, err = nodes.RelayUpgrade(ctx, node, src, mode)
+	if err != nil {
+		return "", fmt.Errorf("pushed by the Controller: %w", err)
+	}
+	return how, nil
+}
+
+// settingsRefusal says why release target would lose settings a node
+// running version uses (#782) - used being what the node says it uses -,
+// before the node is asked to update: it would write the release into
+// its other slot - the one a rollback would boot - and only then refuse
+// it, or not get that far when it can't download it. "" when nothing is
+// lost, or when that can't be told before the node has the release: a
+// node from before VersionResponse.settings_used, a release after
+// settingscompat's history (it says what it knows in its image only).
+// The node checks again in any case.
+func settingsRefusal(used map[string][]string, version, target string) string {
+	if len(used) == 0 || target == version {
+		return ""
+	}
+	loss, ok := settingscompat.TheHistory().Loss(used, target, "this node uses")
+	if !ok || loss == "" {
+		return ""
+	}
+	return fmt.Sprintf("Janus %s doesn't know %s; remove them first - or update the node with janusctl lifecycle upgrade -allow-settings-loss, knowing what it loses", target, loss)
 }
 
 // rebootWay says how updates reboot, for a machine's history.

@@ -42,10 +42,12 @@ type fakeMember struct {
 	// doesn't answer (rebooting); masters: its VRRP MASTER instances;
 	// learnAfter: ClusterStatus calls before learning is over.
 	version, slot string
-	boot          time.Time
-	down          bool
-	masters       []string
-	learnAfter    int
+	// settingsUsed: what its Version says its settings use.
+	settingsUsed []string
+	boot         time.Time
+	down         bool
+	masters      []string
+	learnAfter   int
 	// announceAfter: Announcing calls before it announces its routes;
 	// downFor: BootTime calls it doesn't answer (rebooting).
 	announceAfter, downFor int
@@ -123,7 +125,7 @@ func (f *clusterFake) Version(_ context.Context, m clusters.Member) (*janusv1alp
 	if fm.down {
 		return nil, errors.New("connection refused")
 	}
-	return &janusv1alpha1.VersionResponse{SchematicId: fm.schematic, Version: fm.version, ActiveSlot: fm.slot}, nil
+	return &janusv1alpha1.VersionResponse{SchematicId: fm.schematic, Version: fm.version, ActiveSlot: fm.slot, SettingsUsed: fm.settingsUsed}, nil
 }
 
 func (f *clusterFake) BootTime(_ context.Context, m clusters.Member) (time.Time, error) {

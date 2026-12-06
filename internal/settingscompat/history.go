@@ -129,6 +129,19 @@ func compare(a, b string) int {
 	return c
 }
 
+// Loss is Loss for release v as the history knows it: ok is false when
+// the history can't tell - v isn't a release, or comes after the
+// history: such a release says what it knows only in its image
+// (image.json), which a client asking for an update doesn't have yet.
+func (h *History) Loss(used map[string][]string, v, whose string) (loss string, ok bool) {
+	base, ok := baseRelease(v)
+	if !ok || base != v || len(h.Releases) == 0 || compare(v, h.Releases[len(h.Releases)-1]) > 0 {
+		return "", false
+	}
+	known, _ := h.At(v)
+	return Loss(used, known, func(doc string) bool { return h.Strict(doc, v) }, whose), true
+}
+
 // NodeMisses is, by document, the keys used that a node doesn't know -
 // version and declared being what its VersionResponse says (its version,
 // its settings); nil when it knows them all, or can't be told. What a

@@ -48,6 +48,16 @@ func (u *upgradeNodes) ResolveBundle(ctx context.Context, version string, sc *sc
 
 func (u *upgradeNodes) Upgrade(ctx context.Context, node *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
 	how, err := u.fakeNodes.Upgrade(ctx, node, src, mode)
+	return u.updated(node, how, err)
+}
+
+func (u *upgradeNodes) RelayUpgrade(ctx context.Context, node *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+	how, err := u.fakeNodes.RelayUpgrade(ctx, node, src, mode)
+	return u.updated(node, how, err)
+}
+
+// updated: the member node runs what the fake installed.
+func (u *upgradeNodes) updated(node *store.Node, how string, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
@@ -285,5 +295,55 @@ func TestMachineUpdateOfAClusterMember(t *testing.T) {
 	}
 	if !upgradeJournal(a, c.ID, "lb-1's machine lb-1 changed to Janus "+upgradeTo+": through the cluster's update") {
 		t.Error("not journaled")
+	}
+}
+
+// A release that would lose settings a member uses is refused before any
+// member is touched (#782); a member that doesn't say is left to itself.
+func TestClusterUpgradeRefusesALosingRelease(t *testing.T) {
+	a, f, c, _, u := clusterUpgradeApp(t)
+	f.mu.Lock()
+	f.nodes["lb-2"].settingsUsed = []string{"network:interfaces", "network:interfaces.dummy"}
+	f.mu.Unlock()
+	code, body := postUpgrade(t, a, c, map[string]any{"version": upgradeTo})
+	if code != http.StatusConflict || !strings.Contains(body, "lb-2: Janus "+upgradeTo+" doesn't know settings this node uses (the network configuration: interfaces.dummy)") {
+		t.Fatalf("POST: %d %s", code, body)
+	}
+	if len(u.upgraded) > 0 || a.clusters.isBusy(c.ID) {
+		t.Error("touched")
+	}
+	// After the history: the members' own check.
+	code, body = postUpgrade(t, a, c, map[string]any{"version": "v2027.01.05"})
+	if code != http.StatusAccepted {
+		t.Fatalf("a release after the history: %d %s", code, body)
+	}
+	a.clusters.wait()
+	a.runner.waitJobs()
+}
+
+// Members that can't download the update get it pushed by the Controller
+// (#782): the node's in the cluster's journal, the machine's in its own
+// history.
+func TestClusterUpgradePushesWhenAMemberCantFetch(t *testing.T) {
+	a, _, c, m, u := clusterUpgradeApp(t)
+	u.cantFetch = true
+	if code, body := postUpgrade(t, a, c, map[string]any{"version": upgradeTo}); code != http.StatusAccepted {
+		t.Fatalf("POST: %d %s", code, body)
+	}
+	a.clusters.wait()
+	a.runner.waitJobs()
+	if cur, _ := a.clusters.Store.Get(c.ID); cur.Error != "" {
+		t.Fatalf("the update: %s", cur.Error)
+	}
+	if len(u.upgraded) != 2 || len(u.relays) != 2 {
+		t.Fatalf("updated %v, %d pushed", u.upgraded, len(u.relays))
+	}
+	const words = "the node can't download the update (uki-b.efi: GET https://bundles/" + upgradeTo + "/"
+	if !upgradeJournal(a, c.ID, words) {
+		t.Error("lb-2's push not journaled")
+	}
+	got, _ := a.machines.Get(m.ID)
+	if ev := eventsOf(got); !strings.Contains(ev, words) || got.Version != upgradeTo {
+		t.Errorf("lb-1's machine: runs %s, history %s", got.Version, ev)
 	}
 }

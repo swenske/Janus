@@ -120,9 +120,22 @@ func (r *machineRunner) syncAs(ctx context.Context, id, label string) error {
 		note := func(format string, args ...any) { seen = append(seen, fmt.Sprintf(format, args...)) }
 		if info != nil {
 			updated := m.Version != info.Version || m.Schematic != info.Schematic
+			// A spec that names its version follows the one the node runs,
+			// as its extensions, HAProxy branch and kernel track do below
+			// (#784): updated from its page or janusctl, it would say the
+			// version it was created with - which a recycle or a scale-out
+			// would clone. An empty one (the newest release when it was
+			// made) stays so; a build that isn't a release isn't one to
+			// ask for.
+			follow := m.Spec.Version != "" && m.Spec.Image == nil && m.Spec.Version != info.Version && versionRe.MatchString(info.Version)
 			if m.Version != info.Version {
 				note("version %s → %s", or(m.Version, "?"), info.Version)
 				m.Version = info.Version
+			} else if follow {
+				note("its version %s → %s, the one it runs", m.Spec.Version, info.Version)
+			}
+			if follow {
+				m.Spec.Version = info.Version
 			}
 			if m.Schematic != info.Schematic {
 				m.Schematic = info.Schematic

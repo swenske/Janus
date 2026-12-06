@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"slices"
-	"strings"
 	"sync"
 
 	"github.com/swenske/Janus/internal/schematic"
@@ -71,31 +69,13 @@ func checkSettings(u settingsUse, image *schematic.ImageInfo, imageErr error, al
 		what, version = "Janus "+image.Version, image.Version
 		strict = func(doc string) bool { return h.Strict(doc, version) }
 	}
-	missing := settingscompat.Missing(used, known)
-	if len(missing) == 0 {
+	loss := settingscompat.Loss(used, known, strict, u.whose)
+	if loss == "" {
 		return "", nil
 	}
-	var whole []string
-	for doc := range missing {
-		if strict(doc) {
-			whole = append(whole, settingscompat.What(doc))
-		}
-	}
-	slices.Sort(whole)
-	consequence := "it would boot without them"
-	if len(whole) > 0 {
-		consequence = fmt.Sprintf("it would boot without them, and without the rest of %s - it reads %s whole or not at all", strings.Join(whole, " and "), pronoun(len(whole)))
-	}
-	msg := fmt.Sprintf("%s, which doesn't know settings %s (%s): %s", what, u.whose, settingscompat.Describe(missing, settingscompat.What), consequence)
+	msg := fmt.Sprintf("%s, which doesn't know %s", what, loss)
 	if allow {
 		return msg + " - " + u.acting + " all the same (allow_settings_loss)", nil
 	}
 	return "", fmt.Errorf("%s; remove them first, or %s all the same with allow_settings_loss (janusctl -allow-settings-loss)", msg, u.act)
-}
-
-func pronoun(n int) string {
-	if n > 1 {
-		return "each"
-	}
-	return "it"
 }

@@ -456,7 +456,10 @@ own [A/B update](updates.md):
    Its update is found while it still serves - the image factory's
    build waited for: what fails there leaves it in service, and the
    Controller's own requests never go through the traffic its drain
-   moves (a factory it reaches through the cluster's address).
+   moves (a factory it reaches through the cluster's address). A
+   release that doesn't know a setting a member uses is refused here
+   too ([a setting the release doesn't
+   know](updates.md#a-setting-the-release-doesnt-know)).
 2. The member is **drained**: the [balancer](#a-balancer-in-front) told
    first and its drain delay waited, then its virtual IPs and routes
    move to the others. It serves what still reaches it - but with a
@@ -466,7 +469,8 @@ own [A/B update](updates.md):
 3. Its node **updates itself**: the release's bundle - the image
    factory's for the member's image -, checked by the node, confirmed
    only once HAProxy is healthy on the new slot, reverted otherwise. It
-   reboots through the firmware, or kexec.
+   reboots through the firmware, or kexec. A node that can't download
+   the bundle gets it pushed by the Controller, the journal says so.
 4. The member is **back** when it runs the release on its other slot,
    janusd answers, HAProxy is healthy and its peers are connected -
    within 20 minutes. A drain holds across the reboot, so it comes back

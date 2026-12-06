@@ -261,6 +261,16 @@ slot then holds that release, which `rollback` refuses as well.
 `lifecycle install -network-config` checks the release it writes the
 same way against the configuration given.
 
+The Controller checks before it asks: a [machine's
+update](../hypervisors.md#changing-a-node) (its API, Terraform's
+`version`) or a [cluster's](clusters.md#updating-a-cluster) to a
+release that doesn't know a setting a node uses is refused at once
+(`409`, naming them), before anything is downloaded or written.
+It can tell for the releases up to v2026.12.02-2, from the same history;
+a later release says what it knows in its image only, and a node that
+doesn't say which settings it uses (`VersionResponse.settings_used`,
+older releases) is left to its own check.
+
 Each image says which settings its janusd reads (`image.json`); for an
 image from before that, the node knows from the releases' history which
 options of its network configuration and Let's Encrypt settings each
