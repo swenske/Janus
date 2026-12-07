@@ -15,6 +15,10 @@
 # password signs in); C, a pre-release, is offered apart - never as the
 # update - and installed only when confirmed as one; B -> C must roll back
 # by itself (C never says it started): B again, its .env and data back.
+# An older release's image (O) waits on the host, as every update left
+# the previous one behind (#798): A -> B must remove it - and nothing
+# else: A (the image it replaced), B, another repository's image - and
+# the rollback to B must remove nothing.
 #
 # Needs Docker and python3; pulls registry:2. KEEP=1
 # leaves everything running (to look at the page), its variables in
@@ -51,6 +55,7 @@ REPO=localhost:$REG_PORT/janus-controller
 A=v2026.10.01-50
 B=v2026.10.01-51
 C=v2026.10.01-52
+O=v2026.10.01-49
 
 # Driven with the Compose binary the image ships (the updater's own), not
 # whatever the host has.
@@ -91,7 +96,13 @@ docker rm "$id" >/dev/null
 mkdir -p "$WORK/broken"
 printf 'FROM %s\nENTRYPOINT ["/dashboardd", "-addr", "256.0.0.1:443"]\n' "$REPO:$C" > "$WORK/broken/Dockerfile"
 docker build -q -t "$REPO:$C" "$WORK/broken" >/dev/null
-for v in "$A" "$B" "$C"; do docker push -q "$REPO:$v" >/dev/null; done
+# O, an older release still on the host: an image of its own (A's
+# layers, another ID), named by its tag and, once pushed, its digest.
+mkdir -p "$WORK/older"
+printf 'FROM %s\nLABEL janus.test=older-release\n' "$REPO:$A" > "$WORK/older/Dockerfile"
+docker build -q -t "$REPO:$O" "$WORK/older" >/dev/null
+for v in "$A" "$B" "$C" "$O"; do docker push -q "$REPO:$v" >/dev/null; done
+docker pull -q busybox >/dev/null
 digest_of() { docker inspect --format '{{index .RepoDigests 0}}' "$REPO:$1" | sed 's/.*@//'; }
 B_IMAGE="$REPO:$B@$(digest_of "$B")"
 C_IMAGE="$REPO:$C@$(digest_of "$C")"
@@ -246,6 +257,12 @@ logs=$(compose logs --no-color janus-controller-updater 2>/dev/null)
 grep -q "given to user 65532:65532" <<<"$logs" || fail "the updater's log doesn't say it gave the data away"
 [ "$(field 'd["update_available"]' <<<"$S")" = False ] || fail "still offered an update: $S"
 echo "ok: $B runs, pinned to its digest; .env, data, identity and password kept"
+if docker image inspect "$REPO:$O" >/dev/null 2>&1; then fail "the older release's image ($O) is still on the host"; fi
+docker image inspect "$REPO:$A" >/dev/null 2>&1 || fail "the image the update replaced ($A) was removed"
+docker image inspect "$B_IMAGE" >/dev/null 2>&1 || fail "the new image was removed"
+docker image inspect busybox >/dev/null 2>&1 || fail "another repository's image was removed"
+grep -q "removed [0-9]* older image(s)" <<<"$logs" || fail "the updater's log doesn't say it removed the older image"
+echo "ok: the older release's image removed - not the replaced one, the new one or another repository's"
 
 echo "== $B -> $C (a pre-release, never starts)"
 publish_pre "$C" "$C_IMAGE"
@@ -271,6 +288,7 @@ grep -qx "JANUS_CONTROLLER_IMAGE=$B_IMAGE" "$WORK/.env" || fail ".env not restor
 [ "$(compose ps --format '{{.Image}}' janus-controller)" = "$B_IMAGE" ] || fail "running $(compose ps --format '{{.Image}}' janus-controller) after the rollback"
 [ "$(identity)" = "$IDENTITY" ] || fail "the TLS identity changed across the rollback"
 [ "$(field 'not d["update_available"] and d["prerelease"]["version"] == "'"$C"'"' <<<"$S")" = True ] || fail "after the rollback: $S"
+docker image inspect "$C_IMAGE" >/dev/null 2>&1 || fail "the rollback removed an image"
 echo "ok: $C rolled back by itself - $B, its .env and data are back"
 
 echo "PASS: the Controller updates itself, and rolls back"

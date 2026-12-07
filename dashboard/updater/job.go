@@ -134,7 +134,11 @@ func (u *updater) run() {
 
 	u.step("pull", "Pulling "+job.ToImage)
 	if out, err := u.composeLogged(ctx, 15*time.Minute, t, []string{u.cfg.Variable + "=" + job.ToImage}, "pull", t.Service); err != nil {
-		u.finish(updaterapi.JobFailed, fmt.Sprintf("Pulling %s failed: %s", job.ToImage, lastLines(out, 2)))
+		msg := fmt.Sprintf("Pulling %s failed: %s", job.ToImage, lastLines(out, 2))
+		if strings.Contains(out, "no space left on device") {
+			msg += " - the host's disk is full: docker image prune -a removes the images no container uses, older Controller images among them"
+		}
+		u.finish(updaterapi.JobFailed, msg)
 		return
 	}
 
@@ -191,7 +195,51 @@ func (u *updater) run() {
 		u.rollback(ctx, t, job, envData, envExisted, job.ToVersion+" stopped right after starting")
 		return
 	}
+	u.step("clean", "Removing older Controller images")
+	u.removeOlderImages(ctx, t)
 	u.finish(updaterapi.JobDone, "Updated to "+job.ToVersion)
+}
+
+// removeOlderImages removes, once an update succeeded, the Controller
+// repository's images no container uses - but the one the update
+// replaced, kept for a rollback by hand (backup/info.json names it).
+// Without it every update left the previous image behind for good, and
+// a Controller's host ran out of disk after six weeks of releases (#798). Only
+// the repository's own references are removed: an image also named
+// elsewhere stays. Nothing here fails the update - it is done.
+func (u *updater) removeOlderImages(ctx context.Context, t *target) {
+	if t.ImageID == "" {
+		u.logf("the previous image's ID isn't known - older images left as they are")
+		return
+	}
+	images, err := u.p.images(ctx)
+	if err != nil {
+		u.logf("listing the Controller's images: %v - older images left as they are", err)
+		return
+	}
+	var removed int
+	var freed int64
+	for _, img := range images {
+		if img.InUse || img.ID == t.ImageID {
+			continue
+		}
+		gone := true
+		for _, ref := range img.Refs {
+			if err := u.p.removeReference(ctx, ref); err != nil {
+				u.logf("removing %s: %v", ref, err)
+				gone = false
+				continue
+			}
+			u.logf("removed %s", ref)
+		}
+		if gone {
+			removed++
+			freed += img.Size
+		}
+	}
+	if removed > 0 {
+		u.logf("removed %d older image(s), %d MB", removed, (freed+(1<<20)-1)>>20)
+	}
 }
 
 // rollback puts the previous data, .env and image back.
