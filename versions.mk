@@ -15,10 +15,10 @@
 # sha256sums.asc (Kernel.org checksum autosigner,
 # B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1), which agree. Every track is
 # built with kernel/patches/ applied - its README says which and why.
-KERNEL_LONGTERM_VERSION := 6.18.66
-KERNEL_LONGTERM_SHA256  := ec20b4abccab56c0656ae93aa869d650b3436edb6a88cf557b66fb44911811a9
-KERNEL_STABLE_VERSION   := 7.3.7
-KERNEL_STABLE_SHA256    := c4cbb90c12f90d59e49320b9ab0b5e7b7de0c15dd56ede5bc0c81ba16b30e59d
+KERNEL_LONGTERM_VERSION := 6.18.67
+KERNEL_LONGTERM_SHA256  := 5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c
+KERNEL_STABLE_VERSION   := 7.3.8
+KERNEL_STABLE_SHA256    := 92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec
 
 # HAProxy, one pin per LTS branch an image can be built with (variants.mk,
 # haproxy.org). HAProxy doesn't sign its tarballs: sha256 as published by
