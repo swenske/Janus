@@ -171,7 +171,8 @@ wait_api "after the second kexec"
   || fail "the Secure Boot state ($KEXEC_STATE) wasn't looked up before both kexecs: $(grep -a 'kexec: the next reboot' "$LOG")"
 echo "  ok: a second kexec from the kexec'd kernel - the EFI runtime and the ESP survive a jump"
 # Both kexec'd kernels disregarded the INITRD table the EFI stub
-# installed at the first boot (kernel/patches/0001, #374): reading it,
+# installed at the first boot (#374, upstream 6863183e8b65 - Janus's
+# kernel/patches/0001 until 7.3.8 and 6.18.67 carried it): reading it,
 # a kexec'd kernel cleared 16 bytes of whatever had reused that memory -
 # its own text under the Secure Boot capable OVMF (7.2.10 oopsed in
 # tcp_parse_options). The firmware boots still list it as usable.

@@ -87,6 +87,17 @@ while read -r name latest <&3; do
     # shellcheck disable=SC2086
     make $targets KERNEL_TRACK="$track" >"$WORK/kernel.log" 2>&1 || {
       tail -20 "$WORK/kernel.log"
+      # A patch of Janus's this release already carries (or no longer
+      # takes): kernel/patches/README.md - drop or rebase it by hand, in
+      # one pull request with every track it concerns.
+      if grep -q "previously applied" "$WORK/kernel.log"; then
+        # shellcheck disable=SC2016 # Markdown's backticks
+        not_proposed "$name" "$latest" 'a patch in `kernel/patches/` is already in this release: drop it (kernel/patches/README.md)'; continue
+      fi
+      if grep -q "FAILED at" "$WORK/kernel.log"; then
+        # shellcheck disable=SC2016 # Markdown's backticks
+        not_proposed "$name" "$latest" 'a patch in `kernel/patches/` no longer applies: rebase or drop it (kernel/patches/README.md)'; continue
+      fi
       not_proposed "$name" "$latest" "make $targets failed"; continue
     }
     if ! git diff --quiet -- kernel/configs/; then
