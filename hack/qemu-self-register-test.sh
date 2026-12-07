@@ -249,7 +249,7 @@ INSTALL_OUT="$(sudo "$CTL" "${NATIVE_CTL_ARGS[@]}" lifecycle install -insecure-s
   -controller-address "${QEMU_HOST_GATEWAY}:${DASHBOARD_REGISTER_PORT}" -controller-ca "$CONTROLLER_CA" "${FLEET_ARGS[@]}" "${ENROLL_ARGS[@]}" \
   "$BLANK_DISK" "$BUNDLE")"
 echo "$INSTALL_OUT"
-if ! echo "$INSTALL_OUT" | grep -qi '\[done '; then
+if ! grep -qi '\[done ' <<<"$INSTALL_OUT"; then
   echo "Self-register test FAILED: Install never reached the 'done' stage" >&2
   exit 1
 fi

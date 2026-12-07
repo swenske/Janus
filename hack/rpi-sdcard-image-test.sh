@@ -34,7 +34,7 @@ fail() { echo "rpi-sdcard-image-test FAILED: $1" >&2; exit 1; }
 PARTS="$(sgdisk -p "$DISK")"
 echo "$PARTS"
 for name in FIRMWARE BOOT-A-DATA BOOT-A-HASH BOOT-B-DATA BOOT-B-HASH STATE; do
-  echo "$PARTS" | grep -q "$name" || fail "partition '$name' missing from the partition table"
+  grep -q "$name" <<<"$PARTS" || fail "partition '$name' missing from the partition table"
 done
 echo "Part 1 OK: real GPT with all six expected partitions present"
 
@@ -58,11 +58,11 @@ dd if="$DISK" of="$FW_IMG" bs=512 skip="$(( $(part_offset_bytes 1) / 512 ))" cou
 # which a first draft of this check matched against literally and
 # always failed on, even against a genuinely correct image.
 LISTING="$(mdir -i "$FW_IMG" -b -/ 2>&1)"
-echo "$LISTING" | grep -qi "/$FIRMWARE_MARKER$" || fail "firmware partition is missing $FIRMWARE_MARKER"
-echo "$LISTING" | grep -qi "/config.txt$" || fail "firmware partition is missing config.txt"
-echo "$LISTING" | grep -qi "/EFI/BOOT/BOOTAA64.EFI$" || fail "firmware partition is missing EFI/BOOT/BOOTAA64.EFI"
-echo "$LISTING" | grep -qi "/JANUS/UKI-A.EFI$" || fail "firmware partition is missing JANUS/UKI-A.EFI"
-echo "$LISTING" | grep -qi "/JANUS/UKI-B.EFI$" || fail "firmware partition is missing JANUS/UKI-B.EFI"
+grep -qi "/$FIRMWARE_MARKER$" <<<"$LISTING" || fail "firmware partition is missing $FIRMWARE_MARKER"
+grep -qi "/config.txt$" <<<"$LISTING" || fail "firmware partition is missing config.txt"
+grep -qi "/EFI/BOOT/BOOTAA64.EFI$" <<<"$LISTING" || fail "firmware partition is missing EFI/BOOT/BOOTAA64.EFI"
+grep -qi "/JANUS/UKI-A.EFI$" <<<"$LISTING" || fail "firmware partition is missing JANUS/UKI-A.EFI"
+grep -qi "/JANUS/UKI-B.EFI$" <<<"$LISTING" || fail "firmware partition is missing JANUS/UKI-B.EFI"
 echo "Part 2 OK: firmware partition is a real, readable FAT32 filesystem with the board firmware, our UKI, and both staged A/B slots"
 
 # Part 3: BOOT-A/BOOT-B data partitions start with a real squashfs

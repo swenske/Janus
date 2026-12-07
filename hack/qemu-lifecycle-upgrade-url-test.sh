@@ -256,11 +256,11 @@ for f in uki-b.efi rootfs.verity rootfs.squashfs; do
 done
 echo "  ok: each file's 504 asked again 5 s later, said on the update's stream"
 echo "$UPGRADE_OUT"
-if ! echo "$UPGRADE_OUT" | grep -qi "downloading"; then
+if ! grep -qi "downloading" <<<"$UPGRADE_OUT"; then
   echo "Upgrade URL test FAILED: janusctl lifecycle upgrade never reported a 'downloading' stage - did fetchBundleFile take the local-path branch instead of the URL one?" >&2
   exit 1
 fi
-if ! echo "$UPGRADE_OUT" | grep -qi "rebooting"; then
+if ! grep -qi "rebooting" <<<"$UPGRADE_OUT"; then
   echo "Upgrade URL test FAILED: janusctl lifecycle upgrade never reached the 'rebooting' stage" >&2
   exit 1
 fi

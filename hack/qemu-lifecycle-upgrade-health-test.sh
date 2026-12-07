@@ -261,7 +261,7 @@ CTL_ARGS=(-endpoint "127.0.0.1:${HOST_GRPC_PORT}" -ca "$WORKDIR/ca.crt" -cert "$
 GOOD_SHA256="$(cat "$GOOD_BUNDLE/rootfs.squashfs.sha256")"
 GOOD_OUT="$("$CTL" "${CTL_ARGS[@]}" lifecycle upgrade -insecure-skip-signature-check -wait-for-health -health-timeout "$HEALTH_TIMEOUT_SECS" -sha256 "$GOOD_SHA256" /etc/.state/upgrade-good)"
 echo "$GOOD_OUT"
-if ! echo "$GOOD_OUT" | grep -qi "rebooting"; then
+if ! grep -qi "rebooting" <<<"$GOOD_OUT"; then
   echo "Upgrade health test FAILED: the 'good' upgrade never reached the 'rebooting' stage" >&2
   exit 1
 fi
@@ -338,7 +338,7 @@ echo "Part 1b OK: janusd restarted after its exit, long after the update's confi
 BROKEN_SHA256="$(cat "$BROKEN_BUNDLE/rootfs.squashfs.sha256")"
 BROKEN_OUT="$("$CTL" "${CTL_ARGS[@]}" lifecycle upgrade -insecure-skip-signature-check -wait-for-health -health-timeout "$HEALTH_TIMEOUT_SECS" -sha256 "$BROKEN_SHA256" /etc/.state/upgrade-broken)"
 echo "$BROKEN_OUT"
-if ! echo "$BROKEN_OUT" | grep -qi "rebooting"; then
+if ! grep -qi "rebooting" <<<"$BROKEN_OUT"; then
   echo "Upgrade health test FAILED: the 'broken' upgrade never reached the 'rebooting' stage" >&2
   exit 1
 fi
@@ -381,7 +381,7 @@ echo "Part 2 OK: unhealthy upgrade auto-reverted to slot B (not a fixed fallback
 HAPROXY_BROKEN_SHA256="$(cat "$HAPROXY_BROKEN_BUNDLE/rootfs.squashfs.sha256")"
 HAPROXY_BROKEN_OUT="$("$CTL" "${CTL_ARGS[@]}" lifecycle upgrade -insecure-skip-signature-check -wait-for-health -health-timeout "$HEALTH_TIMEOUT_SECS" -sha256 "$HAPROXY_BROKEN_SHA256" /etc/.state/upgrade-haproxy-broken)"
 echo "$HAPROXY_BROKEN_OUT"
-if ! echo "$HAPROXY_BROKEN_OUT" | grep -qi "rebooting"; then
+if ! grep -qi "rebooting" <<<"$HAPROXY_BROKEN_OUT"; then
   echo "Upgrade health test FAILED: the 'haproxy-broken' upgrade never reached the 'rebooting' stage" >&2
   exit 1
 fi

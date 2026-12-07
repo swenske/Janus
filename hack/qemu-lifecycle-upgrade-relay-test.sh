@@ -173,7 +173,7 @@ CTL_ARGS=(-endpoint "127.0.0.1:${HOST_GRPC_PORT}" -ca "$WORKDIR/ca.crt" -cert "$
 UPLOAD_OUT="$("$CTL" "${CTL_ARGS[@]}" lifecycle upload-release "$V2_BUNDLE")"
 echo "$UPLOAD_OUT"
 for f in rootfs.squashfs rootfs.verity uki-a.efi uki-b.efi; do
-  echo "$UPLOAD_OUT" | grep -q "Uploaded $f" || { echo "Upgrade relay test FAILED: upload-release never reported uploading $f" >&2; exit 1; }
+  grep -q "Uploaded $f" <<<"$UPLOAD_OUT" || { echo "Upgrade relay test FAILED: upload-release never reported uploading $f" >&2; exit 1; }
 done
 STAGING_DIR="$(echo "$UPLOAD_OUT" | grep -o 'staged at [^ ]*' | awk '{print $3}')"
 [ -n "$STAGING_DIR" ] || { echo "Upgrade relay test FAILED: couldn't parse the staging directory out of upload-release's own output" >&2; exit 1; }
@@ -184,7 +184,7 @@ echo "Relay upload OK: v2 release bundle streamed to the live node's own staging
 V2_SHA256="$(cat "$V2_BUNDLE/rootfs.squashfs.sha256")"
 UPGRADE_OUT="$("$CTL" "${CTL_ARGS[@]}" lifecycle upgrade -insecure-skip-signature-check -sha256 "$V2_SHA256" "$STAGING_DIR")"
 echo "$UPGRADE_OUT"
-if ! echo "$UPGRADE_OUT" | grep -qi "rebooting"; then
+if ! grep -qi "rebooting" <<<"$UPGRADE_OUT"; then
   echo "Upgrade relay test FAILED: janusctl lifecycle upgrade never reached the 'rebooting' stage" >&2
   exit 1
 fi

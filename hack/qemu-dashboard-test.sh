@@ -256,7 +256,7 @@ fi
 # --- the main SPA (dashboard/frontend, go:embed'd) must actually be
 # served, not just the REST API ---
 MAIN_UI="$(curl -sk "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/")"
-echo "$MAIN_UI" | grep -q '<div id="root">' || { echo "Dashboard test FAILED: main SPA index.html not served at /: $MAIN_UI" >&2; exit 1; }
+grep -q '<div id="root">' <<<"$MAIN_UI" || { echo "Dashboard test FAILED: main SPA index.html not served at /: $MAIN_UI" >&2; exit 1; }
 echo "Main SPA OK: dashboard/frontend's built index.html is served at /"
 
 # --- tranche 7: admin auth gates everything under /api/nodes* now -
@@ -266,7 +266,7 @@ unauth_code="$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:${DASH
 [ "$unauth_code" = "401" ] || { echo "Dashboard test FAILED: /api/nodes with no session should be 401, got $unauth_code" >&2; exit 1; }
 
 AUTH_STATUS="$(curl -sk "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/auth/status")"
-echo "$AUTH_STATUS" | grep -q '"setup_required":true' || { echo "Dashboard test FAILED: a fresh data dir should report setup_required, got: $AUTH_STATUS" >&2; exit 1; }
+grep -q '"setup_required":true' <<<"$AUTH_STATUS" || { echo "Dashboard test FAILED: a fresh data dir should report setup_required, got: $AUTH_STATUS" >&2; exit 1; }
 
 short_pw_code="$(curl -sk -o /dev/null -w '%{http_code}' -X POST "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/auth/setup" -H "Content-Type: application/json" -d '{"password":"short"}')"
 [ "$short_pw_code" = "400" ] || { echo "Dashboard test FAILED: a too-short setup password should be refused with 400, got $short_pw_code" >&2; exit 1; }
@@ -385,8 +385,8 @@ PENDING_ID="$(echo "$REGISTER_RESP" | python3 -c 'import json,sys; print(json.lo
 [ -n "$PENDING_ID" ] || { echo "Dashboard test FAILED: registration didn't return an id: $REGISTER_RESP" >&2; exit 1; }
 
 PENDING_LIST="$(curl -sk -b "$COOKIE_JAR" "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/pending")"
-echo "$PENDING_LIST" | grep -qF "\"id\":\"$PENDING_ID\"" || { echo "Dashboard test FAILED: GET /api/pending didn't list the self-registered node: $PENDING_LIST" >&2; exit 1; }
-echo "$PENDING_LIST" | grep -q '"name":"self-registered-test-node"' || { echo "Dashboard test FAILED: pending entry missing its name: $PENDING_LIST" >&2; exit 1; }
+grep -qF "\"id\":\"$PENDING_ID\"" <<<"$PENDING_LIST" || { echo "Dashboard test FAILED: GET /api/pending didn't list the self-registered node: $PENDING_LIST" >&2; exit 1; }
+grep -q '"name":"self-registered-test-node"' <<<"$PENDING_LIST" || { echo "Dashboard test FAILED: pending entry missing its name: $PENDING_LIST" >&2; exit 1; }
 echo "Node self-registration OK: $REGISTER_RESP, listed in GET /api/pending"
 
 missing_fields_code="$(curl -sk -o /dev/null -w '%{http_code}' -X POST "https://127.0.0.1:${DASHBOARD_REGISTER_PORT}/register" -H "Content-Type: application/json" -d '{"name":"incomplete"}')"
@@ -401,7 +401,7 @@ open(out, "w").write(json.dumps(req))
 bad_key_resp="$(curl -sk -X POST "https://127.0.0.1:${DASHBOARD_REGISTER_PORT}/register" -H "Content-Type: application/json" -d @"$WORKDIR/register-bad-key.json" -w '\n%{http_code}')"
 bad_key_code="$(echo "$bad_key_resp" | tail -1)"
 [ "$bad_key_code" = "400" ] || { echo "Dashboard test FAILED: registration with a malformed key should be 400, got $bad_key_code: $bad_key_resp" >&2; exit 1; }
-echo "$bad_key_resp" | grep -q "don't form a valid certificate" || { echo "Dashboard test FAILED: malformed key should get a real, actionable error, got: $bad_key_resp" >&2; exit 1; }
+grep -q "don't form a valid certificate" <<<"$bad_key_resp" || { echo "Dashboard test FAILED: malformed key should get a real, actionable error, got: $bad_key_resp" >&2; exit 1; }
 echo "Registration error paths OK: missing fields and a malformed cert/key pair both refused with a real error"
 
 # --- Point 2 suite, tranche 3: approve/reject the pending queue
@@ -452,19 +452,19 @@ REJECT_CODE="$(curl -sk -b "$COOKIE_JAR" -o /dev/null -w '%{http_code}' -X POST 
 [ "$REJECT_CODE" = "204" ] || { echo "Dashboard test FAILED: reject should return 204, got $REJECT_CODE" >&2; exit 1; }
 
 PENDING_AFTER_ACTIONS="$(curl -sk -b "$COOKIE_JAR" "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/pending")"
-if echo "$PENDING_AFTER_ACTIONS" | grep -qF "\"id\":\"$APPROVE_ID\""; then
+if grep -qF "\"id\":\"$APPROVE_ID\"" <<<"$PENDING_AFTER_ACTIONS"; then
   echo "Dashboard test FAILED: approved entry still listed as pending: $PENDING_AFTER_ACTIONS" >&2
   exit 1
 fi
-if echo "$PENDING_AFTER_ACTIONS" | grep -qF "\"id\":\"$REJECT_ID\""; then
+if grep -qF "\"id\":\"$REJECT_ID\"" <<<"$PENDING_AFTER_ACTIONS"; then
   echo "Dashboard test FAILED: rejected entry still listed as pending: $PENDING_AFTER_ACTIONS" >&2
   exit 1
 fi
-echo "$PENDING_AFTER_ACTIONS" | grep -qF "\"id\":\"$PENDING_ID\"" || { echo "Dashboard test FAILED: the untouched self-registered-test-node entry disappeared from pending: $PENDING_AFTER_ACTIONS" >&2; exit 1; }
+grep -qF "\"id\":\"$PENDING_ID\"" <<<"$PENDING_AFTER_ACTIONS" || { echo "Dashboard test FAILED: the untouched self-registered-test-node entry disappeared from pending: $PENDING_AFTER_ACTIONS" >&2; exit 1; }
 
 NODES_AFTER_ACTIONS="$(curl -sk -b "$COOKIE_JAR" "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/nodes")"
-echo "$NODES_AFTER_ACTIONS" | grep -qF "\"id\":\"$APPROVED_NODE_ID\"" || { echo "Dashboard test FAILED: approved node not listed in /api/nodes: $NODES_AFTER_ACTIONS" >&2; exit 1; }
-if echo "$NODES_AFTER_ACTIONS" | grep -q '"name":"reject-me"'; then
+grep -qF "\"id\":\"$APPROVED_NODE_ID\"" <<<"$NODES_AFTER_ACTIONS" || { echo "Dashboard test FAILED: approved node not listed in /api/nodes: $NODES_AFTER_ACTIONS" >&2; exit 1; }
+if grep -q '"name":"reject-me"' <<<"$NODES_AFTER_ACTIONS"; then
   echo "Dashboard test FAILED: rejected node appeared in /api/nodes: $NODES_AFTER_ACTIONS" >&2
   exit 1
 fi
@@ -516,7 +516,7 @@ openssl pkcs12 -export -inkey "$WORKDIR/admin.key" -in "$WORKDIR/admin-leaf.crt"
 NO_CA_RESP="$(curl -sk -b "$COOKIE_JAR" -X POST "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/nodes" \
   -F "name=no-ca" -F "address=127.0.0.1:${HOST_GRPC_PORT}" \
   -F "pfx_password=dashboard-test-pfx" -F "pfx=@$WORKDIR/admin-no-ca.pfx;type=application/x-pkcs12")"
-echo "$NO_CA_RESP" | grep -q "no CA certificate bundled" || { echo "Dashboard test FAILED: .pfx with no bundled CA should be refused with a clear message, got: $NO_CA_RESP" >&2; exit 1; }
+grep -q "no CA certificate bundled" <<<"$NO_CA_RESP" || { echo "Dashboard test FAILED: .pfx with no bundled CA should be refused with a clear message, got: $NO_CA_RESP" >&2; exit 1; }
 echo ".pfx error paths OK: wrong password and missing-CA both refused with a real, actionable message"
 
 # dashboardd allocates the first free port in its own pool - pin it low
@@ -548,8 +548,8 @@ NODE_BASE="https://127.0.0.1:${DASHBOARD_ADDR_PORT}/nodes/${NODE_ID}"
 
 # --- list ---
 LIST_RESP="$(curl -sk -b "$COOKIE_JAR" "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/nodes")"
-echo "$LIST_RESP" | grep -qF "\"id\":\"$NODE_ID\"" || { echo "Dashboard test FAILED: GET /api/nodes didn't list the registered node: $LIST_RESP" >&2; exit 1; }
-if echo "$LIST_RESP" | grep -q "bootstrap\|service"; then
+grep -qF "\"id\":\"$NODE_ID\"" <<<"$LIST_RESP" || { echo "Dashboard test FAILED: GET /api/nodes didn't list the registered node: $LIST_RESP" >&2; exit 1; }
+if grep -q "bootstrap\|service" <<<"$LIST_RESP"; then
   echo "Dashboard test FAILED: GET /api/nodes leaked credential material: $LIST_RESP" >&2
   exit 1
 fi
@@ -558,8 +558,8 @@ echo "List OK: node present, no credential material in the response"
 # --- the node's page relays, for the signed-in admin ---
 INFO="$(curl -sk -b "$COOKIE_JAR" "${NODE_BASE}/api/info")"
 echo "relay response: $INFO"
-echo "$INFO" | grep -q '"kernel_version"' || { echo "Dashboard test FAILED: relay response missing kernel_version: $INFO" >&2; exit 1; }
-echo "$INFO" | grep -q '"active_slot":"A"' || { echo "Dashboard test FAILED: relay response's active_slot wasn't A: $INFO" >&2; exit 1; }
+grep -q '"kernel_version"' <<<"$INFO" || { echo "Dashboard test FAILED: relay response missing kernel_version: $INFO" >&2; exit 1; }
+grep -q '"active_slot":"A"' <<<"$INFO" || { echo "Dashboard test FAILED: relay response's active_slot wasn't A: $INFO" >&2; exit 1; }
 mem_total="$(echo "$INFO" | python3 -c 'import json,sys; print(json.load(sys.stdin)["memory"]["total_bytes"])')"
 [ "$mem_total" -gt 0 ] || { echo "Dashboard test FAILED: relayed memory total_bytes was 0" >&2; exit 1; }
 echo "Relay OK: real data (kernel_version, active_slot=A, memory=${mem_total} bytes) genuinely round-tripped through the dashboard to the real node and back"
@@ -568,19 +568,19 @@ echo "Relay OK: real data (kernel_version, active_slot=A, memory=${mem_total} by
 # main SPA) at /nodes/<id>/, its hashed assets at /node-app/ - the same
 # for every node, cached once by a browser (immutable) ---
 NODE_UI="$(curl -sk "${NODE_BASE}/")"
-echo "$NODE_UI" | grep -q '<title>Janus Node</title>' || { echo "Dashboard test FAILED: the node page isn't served at /nodes/<id>/: $NODE_UI" >&2; exit 1; }
+grep -q '<title>Janus Node</title>' <<<"$NODE_UI" || { echo "Dashboard test FAILED: the node page isn't served at /nodes/<id>/: $NODE_UI" >&2; exit 1; }
 node_asset="$(echo "$NODE_UI" | grep -o 'src="/node-app/assets/[^"]*"' | head -1 | sed 's/^src="//; s/"$//')"
 [ -n "$node_asset" ] || { echo "Dashboard test FAILED: the node page names no /node-app/assets/ script: $NODE_UI" >&2; exit 1; }
 asset_headers="$(curl -sk -D - -o /dev/null "https://127.0.0.1:${DASHBOARD_ADDR_PORT}${node_asset}")"
-echo "$asset_headers" | grep -q '^HTTP/[0-9.]* 200' || { echo "Dashboard test FAILED: the node page's asset ${node_asset} isn't served: $asset_headers" >&2; exit 1; }
-echo "$asset_headers" | grep -qi '^Cache-Control: public, max-age=31536000, immutable' || { echo "Dashboard test FAILED: the node page's asset ${node_asset} isn't immutable: $asset_headers" >&2; exit 1; }
+grep -q '^HTTP/[0-9.]* 200' <<<"$asset_headers" || { echo "Dashboard test FAILED: the node page's asset ${node_asset} isn't served: $asset_headers" >&2; exit 1; }
+grep -qi '^Cache-Control: public, max-age=31536000, immutable' <<<"$asset_headers" || { echo "Dashboard test FAILED: the node page's asset ${node_asset} isn't immutable: $asset_headers" >&2; exit 1; }
 echo "Node page OK: the node app is served at /nodes/<id>/, its assets once for every node at /node-app/ (immutable)"
 
 # --- tranche 4: ops/config relay (dashboard/backend/internal/nodeproxy/ops.go) ---
 DASH_CERT=(-b "$COOKIE_JAR")
 
 HAPROXY_INFO="$(curl -sk "${DASH_CERT[@]}" "${NODE_BASE}/api/haproxy/info")"
-echo "$HAPROXY_INFO" | grep -q '"version"' || { echo "Dashboard test FAILED: /api/haproxy/info missing version: $HAPROXY_INFO" >&2; exit 1; }
+grep -q '"version"' <<<"$HAPROXY_INFO" || { echo "Dashboard test FAILED: /api/haproxy/info missing version: $HAPROXY_INFO" >&2; exit 1; }
 echo "ShowInfo relay OK: $HAPROXY_INFO"
 
 # PacketCapture relay (nodeproxy/pcap.go): a bounded capture comes back
@@ -779,7 +779,7 @@ cfg = json.loads(sys.argv[1])["config"]
 json.dump({"config": cfg}, open(sys.argv[2], "w"))
 ' "$GETCFG" "$WORKDIR/apply-same.json"
 APPLY_SAME="$(curl -sk "${DASH_CERT[@]}" -X POST -H "Content-Type: application/json" -d @"$WORKDIR/apply-same.json" "${NODE_BASE}/api/haproxy/config")"
-echo "$APPLY_SAME" | grep -q '"accepted":true' || { echo "Dashboard test FAILED: re-applying the read-back config was rejected: $APPLY_SAME" >&2; exit 1; }
+grep -q '"accepted":true' <<<"$APPLY_SAME" || { echo "Dashboard test FAILED: re-applying the read-back config was rejected: $APPLY_SAME" >&2; exit 1; }
 echo "ApplyConfig round-trip OK: $APPLY_SAME"
 
 # Apply deliberately invalid config - must be rejected, with a real
@@ -788,8 +788,8 @@ echo "ApplyConfig round-trip OK: $APPLY_SAME"
 # disturb the running config.
 python3 -c 'import json; print(json.dumps({"config": "this is not a valid haproxy config !!!"}))' > "$WORKDIR/apply-garbage.json"
 APPLY_GARBAGE="$(curl -sk "${DASH_CERT[@]}" -X POST -H "Content-Type: application/json" -d @"$WORKDIR/apply-garbage.json" "${NODE_BASE}/api/haproxy/config")"
-echo "$APPLY_GARBAGE" | grep -q '"accepted":false' || { echo "Dashboard test FAILED: garbage config wasn't rejected: $APPLY_GARBAGE" >&2; exit 1; }
-echo "$APPLY_GARBAGE" | grep -q '"message":""' && { echo "Dashboard test FAILED: garbage config rejected with no error message: $APPLY_GARBAGE" >&2; exit 1; }
+grep -q '"accepted":false' <<<"$APPLY_GARBAGE" || { echo "Dashboard test FAILED: garbage config wasn't rejected: $APPLY_GARBAGE" >&2; exit 1; }
+grep -q '"message":""' <<<"$APPLY_GARBAGE" && { echo "Dashboard test FAILED: garbage config rejected with no error message: $APPLY_GARBAGE" >&2; exit 1; }
 AFTER_GARBAGE_SHA256="$(curl -sk "${DASH_CERT[@]}" "${NODE_BASE}/api/haproxy/config" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha256"])')"
 [ "$AFTER_GARBAGE_SHA256" = "$ORIG_SHA256" ] || { echo "Dashboard test FAILED: running config changed after a rejected apply (was $ORIG_SHA256, now $AFTER_GARBAGE_SHA256)" >&2; exit 1; }
 echo "ApplyConfig rejection OK: garbage config refused with a real error message, running config untouched"
@@ -844,7 +844,7 @@ json.dump({"name": "dashboard-test.pem", "pem_bundle": bundle}, open(sys.argv[2]
 UPLOAD_RESP="$(curl -sk "${DASH_CERT[@]}" -m 15 -X POST -H "Content-Type: application/json" -d @"$WORKDIR/cert-upload.json" "${NODE_BASE}/api/haproxy/certs")"
 [ "$UPLOAD_RESP" = "{}" ] || { echo "Dashboard test FAILED: CertificateUpload didn't return success: $UPLOAD_RESP" >&2; exit 1; }
 LIST_AFTER_UPLOAD="$(curl -sk "${DASH_CERT[@]}" "${NODE_BASE}/api/haproxy/certs")"
-echo "$LIST_AFTER_UPLOAD" | grep -qF '"name":"dashboard-test.pem"' || { echo "Dashboard test FAILED: uploaded cert not listed: $LIST_AFTER_UPLOAD" >&2; exit 1; }
+grep -qF '"name":"dashboard-test.pem"' <<<"$LIST_AFTER_UPLOAD" || { echo "Dashboard test FAILED: uploaded cert not listed: $LIST_AFTER_UPLOAD" >&2; exit 1; }
 DELETE_CODE="$(curl -sk "${DASH_CERT[@]}" -o /dev/null -w '%{http_code}' -X DELETE "${NODE_BASE}/api/haproxy/certs/dashboard-test.pem")"
 [ "$DELETE_CODE" = "200" ] || { echo "Dashboard test FAILED: CertificateDelete returned $DELETE_CODE, want 200" >&2; exit 1; }
 LIST_AFTER_DELETE_CERT="$(curl -sk "${DASH_CERT[@]}" "${NODE_BASE}/api/haproxy/certs")"
@@ -863,7 +863,7 @@ echo "Node page gate OK: no session refused, a reader refused a node reached as 
 del_code="$(curl -sk -b "$COOKIE_JAR" -X DELETE -o /dev/null -w '%{http_code}' "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/nodes/${NODE_ID}")"
 [ "$del_code" = "204" ] || { echo "Dashboard test FAILED: DELETE returned $del_code, want 204" >&2; exit 1; }
 LIST_AFTER_DELETE="$(curl -sk -b "$COOKIE_JAR" "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/nodes")"
-if echo "$LIST_AFTER_DELETE" | grep -qF "\"id\":\"$NODE_ID\""; then
+if grep -qF "\"id\":\"$NODE_ID\"" <<<"$LIST_AFTER_DELETE"; then
   echo "Dashboard test FAILED: node still listed after DELETE: $LIST_AFTER_DELETE" >&2
   exit 1
 fi
@@ -894,11 +894,11 @@ code_code="$(curl -sk -b "$COOKIE_JAR" -o /dev/null -w '%{http_code}' -X POST "h
 echo "Auth persistence OK: the admin password survives a restart, the session doesn't - a fresh login is required"
 
 PENDING_AFTER_RESTART="$(curl -sk -b "$COOKIE_JAR" "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/pending")"
-echo "$PENDING_AFTER_RESTART" | grep -qF "\"id\":\"$PENDING_ID\"" || { echo "Dashboard test FAILED: the pending self-registration didn't survive a dashboardd restart: $PENDING_AFTER_RESTART" >&2; exit 1; }
+grep -qF "\"id\":\"$PENDING_ID\"" <<<"$PENDING_AFTER_RESTART" || { echo "Dashboard test FAILED: the pending self-registration didn't survive a dashboardd restart: $PENDING_AFTER_RESTART" >&2; exit 1; }
 echo "Pending persistence OK: the self-registered node's pending entry survived a dashboardd restart"
 
 RESTART_LIST="$(curl -sk -b "$COOKIE_JAR" "https://127.0.0.1:${DASHBOARD_ADDR_PORT}/api/nodes")"
-echo "$RESTART_LIST" | grep -q '"name":"test-node"' || { echo "Dashboard test FAILED: node registry didn't survive a restart: $RESTART_LIST" >&2; cat "$WORKDIR/dashboardd-restart.log" >&2; exit 1; }
+grep -q '"name":"test-node"' <<<"$RESTART_LIST" || { echo "Dashboard test FAILED: node registry didn't survive a restart: $RESTART_LIST" >&2; cat "$WORKDIR/dashboardd-restart.log" >&2; exit 1; }
 RESTART_ID="$(echo "$RESTART_LIST" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
 NODE_BASE="https://127.0.0.1:${DASHBOARD_ADDR_PORT}/nodes/${RESTART_ID}"
 restart_relay_code="$(curl -sk -b "$COOKIE_JAR" -o /dev/null -w '%{http_code}' "${NODE_BASE}/api/info")"

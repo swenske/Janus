@@ -325,11 +325,11 @@ REFUSED_OUT="$("$CTL" -endpoint "127.0.0.1:${HOST_GRPC_PORT}" -ca "$WORKDIR/ca.c
 REFUSED_RC=$?
 set -e
 echo "$REFUSED_OUT"
-if [ "$REFUSED_RC" -eq 0 ] || ! echo "$REFUSED_OUT" | grep -q "isn't signed"; then
+if [ "$REFUSED_RC" -eq 0 ] || ! grep -q "isn't signed" <<<"$REFUSED_OUT"; then
   echo "Upgrade test FAILED: an unsigned bundle wasn't refused (exit $REFUSED_RC)" >&2
   exit 1
 fi
-if echo "$REFUSED_OUT" | grep -qi "writing-data\|switching-slot\|rebooting"; then
+if grep -qi "writing-data\|switching-slot\|rebooting" <<<"$REFUSED_OUT"; then
   echo "Upgrade test FAILED: the refused upgrade got as far as writing or rebooting" >&2
   exit 1
 fi

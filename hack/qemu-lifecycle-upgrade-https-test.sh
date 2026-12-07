@@ -135,13 +135,13 @@ UPGRADE_OUT="$("$CTL" -endpoint "127.0.0.1:${HOST_GRPC_PORT}" -ca "$WORKDIR/ca.c
 UPGRADE_RC=$?
 set -e
 echo "$UPGRADE_OUT"
-if echo "$UPGRADE_OUT" | grep -qi "x509\|certificate"; then
+if grep -qi "x509\|certificate" <<<"$UPGRADE_OUT"; then
   fail "the node couldn't verify GitHub's TLS certificate - is its CA bundle visible at /etc/ssl/certs/ca-certificates.crt after mountEphemeral?"
 fi
 [ "$UPGRADE_RC" -eq 0 ] || fail "janusctl lifecycle upgrade exited $UPGRADE_RC"
-echo "$UPGRADE_OUT" | grep -qi "downloading release bundle at https://" || fail "Upgrade never reported downloading over https://"
-echo "$UPGRADE_OUT" | grep -q "uki-[ab].efi: signature verified" || fail "Upgrade never reported verifying the release's UKI signature"
-echo "$UPGRADE_OUT" | grep -qi "rebooting" || fail "Upgrade never reached the 'rebooting' stage"
+grep -qi "downloading release bundle at https://" <<<"$UPGRADE_OUT" || fail "Upgrade never reported downloading over https://"
+grep -q "uki-[ab].efi: signature verified" <<<"$UPGRADE_OUT" || fail "Upgrade never reported verifying the release's UKI signature"
+grep -qi "rebooting" <<<"$UPGRADE_OUT" || fail "Upgrade never reached the 'rebooting' stage"
 
 wait_http_and_marker 2 "$REBOOT_TIMEOUT_SECS" || fail "no healthy HTTP 200 after the upgrade reboot within ${REBOOT_TIMEOUT_SECS}s"
 case "$(last_cmdline)" in

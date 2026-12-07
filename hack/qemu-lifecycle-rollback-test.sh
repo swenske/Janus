@@ -111,7 +111,7 @@ state_pki "$DISK" "$WORKDIR" || { echo "Rollback test FAILED: couldn't extract t
 # --- call Rollback for real, over mTLS ---
 ROLLBACK_OUT="$("$CTL" -endpoint "127.0.0.1:${HOST_GRPC_PORT}" -ca "$WORKDIR/ca.crt" -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" lifecycle rollback)"
 echo "$ROLLBACK_OUT"
-if ! echo "$ROLLBACK_OUT" | grep -q "slot B"; then
+if ! grep -q "slot B" <<<"$ROLLBACK_OUT"; then
   echo "Rollback test FAILED: janusctl lifecycle rollback didn't report switching to slot B" >&2
   exit 1
 fi
