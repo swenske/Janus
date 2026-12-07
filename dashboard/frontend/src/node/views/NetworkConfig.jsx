@@ -5,7 +5,7 @@ import { hunks, lineDiff } from '../../shared/diff.js'
 import { dateTime, duration } from '../format.js'
 import { useNodeStatus, usePoll } from '../hooks.jsx'
 import { useMay } from '../may.js'
-import { interfacesFromStatus } from '../network.js'
+import { interfacesFromStatus, linkSummary } from '../network.js'
 import { knows, needs } from '../settings.js'
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 
@@ -21,6 +21,24 @@ const MODES = [
   { id: 'ADDRESSING_MODE_DISABLED', label: 'Disabled' },
 ]
 const modeLabel = (m) => (MODES.find((x) => x.id === m) || MODES[0]).label
+
+// LinkCell: an interface's speed, its duplex and how they were settled
+// under it; "-" when the driver says nothing.
+function LinkCell({ link }) {
+  if (!link || (!link.speed && !link.detail)) {
+    return (
+      <span className="muted" title={link?.title}>
+        -
+      </span>
+    )
+  }
+  return (
+    <span title={link.title}>
+      {link.speed || <span className="muted">speed unknown</span>}
+      {link.detail && <div className="muted small">{link.detail}</div>}
+    </span>
+  )
+}
 
 const list = (s) =>
   String(s || '')
@@ -276,6 +294,7 @@ function StatusPanel({ status }) {
               <th>Kind</th>
               <th>MAC</th>
               <th>State</th>
+              <th title="Speed, duplex and how they were settled, as the interface's driver reports them (a VLAN: its parent's)">Link</th>
               <th>Mode</th>
               <th>Addresses</th>
             </tr>
@@ -293,6 +312,9 @@ function StatusPanel({ status }) {
                       {!i.up ? 'down' : i.carrier ? 'up' : 'no carrier'}
                     </Badge>{' '}
                     <span className="muted small">mtu {i.mtu}</span>
+                  </td>
+                  <td>
+                    <LinkCell link={linkSummary(i)} />
                   </td>
                   <td>{status.managed && (i.kind === 'physical' || i.kind === 'vlan' || i.kind === 'dummy') ? modeLabel(i.mode) : <span className="muted">-</span>}</td>
                   <td className="mono small">

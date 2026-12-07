@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -217,6 +218,51 @@ func confirmOver(endpoint string, redial redialer) (string, error) {
 	return resp.GetConfirmedVia(), nil
 }
 
+// linkText says what an interface's driver reports of its link: "1
+// Gb/s full duplex, negotiated". Empty when that says nothing: a virtio
+// NIC its hypervisor gave no speed (most nodes), a loopback or dummy
+// interface, a node before the fields.
+func linkText(i *janusv1alpha1.NetworkInterfaceStatus) string {
+	how := ""
+	switch i.GetNegotiation() {
+	case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED:
+		how = "negotiated"
+	case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FORCED:
+		how = "forced"
+	case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED:
+		how = "fixed (the device doesn't negotiate)"
+	}
+	if i.GetSpeedMbps() == 0 {
+		// No carrier: nothing agreed (yet) - say how it will be.
+		switch i.GetNegotiation() {
+		case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED:
+			return "speed unknown, auto-negotiation on"
+		case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FORCED:
+			return "speed unknown, forced"
+		}
+		return ""
+	}
+	s := linkSpeed(i.GetSpeedMbps())
+	switch i.GetDuplex() {
+	case janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL:
+		s += " full duplex"
+	case janusv1alpha1.LinkDuplex_LINK_DUPLEX_HALF:
+		s += " half duplex"
+	}
+	if how != "" {
+		s += ", " + how
+	}
+	return s
+}
+
+// linkSpeed writes a link speed as a NIC's is said: 100 Mb/s, 2.5 Gb/s.
+func linkSpeed(mbps uint32) string {
+	if mbps >= 1000 {
+		return strconv.FormatFloat(float64(mbps)/1000, 'f', -1, 64) + " Gb/s"
+	}
+	return strconv.FormatUint(uint64(mbps), 10) + " Mb/s"
+}
+
 func printNetworkStatus(st *janusv1alpha1.NetworkStatusResponse) {
 	fmt.Printf("hostname: %s\n", st.GetHostname())
 	if !st.GetManaged() {
@@ -243,6 +289,9 @@ func printNetworkStatus(st *janusv1alpha1.NetworkStatusResponse) {
 			mode = " " + strings.ToLower(strings.TrimPrefix(i.GetMode().String(), "ADDRESSING_MODE_"))
 		}
 		fmt.Printf("  %-12s %-18s %s mtu %d (%s)%s\n", i.GetName(), kind, i.GetMac(), i.GetMtu(), state, mode)
+		if l := linkText(i); l != "" {
+			fmt.Printf("  %-12s   link: %s\n", "", l)
+		}
 		for _, a := range i.GetAddresses() {
 			// Another program's (keepalived's) or the kernel's (SLAAC):
 			// not the node's configuration.

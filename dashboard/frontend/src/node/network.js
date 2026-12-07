@@ -56,3 +56,33 @@ export function interfacesFromStatus(status) {
     }
   })
 }
+
+// linkSpeed writes a link speed as a NIC's is said: 100 Mb/s, 2.5 Gb/s.
+export function linkSpeed(mbps) {
+  return mbps >= 1000 ? `${mbps / 1000} Gb/s` : `${mbps} Mb/s`
+}
+
+const NEGOTIATION = {
+  LINK_NEGOTIATION_NEGOTIATED: { label: 'negotiated', title: 'Auto-negotiation on: speed and duplex agreed with the other end of the link' },
+  LINK_NEGOTIATION_FORCED: { label: 'forced', title: 'Auto-negotiation off: speed and duplex forced on this end - the other end must be set the same' },
+  LINK_NEGOTIATION_FIXED: { label: 'fixed', title: "The device doesn't negotiate (a virtual NIC): its speed is what its driver or hypervisor states" },
+}
+
+// linkSummary: an interface's link as its driver reports it - speed,
+// then duplex and how they were settled, and what that means - or null
+// when it says nothing: a loopback or dummy interface, a node before
+// the fields. A device that can't negotiate and states no speed (a
+// virtio NIC its hypervisor gave none, most nodes) has no speed either.
+export function linkSummary(i) {
+  const n = NEGOTIATION[i?.negotiation]
+  if (!n) return null
+  const mbps = Number(i.speed_mbps) || 0
+  if (!mbps) {
+    // No carrier on a NIC that negotiates: nothing agreed (yet).
+    if (i.negotiation === 'LINK_NEGOTIATION_NEGOTIATED') return { speed: '', detail: 'auto-negotiation on', title: n.title }
+    if (i.negotiation === 'LINK_NEGOTIATION_FORCED') return { speed: '', detail: 'forced', title: n.title }
+    return { speed: '', detail: '', title: 'Not reported: a virtual NIC its hypervisor gave no speed' }
+  }
+  const duplex = { LINK_DUPLEX_FULL: 'full duplex', LINK_DUPLEX_HALF: 'half duplex' }[i.duplex] || ''
+  return { speed: linkSpeed(mbps), detail: [duplex, n.label].filter(Boolean).join(' · '), title: n.title }
+}

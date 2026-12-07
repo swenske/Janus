@@ -9,6 +9,9 @@
 #     interface (the dummy0 this -append's kernel makes deleted - the
 #     UKI's cmdline has dummy.numdummies=0) and no sit0 (no SIT driver
 #     in the kernel), a hostname, and NTP over that VLAN;
+#   - each link as its driver reports it: the third NIC's speed as QEMU
+#     states it (speed=, duplex=), a fourth NIC's - an e1000, up without
+#     an address - negotiated, none for a virtio NIC given no speed;
 #   - VLAN and NTP for real: the third NIC is a QEMU socket netdev wired
 #     to hack/vlan-ntp-responder.py, which answers ARP and NTP only for
 #     frames tagged with VLAN 100. The guest's clock starts in 2020 (no
@@ -73,6 +76,7 @@ cat > "$WORKDIR/net1.json" <<'EOF'
     {"name": "eth1", "mode": "ADDRESSING_MODE_STATIC", "addresses": ["192.168.77.10/24"]},
     {"name": "eth2", "mode": "ADDRESSING_MODE_NONE"},
     {"name": "eth2.100", "vlan": {"parent": "eth2", "id": 100}, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["10.100.0.5/24"]},
+    {"name": "eth3", "mode": "ADDRESSING_MODE_NONE"},
     {"name": "vip0", "dummy": true, "mode": "ADDRESSING_MODE_STATIC", "addresses": ["198.51.100.10/32", "2001:db8:51::10/128"]}
   ],
   "ntp": {"servers": ["10.100.0.1"]}
@@ -103,7 +107,9 @@ qemu-system-x86_64 -accel kvm -accel tcg \
   -netdev "user,id=net1,net=192.168.77.0/24,hostfwd=tcp::${P_B10}-192.168.77.10:9505,hostfwd=tcp::${P_B20}-192.168.77.20:9505" \
   -device virtio-net-pci,netdev=net1,mac=52:54:00:12:34:02 \
   -netdev "socket,id=net2,connect=127.0.0.1:${P_VLAN}" \
-  -device virtio-net-pci,netdev=net2,mac=52:54:00:12:34:03 \
+  -device virtio-net-pci,netdev=net2,mac=52:54:00:12:34:03,speed=10000,duplex=full \
+  -netdev "user,id=net3,restrict=on" \
+  -device e1000,netdev=net3,mac=52:54:00:12:34:04 \
   -serial file:"$LOG" \
   &
 QEMU_PID=$!
@@ -183,6 +189,16 @@ check "static address on eth1" '192\.168\.77\.10/24' "$st"
 check "VLAN created" '^  eth2\.100 +vlan 100 on eth2 ' "$st"
 check "VLAN address" '10\.100\.0\.5/24' "$st"
 check "VLAN parent up without address" '^  eth2 +physical .*\(up\) none' "$st"
+# Each link as its driver reports it (#790): the speed QEMU gives the
+# third virtio NIC (speed=, duplex=) - nothing negotiated -, its VLAN
+# its parent's, the e1000's negotiated with QEMU's emulated PHY; a
+# virtio NIC given no speed, a dummy: no link line.
+link_of() { grep -A1 -E "^  $1 " <<<"$st" | sed -n 2p; }
+check "eth2's link: QEMU's speed, nothing to negotiate" '^ +link: 10 Gb/s full duplex, fixed \(the device doesn.t negotiate\)$' "$(link_of eth2)"
+check "eth2.100's link: its parent's" '^ +link: 10 Gb/s full duplex, fixed ' "$(link_of 'eth2\.100')"
+check "eth3's link: the e1000's, negotiated" '^ +link: 1 Gb/s full duplex, negotiated$' "$(link_of eth3)"
+check_not "wan's link: a virtio NIC given no speed says nothing" 'link:' "$(link_of wan)"
+check_not "vip0's link: a dummy has none" 'link:' "$(link_of vip0)"
 check "default route via the lease" 'default via 10\.0\.2\.2 dev wan metric 1024' "$st"
 check "dummy created next to the DHCP interface" '^  vip0 +dummy .*\(up\) static' "$st"
 check "anycast IPv4 address on the dummy" '198\.51\.100\.10/32' "$st"

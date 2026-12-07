@@ -117,7 +117,7 @@ janusctl -endpoint HOST:PORT -ca FILE -cert FILE -key FILE COMMAND ...
 
 ## Network
 
-- `janusctl network status` - reads - interfaces, addresses, routes, DNS, clock
+- `janusctl network status` - reads - interfaces and their links (speed, negotiated or forced), addresses, routes, DNS, clock
 - `janusctl network neighbors [-interface IF]` - reads - the neighbour table: ARP and NDP entries, their MAC and state
 - `janusctl network get` - reads - the network configuration, as JSON
 - `janusctl network apply [-timeout DURATION] [-no-confirm] FILE` - **changes** - apply a configuration on trial, then confirm it. On trial: janusctl confirms over a new connection, else the node reverts by itself

@@ -966,6 +966,13 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 				s.VlanParent = p.name
 			}
 		}
+		// A loopback or dummy interface has no link to tell of; a VLAN
+		// tells its parent's.
+		if li.kind != kindLoopback && li.kind != kindDummy {
+			if lm, err := readLinkModes(a.Index); err == nil {
+				s.SpeedMbps, s.Duplex, s.Negotiation = lm.speedMbps, lm.duplex, lm.negotiation
+			}
+		}
 		for _, ad := range addrs[a.Index] {
 			s.Addresses = append(s.Addresses, ad.prefix.String())
 			if m.opts.Manage && other(ad, bootLease) {

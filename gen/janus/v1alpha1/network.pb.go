@@ -82,6 +82,118 @@ func (AddressingMode) EnumDescriptor() ([]byte, []int) {
 	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{0}
 }
 
+// An interface's duplex, as its driver reports it.
+type LinkDuplex int32
+
+const (
+	// Not reported: no carrier, or a driver that doesn't say.
+	LinkDuplex_LINK_DUPLEX_UNSPECIFIED LinkDuplex = 0
+	LinkDuplex_LINK_DUPLEX_FULL        LinkDuplex = 1
+	LinkDuplex_LINK_DUPLEX_HALF        LinkDuplex = 2
+)
+
+// Enum value maps for LinkDuplex.
+var (
+	LinkDuplex_name = map[int32]string{
+		0: "LINK_DUPLEX_UNSPECIFIED",
+		1: "LINK_DUPLEX_FULL",
+		2: "LINK_DUPLEX_HALF",
+	}
+	LinkDuplex_value = map[string]int32{
+		"LINK_DUPLEX_UNSPECIFIED": 0,
+		"LINK_DUPLEX_FULL":        1,
+		"LINK_DUPLEX_HALF":        2,
+	}
+)
+
+func (x LinkDuplex) Enum() *LinkDuplex {
+	p := new(LinkDuplex)
+	*p = x
+	return p
+}
+
+func (x LinkDuplex) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LinkDuplex) Descriptor() protoreflect.EnumDescriptor {
+	return file_janus_v1alpha1_network_proto_enumTypes[1].Descriptor()
+}
+
+func (LinkDuplex) Type() protoreflect.EnumType {
+	return &file_janus_v1alpha1_network_proto_enumTypes[1]
+}
+
+func (x LinkDuplex) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LinkDuplex.Descriptor instead.
+func (LinkDuplex) EnumDescriptor() ([]byte, []int) {
+	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{1}
+}
+
+// How an interface's speed and duplex were settled.
+type LinkNegotiation int32
+
+const (
+	// Not reported: an interface without link settings (loopback, dummy),
+	// or a node before this field.
+	LinkNegotiation_LINK_NEGOTIATION_UNSPECIFIED LinkNegotiation = 0
+	// Auto-negotiation on: agreed with the other end of the link (with no
+	// carrier, still to be agreed).
+	LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED LinkNegotiation = 1
+	// Auto-negotiation off on a device that can negotiate: speed and
+	// duplex forced on this end, the other end must be set the same.
+	LinkNegotiation_LINK_NEGOTIATION_FORCED LinkNegotiation = 2
+	// A device that can't negotiate - a virtual NIC (virtio, veth): the
+	// speed, if any, is what its driver or hypervisor states.
+	LinkNegotiation_LINK_NEGOTIATION_FIXED LinkNegotiation = 3
+)
+
+// Enum value maps for LinkNegotiation.
+var (
+	LinkNegotiation_name = map[int32]string{
+		0: "LINK_NEGOTIATION_UNSPECIFIED",
+		1: "LINK_NEGOTIATION_NEGOTIATED",
+		2: "LINK_NEGOTIATION_FORCED",
+		3: "LINK_NEGOTIATION_FIXED",
+	}
+	LinkNegotiation_value = map[string]int32{
+		"LINK_NEGOTIATION_UNSPECIFIED": 0,
+		"LINK_NEGOTIATION_NEGOTIATED":  1,
+		"LINK_NEGOTIATION_FORCED":      2,
+		"LINK_NEGOTIATION_FIXED":       3,
+	}
+)
+
+func (x LinkNegotiation) Enum() *LinkNegotiation {
+	p := new(LinkNegotiation)
+	*p = x
+	return p
+}
+
+func (x LinkNegotiation) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LinkNegotiation) Descriptor() protoreflect.EnumDescriptor {
+	return file_janus_v1alpha1_network_proto_enumTypes[2].Descriptor()
+}
+
+func (LinkNegotiation) Type() protoreflect.EnumType {
+	return &file_janus_v1alpha1_network_proto_enumTypes[2]
+}
+
+func (x LinkNegotiation) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LinkNegotiation.Descriptor instead.
+func (LinkNegotiation) EnumDescriptor() ([]byte, []int) {
+	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{2}
+}
+
 type NeighborFamily int32
 
 const (
@@ -115,11 +227,11 @@ func (x NeighborFamily) String() string {
 }
 
 func (NeighborFamily) Descriptor() protoreflect.EnumDescriptor {
-	return file_janus_v1alpha1_network_proto_enumTypes[1].Descriptor()
+	return file_janus_v1alpha1_network_proto_enumTypes[3].Descriptor()
 }
 
 func (NeighborFamily) Type() protoreflect.EnumType {
-	return &file_janus_v1alpha1_network_proto_enumTypes[1]
+	return &file_janus_v1alpha1_network_proto_enumTypes[3]
 }
 
 func (x NeighborFamily) Number() protoreflect.EnumNumber {
@@ -128,7 +240,7 @@ func (x NeighborFamily) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NeighborFamily.Descriptor instead.
 func (NeighborFamily) EnumDescriptor() ([]byte, []int) {
-	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{1}
+	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{3}
 }
 
 // NeighborState is the kernel's NUD state (include/uapi/linux/
@@ -193,11 +305,11 @@ func (x NeighborState) String() string {
 }
 
 func (NeighborState) Descriptor() protoreflect.EnumDescriptor {
-	return file_janus_v1alpha1_network_proto_enumTypes[2].Descriptor()
+	return file_janus_v1alpha1_network_proto_enumTypes[4].Descriptor()
 }
 
 func (NeighborState) Type() protoreflect.EnumType {
-	return &file_janus_v1alpha1_network_proto_enumTypes[2]
+	return &file_janus_v1alpha1_network_proto_enumTypes[4]
 }
 
 func (x NeighborState) Number() protoreflect.EnumNumber {
@@ -206,7 +318,7 @@ func (x NeighborState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NeighborState.Descriptor instead.
 func (NeighborState) EnumDescriptor() ([]byte, []int) {
-	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{2}
+	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{4}
 }
 
 // ModuleState is shared by every optional module's status response so a
@@ -248,11 +360,11 @@ func (x ModuleState) String() string {
 }
 
 func (ModuleState) Descriptor() protoreflect.EnumDescriptor {
-	return file_janus_v1alpha1_network_proto_enumTypes[3].Descriptor()
+	return file_janus_v1alpha1_network_proto_enumTypes[5].Descriptor()
 }
 
 func (ModuleState) Type() protoreflect.EnumType {
-	return &file_janus_v1alpha1_network_proto_enumTypes[3]
+	return &file_janus_v1alpha1_network_proto_enumTypes[5]
 }
 
 func (x ModuleState) Number() protoreflect.EnumNumber {
@@ -261,7 +373,7 @@ func (x ModuleState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ModuleState.Descriptor instead.
 func (ModuleState) EnumDescriptor() ([]byte, []int) {
-	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{3}
+	return file_janus_v1alpha1_network_proto_rawDescGZIP(), []int{5}
 }
 
 // NetworkConfig is the node's whole network configuration. It's also the
@@ -988,8 +1100,19 @@ type NetworkInterfaceStatus struct {
 	// from what's running leaves them out. Empty when janusd doesn't manage
 	// the network (`managed` false), and from a node before this field.
 	OtherAddresses []string `protobuf:"bytes,12,rep,name=other_addresses,json=otherAddresses,proto3" json:"other_addresses,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The link as the interface's driver reports it - what `ethtool NAME`
+	// shows: a physical interface's own, a VLAN's parent's. 0 and
+	// unspecified when the driver doesn't say (loopback, dummy), and from a
+	// node before these fields.
+	//
+	// The speed in Mb/s; 0 when unknown: no carrier, or a virtio NIC its
+	// hypervisor gave no speed (QEMU's `speed=`, unset by Proxmox and
+	// libvirt).
+	SpeedMbps     uint32          `protobuf:"varint,13,opt,name=speed_mbps,json=speedMbps,proto3" json:"speed_mbps,omitempty"`
+	Duplex        LinkDuplex      `protobuf:"varint,14,opt,name=duplex,proto3,enum=janus.v1alpha1.LinkDuplex" json:"duplex,omitempty"`
+	Negotiation   LinkNegotiation `protobuf:"varint,15,opt,name=negotiation,proto3,enum=janus.v1alpha1.LinkNegotiation" json:"negotiation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NetworkInterfaceStatus) Reset() {
@@ -1104,6 +1227,27 @@ func (x *NetworkInterfaceStatus) GetOtherAddresses() []string {
 		return x.OtherAddresses
 	}
 	return nil
+}
+
+func (x *NetworkInterfaceStatus) GetSpeedMbps() uint32 {
+	if x != nil {
+		return x.SpeedMbps
+	}
+	return 0
+}
+
+func (x *NetworkInterfaceStatus) GetDuplex() LinkDuplex {
+	if x != nil {
+		return x.Duplex
+	}
+	return LinkDuplex_LINK_DUPLEX_UNSPECIFIED
+}
+
+func (x *NetworkInterfaceStatus) GetNegotiation() LinkNegotiation {
+	if x != nil {
+		return x.Negotiation
+	}
+	return LinkNegotiation_LINK_NEGOTIATION_UNSPECIFIED
 }
 
 type DHCPLease struct {
@@ -4093,7 +4237,7 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	"\x04time\x18\x06 \x01(\v2\x1a.janus.v1alpha1.TimeStatusR\x04time\x12#\n" +
 	"\rtrial_pending\x18\a \x01(\bR\ftrialPending\x12/\n" +
 	"\x14trial_revert_at_unix\x18\b \x01(\x03R\x11trialRevertAtUnix\x12\x18\n" +
-	"\amanaged\x18\t \x01(\bR\amanaged\"\xf2\x02\n" +
+	"\amanaged\x18\t \x01(\bR\amanaged\"\x88\x04\n" +
 	"\x16NetworkInterfaceStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x10\n" +
@@ -4108,7 +4252,11 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	" \x01(\tR\n" +
 	"vlanParent\x12\x17\n" +
 	"\avlan_id\x18\v \x01(\rR\x06vlanId\x12'\n" +
-	"\x0fother_addresses\x18\f \x03(\tR\x0eotherAddresses\"\x93\x02\n" +
+	"\x0fother_addresses\x18\f \x03(\tR\x0eotherAddresses\x12\x1d\n" +
+	"\n" +
+	"speed_mbps\x18\r \x01(\rR\tspeedMbps\x122\n" +
+	"\x06duplex\x18\x0e \x01(\x0e2\x1a.janus.v1alpha1.LinkDuplexR\x06duplex\x12A\n" +
+	"\vnegotiation\x18\x0f \x01(\x0e2\x1f.janus.v1alpha1.LinkNegotiationR\vnegotiation\"\x93\x02\n" +
 	"\tDHCPLease\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x16\n" +
 	"\x06server\x18\x02 \x01(\tR\x06server\x12\x16\n" +
@@ -4384,7 +4532,17 @@ const file_janus_v1alpha1_network_proto_rawDesc = "" +
 	"\x14ADDRESSING_MODE_DHCP\x10\x00\x12\x1a\n" +
 	"\x16ADDRESSING_MODE_STATIC\x10\x01\x12\x18\n" +
 	"\x14ADDRESSING_MODE_NONE\x10\x02\x12\x1c\n" +
-	"\x18ADDRESSING_MODE_DISABLED\x10\x03*e\n" +
+	"\x18ADDRESSING_MODE_DISABLED\x10\x03*U\n" +
+	"\n" +
+	"LinkDuplex\x12\x1b\n" +
+	"\x17LINK_DUPLEX_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10LINK_DUPLEX_FULL\x10\x01\x12\x14\n" +
+	"\x10LINK_DUPLEX_HALF\x10\x02*\x8d\x01\n" +
+	"\x0fLinkNegotiation\x12 \n" +
+	"\x1cLINK_NEGOTIATION_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bLINK_NEGOTIATION_NEGOTIATED\x10\x01\x12\x1b\n" +
+	"\x17LINK_NEGOTIATION_FORCED\x10\x02\x12\x1a\n" +
+	"\x16LINK_NEGOTIATION_FIXED\x10\x03*e\n" +
 	"\x0eNeighborFamily\x12\x1f\n" +
 	"\x1bNEIGHBOR_FAMILY_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14NEIGHBOR_FAMILY_IPV4\x10\x01\x12\x18\n" +
@@ -4441,152 +4599,156 @@ func file_janus_v1alpha1_network_proto_rawDescGZIP() []byte {
 	return file_janus_v1alpha1_network_proto_rawDescData
 }
 
-var file_janus_v1alpha1_network_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_janus_v1alpha1_network_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_janus_v1alpha1_network_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_janus_v1alpha1_network_proto_goTypes = []any{
 	(AddressingMode)(0),                  // 0: janus.v1alpha1.AddressingMode
-	(NeighborFamily)(0),                  // 1: janus.v1alpha1.NeighborFamily
-	(NeighborState)(0),                   // 2: janus.v1alpha1.NeighborState
-	(ModuleState)(0),                     // 3: janus.v1alpha1.ModuleState
-	(*NetworkConfig)(nil),                // 4: janus.v1alpha1.NetworkConfig
-	(*NetworkInterface)(nil),             // 5: janus.v1alpha1.NetworkInterface
-	(*NetworkVLAN)(nil),                  // 6: janus.v1alpha1.NetworkVLAN
-	(*NetworkDNS)(nil),                   // 7: janus.v1alpha1.NetworkDNS
-	(*NetworkNTP)(nil),                   // 8: janus.v1alpha1.NetworkNTP
-	(*NetworkConfigGetResponse)(nil),     // 9: janus.v1alpha1.NetworkConfigGetResponse
-	(*NetworkConfigApplyRequest)(nil),    // 10: janus.v1alpha1.NetworkConfigApplyRequest
-	(*NetworkConfigApplyResponse)(nil),   // 11: janus.v1alpha1.NetworkConfigApplyResponse
-	(*NetworkConfigConfirmResponse)(nil), // 12: janus.v1alpha1.NetworkConfigConfirmResponse
-	(*NetworkStatusResponse)(nil),        // 13: janus.v1alpha1.NetworkStatusResponse
-	(*NetworkInterfaceStatus)(nil),       // 14: janus.v1alpha1.NetworkInterfaceStatus
-	(*DHCPLease)(nil),                    // 15: janus.v1alpha1.DHCPLease
-	(*NetworkRoute)(nil),                 // 16: janus.v1alpha1.NetworkRoute
-	(*NeighborListRequest)(nil),          // 17: janus.v1alpha1.NeighborListRequest
-	(*NeighborListResponse)(nil),         // 18: janus.v1alpha1.NeighborListResponse
-	(*Neighbor)(nil),                     // 19: janus.v1alpha1.Neighbor
-	(*TimeStatus)(nil),                   // 20: janus.v1alpha1.TimeStatus
-	(*BGPStatusResponse)(nil),            // 21: janus.v1alpha1.BGPStatusResponse
-	(*BGPProtocol)(nil),                  // 22: janus.v1alpha1.BGPProtocol
-	(*BGPChannel)(nil),                   // 23: janus.v1alpha1.BGPChannel
-	(*BGPGetConfigResponse)(nil),         // 24: janus.v1alpha1.BGPGetConfigResponse
-	(*BGPApplyConfigRequest)(nil),        // 25: janus.v1alpha1.BGPApplyConfigRequest
-	(*BGPApplyConfigResponse)(nil),       // 26: janus.v1alpha1.BGPApplyConfigResponse
-	(*VRRPStatusResponse)(nil),           // 27: janus.v1alpha1.VRRPStatusResponse
-	(*VRRPInstance)(nil),                 // 28: janus.v1alpha1.VRRPInstance
-	(*VRRPGetConfigResponse)(nil),        // 29: janus.v1alpha1.VRRPGetConfigResponse
-	(*VRRPApplyConfigRequest)(nil),       // 30: janus.v1alpha1.VRRPApplyConfigRequest
-	(*VRRPApplyConfigResponse)(nil),      // 31: janus.v1alpha1.VRRPApplyConfigResponse
-	(*ConsulStatusResponse)(nil),         // 32: janus.v1alpha1.ConsulStatusResponse
-	(*ConsulMember)(nil),                 // 33: janus.v1alpha1.ConsulMember
-	(*ConsulManaged)(nil),                // 34: janus.v1alpha1.ConsulManaged
-	(*ConsulManagedServices)(nil),        // 35: janus.v1alpha1.ConsulManagedServices
-	(*ConsulManagedGetResponse)(nil),     // 36: janus.v1alpha1.ConsulManagedGetResponse
-	(*ConsulManagedSetResponse)(nil),     // 37: janus.v1alpha1.ConsulManagedSetResponse
-	(*ConsulService)(nil),                // 38: janus.v1alpha1.ConsulService
-	(*ConsulCheck)(nil),                  // 39: janus.v1alpha1.ConsulCheck
-	(*ConsulGetConfigResponse)(nil),      // 40: janus.v1alpha1.ConsulGetConfigResponse
-	(*ConsulApplyConfigRequest)(nil),     // 41: janus.v1alpha1.ConsulApplyConfigRequest
-	(*ConsulApplyConfigResponse)(nil),    // 42: janus.v1alpha1.ConsulApplyConfigResponse
-	(*FirewallListResponse)(nil),         // 43: janus.v1alpha1.FirewallListResponse
-	(*FirewallGetRulesetResponse)(nil),   // 44: janus.v1alpha1.FirewallGetRulesetResponse
-	(*FirewallApplyRulesetRequest)(nil),  // 45: janus.v1alpha1.FirewallApplyRulesetRequest
-	(*FirewallApplyRulesetResponse)(nil), // 46: janus.v1alpha1.FirewallApplyRulesetResponse
-	(*FirewallConfirmResponse)(nil),      // 47: janus.v1alpha1.FirewallConfirmResponse
-	(*FirewallSet)(nil),                  // 48: janus.v1alpha1.FirewallSet
-	(*FirewallSetElement)(nil),           // 49: janus.v1alpha1.FirewallSetElement
-	(*FirewallSetsResponse)(nil),         // 50: janus.v1alpha1.FirewallSetsResponse
-	(*FirewallSetUpdateRequest)(nil),     // 51: janus.v1alpha1.FirewallSetUpdateRequest
-	(*FirewallSetUpdateResponse)(nil),    // 52: janus.v1alpha1.FirewallSetUpdateResponse
-	nil,                                  // 53: janus.v1alpha1.ConsulManaged.NodeMetaEntry
-	nil,                                  // 54: janus.v1alpha1.ConsulService.MetaEntry
-	nil,                                  // 55: janus.v1alpha1.ConsulApplyConfigRequest.FilesEntry
-	(*emptypb.Empty)(nil),                // 56: google.protobuf.Empty
+	(LinkDuplex)(0),                      // 1: janus.v1alpha1.LinkDuplex
+	(LinkNegotiation)(0),                 // 2: janus.v1alpha1.LinkNegotiation
+	(NeighborFamily)(0),                  // 3: janus.v1alpha1.NeighborFamily
+	(NeighborState)(0),                   // 4: janus.v1alpha1.NeighborState
+	(ModuleState)(0),                     // 5: janus.v1alpha1.ModuleState
+	(*NetworkConfig)(nil),                // 6: janus.v1alpha1.NetworkConfig
+	(*NetworkInterface)(nil),             // 7: janus.v1alpha1.NetworkInterface
+	(*NetworkVLAN)(nil),                  // 8: janus.v1alpha1.NetworkVLAN
+	(*NetworkDNS)(nil),                   // 9: janus.v1alpha1.NetworkDNS
+	(*NetworkNTP)(nil),                   // 10: janus.v1alpha1.NetworkNTP
+	(*NetworkConfigGetResponse)(nil),     // 11: janus.v1alpha1.NetworkConfigGetResponse
+	(*NetworkConfigApplyRequest)(nil),    // 12: janus.v1alpha1.NetworkConfigApplyRequest
+	(*NetworkConfigApplyResponse)(nil),   // 13: janus.v1alpha1.NetworkConfigApplyResponse
+	(*NetworkConfigConfirmResponse)(nil), // 14: janus.v1alpha1.NetworkConfigConfirmResponse
+	(*NetworkStatusResponse)(nil),        // 15: janus.v1alpha1.NetworkStatusResponse
+	(*NetworkInterfaceStatus)(nil),       // 16: janus.v1alpha1.NetworkInterfaceStatus
+	(*DHCPLease)(nil),                    // 17: janus.v1alpha1.DHCPLease
+	(*NetworkRoute)(nil),                 // 18: janus.v1alpha1.NetworkRoute
+	(*NeighborListRequest)(nil),          // 19: janus.v1alpha1.NeighborListRequest
+	(*NeighborListResponse)(nil),         // 20: janus.v1alpha1.NeighborListResponse
+	(*Neighbor)(nil),                     // 21: janus.v1alpha1.Neighbor
+	(*TimeStatus)(nil),                   // 22: janus.v1alpha1.TimeStatus
+	(*BGPStatusResponse)(nil),            // 23: janus.v1alpha1.BGPStatusResponse
+	(*BGPProtocol)(nil),                  // 24: janus.v1alpha1.BGPProtocol
+	(*BGPChannel)(nil),                   // 25: janus.v1alpha1.BGPChannel
+	(*BGPGetConfigResponse)(nil),         // 26: janus.v1alpha1.BGPGetConfigResponse
+	(*BGPApplyConfigRequest)(nil),        // 27: janus.v1alpha1.BGPApplyConfigRequest
+	(*BGPApplyConfigResponse)(nil),       // 28: janus.v1alpha1.BGPApplyConfigResponse
+	(*VRRPStatusResponse)(nil),           // 29: janus.v1alpha1.VRRPStatusResponse
+	(*VRRPInstance)(nil),                 // 30: janus.v1alpha1.VRRPInstance
+	(*VRRPGetConfigResponse)(nil),        // 31: janus.v1alpha1.VRRPGetConfigResponse
+	(*VRRPApplyConfigRequest)(nil),       // 32: janus.v1alpha1.VRRPApplyConfigRequest
+	(*VRRPApplyConfigResponse)(nil),      // 33: janus.v1alpha1.VRRPApplyConfigResponse
+	(*ConsulStatusResponse)(nil),         // 34: janus.v1alpha1.ConsulStatusResponse
+	(*ConsulMember)(nil),                 // 35: janus.v1alpha1.ConsulMember
+	(*ConsulManaged)(nil),                // 36: janus.v1alpha1.ConsulManaged
+	(*ConsulManagedServices)(nil),        // 37: janus.v1alpha1.ConsulManagedServices
+	(*ConsulManagedGetResponse)(nil),     // 38: janus.v1alpha1.ConsulManagedGetResponse
+	(*ConsulManagedSetResponse)(nil),     // 39: janus.v1alpha1.ConsulManagedSetResponse
+	(*ConsulService)(nil),                // 40: janus.v1alpha1.ConsulService
+	(*ConsulCheck)(nil),                  // 41: janus.v1alpha1.ConsulCheck
+	(*ConsulGetConfigResponse)(nil),      // 42: janus.v1alpha1.ConsulGetConfigResponse
+	(*ConsulApplyConfigRequest)(nil),     // 43: janus.v1alpha1.ConsulApplyConfigRequest
+	(*ConsulApplyConfigResponse)(nil),    // 44: janus.v1alpha1.ConsulApplyConfigResponse
+	(*FirewallListResponse)(nil),         // 45: janus.v1alpha1.FirewallListResponse
+	(*FirewallGetRulesetResponse)(nil),   // 46: janus.v1alpha1.FirewallGetRulesetResponse
+	(*FirewallApplyRulesetRequest)(nil),  // 47: janus.v1alpha1.FirewallApplyRulesetRequest
+	(*FirewallApplyRulesetResponse)(nil), // 48: janus.v1alpha1.FirewallApplyRulesetResponse
+	(*FirewallConfirmResponse)(nil),      // 49: janus.v1alpha1.FirewallConfirmResponse
+	(*FirewallSet)(nil),                  // 50: janus.v1alpha1.FirewallSet
+	(*FirewallSetElement)(nil),           // 51: janus.v1alpha1.FirewallSetElement
+	(*FirewallSetsResponse)(nil),         // 52: janus.v1alpha1.FirewallSetsResponse
+	(*FirewallSetUpdateRequest)(nil),     // 53: janus.v1alpha1.FirewallSetUpdateRequest
+	(*FirewallSetUpdateResponse)(nil),    // 54: janus.v1alpha1.FirewallSetUpdateResponse
+	nil,                                  // 55: janus.v1alpha1.ConsulManaged.NodeMetaEntry
+	nil,                                  // 56: janus.v1alpha1.ConsulService.MetaEntry
+	nil,                                  // 57: janus.v1alpha1.ConsulApplyConfigRequest.FilesEntry
+	(*emptypb.Empty)(nil),                // 58: google.protobuf.Empty
 }
 var file_janus_v1alpha1_network_proto_depIdxs = []int32{
-	5,  // 0: janus.v1alpha1.NetworkConfig.interfaces:type_name -> janus.v1alpha1.NetworkInterface
-	7,  // 1: janus.v1alpha1.NetworkConfig.dns:type_name -> janus.v1alpha1.NetworkDNS
-	8,  // 2: janus.v1alpha1.NetworkConfig.ntp:type_name -> janus.v1alpha1.NetworkNTP
-	6,  // 3: janus.v1alpha1.NetworkInterface.vlan:type_name -> janus.v1alpha1.NetworkVLAN
+	7,  // 0: janus.v1alpha1.NetworkConfig.interfaces:type_name -> janus.v1alpha1.NetworkInterface
+	9,  // 1: janus.v1alpha1.NetworkConfig.dns:type_name -> janus.v1alpha1.NetworkDNS
+	10, // 2: janus.v1alpha1.NetworkConfig.ntp:type_name -> janus.v1alpha1.NetworkNTP
+	8,  // 3: janus.v1alpha1.NetworkInterface.vlan:type_name -> janus.v1alpha1.NetworkVLAN
 	0,  // 4: janus.v1alpha1.NetworkInterface.mode:type_name -> janus.v1alpha1.AddressingMode
-	4,  // 5: janus.v1alpha1.NetworkConfigGetResponse.config:type_name -> janus.v1alpha1.NetworkConfig
-	4,  // 6: janus.v1alpha1.NetworkConfigApplyRequest.config:type_name -> janus.v1alpha1.NetworkConfig
-	14, // 7: janus.v1alpha1.NetworkStatusResponse.interfaces:type_name -> janus.v1alpha1.NetworkInterfaceStatus
-	16, // 8: janus.v1alpha1.NetworkStatusResponse.routes:type_name -> janus.v1alpha1.NetworkRoute
-	20, // 9: janus.v1alpha1.NetworkStatusResponse.time:type_name -> janus.v1alpha1.TimeStatus
+	6,  // 5: janus.v1alpha1.NetworkConfigGetResponse.config:type_name -> janus.v1alpha1.NetworkConfig
+	6,  // 6: janus.v1alpha1.NetworkConfigApplyRequest.config:type_name -> janus.v1alpha1.NetworkConfig
+	16, // 7: janus.v1alpha1.NetworkStatusResponse.interfaces:type_name -> janus.v1alpha1.NetworkInterfaceStatus
+	18, // 8: janus.v1alpha1.NetworkStatusResponse.routes:type_name -> janus.v1alpha1.NetworkRoute
+	22, // 9: janus.v1alpha1.NetworkStatusResponse.time:type_name -> janus.v1alpha1.TimeStatus
 	0,  // 10: janus.v1alpha1.NetworkInterfaceStatus.mode:type_name -> janus.v1alpha1.AddressingMode
-	15, // 11: janus.v1alpha1.NetworkInterfaceStatus.dhcp:type_name -> janus.v1alpha1.DHCPLease
-	19, // 12: janus.v1alpha1.NeighborListResponse.neighbors:type_name -> janus.v1alpha1.Neighbor
-	1,  // 13: janus.v1alpha1.Neighbor.family:type_name -> janus.v1alpha1.NeighborFamily
-	2,  // 14: janus.v1alpha1.Neighbor.state:type_name -> janus.v1alpha1.NeighborState
-	3,  // 15: janus.v1alpha1.BGPStatusResponse.state:type_name -> janus.v1alpha1.ModuleState
-	22, // 16: janus.v1alpha1.BGPStatusResponse.protocols:type_name -> janus.v1alpha1.BGPProtocol
-	23, // 17: janus.v1alpha1.BGPProtocol.channels:type_name -> janus.v1alpha1.BGPChannel
-	3,  // 18: janus.v1alpha1.VRRPStatusResponse.state:type_name -> janus.v1alpha1.ModuleState
-	28, // 19: janus.v1alpha1.VRRPStatusResponse.instances:type_name -> janus.v1alpha1.VRRPInstance
-	3,  // 20: janus.v1alpha1.ConsulStatusResponse.state:type_name -> janus.v1alpha1.ModuleState
-	33, // 21: janus.v1alpha1.ConsulStatusResponse.members:type_name -> janus.v1alpha1.ConsulMember
-	38, // 22: janus.v1alpha1.ConsulStatusResponse.services:type_name -> janus.v1alpha1.ConsulService
-	53, // 23: janus.v1alpha1.ConsulManaged.node_meta:type_name -> janus.v1alpha1.ConsulManaged.NodeMetaEntry
-	35, // 24: janus.v1alpha1.ConsulManaged.services:type_name -> janus.v1alpha1.ConsulManagedServices
-	3,  // 25: janus.v1alpha1.ConsulManagedGetResponse.state:type_name -> janus.v1alpha1.ModuleState
-	34, // 26: janus.v1alpha1.ConsulManagedGetResponse.managed:type_name -> janus.v1alpha1.ConsulManaged
-	54, // 27: janus.v1alpha1.ConsulService.meta:type_name -> janus.v1alpha1.ConsulService.MetaEntry
-	39, // 28: janus.v1alpha1.ConsulService.checks:type_name -> janus.v1alpha1.ConsulCheck
-	55, // 29: janus.v1alpha1.ConsulApplyConfigRequest.files:type_name -> janus.v1alpha1.ConsulApplyConfigRequest.FilesEntry
-	3,  // 30: janus.v1alpha1.FirewallListResponse.state:type_name -> janus.v1alpha1.ModuleState
-	49, // 31: janus.v1alpha1.FirewallSet.elements:type_name -> janus.v1alpha1.FirewallSetElement
-	48, // 32: janus.v1alpha1.FirewallSetsResponse.sets:type_name -> janus.v1alpha1.FirewallSet
-	49, // 33: janus.v1alpha1.FirewallSetUpdateRequest.add:type_name -> janus.v1alpha1.FirewallSetElement
-	48, // 34: janus.v1alpha1.FirewallSetUpdateResponse.set:type_name -> janus.v1alpha1.FirewallSet
-	56, // 35: janus.v1alpha1.NetworkService.BGPStatus:input_type -> google.protobuf.Empty
-	56, // 36: janus.v1alpha1.NetworkService.BGPGetConfig:input_type -> google.protobuf.Empty
-	25, // 37: janus.v1alpha1.NetworkService.BGPApplyConfig:input_type -> janus.v1alpha1.BGPApplyConfigRequest
-	56, // 38: janus.v1alpha1.NetworkService.VRRPStatus:input_type -> google.protobuf.Empty
-	56, // 39: janus.v1alpha1.NetworkService.VRRPGetConfig:input_type -> google.protobuf.Empty
-	30, // 40: janus.v1alpha1.NetworkService.VRRPApplyConfig:input_type -> janus.v1alpha1.VRRPApplyConfigRequest
-	56, // 41: janus.v1alpha1.NetworkService.FirewallList:input_type -> google.protobuf.Empty
-	56, // 42: janus.v1alpha1.NetworkService.FirewallGetRuleset:input_type -> google.protobuf.Empty
-	45, // 43: janus.v1alpha1.NetworkService.FirewallApplyRuleset:input_type -> janus.v1alpha1.FirewallApplyRulesetRequest
-	56, // 44: janus.v1alpha1.NetworkService.FirewallConfirm:input_type -> google.protobuf.Empty
-	56, // 45: janus.v1alpha1.NetworkService.FirewallSets:input_type -> google.protobuf.Empty
-	51, // 46: janus.v1alpha1.NetworkService.FirewallSetUpdate:input_type -> janus.v1alpha1.FirewallSetUpdateRequest
-	56, // 47: janus.v1alpha1.NetworkService.ConsulStatus:input_type -> google.protobuf.Empty
-	56, // 48: janus.v1alpha1.NetworkService.ConsulGetConfig:input_type -> google.protobuf.Empty
-	41, // 49: janus.v1alpha1.NetworkService.ConsulApplyConfig:input_type -> janus.v1alpha1.ConsulApplyConfigRequest
-	56, // 50: janus.v1alpha1.NetworkService.ConsulManagedGet:input_type -> google.protobuf.Empty
-	34, // 51: janus.v1alpha1.NetworkService.ConsulManagedSet:input_type -> janus.v1alpha1.ConsulManaged
-	56, // 52: janus.v1alpha1.NetworkService.NetworkConfigGet:input_type -> google.protobuf.Empty
-	10, // 53: janus.v1alpha1.NetworkService.NetworkConfigApply:input_type -> janus.v1alpha1.NetworkConfigApplyRequest
-	56, // 54: janus.v1alpha1.NetworkService.NetworkConfigConfirm:input_type -> google.protobuf.Empty
-	56, // 55: janus.v1alpha1.NetworkService.NetworkStatus:input_type -> google.protobuf.Empty
-	17, // 56: janus.v1alpha1.NetworkService.NeighborList:input_type -> janus.v1alpha1.NeighborListRequest
-	21, // 57: janus.v1alpha1.NetworkService.BGPStatus:output_type -> janus.v1alpha1.BGPStatusResponse
-	24, // 58: janus.v1alpha1.NetworkService.BGPGetConfig:output_type -> janus.v1alpha1.BGPGetConfigResponse
-	26, // 59: janus.v1alpha1.NetworkService.BGPApplyConfig:output_type -> janus.v1alpha1.BGPApplyConfigResponse
-	27, // 60: janus.v1alpha1.NetworkService.VRRPStatus:output_type -> janus.v1alpha1.VRRPStatusResponse
-	29, // 61: janus.v1alpha1.NetworkService.VRRPGetConfig:output_type -> janus.v1alpha1.VRRPGetConfigResponse
-	31, // 62: janus.v1alpha1.NetworkService.VRRPApplyConfig:output_type -> janus.v1alpha1.VRRPApplyConfigResponse
-	43, // 63: janus.v1alpha1.NetworkService.FirewallList:output_type -> janus.v1alpha1.FirewallListResponse
-	44, // 64: janus.v1alpha1.NetworkService.FirewallGetRuleset:output_type -> janus.v1alpha1.FirewallGetRulesetResponse
-	46, // 65: janus.v1alpha1.NetworkService.FirewallApplyRuleset:output_type -> janus.v1alpha1.FirewallApplyRulesetResponse
-	47, // 66: janus.v1alpha1.NetworkService.FirewallConfirm:output_type -> janus.v1alpha1.FirewallConfirmResponse
-	50, // 67: janus.v1alpha1.NetworkService.FirewallSets:output_type -> janus.v1alpha1.FirewallSetsResponse
-	52, // 68: janus.v1alpha1.NetworkService.FirewallSetUpdate:output_type -> janus.v1alpha1.FirewallSetUpdateResponse
-	32, // 69: janus.v1alpha1.NetworkService.ConsulStatus:output_type -> janus.v1alpha1.ConsulStatusResponse
-	40, // 70: janus.v1alpha1.NetworkService.ConsulGetConfig:output_type -> janus.v1alpha1.ConsulGetConfigResponse
-	42, // 71: janus.v1alpha1.NetworkService.ConsulApplyConfig:output_type -> janus.v1alpha1.ConsulApplyConfigResponse
-	36, // 72: janus.v1alpha1.NetworkService.ConsulManagedGet:output_type -> janus.v1alpha1.ConsulManagedGetResponse
-	37, // 73: janus.v1alpha1.NetworkService.ConsulManagedSet:output_type -> janus.v1alpha1.ConsulManagedSetResponse
-	9,  // 74: janus.v1alpha1.NetworkService.NetworkConfigGet:output_type -> janus.v1alpha1.NetworkConfigGetResponse
-	11, // 75: janus.v1alpha1.NetworkService.NetworkConfigApply:output_type -> janus.v1alpha1.NetworkConfigApplyResponse
-	12, // 76: janus.v1alpha1.NetworkService.NetworkConfigConfirm:output_type -> janus.v1alpha1.NetworkConfigConfirmResponse
-	13, // 77: janus.v1alpha1.NetworkService.NetworkStatus:output_type -> janus.v1alpha1.NetworkStatusResponse
-	18, // 78: janus.v1alpha1.NetworkService.NeighborList:output_type -> janus.v1alpha1.NeighborListResponse
-	57, // [57:79] is the sub-list for method output_type
-	35, // [35:57] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	17, // 11: janus.v1alpha1.NetworkInterfaceStatus.dhcp:type_name -> janus.v1alpha1.DHCPLease
+	1,  // 12: janus.v1alpha1.NetworkInterfaceStatus.duplex:type_name -> janus.v1alpha1.LinkDuplex
+	2,  // 13: janus.v1alpha1.NetworkInterfaceStatus.negotiation:type_name -> janus.v1alpha1.LinkNegotiation
+	21, // 14: janus.v1alpha1.NeighborListResponse.neighbors:type_name -> janus.v1alpha1.Neighbor
+	3,  // 15: janus.v1alpha1.Neighbor.family:type_name -> janus.v1alpha1.NeighborFamily
+	4,  // 16: janus.v1alpha1.Neighbor.state:type_name -> janus.v1alpha1.NeighborState
+	5,  // 17: janus.v1alpha1.BGPStatusResponse.state:type_name -> janus.v1alpha1.ModuleState
+	24, // 18: janus.v1alpha1.BGPStatusResponse.protocols:type_name -> janus.v1alpha1.BGPProtocol
+	25, // 19: janus.v1alpha1.BGPProtocol.channels:type_name -> janus.v1alpha1.BGPChannel
+	5,  // 20: janus.v1alpha1.VRRPStatusResponse.state:type_name -> janus.v1alpha1.ModuleState
+	30, // 21: janus.v1alpha1.VRRPStatusResponse.instances:type_name -> janus.v1alpha1.VRRPInstance
+	5,  // 22: janus.v1alpha1.ConsulStatusResponse.state:type_name -> janus.v1alpha1.ModuleState
+	35, // 23: janus.v1alpha1.ConsulStatusResponse.members:type_name -> janus.v1alpha1.ConsulMember
+	40, // 24: janus.v1alpha1.ConsulStatusResponse.services:type_name -> janus.v1alpha1.ConsulService
+	55, // 25: janus.v1alpha1.ConsulManaged.node_meta:type_name -> janus.v1alpha1.ConsulManaged.NodeMetaEntry
+	37, // 26: janus.v1alpha1.ConsulManaged.services:type_name -> janus.v1alpha1.ConsulManagedServices
+	5,  // 27: janus.v1alpha1.ConsulManagedGetResponse.state:type_name -> janus.v1alpha1.ModuleState
+	36, // 28: janus.v1alpha1.ConsulManagedGetResponse.managed:type_name -> janus.v1alpha1.ConsulManaged
+	56, // 29: janus.v1alpha1.ConsulService.meta:type_name -> janus.v1alpha1.ConsulService.MetaEntry
+	41, // 30: janus.v1alpha1.ConsulService.checks:type_name -> janus.v1alpha1.ConsulCheck
+	57, // 31: janus.v1alpha1.ConsulApplyConfigRequest.files:type_name -> janus.v1alpha1.ConsulApplyConfigRequest.FilesEntry
+	5,  // 32: janus.v1alpha1.FirewallListResponse.state:type_name -> janus.v1alpha1.ModuleState
+	51, // 33: janus.v1alpha1.FirewallSet.elements:type_name -> janus.v1alpha1.FirewallSetElement
+	50, // 34: janus.v1alpha1.FirewallSetsResponse.sets:type_name -> janus.v1alpha1.FirewallSet
+	51, // 35: janus.v1alpha1.FirewallSetUpdateRequest.add:type_name -> janus.v1alpha1.FirewallSetElement
+	50, // 36: janus.v1alpha1.FirewallSetUpdateResponse.set:type_name -> janus.v1alpha1.FirewallSet
+	58, // 37: janus.v1alpha1.NetworkService.BGPStatus:input_type -> google.protobuf.Empty
+	58, // 38: janus.v1alpha1.NetworkService.BGPGetConfig:input_type -> google.protobuf.Empty
+	27, // 39: janus.v1alpha1.NetworkService.BGPApplyConfig:input_type -> janus.v1alpha1.BGPApplyConfigRequest
+	58, // 40: janus.v1alpha1.NetworkService.VRRPStatus:input_type -> google.protobuf.Empty
+	58, // 41: janus.v1alpha1.NetworkService.VRRPGetConfig:input_type -> google.protobuf.Empty
+	32, // 42: janus.v1alpha1.NetworkService.VRRPApplyConfig:input_type -> janus.v1alpha1.VRRPApplyConfigRequest
+	58, // 43: janus.v1alpha1.NetworkService.FirewallList:input_type -> google.protobuf.Empty
+	58, // 44: janus.v1alpha1.NetworkService.FirewallGetRuleset:input_type -> google.protobuf.Empty
+	47, // 45: janus.v1alpha1.NetworkService.FirewallApplyRuleset:input_type -> janus.v1alpha1.FirewallApplyRulesetRequest
+	58, // 46: janus.v1alpha1.NetworkService.FirewallConfirm:input_type -> google.protobuf.Empty
+	58, // 47: janus.v1alpha1.NetworkService.FirewallSets:input_type -> google.protobuf.Empty
+	53, // 48: janus.v1alpha1.NetworkService.FirewallSetUpdate:input_type -> janus.v1alpha1.FirewallSetUpdateRequest
+	58, // 49: janus.v1alpha1.NetworkService.ConsulStatus:input_type -> google.protobuf.Empty
+	58, // 50: janus.v1alpha1.NetworkService.ConsulGetConfig:input_type -> google.protobuf.Empty
+	43, // 51: janus.v1alpha1.NetworkService.ConsulApplyConfig:input_type -> janus.v1alpha1.ConsulApplyConfigRequest
+	58, // 52: janus.v1alpha1.NetworkService.ConsulManagedGet:input_type -> google.protobuf.Empty
+	36, // 53: janus.v1alpha1.NetworkService.ConsulManagedSet:input_type -> janus.v1alpha1.ConsulManaged
+	58, // 54: janus.v1alpha1.NetworkService.NetworkConfigGet:input_type -> google.protobuf.Empty
+	12, // 55: janus.v1alpha1.NetworkService.NetworkConfigApply:input_type -> janus.v1alpha1.NetworkConfigApplyRequest
+	58, // 56: janus.v1alpha1.NetworkService.NetworkConfigConfirm:input_type -> google.protobuf.Empty
+	58, // 57: janus.v1alpha1.NetworkService.NetworkStatus:input_type -> google.protobuf.Empty
+	19, // 58: janus.v1alpha1.NetworkService.NeighborList:input_type -> janus.v1alpha1.NeighborListRequest
+	23, // 59: janus.v1alpha1.NetworkService.BGPStatus:output_type -> janus.v1alpha1.BGPStatusResponse
+	26, // 60: janus.v1alpha1.NetworkService.BGPGetConfig:output_type -> janus.v1alpha1.BGPGetConfigResponse
+	28, // 61: janus.v1alpha1.NetworkService.BGPApplyConfig:output_type -> janus.v1alpha1.BGPApplyConfigResponse
+	29, // 62: janus.v1alpha1.NetworkService.VRRPStatus:output_type -> janus.v1alpha1.VRRPStatusResponse
+	31, // 63: janus.v1alpha1.NetworkService.VRRPGetConfig:output_type -> janus.v1alpha1.VRRPGetConfigResponse
+	33, // 64: janus.v1alpha1.NetworkService.VRRPApplyConfig:output_type -> janus.v1alpha1.VRRPApplyConfigResponse
+	45, // 65: janus.v1alpha1.NetworkService.FirewallList:output_type -> janus.v1alpha1.FirewallListResponse
+	46, // 66: janus.v1alpha1.NetworkService.FirewallGetRuleset:output_type -> janus.v1alpha1.FirewallGetRulesetResponse
+	48, // 67: janus.v1alpha1.NetworkService.FirewallApplyRuleset:output_type -> janus.v1alpha1.FirewallApplyRulesetResponse
+	49, // 68: janus.v1alpha1.NetworkService.FirewallConfirm:output_type -> janus.v1alpha1.FirewallConfirmResponse
+	52, // 69: janus.v1alpha1.NetworkService.FirewallSets:output_type -> janus.v1alpha1.FirewallSetsResponse
+	54, // 70: janus.v1alpha1.NetworkService.FirewallSetUpdate:output_type -> janus.v1alpha1.FirewallSetUpdateResponse
+	34, // 71: janus.v1alpha1.NetworkService.ConsulStatus:output_type -> janus.v1alpha1.ConsulStatusResponse
+	42, // 72: janus.v1alpha1.NetworkService.ConsulGetConfig:output_type -> janus.v1alpha1.ConsulGetConfigResponse
+	44, // 73: janus.v1alpha1.NetworkService.ConsulApplyConfig:output_type -> janus.v1alpha1.ConsulApplyConfigResponse
+	38, // 74: janus.v1alpha1.NetworkService.ConsulManagedGet:output_type -> janus.v1alpha1.ConsulManagedGetResponse
+	39, // 75: janus.v1alpha1.NetworkService.ConsulManagedSet:output_type -> janus.v1alpha1.ConsulManagedSetResponse
+	11, // 76: janus.v1alpha1.NetworkService.NetworkConfigGet:output_type -> janus.v1alpha1.NetworkConfigGetResponse
+	13, // 77: janus.v1alpha1.NetworkService.NetworkConfigApply:output_type -> janus.v1alpha1.NetworkConfigApplyResponse
+	14, // 78: janus.v1alpha1.NetworkService.NetworkConfigConfirm:output_type -> janus.v1alpha1.NetworkConfigConfirmResponse
+	15, // 79: janus.v1alpha1.NetworkService.NetworkStatus:output_type -> janus.v1alpha1.NetworkStatusResponse
+	20, // 80: janus.v1alpha1.NetworkService.NeighborList:output_type -> janus.v1alpha1.NeighborListResponse
+	59, // [59:81] is the sub-list for method output_type
+	37, // [37:59] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_janus_v1alpha1_network_proto_init() }
@@ -4599,7 +4761,7 @@ func file_janus_v1alpha1_network_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_janus_v1alpha1_network_proto_rawDesc), len(file_janus_v1alpha1_network_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      6,
 			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   1,

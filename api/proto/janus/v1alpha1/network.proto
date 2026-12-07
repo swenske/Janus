@@ -263,6 +263,41 @@ message NetworkInterfaceStatus {
   // from what's running leaves them out. Empty when janusd doesn't manage
   // the network (`managed` false), and from a node before this field.
   repeated string other_addresses = 12;
+  // The link as the interface's driver reports it - what `ethtool NAME`
+  // shows: a physical interface's own, a VLAN's parent's. 0 and
+  // unspecified when the driver doesn't say (loopback, dummy), and from a
+  // node before these fields.
+  //
+  // The speed in Mb/s; 0 when unknown: no carrier, or a virtio NIC its
+  // hypervisor gave no speed (QEMU's `speed=`, unset by Proxmox and
+  // libvirt).
+  uint32 speed_mbps = 13;
+  LinkDuplex duplex = 14;
+  LinkNegotiation negotiation = 15;
+}
+
+// An interface's duplex, as its driver reports it.
+enum LinkDuplex {
+  // Not reported: no carrier, or a driver that doesn't say.
+  LINK_DUPLEX_UNSPECIFIED = 0;
+  LINK_DUPLEX_FULL = 1;
+  LINK_DUPLEX_HALF = 2;
+}
+
+// How an interface's speed and duplex were settled.
+enum LinkNegotiation {
+  // Not reported: an interface without link settings (loopback, dummy),
+  // or a node before this field.
+  LINK_NEGOTIATION_UNSPECIFIED = 0;
+  // Auto-negotiation on: agreed with the other end of the link (with no
+  // carrier, still to be agreed).
+  LINK_NEGOTIATION_NEGOTIATED = 1;
+  // Auto-negotiation off on a device that can negotiate: speed and
+  // duplex forced on this end, the other end must be set the same.
+  LINK_NEGOTIATION_FORCED = 2;
+  // A device that can't negotiate - a virtual NIC (virtio, veth): the
+  // speed, if any, is what its driver or hypervisor states.
+  LINK_NEGOTIATION_FIXED = 3;
 }
 
 message DHCPLease {
