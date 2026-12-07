@@ -289,7 +289,7 @@ check "frozen" '"return": "frozen"' "$(qga guest-fsfreeze-status)"
 check "guest-fsfreeze-thaw" '"return": [1-9]' "$(qga guest-fsfreeze-thaw)"
 for cmd in guest-exec guest-file-open guest-set-user-password guest-ssh-add-authorized-keys; do
   out="$(qga "$cmd" '{}' || true)"
-  echo "$out" | grep -q '"CommandNotFound"' || fail "$cmd isn't disabled: $out"
+  grep -q '"CommandNotFound"' <<<"$out" || fail "$cmd isn't disabled: $out"
 done
 echo "  ok: commands that run programs or touch files are disabled"
 

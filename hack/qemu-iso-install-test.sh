@@ -134,7 +134,7 @@ INSTALL_OUT="$(ctl "${CTL_ARGS[@]}" lifecycle install -insecure-skip-signature-c
   exit 1
 }
 echo "$INSTALL_OUT"
-echo "$INSTALL_OUT" | grep -q "\[done 100%\]" || {
+grep -q "\[done 100%\]" <<<"$INSTALL_OUT" || {
   echo "ISO install test FAILED: Install's own final 'done' stage never appeared" >&2
   exit 1
 }

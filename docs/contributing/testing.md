@@ -67,8 +67,11 @@ on the test's command line shows every denial.
 - `grep -q ... && { ...; exit 1; }` as a statement under `set -e` aborts
   on the success path: use `if`.
 - `$(...)` strips trailing newlines: build JSON bodies from files.
-- `echo "$big" | grep -q` under `pipefail` can fail on SIGPIPE: use a
-  here-string.
+- `echo "$out" | grep -q` under `pipefail` fails now and then, even on a
+  few lines: bash writes `echo`'s output line by line, `grep -q` exits at
+  its first match, and the next line's write gets SIGPIPE. Use a
+  here-string, `grep -q PATTERN <<<"$out"` - `TestScriptsGrepNoEcho`
+  refuses the pipe in a script.
 - `wait_for "msg" test "$(f)" = x` expands `$(f)` once: poll a function.
 - `curl`'s `%{http_code}` `000` means no response at all, not a refused
   handshake.

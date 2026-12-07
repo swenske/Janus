@@ -71,7 +71,7 @@ ctl() { "$CTL_BIN" -endpoint "127.0.0.1:${HOST_GRPC_PORT}" -ca "$WORKDIR/ca.crt"
 if out="$(ctl system pcap -i eth0 -f 'tcp[13] & 2 != 0' -duration 1s -o /dev/null 2>&1)"; then
   fail "an unsupported filter expression was accepted"
 fi
-echo "$out" | grep -q "InvalidArgument" || fail "unsupported filter didn't return InvalidArgument: $out"
+grep -q "InvalidArgument" <<<"$out" || fail "unsupported filter didn't return InvalidArgument: $out"
 
 # The real capture: 3 HTTP requests while capturing for 5s.
 ( sleep 1.5; for _ in 1 2 3; do curl -s -o /dev/null "http://127.0.0.1:${HOST_PORT_8080}/"; sleep 0.3; done ) &

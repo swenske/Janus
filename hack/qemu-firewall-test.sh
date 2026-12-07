@@ -64,14 +64,14 @@ state_pki "$DISK" "$WORKDIR" || fail "couldn't extract the node's pki/ from STAT
 ctl() { "$CTL_BIN" -endpoint "127.0.0.1:${P_GRPC}" -ca "$WORKDIR/ca.crt" -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" "$@"; }
 
 out="$(ctl network firewall status)"
-echo "$out" | grep -q "State: *stopped" || fail "status before any ruleset: $out"
-echo "$out" | grep -q "Saved: *no" || fail "status before any ruleset: $out"
+grep -q "State: *stopped" <<<"$out" || fail "status before any ruleset: $out"
+grep -q "Saved: *no" <<<"$out" || fail "status before any ruleset: $out"
 echo "  ok: the module is there, no ruleset"
 
 # A broken ruleset: refused, with the line it's on.
 printf 'table inet filter {\n\tchain input {\n\t\tbogus\n\t}\n}\n' > "$WORKDIR/bad.nft"
 if out="$(ctl network firewall check "$WORKDIR/bad.nft" 2>&1)"; then fail "a broken ruleset passed the check"; fi
-echo "$out" | grep -q "ruleset:3:" || fail "the error doesn't point at line 3: $out"
+grep -q "ruleset:3:" <<<"$out" || fail "the error doesn't point at line 3: $out"
 echo "  ok: a broken ruleset is refused at its line"
 
 # The real one: HAProxy's 8080 closed, the API and the exporter open.
@@ -93,7 +93,7 @@ table inet filter {
 NFT
 out="$(ctl network firewall check "$WORKDIR/ruleset.nft")" || fail "the ruleset didn't pass the check: $out"
 out="$(ctl network firewall apply -timeout 30s "$WORKDIR/ruleset.nft")" || fail "apply: $out"
-echo "$out" | grep -q "confirmed over a new connection" || fail "apply wasn't confirmed: $out"
+grep -q "confirmed over a new connection" <<<"$out" || fail "apply wasn't confirmed: $out"
 echo "  ok: applied and confirmed over a new connection"
 [ "$(http)" = "000" ] || fail "HAProxy's port still answers through the firewall"
 ctl version >/dev/null || fail "the API isn't reachable through the firewall"
@@ -105,9 +105,9 @@ ctl network firewall set-add -timeout 1h inet filter blocklist 203.0.113.9 >/dev
 ctl network firewall set-del inet filter blocklist 198.51.100.0/24 >/dev/null || fail "set-del"
 if ctl network firewall set-add inet filter blocklist '1.2.3.4 } ; flush ruleset' >/dev/null 2>&1; then fail "an element breaking out of the list was accepted"; fi
 out="$(ctl network firewall sets)"
-echo "$out" | grep -q "^  192.0.2.7  kept$" || fail "kept element: $out"
-echo "$out" | grep -q "^  203.0.113.9  expires in " || fail "timed element: $out"
-if echo "$out" | grep -q "198.51.100.0/24"; then fail "a deleted element is still there: $out"; fi
+grep -q "^  192.0.2.7  kept$" <<<"$out" || fail "kept element: $out"
+grep -q "^  203.0.113.9  expires in " <<<"$out" || fail "timed element: $out"
+if grep -q "198.51.100.0/24" <<<"$out"; then fail "a deleted element is still there: $out"; fi
 echo "  ok: set elements added, kept or timed, deleted; injection refused"
 
 # A ruleset that locks the API out reverts by itself to the confirmed one.
@@ -130,17 +130,17 @@ until ctl version >/dev/null 2>&1; do
 done
 grep -aq "firewall: not confirmed in time - reverted" "$LOG" || fail "no revert in the node's log"
 out="$(ctl network firewall status)"
-echo "$out" | grep -q "set blocklist" || fail "not back to the confirmed ruleset: $out"
-echo "$out" | grep -q "192.0.2.7" || fail "the kept element didn't come back with the revert: $out"
-if echo "$out" | grep -q "203.0.113.9"; then fail "the timed element survived re-applying the ruleset: $out"; fi
+grep -q "set blocklist" <<<"$out" || fail "not back to the confirmed ruleset: $out"
+grep -q "192.0.2.7" <<<"$out" || fail "the kept element didn't come back with the revert: $out"
+if grep -q "203.0.113.9" <<<"$out"; then fail "the timed element survived re-applying the ruleset: $out"; fi
 [ "$(http)" = "000" ] || fail "8080 open after the revert"
 echo "  ok: a lockout reverts by itself to the confirmed ruleset (kept element back, timed one gone)"
 ctl network firewall set-add -timeout 1h inet filter blocklist 203.0.113.9 >/dev/null || fail "set-add -timeout"
 
 # The exporter reports it.
 m="$(curl -fsS -m 5 "http://127.0.0.1:${P_METRICS}/metrics")" || fail "no metrics"
-echo "$m" | grep -q '^janus_firewall_configured 1$' || fail "janus_firewall_configured"
-echo "$m" | grep -q '^janus_firewall_set_elements{family="inet",table="filter",set="blocklist"} 2$' || fail "janus_firewall_set_elements: $(echo "$m" | grep firewall)"
+grep -q '^janus_firewall_configured 1$' <<<"$m" || fail "janus_firewall_configured"
+grep -q '^janus_firewall_set_elements{family="inet",table="filter",set="blocklist"} 2$' <<<"$m" || fail "janus_firewall_set_elements: $(echo "$m" | grep firewall)"
 echo "  ok: the exporter reports the firewall"
 
 # After a reboot: the saved ruleset and the kept element, not the timed one.
@@ -153,8 +153,8 @@ until [ "$(grep -ac "J A N U S" "$LOG" || true)" -gt "$boots" ] && ctl version >
 done
 grep -aq "firewall: applied the saved ruleset" "$LOG" || fail "the saved ruleset wasn't applied at boot"
 out="$(ctl network firewall sets)"
-echo "$out" | grep -q "^  192.0.2.7  kept$" || fail "the kept element is gone after the reboot: $out"
-if echo "$out" | grep -q "203.0.113.9"; then fail "the timed element came back after the reboot: $out"; fi
+grep -q "^  192.0.2.7  kept$" <<<"$out" || fail "the kept element is gone after the reboot: $out"
+if grep -q "203.0.113.9" <<<"$out"; then fail "the timed element came back after the reboot: $out"; fi
 [ "$(http)" = "000" ] || fail "8080 open after the reboot"
 echo "  ok: after a reboot, the saved ruleset and its kept element"
 

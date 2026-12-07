@@ -86,7 +86,7 @@ echo "$OUT"
 fail=0
 check() {
   local desc="$1" pattern="$2"
-  if ! echo "$OUT" | grep -qE "$pattern"; then
+  if ! grep -qE "$pattern" <<<"$OUT"; then
     echo "System info test FAILED: expected $desc (pattern: $pattern) - not found in output above" >&2
     fail=1
   fi

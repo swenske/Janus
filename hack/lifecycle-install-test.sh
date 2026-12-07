@@ -208,7 +208,7 @@ INSTALL_OUT="$(sudo "$CTL" "${NATIVE_CTL_ARGS[@]}" lifecycle install -insecure-s
   -fleet-root "$WORKDIR/fleet/root.crt" -fleet-bundle "$WORKDIR/fleet/bundle-1.json" \
   "$BLANK_DISK" "$BUNDLE")"
 echo "$INSTALL_OUT"
-if ! echo "$INSTALL_OUT" | grep -qi '\[done '; then
+if ! grep -qi '\[done ' <<<"$INSTALL_OUT"; then
   echo "Install test FAILED: Install never reached the 'done' stage" >&2
   exit 1
 fi
@@ -351,7 +351,7 @@ echo "Part 5 OK: Install against this node's own currently-booted disk was corre
 # A's ---
 ROLLBACK_OUT="$("$CTL" "${BOOTED_CTL_ARGS[@]}" lifecycle rollback)"
 echo "$ROLLBACK_OUT"
-echo "$ROLLBACK_OUT" | grep -qi "slot B" || { echo "Install test FAILED: Rollback didn't report switching to slot B" >&2; exit 1; }
+grep -qi "slot B" <<<"$ROLLBACK_OUT" || { echo "Install test FAILED: Rollback didn't report switching to slot B" >&2; exit 1; }
 
 DEADLINE=$((SECONDS + HTTP_TIMEOUT_SECS))
 while [ "$SECONDS" -lt "$DEADLINE" ]; do

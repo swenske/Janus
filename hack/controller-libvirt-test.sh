@@ -104,7 +104,7 @@ HV="$(json "d['id']" <"$WORKDIR/hv.json")"
 [ "$(json "sorted(d['labels'].items())" <"$WORKDIR/hv.json")" = "[('dc', 'lgs'), ('room', 'lab')]" ] || fail "the hypervisor's labels: $(cat "$WORKDIR/hv.json")"
 [ "$(json "d['trusted']" <"$WORKDIR/hv.json")" = False ] || fail "a new hypervisor is trusted before its host key was confirmed"
 status="$(api "$API/api/hypervisors/$HV/status")"
-echo "$status" | grep -q "host key hasn't been confirmed" || fail "an untrusted hypervisor was connected to: $status"
+grep -q "host key hasn't been confirmed" <<<"$status" || fail "an untrusted hypervisor was connected to: $status"
 
 json "d['authorized_key']" <"$WORKDIR/hv.json" | in_host_i sh -c 'cat >> /home/janus-ctl/.ssh/authorized_keys && chown janus-ctl: /home/janus-ctl/.ssh/authorized_keys && chmod 600 /home/janus-ctl/.ssh/authorized_keys'
 probed="$(api -X POST "$API/api/hypervisors/$HV/probe" | json "d['fingerprint']")"

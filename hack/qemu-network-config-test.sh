@@ -138,12 +138,12 @@ server_sans() { # server_sans PORT: the node's server certificate's SANs
     openssl x509 -noout -ext subjectAltName 2>/dev/null | tail -n +2
 }
 check() { # check "description" "grep -E pattern" "text"
-  echo "$3" | grep -Eq "$2" || fail "$1: /$2/ not found in:
+  grep -Eq "$2" <<<"$3" || fail "$1: /$2/ not found in:
 $3"
   echo "  ok: $1"
 }
 check_not() {
-  if echo "$3" | grep -Eq "$2"; then fail "$1: /$2/ found in:
+  if grep -Eq "$2" <<<"$3"; then fail "$1: /$2/ found in:
 $3"; fi
   echo "  ok: $1"
 }
@@ -313,7 +313,7 @@ check "after reboot: clock set again" '^time: synchronized' "$st"
 # emulated RTC.
 [ "$(grep -c 'timesync: synchronized with 10.100.0.1' "$LOG")" -ge 2 ] || fail "the second boot never synchronized"
 boot2="$(awk "/$MARKER/{n++} n>=1" "$LOG" | sed -n '/Linux version/,$p' | tail -n +2)"
-if echo "$boot2" | grep -q '^2020/'; then fail "the second boot started in 2020 again - the kernel never wrote the synchronized time back to the RTC"; fi
+if grep -q '^2020/' <<<"$boot2"; then fail "the second boot started in 2020 again - the kernel never wrote the synchronized time back to the RTC"; fi
 echo "  ok: the RTC was updated after the first sync: the second boot started on time"
 [ "$(grep -c 'pki: first boot' "$LOG")" -eq 1 ] || fail "PKI regenerated on the second boot"
 echo "  ok: PKI kept"
