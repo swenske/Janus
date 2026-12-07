@@ -1754,6 +1754,43 @@ there).
 | A node with DHCP and a dummy | the draft: DHCP without a gateway, the dummy kept |
 | Read-only | Apply absent |
 
+### Link speeds on real KVM
+
+Since v2026.12.07 (#790: `NetworkStatus` reports each interface's
+speed, duplex and how they were settled). The lab's nodes have virtio
+NICs that libvirt gives no speed: they show none, so a VM is made by
+hand for the other kinds.
+
+| Step | Measured |
+|---|---|
+| On every node of the release (virtio): `janusctl network status`, the node page's System › Network in the pinned Chromium, light and dark | no `link:` line; the Link column, `-` on each interface; console errors |
+| An older node (the previous releases) facing the new Controller | the Link column, `-` everywhere, no error |
+| A VM made by hand on a hypervisor, outside the Controller (the release's default image, a static NoCloud configuration, registered with the Controller and approved), one NIC e1000, the others virtio | `network status`, the Controller's relay (`GET /nodes/<id>/api/network/status`: `speed_mbps`, `duplex`, `negotiation`), the page; AVC denials (the new `netlink_generic_socket` rule) |
+| When the hypervisor allows it, a virtio NIC given a speed (libvirt has no option: QEMU's `speed=`/`duplex=` through `<qemu:override>`, a power cycle), then a VLAN on it | "fixed", the VLAN showing its parent's link |
+
+The VM is destroyed and removed from the Controller at the end.
+
+### The Controller's checks and pushes on a machine's update
+
+Since v2026.12.06 (#782, #784, #783): the Controller refuses a
+machine's update to a release that doesn't know a setting its node
+uses, pushes the bundle to a node that can't download it, follows
+GitHub's redirect when it pushes, and keeps a machine's `spec.version`
+on the release its node runs. Two temporary machines of the Controller,
+both on the default image, their only interface on the management
+network by DHCP - no gateway, so no way out: **A** on a release before
+the dummy interfaces, **B** on the latest release.
+
+| Step | Measured |
+|---|---|
+| A, before its update, on the new Controller: the network page, light and dark, read-only and Editing | **+ Dummy** greyed, the line under it (the release it needs, the node's), its link opening Update; console errors |
+| A updated through its Update page, **"The Controller pushes it"**, from the release on GitHub (default image) | each step and its time (the push of each file, the check, the reboot, the toast), the node's events |
+| `GET /api/machines/<A>` after that update | `spec.version` = the running release, the history line that says when |
+| A on the new release, a dummy with a free test `/32` confirmed, then `PATCH /api/machines/<A>` to the old release | **409** and its time, the settings named; nothing downloaded or written (no call in janusd's log, no event, slots and boots unchanged), the record unchanged; the dummy removed after |
+| B: `PATCH /api/machines/<B>` to the new release | the record back to `ready` on the new release, the history (the node's failed downloads, "the Controller downloads it and pushes it"), the time of each part |
+
+Both machines are destroyed at the end.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
@@ -2153,3 +2190,10 @@ ran:
   with `MGMT_DHCP=1` for the DHCP machines; `cold NAME`: the cluster's
   cold start; `rbench-short` with `TARGET=URL` (a node straight) and
   runner 01 as its client - the laptop runner is retired (v2026.12.01-3).
+- `new-dhcp-machine95 NAME VERSION`: a machine on the default image
+  (no extension) by DHCP; `mget NAME [N]`: a machine's record
+  (`spec.version`, error, history); `manual-vm95`: a hand-made VM with
+  each NIC's model (`MGMTMODEL=`, `FRONTMODEL=`, `BACKMODEL=`);
+  `netpage` with the Link column and the line under + Dummy
+  (`HINTCLICK=1` follows its link); `rtime` with each boot's `efi:`
+  line, oops and AVC (v2026.12.07).
