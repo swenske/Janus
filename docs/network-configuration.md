@@ -152,7 +152,7 @@ janusctl network apply net.json            # applies, then confirms (or fails an
 janusctl network apply -timeout 2m net.json
 janusctl network apply -no-confirm net.json   # confirm yourself, from where you need to reach it:
 janusctl -endpoint 192.0.2.10:9505 network confirm
-janusctl network status                     # interfaces, lease, routes, DNS, clock
+janusctl network status                     # interfaces (and their links), lease, routes, DNS, clock
 ```
 
 In the Controller, **System › Network** shows the same status and edits
@@ -170,6 +170,18 @@ installed - a VIP copied as a static address would have every node
 answer for it. A node on an older version tells neither: the form then
 takes every address and any default route, and the diff shows them
 before you apply.
+
+Each interface's **link** is shown as its driver reports it - what
+`ethtool` shows: its speed and duplex, and how they were settled:
+**negotiated** with the other end (auto-negotiation on), **forced** on
+this end (auto-negotiation off: the other end must be set the same), or
+**fixed** - a device that doesn't negotiate, a virtual NIC, whose speed
+is what its hypervisor states. A virtio NIC is given none unless the
+hypervisor sets one (QEMU's `speed=` and `duplex=` on the device;
+Proxmox and libvirt don't): its link shows nothing then. A VLAN shows
+its parent's link. It is only reported - the speed is settled by the
+device and what it's plugged into, not by the node's configuration.
+A node on an older version doesn't report it.
 
 Each address the node adds - a change, a revert, a DHCP lease - is
 announced on its interface, three times a second apart: a gratuitous

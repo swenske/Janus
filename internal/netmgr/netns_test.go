@@ -269,6 +269,19 @@ func TestInNetns(t *testing.T) {
 	}
 	if st, err := m.Status(); err != nil || !leaseShown(st, "eth1", "10.201.0.9/24") {
 		t.Errorf("status doesn't show eth1's lease: %v", err)
+	} else {
+		// A veth's link, as its driver states it (drivers/net/veth.c):
+		// 10 Gb/s full duplex, nothing to negotiate. ethtool's netlink
+		// family answers inside the namespace.
+		for _, i := range st.GetInterfaces() {
+			want := janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED
+			if i.GetKind() == kindLoopback {
+				want = janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_UNSPECIFIED
+			}
+			if i.GetNegotiation() != want || (want != 0 && (i.GetSpeedMbps() != 10000 || i.GetDuplex() != janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL)) {
+				t.Errorf("%s's link: %d Mb/s %s %s, want a veth's (10000 full, %s)", i.GetName(), i.GetSpeedMbps(), i.GetDuplex(), i.GetNegotiation(), want)
+			}
+		}
 	}
 	if _, err := os.Stat(leaseFile("52:54:00:00:00:02")); err != nil {
 		t.Errorf("the lease isn't recorded for a restarted janusd: %v", err)

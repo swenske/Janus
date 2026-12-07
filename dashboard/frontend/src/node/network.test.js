@@ -1,7 +1,7 @@
 // node --test (npm test)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultGateway, interfacesFromStatus } from './network.js'
+import { defaultGateway, interfacesFromStatus, linkSpeed, linkSummary } from './network.js'
 
 // A VRRP node's status: eth0 static with keepalived's VIP on it, a
 // dummy for an anycast address, eth1 taking DHCP, eth2 down.
@@ -82,4 +82,25 @@ test('defaultGateway: by family and interface, none when absent', () => {
 test('nothing running: no interface', () => {
   assert.deepEqual(interfacesFromStatus({}), [])
   assert.deepEqual(interfacesFromStatus(null), [])
+})
+
+test('a link as its driver reports it', () => {
+  const e1000 = { speed_mbps: 1000, duplex: 'LINK_DUPLEX_FULL', negotiation: 'LINK_NEGOTIATION_NEGOTIATED' }
+  assert.equal(linkSummary(e1000).speed, '1 Gb/s')
+  assert.equal(linkSummary(e1000).detail, 'full duplex · negotiated')
+  const forced = { speed_mbps: 100, duplex: 'LINK_DUPLEX_HALF', negotiation: 'LINK_NEGOTIATION_FORCED' }
+  assert.equal(linkSummary(forced).detail, 'half duplex · forced')
+  // virtio given a speed by QEMU's speed=, and given none (most nodes)
+  const virtio = { speed_mbps: 10000, duplex: 'LINK_DUPLEX_FULL', negotiation: 'LINK_NEGOTIATION_FIXED' }
+  assert.deepEqual([linkSummary(virtio).speed, linkSummary(virtio).detail], ['10 Gb/s', 'full duplex · fixed'])
+  const plain = { speed_mbps: 0, duplex: 'LINK_DUPLEX_UNSPECIFIED', negotiation: 'LINK_NEGOTIATION_FIXED' }
+  assert.deepEqual([linkSummary(plain).speed, linkSummary(plain).detail], ['', ''])
+  // no carrier yet on a NIC that negotiates
+  assert.equal(linkSummary({ speed_mbps: 0, negotiation: 'LINK_NEGOTIATION_NEGOTIATED' }).detail, 'auto-negotiation on')
+  // a dummy, a node before the fields (the relay sends their zero values)
+  assert.equal(linkSummary({ speed_mbps: 0, duplex: 'LINK_DUPLEX_UNSPECIFIED', negotiation: 'LINK_NEGOTIATION_UNSPECIFIED' }), null)
+  assert.equal(linkSummary({}), null)
+  assert.equal(linkSpeed(2500), '2.5 Gb/s')
+  assert.equal(linkSpeed(25000), '25 Gb/s')
+  assert.equal(linkSpeed(100), '100 Mb/s')
 })

@@ -1022,7 +1022,7 @@ Addresses, routes, firewall, VRRP, BGP, Consul.
 
 #### janusctl network status
 
-Interfaces, addresses, routes, DNS, clock.
+Interfaces and their links (speed, negotiated or forced), addresses, routes, DNS, clock.
 
 ```text
 janusctl network status
