@@ -883,7 +883,14 @@ then:
    `docker compose up -d janus-controller` - exactly what you'd do by
    hand;
 6. **waits** for the new Controller to say it has started, and to still
-   run 10 seconds later.
+   run 10 seconds later;
+7. **removes older images** of the Controller's repository: every one no
+   container uses, except the one the update replaced - kept for a
+   rollback by hand (`backup/info.json` names it). Only that
+   repository's references go: an image also named elsewhere keeps its
+   other names, and another image of the host is never touched. A
+   removal that fails is in the log, and the update still counts as
+   done.
 
 If step 5 or 6 fails, it **rolls back**: stops the new Controller, puts
 the data and `.env` back (root's again, what the previous version ran
@@ -926,6 +933,12 @@ which is harmless at any time.
 - **Interrupted** - the updater stopped mid-update (the host rebooted,
   say). Check which version runs (`docker compose ps`); the backup above
   is the state from before the update.
+- **The pull failed: "no space left on device"** - the host's disk is
+  full, often with older Controller images: an updater from v2026.12.07
+  or before removed none, and each update left one behind (~120 MB). On
+  the host, `docker image prune -a` removes the images no container
+  uses - never the running Controller's or the updater's - then update
+  again. Nothing changed: the pull comes before anything else.
 
 ### Updating by hand
 

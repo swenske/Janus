@@ -21,8 +21,9 @@ type target struct {
 	ConfigFiles []string
 	ContainerID string
 	// Image is what the Controller's container runs (its compose image:
-	// field, after interpolation).
-	Image string
+	// field, after interpolation), ImageID that image's ID.
+	Image   string
+	ImageID string
 }
 
 // platform is everything the update job does to the outside world - the
@@ -43,6 +44,11 @@ type platform interface {
 	// imageUser is the user image's processes run as (its USER
 	// instruction, "65532:65532"); empty for root.
 	imageUser(ctx context.Context, image string) (string, error)
+	// images lists the images of the Controller's repository on the
+	// host; removeReference removes one of their references (an image
+	// goes with its last one).
+	images(ctx context.Context) ([]repoImage, error)
+	removeReference(ctx context.Context, ref string) error
 }
 
 const (
@@ -96,6 +102,7 @@ func (p *realPlatform) discover(ctx context.Context) (*target, []string) {
 		WorkingDir:  ctr.Config.Labels[labelWorkingDir],
 		ContainerID: ctr.ID,
 		Image:       ctr.Config.Image,
+		ImageID:     ctr.Image,
 	}
 	for _, f := range strings.Split(ctr.Config.Labels[labelConfigFiles], ",") {
 		if f != "" {
@@ -212,4 +219,12 @@ func lastLines(s string, n int) string {
 
 func (p *realPlatform) imageUser(ctx context.Context, image string) (string, error) {
 	return p.docker.imageUser(ctx, image)
+}
+
+func (p *realPlatform) images(ctx context.Context) ([]repoImage, error) {
+	return p.docker.repoImages(ctx, p.cfg.Repository)
+}
+
+func (p *realPlatform) removeReference(ctx context.Context, ref string) error {
+	return p.docker.removeReference(ctx, ref)
 }

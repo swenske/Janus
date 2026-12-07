@@ -27,17 +27,37 @@ type fakePlatform struct {
 	dataDir  string
 	problems []string
 	pullErr  error
+	pullOut  string // what a failed pull prints
 	broken   map[string]bool
 	migrates map[string]bool
+	// imageIDs: the image ID behind each image reference the fake runs;
+	// imgs, what images() lists; removeErr fails every removal.
+	imageIDs  map[string]string
+	imgs      []repoImage
+	removeErr error
 
 	mu      sync.Mutex
 	calls   []string
+	removed []string
 	running string
 	upAt    time.Time
 }
 
 func (f *fakePlatform) discover(context.Context) (*target, []string) {
-	return &target{Project: "p", Service: "janus-controller", WorkingDir: f.wd, ConfigFiles: []string{filepath.Join(f.wd, "compose.yaml")}, Image: f.image()}, f.problems
+	image := f.image()
+	return &target{Project: "p", Service: "janus-controller", WorkingDir: f.wd, ConfigFiles: []string{filepath.Join(f.wd, "compose.yaml")}, Image: image, ImageID: f.imageIDs[image]}, f.problems
+}
+
+func (f *fakePlatform) images(context.Context) ([]repoImage, error) { return f.imgs, nil }
+
+func (f *fakePlatform) removeReference(_ context.Context, ref string) error {
+	if f.removeErr != nil {
+		return f.removeErr
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.removed = append(f.removed, ref)
+	return nil
 }
 
 func (f *fakePlatform) checkCompose(context.Context, *target) error { return nil }
@@ -55,6 +75,9 @@ func (f *fakePlatform) compose(_ context.Context, _ *target, env []string, args 
 	switch args[0] {
 	case "pull":
 		if f.pullErr != nil {
+			if f.pullOut != "" {
+				return f.pullOut, f.pullErr
+			}
 			return "Error response from daemon: manifest unknown", f.pullErr
 		}
 	case "up":
@@ -113,6 +136,7 @@ func setup(t *testing.T, env string) (*updater, *fakePlatform) {
 		dataDir:  filepath.Join(root, "data"),
 		broken:   map[string]bool{},
 		migrates: map[string]bool{},
+		imageIDs: map[string]string{repo + ":v2026.10.01": "sha256:aaaa"},
 		running:  repo + ":v2026.10.01",
 	}
 	for _, d := range []string{f.wd, f.dataDir, filepath.Join(f.dataDir, "nodes", "n1")} {
@@ -380,6 +404,108 @@ func TestOwnData(t *testing.T) {
 		uid, gid, ok := parseUser(in)
 		if uid != want[0] || gid != want[1] || ok != (want[2] == 1) {
 			t.Errorf("parseUser(%q) = %d %d %v, want %v", in, uid, gid, ok, want)
+		}
+	}
+}
+
+// The images a Controller's host holds after a few updates: the new
+// one and the updater's (in use), the one the update replaced, two
+// older ones - one named twice.
+func olderImages() []repoImage {
+	return []repoImage{
+		{ID: "sha256:bbbb", Refs: []string{repo + "@sha256:bbbb"}, Size: 120 << 20, InUse: true},
+		{ID: "sha256:aaaa", Refs: []string{repo + ":v2026.10.01"}, Size: 120 << 20},
+		{ID: "sha256:9999", Refs: []string{repo + ":v2026.09.30", repo + "@sha256:9999"}, Size: 118 << 20},
+		{ID: "sha256:8888", Refs: []string{repo + "@sha256:8888"}, Size: 117 << 20},
+		{ID: "sha256:uuuu", Refs: []string{repo + ":v2026.09.01"}, Size: 90 << 20, InUse: true},
+	}
+}
+
+func TestUpdateRemovesOlderImages(t *testing.T) {
+	u, f := setup(t, "")
+	f.imgs = olderImages()
+	if _, err := u.start(updaterapi.UpdateRequest{Version: "v2026.10.02", FromVersion: "v2026.10.01"}); err != nil {
+		t.Fatal(err)
+	}
+	j := finished(t, u)
+	if j.State != updaterapi.JobDone || j.Message != "Updated to v2026.10.02" {
+		t.Fatalf("job = %s: %s", j.State, j.Message)
+	}
+	want := []string{repo + ":v2026.09.30", repo + "@sha256:9999", repo + "@sha256:8888"}
+	if fmt.Sprint(f.removed) != fmt.Sprint(want) {
+		t.Errorf("removed %q, want %q (never the new, the updater's or the replaced one)", f.removed, want)
+	}
+	log := strings.Join(j.Log, "\n")
+	if !strings.Contains(log, "removed 2 older image(s), 235 MB") {
+		t.Errorf("the log doesn't count what went:\n%s", log)
+	}
+}
+
+func TestNoImageRemovedWithoutAnUpdate(t *testing.T) {
+	for name, prepare := range map[string]func(*fakePlatform){
+		"rolled back": func(f *fakePlatform) { f.broken["v2026.10.02"] = true },
+		"pull failed": func(f *fakePlatform) { f.pullErr = errors.New("exit status 1") },
+		// The image the update replaces must stay: without its ID,
+		// nothing is removed.
+		"previous image unknown": func(f *fakePlatform) { f.imageIDs = map[string]string{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			u, f := setup(t, "")
+			f.imgs = olderImages()
+			prepare(f)
+			if _, err := u.start(updaterapi.UpdateRequest{Version: "v2026.10.02", FromVersion: "v2026.10.01"}); err != nil {
+				t.Fatal(err)
+			}
+			finished(t, u)
+			if len(f.removed) != 0 {
+				t.Errorf("removed %q", f.removed)
+			}
+		})
+	}
+}
+
+func TestAFailedRemovalDoesntFailTheUpdate(t *testing.T) {
+	u, f := setup(t, "")
+	f.imgs = olderImages()
+	f.removeErr = errors.New("docker DELETE /images/x: 409 Conflict: image is being used")
+	if _, err := u.start(updaterapi.UpdateRequest{Version: "v2026.10.02", FromVersion: "v2026.10.01"}); err != nil {
+		t.Fatal(err)
+	}
+	j := finished(t, u)
+	if j.State != updaterapi.JobDone {
+		t.Fatalf("job = %s: %s", j.State, j.Message)
+	}
+	if log := strings.Join(j.Log, "\n"); !strings.Contains(log, "removing "+repo+"@sha256:8888: docker DELETE") || strings.Contains(log, "older image(s)") {
+		t.Errorf("log:\n%s", log)
+	}
+}
+
+func TestPullOnAFullDisk(t *testing.T) {
+	u, f := setup(t, "")
+	f.pullErr = errors.New("exit status 1")
+	f.pullOut = "janus-controller Pulling\nfailed to copy: failed to send write: write /var/lib/containerd/io.containerd.content.v1.content/ingest/6c8b/data: no space left on device"
+	if _, err := u.start(updaterapi.UpdateRequest{Version: "v2026.10.02", FromVersion: "v2026.10.01"}); err != nil {
+		t.Fatal(err)
+	}
+	j := finished(t, u)
+	if j.State != updaterapi.JobFailed || !strings.Contains(j.Message, "no space left on device - the host's disk is full: docker image prune -a removes") {
+		t.Fatalf("job = %s: %s", j.State, j.Message)
+	}
+}
+
+func TestRefRepository(t *testing.T) {
+	for ref, want := range map[string]string{
+		"swenske/janus-controller:v2026.12.07@sha256:8fbb": "swenske/janus-controller",
+		"swenske/janus-controller@sha256:8fbb":             "swenske/janus-controller",
+		"docker.io/swenske/janus-controller:latest":        "swenske/janus-controller",
+		"localhost:5000/janus-controller:v1":               "localhost:5000/janus-controller",
+		"localhost:5000/janus-controller":                  "localhost:5000/janus-controller",
+		"docker.io/library/busybox:1":                      "busybox",
+		"<none>:<none>":                                    "",
+		"<none>@<none>":                                    "",
+	} {
+		if got := refRepository(ref); got != want {
+			t.Errorf("refRepository(%q) = %q, want %q", ref, got, want)
 		}
 	}
 }

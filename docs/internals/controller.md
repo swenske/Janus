@@ -90,8 +90,9 @@ the volume mounted on two hosts would otherwise both run its loops).
 The Controller never touches Docker: a second container from the same
 image, `janus-controller-updater`, has the Docker socket and no network,
 and does one thing - move the Controller's Compose service to a
-release's image, backing up the data first and rolling back if the new
-version doesn't come up ([updating the
+release's image, backing up the data first, rolling back if the new
+version doesn't come up and removing the older images once it has
+([updating the
 Controller](../../dashboard/README.md#updating-the-controller)).
 
 ## Where the code is
