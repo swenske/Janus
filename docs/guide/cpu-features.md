@@ -15,6 +15,13 @@ missing ones cost.
   or missing, with what it speeds up.
 - `janusctl system info`: a `cpu features Janus uses:` line, one line
   per instruction set, then a `tls:` line.
+- The Controller, for the machines it makes: each machine's card has a
+  **CPU** row - AES-GCM in hardware or not, then the missing instruction
+  sets its host's processor has, which its
+  [CPU model](../hypervisors.md#the-cpu-model-of-proxmox-ve-machines)
+  hides, apart from those the host hasn't either (`cpu` in
+  `GET /api/machines/{id}`). Its history notes a change - another
+  model, another host.
 - The Janus exporter: `janus_cpu_feature{feature="aes-gcm"}`, 1 or 0,
   one per instruction set ([metrics](../metrics.md)); the Grafana
   dashboard's **Fleet** table has an **AES-GCM** column - a fleet's
@@ -44,6 +51,26 @@ openssl s_client -connect node.example.com:443 -tls1_3 \
 
 `Cipher is TLS_CHACHA20_POLY1305_SHA256` although the client lists
 AES-128-GCM first: the node has no AES-GCM in hardware.
+
+## What it costs
+
+Measured on two 2-vCPU, 1 GiB machines on the same host, one with the
+host's own processor and one with what Proxmox VE's `x86-64-v2-AES`
+passes on (AES-NI, no PCLMULQDQ nor AVX2), HAProxy serving TLS 1.3
+over a 1 Gb/s link ([the report](../pre-release-tests/v2026.12.08-2.md#what-the-narrow-model-costs)):
+
+| | `x86-64-v2-AES` | The host's processor |
+|---|---|---|
+| HAProxy's processor time per GiB served | 2.08 s, ChaCha20-Poly1305 | 1.32 s, AES-128-GCM |
+| New TLS 1.3 connections per second (X25519MLKEM768) | 4,090 | 4,404 |
+
+- **Serving data takes 58 % more processor time**: ChaCha20 instead of
+  AES-GCM accounts for 23 points of it, the rest is ChaCha20 without
+  AVX2. Both filled the link: the cost shows as processor time, and
+  as throughput only once HAProxy runs out of it.
+- **Handshakes are 7 % slower**: the post-quantum key exchange without
+  AVX2. With X25519 alone, both machines made as many; the cipher
+  itself changes nothing there.
 
 ## On a virtual machine
 

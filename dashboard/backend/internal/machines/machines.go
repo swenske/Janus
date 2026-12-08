@@ -141,6 +141,29 @@ type NIC struct {
 	Gateway   string   `json:"gateway,omitempty"`
 }
 
+// CPU is the faster paths of Janus's code (internal/cpufeatures) a
+// machine's node lacks: what its CPU model - or its host's processor -
+// leaves out. HAProxy's TLS hangs on one of them, AES-GCM in hardware.
+type CPU struct {
+	// Missing are the ones the node lacks, in the catalog's order; empty
+	// when it has them all.
+	Missing []CPUFeature `json:"missing"`
+	// HostChecked: its host's processor was compared - a Proxmox VE
+	// host, which says its flags, the machine on it. A libvirt machine
+	// has the host's own processor (host-passthrough): what it lacks,
+	// its host lacks.
+	HostChecked bool `json:"host_checked,omitempty"`
+}
+
+// CPUFeature is one faster path a node lacks.
+type CPUFeature struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Hidden: the host's processor has it - the machine's CPU model
+	// doesn't pass it on.
+	Hidden bool `json:"hidden,omitempty"`
+}
+
 // Event is one line of a machine's history, shown while it's created.
 type Event struct {
 	Time    time.Time `json:"time"`
@@ -192,6 +215,9 @@ type Machine struct {
 	// never adopted, applied only when asked (a cold restart:
 	// POST /api/machines/{id}/apply-settings).
 	HardwareDrift []hypervisor.Drift `json:"hardware_drift,omitempty"`
+	// CPU is what its node says its processor gives Janus's code, as its
+	// sync last read it: nil from a node too old to say.
+	CPU *CPU `json:"cpu,omitempty"`
 	// AutoscaleState is auto-scaling's memory of the machine.
 	AutoscaleState *AutoscaleState `json:"autoscale_state,omitempty"`
 

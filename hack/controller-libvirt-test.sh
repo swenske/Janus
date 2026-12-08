@@ -206,7 +206,23 @@ host="$(api "$API/api/nodes/status" | json "d['$NODE']['hostname']")"
 xml="$(in_host virsh dumpxml janus-node1)"
 grep -Eq "<loader readonly='yes' type='pflash' stateless='yes'( format='raw')?>/usr/share/OVMF/OVMF_CODE_4M.fd</loader>" <<<"$xml" || fail "node1's firmware isn't the stateless OVMF code: $(grep -A3 '<os' <<<"$xml")"
 if grep -q '<nvram' <<<"$xml" || in_host sh -c 'ls /var/lib/libvirt/qemu/nvram/ 2>/dev/null' | grep -q node1; then fail "node1 has a UEFI variable store"; fi
-echo "Part 3 OK: node1 created - the OVMF code alone, no variable store -, admitted on its registration token (no approval), reachable through the relay as $host"
+# What its processor gives Janus's code, as the node says it (#812), in
+# the machine's record: a libvirt machine has this host's processor
+# (host-passthrough) - AES-GCM in hardware exactly when the host has
+# AES-NI and PCLMULQDQ; libvirt doesn't say the host's flags, so nothing
+# is marked hidden by a CPU model.
+host_aes=False
+if grep -qw aes /proc/cpuinfo && grep -qw pclmulqdq /proc/cpuinfo; then host_aes=True; fi
+# The sync that reads it runs every minute and on ?refresh=true (unless
+# it just ran).
+for _ in $(seq 1 40); do
+  api "$API/api/machines/$MID?refresh=true" >"$WORKDIR/m.json"
+  [ "$(json "d.get('cpu') is not None" <"$WORKDIR/m.json")" = True ] && break
+  sleep 2
+done
+cpu_ok="$(json "d.get('cpu') is not None and isinstance(d['cpu']['missing'], list) and not d['cpu'].get('host_checked') and not any(f.get('hidden') for f in d['cpu']['missing']) and ('aes-gcm' not in [f['id'] for f in d['cpu']['missing']]) == $host_aes" <"$WORKDIR/m.json")"
+[ "$cpu_ok" = True ] || fail "node1's record doesn't say what its processor gives (host AES-GCM: $host_aes): $(json "d.get('cpu')" <"$WORKDIR/m.json")"
+echo "Part 3 OK: node1 created - the OVMF code alone, no variable store -, admitted on its registration token (no approval), reachable through the relay as $host; its record says what its processor lacks: $(json "[f['id'] for f in d['cpu']['missing']]" <"$WORKDIR/m.json")"
 
 # =========================================================================
 # 2b. node1 inherits the hypervisor's labels, under its own.

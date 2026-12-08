@@ -4,6 +4,7 @@
 // first one painted, doesn't carry the Hypervisors page with them.
 import { Code, Cpu, Loader2, Lock, LockOpen, Play, PowerOff, RotateCcw, ShieldCheck, ShieldOff, SquareTerminal, Wrench } from 'lucide-react'
 import { call, postJSON } from './call.js'
+import { CPU_MODEL_DOCS, cpuGap } from './machineCpu.js'
 import { nodeCan, useAct, useMe, useReadOnly } from './me.jsx'
 import { Badge, stateTone, useAction, useConfirm } from './shared/ui.jsx'
 
@@ -175,6 +176,40 @@ export function DriftNotice({ m, actions }) {
           <Wrench size={14} /> Apply settings
         </button>
       )}
+    </div>
+  )
+}
+
+// MachineCPU: what its node's processor gives Janus's code, as the sync
+// read it - HAProxy's TLS first, then what its CPU model hides from what
+// its host has (Proxmox VE), then what it lacks otherwise. Nothing from
+// a node too old to say.
+export function MachineCPU({ cpu }) {
+  const gap = cpuGap(cpu)
+  if (!gap) return null
+  return (
+    <div className="machine-cpu">
+      {gap.aesGcm ? (
+        <div>AES-GCM in hardware</div>
+      ) : (
+        <div>
+          <Badge tone="warn">No AES-GCM in hardware</Badge> <span className="muted">HAProxy prefers ChaCha20-Poly1305</span>
+        </div>
+      )}
+      {gap.hidden.length > 0 && (
+        <div className="muted">
+          Its CPU model hides what its host has: {gap.hidden.join(' · ')} -{' '}
+          <a href={CPU_MODEL_DOCS} target="_blank" rel="noreferrer">
+            the CPU model of Proxmox VE machines
+          </a>
+        </div>
+      )}
+      {gap.lacking.length > 0 && (
+        <div className="muted">
+          {gap.hostChecked ? 'Not on its host either' : 'Lacks'}: {gap.lacking.join(' · ')}
+        </div>
+      )}
+      {!gap.hidden.length && !gap.lacking.length && <div className="muted">Every instruction set Janus uses</div>}
     </div>
   )
 }

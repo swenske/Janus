@@ -118,6 +118,11 @@ type HostInfo struct {
 	// (Proxmox VE's x86-64-v4 without AVX-512): new machines are refused,
 	// and so is giving it to one.
 	MachineCPUError string `json:"machine_cpu_error,omitempty"`
+	// CPUFlags are the host processor's, as /proc/cpuinfo names them,
+	// when the hypervisor says (Proxmox VE): what a machine's CPU model
+	// could pass on - a machine's card names what its model hides. Not
+	// in the API: a hundred words nobody reads.
+	CPUFlags []string `json:"-"`
 }
 
 type StorageInfo struct {

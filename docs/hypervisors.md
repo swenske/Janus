@@ -566,7 +566,14 @@ model had PCLMULQDQ.
 A node's page says what its processor gives it: **Overview › Node**
 shows whether HAProxy has AES-GCM in hardware, and each instruction set
 Janus uses, present or missing ([CPU features](guide/cpu-features.md)) -
-what the machine really got, whichever model asked for it.
+what the machine really got, whichever model asked for it. Each
+machine's card on the Controller says it too, in its **CPU** row: AES-GCM
+in hardware or not, then which of the missing instruction sets its
+host's processor has - what its CPU model hides - and which the host
+hasn't either. Measured on a 2-vCPU machine, a model like
+`x86-64-v2-AES` costs HAProxy 58 % more processor time per GiB served
+than the host's own processor, and 7 % fewer new TLS connections per
+second ([what it costs](guide/cpu-features.md#what-it-costs)).
 
 **The trade-off is live migration.** A running machine moves (by hand,
 or with Proxmox's HA) only to a host that can run its model:
@@ -932,7 +939,7 @@ the one a Terraform provider needs, for the planned one:
 | `POST /api/hypervisors/{id}/trust` | `{fingerprint}`: pins the host key or certificate, if the host presents that one |
 | `GET /api/hypervisors/{id}/status` | the host, CPU use, and each of its machines' state; Proxmox: `host.machine_cpu_error` when the node's processor can't run its machines' CPU model |
 | `GET`, `POST /api/machines` | list; create (`{name, hypervisor_id, vcpus, memory_mib, version, extensions, haproxy, kernel, image: {url, sha256}, nics: [{network, name, mac, mode, addresses, gateway}], dns, ntp, update_reboot_mode}`) - `update_reboot_mode`: how the node reboots into an update of its version or image, `kexec` (straight into the new kernel, without the firmware) or `firmware`, the default (left out of the answers) |
-| `GET`, `DELETE /api/machines/{id}` | one (`?refresh=true`: read from its node and hypervisor first): `phase` is `pending`, `preparing-image`, `creating`, `waiting-registration`, `ready`, `updating`, `failed` or `destroying`; `hardware_drift` (`[{setting, have, want}]`): its hypervisor settings that aren't today's; `secure_boot`: `on`, `off` or `none` (not a UEFI boot) as its node says - left out for a node too old to say ([Secure Boot](guide/secure-boot.md)); destroy (`?forget=true`: records only) |
+| `GET`, `DELETE /api/machines/{id}` | one (`?refresh=true`: read from its node and hypervisor first): `phase` is `pending`, `preparing-image`, `creating`, `waiting-registration`, `ready`, `updating`, `failed` or `destroying`; `hardware_drift` (`[{setting, have, want}]`): its hypervisor settings that aren't today's; `secure_boot`: `on`, `off` or `none` (not a UEFI boot) as its node says - left out for a node too old to say ([Secure Boot](guide/secure-boot.md)); `cpu` (`{missing: [{id, name, hidden}], host_checked}`): the [instruction sets Janus uses](guide/cpu-features.md#what-janus-looks-for) its node lacks, `hidden` when its host's processor has them - its CPU model doesn't pass them on (`host_checked`: the host's processor was compared, a Proxmox VE host) - left out for a node too old to say; destroy (`?forget=true`: records only) |
 | `PATCH /api/machines/{id}` | change it in place (`{vcpus, memory_mib, version, extensions, haproxy, kernel, nics, dns, ntp, managed_by, locked, update_reboot_mode}`, those given; `nics` is the whole new set, by MAC; `update_reboot_mode` alone only changes the record, given with a version that update already reboots its way). A locked machine refuses its pages (`423`) except `{"locked": false}` |
 | `POST /api/machines/{id}/power` | `{action: "start" \| "force-off" \| "reset"}` |
 | `POST /api/machines/{id}/retry` | a failed creation, again |

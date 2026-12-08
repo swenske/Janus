@@ -95,6 +95,7 @@ func (d *Driver) HostInfo(ctx context.Context) (*hypervisor.HostInfo, error) {
 		MemoryFree:        free,
 		Storage:           d.storageInfo(ctx, d.cfg.Storage),
 		RunningMachines:   -1,
+		CPUFlags:          strings.Fields(st.CPUInfo.Flags),
 	}
 	if missing := missingCPUFlags(d.cfg.CPU(), st.CPUInfo.Flags); len(missing) > 0 {
 		info.MachineCPUError = cpuFlagsError(d.cfg.CPU(), d.cfg.Node, missing)

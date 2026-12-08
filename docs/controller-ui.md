@@ -285,6 +285,14 @@ A machine's card shows:
   column too): **Secure Boot** with a shield when it's on, a crossed-out
   shield alone when it's off, nothing without UEFI or from a node too
   old to say;
+- what its node's processor gives Janus's code (`MachineCPU`, the
+  machine's `cpu`, a **CPU** row under Size): AES-GCM in hardware, or a
+  warning badge and HAProxy's ChaCha20-Poly1305; the missing
+  instruction sets its host has - what its CPU model hides, with a link
+  to the CPU model's docs - and those the host hasn't either (Proxmox
+  VE, which says its processor's flags), or simply those missing
+  (libvirt, the host's own processor); nothing from a node too old to
+  say. `machineCpu.js` (npm test) sorts them;
 - when its record was last read from its node and hypervisor;
 - the node's hostname when its page changed it;
 - its hypervisor settings that aren't the ones the Controller gives
