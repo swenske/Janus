@@ -714,6 +714,17 @@ has its drawer. Its groups:
   certificate the node didn't issue as asked, which an older node does),
   power
 
+**Overview › Node** names the processor (`cpuModels`, `cpuShape`,
+`format.js`) and, under it, what HAProxy's TLS gets from it - "TLS:
+AES-GCM in hardware", or in amber "TLS: no AES-GCM in hardware - HAProxy
+prefers ChaCha20-Poly1305" - then, folded, each instruction set the
+node's code looks for: ✓ or ✗ with its flags, what it speeds up and,
+missing, which flags and what runs instead (`cpuFeatures.js`, the
+relay's `cpu.features` = `internal/cpufeatures` over CPUInfo's `flags`;
+docs/guide/cpu-features.md). A virtual machine (x86's `hypervisor` flag)
+missing one gets a link to the CPU model doc; a node that doesn't report
+its flags, nothing.
+
 **Only what the role may do.** `/api/me` carries `may`: the RPCs the
 account's permissions on the node allow - roles and domains
 (`internal/rbac`, the tables janusd enforces; `nodeproxy.User.May`).

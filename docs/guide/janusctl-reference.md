@@ -103,7 +103,7 @@ The node: state, logs, files, power.
 
 #### janusctl system info
 
-Version, kernel, slot, memory, CPU, load, disks.
+Version, kernel, slot, memory, CPU and the instruction sets Janus uses, load, disks.
 
 ```text
 janusctl system info

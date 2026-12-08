@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 )
@@ -14,10 +16,11 @@ import (
 // parseCPUInfo reads /proc/cpuinfo - one block of "key\t: value" lines
 // per logical CPU, blocks separated by a blank line. x86 names the
 // model itself; arm64 only gives the core's implementer and part
-// numbers, turned into a name here (what lscpu does too).
-func parseCPUInfo(r io.Reader) []*janusv1alpha1.CPUInfo {
+// numbers, turned into a name here (what lscpu does too). flags are
+// the first CPU's instruction sets - x86's "flags", arm64's "Features":
+// the kernel prints the same on every CPU.
+func parseCPUInfo(r io.Reader) (cpus []*janusv1alpha1.CPUInfo, flags []string) {
 	var (
-		cpus             []*janusv1alpha1.CPUInfo
 		cur              *janusv1alpha1.CPUInfo
 		implementer, prt string
 	)
@@ -65,10 +68,34 @@ func parseCPUInfo(r io.Reader) []*janusv1alpha1.CPUInfo {
 			implementer = value
 		case "CPU part":
 			prt = value
+		case "flags", "Features":
+			if len(cpus) == 1 {
+				flags = strings.Fields(value)
+			}
 		}
 	}
 	finish()
-	return cpus
+	return cpus, flags
+}
+
+var (
+	cpuFlagsOnce sync.Once
+	cpuFlags     []string
+)
+
+// CPUFlags is the processor's instruction sets as /proc/cpuinfo lists
+// them (parseCPUInfo's flags), read once: they don't change while the
+// node runs - a hot-added CPU has the same model. nil when unreadable.
+func CPUFlags() []string {
+	cpuFlagsOnce.Do(func() {
+		f, err := os.Open("/proc/cpuinfo")
+		if err != nil {
+			return
+		}
+		defer f.Close()
+		_, cpuFlags = parseCPUInfo(f)
+	})
+	return cpuFlags
 }
 
 // armImplementers and armParts name the common arm64 cores (MIDR

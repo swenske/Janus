@@ -160,7 +160,7 @@ var commands = &command{name: "janusctl", subs: []*command{
 		valFlag("theme", "NAME", "the colour theme for this run (list: every theme; M in the dashboard saves one)", argTheme),
 	}},
 	{name: "system", help: "the node: state, logs, files, power", subs: []*command{
-		{name: "info", help: "version, kernel, slot, memory, CPU, load, disks"},
+		{name: "info", help: "version, kernel, slot, memory, CPU and the instruction sets Janus uses, load, disks"},
 		{name: "hostname", help: "the node's hostname"},
 		{name: "services", help: "managed services and their health"},
 		{name: "service", args: "start|stop|restart ID", help: "control a managed service (janusd: restart only)", pos: []argKind{argServiceAction, argService}, required: 2},

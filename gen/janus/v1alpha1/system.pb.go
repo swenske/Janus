@@ -3986,8 +3986,14 @@ type CPUInfoResponse struct {
 	Cpus  []*CPUInfo             `protobuf:"bytes,1,rep,name=cpus,proto3" json:"cpus,omitempty"`
 	// Physical packages and physical cores behind the logical CPUs above,
 	// from sysfs topology; 0 = the kernel doesn't say.
-	Sockets       uint32 `protobuf:"varint,2,opt,name=sockets,proto3" json:"sockets,omitempty"`
-	Cores         uint32 `protobuf:"varint,3,opt,name=cores,proto3" json:"cores,omitempty"`
+	Sockets uint32 `protobuf:"varint,2,opt,name=sockets,proto3" json:"sockets,omitempty"`
+	Cores   uint32 `protobuf:"varint,3,opt,name=cores,proto3" json:"cores,omitempty"`
+	// The instruction sets the processor offers, as /proc/cpuinfo names
+	// them - its "flags" on x86 ("aes", "pclmulqdq", "avx2"...), its
+	// "Features" on arm64 ("aes", "pmull", "sha2"...) - for the first CPU:
+	// the kernel lists the same on every one. Empty from a node before
+	// this field.
+	Flags         []string `protobuf:"bytes,4,rep,name=flags,proto3" json:"flags,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4041,6 +4047,13 @@ func (x *CPUInfoResponse) GetCores() uint32 {
 		return x.Cores
 	}
 	return 0
+}
+
+func (x *CPUInfoResponse) GetFlags() []string {
+	if x != nil {
+		return x.Flags
+	}
+	return nil
 }
 
 type CPUInfo struct {
@@ -8612,11 +8625,12 @@ const file_janus_v1alpha1_system_proto_rawDesc = "" +
 	"totalBytes\x12'\n" +
 	"\x0favailable_bytes\x18\x02 \x01(\x04R\x0eavailableBytes\x12!\n" +
 	"\fcached_bytes\x18\x03 \x01(\x04R\vcachedBytes\x12\x1b\n" +
-	"\toom_kills\x18\x04 \x01(\x04R\boomKills\"n\n" +
+	"\toom_kills\x18\x04 \x01(\x04R\boomKills\"\x84\x01\n" +
 	"\x0fCPUInfoResponse\x12+\n" +
 	"\x04cpus\x18\x01 \x03(\v2\x17.janus.v1alpha1.CPUInfoR\x04cpus\x12\x18\n" +
 	"\asockets\x18\x02 \x01(\rR\asockets\x12\x14\n" +
-	"\x05cores\x18\x03 \x01(\rR\x05cores\"X\n" +
+	"\x05cores\x18\x03 \x01(\rR\x05cores\x12\x14\n" +
+	"\x05flags\x18\x04 \x03(\tR\x05flags\"X\n" +
 	"\aCPUInfo\x12\x1c\n" +
 	"\tprocessor\x18\x01 \x01(\rR\tprocessor\x12\x1d\n" +
 	"\n" +

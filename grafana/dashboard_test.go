@@ -408,6 +408,7 @@ func dashboard() obj {
 		{"K", "max by (instance) (janus_time_synchronized{" + sel + "})", "NTP"},
 		{"L", "max by (instance) (janus_time_offset_seconds{" + sel + "})", "Clock offset"},
 		{"M", "max by (instance) (janus_selinux_enforcing{" + sel + "})", "SELinux"},
+		{"N", `max by (instance) (janus_cpu_feature{` + sel + `, feature="aes-gcm"})`, "AES-GCM"},
 	}
 	var fleetQs []q
 	exclude := []string{"Time"}
@@ -430,7 +431,8 @@ func dashboard() obj {
 		"One line per node: what it runs and how it is. Janus = the release, Schematic = the "+
 			"[image schematic]("+docs+"image-factory.md), Slot = the A/B slot it booted, Boot = seconds from "+
 			"the kernel's start to the API listening (firmware not counted), Clock offset = measured at the last "+
-			"NTP synchronization.",
+			"NTP synchronization, AES-GCM = whether the processor has it in hardware - without, HAProxy prefers "+
+			"ChaCha20-Poly1305 ([CPU features]("+docs+"guide/cpu-features.md)).",
 		b.pos(6, 24, 0), fleetQs, []any{merge, organize(exclude, rename, order...)}, "Node",
 		byName("Node", prop("mappings", shortNameMappings), prop("custom.width", 160)),
 		byName("Exporter", prop("mappings", []any{mapping(state{1, "up", "green"}, state{0, "down", "red"})}),
@@ -447,6 +449,8 @@ func dashboard() obj {
 		byName("Clock offset", prop("unit", "s"), prop("decimals", 1), prop("custom.width", 100)),
 		byName("SELinux", prop("mappings", []any{mapping(state{1, "enforcing", "green"}, state{0, "permissive", "red"})}),
 			prop("custom.cellOptions", colorText), prop("custom.width", 100)),
+		byName("AES-GCM", prop("mappings", []any{mapping(state{1, "hardware", "green"}, state{0, "software", "orange"})}),
+			prop("custom.cellOptions", colorText), prop("custom.width", 90), prop("noValue", "-")),
 	))
 	b.y += 6
 

@@ -29,6 +29,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/diskseed"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/pki"
@@ -520,6 +521,37 @@ func cpuTopology(cpu *janusv1alpha1.CPUInfoResponse) string {
 	return plural(cpu.GetCores(), "core") + ", " + plural(cpu.GetSockets(), "socket")
 }
 
+// printCPUFeatures says what the processor gives the node's code
+// (internal/cpufeatures): each instruction set it looks for, present
+// or missing, then what HAProxy's TLS gets. Nothing from a node that
+// doesn't report its flags.
+func printCPUFeatures(w io.Writer, arch string, flags []string) {
+	feats := cpufeatures.Check(arch, flags)
+	if feats == nil {
+		return
+	}
+	st := styleFor(w)
+	have := 0
+	for _, f := range feats {
+		if f.Present {
+			have++
+		}
+	}
+	fmt.Fprintf(w, "cpu features Janus uses: %d of %d\n", have, len(feats))
+	for _, f := range feats {
+		if f.Present {
+			fmt.Fprintf(w, "  %s  %s (%s)\n", st.green("yes"), f.Name, strings.Join(f.Flags, " "))
+		} else {
+			fmt.Fprintf(w, "  %s   %s: missing %s\n", st.yellow("no"), f.Name, strings.Join(f.Missing, " "))
+		}
+	}
+	tls := "AES-GCM in hardware"
+	if !cpufeatures.Present(feats, cpufeatures.AESGCM) {
+		tls = st.yellow("no AES-GCM in hardware - HAProxy prefers ChaCha20-Poly1305")
+	}
+	fmt.Fprintf(w, "tls: %s\n", tls)
+}
+
 func runSystem(conn *grpc.ClientConn, endpoint string, redial redialer, args []string) {
 	if len(args) > 0 && args[0] == "pcap" {
 		runPcap(conn, args[1:])
@@ -594,6 +626,7 @@ func runSystem(conn *grpc.ClientConn, endpoint string, redial redialer, args []s
 	if t := cpuTopology(cpu); t != "" {
 		fmt.Printf("cpu topology: %s\n", t)
 	}
+	printCPUFeatures(os.Stdout, ver.GetArch(), cpu.GetFlags())
 
 	c, cancel = ctx()
 	defer cancel()

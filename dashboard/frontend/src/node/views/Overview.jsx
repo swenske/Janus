@@ -5,6 +5,7 @@ import { Badge, Card, PageHeader, Stat, stateTone } from '../../shared/ui.jsx'
 import { GaugeStat } from '../../shared/Gauge.jsx'
 import { bytes, compact, cpuModels, cpuShape, dateTime, duration, num, percent, rate } from '../format.js'
 import { logsTexts, logsVolume } from '../logsVolume.js'
+import { CPU_FEATURES_DOCS, CPU_MODEL_DOCS, featureCount, missingNote, modelNote, tlsVerdict } from '../cpuFeatures.js'
 import { useMetrics, useNodeStatus, usePoll, useSSE } from '../hooks.jsx'
 import { useMay } from '../may.js'
 import { UpdateBadge } from './UpdateBadge.jsx'
@@ -47,6 +48,47 @@ function RecentEvents() {
         </div>
       ))}
     </div>
+  )
+}
+
+// CPUFeatures: under the processor, what HAProxy's TLS gets from it,
+// and folded, each instruction set the node's code looks for - present
+// or missing, what it speeds up (cpuFeatures.js). Nothing from a node
+// that doesn't say.
+function CPUFeatures({ cpu }) {
+  const verdict = tlsVerdict(cpu)
+  if (!verdict) return null
+  return (
+    <>
+      <div className={`small ${verdict.ok ? 'muted' : 'cpu-warn'}`}>{verdict.text}</div>
+      <details className="cpu-features">
+        <summary className="muted small">Instruction sets Janus uses: {featureCount(cpu)}</summary>
+        <ul>
+          {cpu.features.map((f) => (
+            <li key={f.id} className={f.present ? '' : 'missing'}>
+              <span className="cpu-mark" role="img" aria-label={f.present ? 'present' : 'missing'}>
+                {f.present ? '✓' : '✗'}
+              </span>
+              <div>
+                <div>
+                  {f.name} <span className="mono small muted">{f.flags.join(' ')}</span>
+                </div>
+                <div className="muted small">{f.speeds}</div>
+                {!f.present && <div className="small cpu-warn">{missingNote(f)}</div>}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="muted small">
+          {modelNote(cpu) && (
+            <>
+              A virtual machine: it has what its CPU model passes on from the host - <a href={CPU_MODEL_DOCS} target="_blank" rel="noreferrer">the CPU model of Proxmox VE machines</a>.{' '}
+            </>
+          )}
+          <a href={CPU_FEATURES_DOCS} target="_blank" rel="noreferrer">What each one does</a>
+        </div>
+      </details>
+    </>
   )
 }
 
@@ -210,6 +252,7 @@ export default function Overview() {
                 <>
                   <div>{cpuModels(cpu)}</div>
                   <div className="muted small">{cpuShape(cpu)}</div>
+                  <CPUFeatures cpu={cpu} />
                 </>
               ) : (
                 <span className="muted">{overview.data ? '–' : '…'}</span>

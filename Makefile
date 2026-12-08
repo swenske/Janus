@@ -57,7 +57,7 @@ GEN_DIR := gen
 	qemu-lifecycle-upgrade-test qemu-lifecycle-upgrade-health-test qemu-lifecycle-upgrade-variant-test qemu-lifecycle-upgrade-from-release-test release-bundle release-images release-image-files qemu-orchestrator-test \
 	qemu-lifecycle-upgrade-url-test qemu-lifecycle-slots-test qemu-lifecycle-upgrade-relay-test qemu-lifecycle-upgrade-https-test qemu-probe-test qemu-packet-capture-test qemu-system-api-test qemu-fleet-trust-test qemu-fleetctl-test qemu-pairing-test qemu-rescue-test qemu-cluster-test qemu-state-migrate-test qemu-controller-cluster-test qemu-clusterctl-test qemu-cluster-upgrade-test qemu-cluster-upgrade-bgp-test qemu-cluster-handoff-test qemu-controller-cluster-upgrade-test qemu-self-register-fleet-test qemu-self-register-enroll-test qemu-self-register-legacy-test qemu-network-config-test qemu-dhcp-test \
 	lifecycle-install-test qemu-hardening-test selinux-policy qemu-selinux-test \
-	proxmox-image qemu-system-info-test dashboard-frontend-build dashboard-build dashboard-bin \
+	proxmox-image qemu-system-info-test qemu-cpu-features-test dashboard-frontend-build dashboard-build dashboard-bin \
 	qemu-dashboard-test controller-standby-test dashboard-image controller-self-update-test controller-libvirt-test controller-sso-test terraform-provider-build terraform-provider-dist terraform-provider-dist-test terraform-provider-test routeros-hook-test local-dev-image ca-certificates seed-controller-test \
 	nocloud-seed-test kvm-image vmware-image iso-image qemu-iso-boot-test \
 	qemu-iso-install-test iso-image-with-bundle qemu-pxe-fetch-test \
@@ -899,6 +899,13 @@ qemu-lifecycle-rollback-test: build disk-image
 qemu-system-info-test: build disk-image
 	EXPECT_HAPROXY_BRANCH=$(HAPROXY_BRANCH) EXPECT_KERNEL_TRACK=$(KERNEL_TRACK) \
 	./hack/qemu-system-info-test.sh $(BUILD_DIR)/rootfs/disk.img $(BIN_DIR)/janusctl
+
+# Two nodes on two CPU models - Proxmox VE's x86-64-v2-AES (AES-NI, no
+# PCLMULQDQ) and the host's own - each report what their processor
+# gives HAProxy's TLS (CPUInfoResponse.flags, internal/cpufeatures), and
+# HAProxy negotiates accordingly - see hack/qemu-cpu-features-test.sh.
+qemu-cpu-features-test: build disk-image
+	./hack/qemu-cpu-features-test.sh $(BUILD_DIR)/rootfs/disk.img $(BIN_DIR)/janusctl
 
 # Dashboard prep, tranche 2: builds dashboardd (dashboard/backend) -
 # lives outside cmd/ (see the rebranding/dashboard/client-native plan:

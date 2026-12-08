@@ -2,6 +2,7 @@ package api
 
 import (
 	"os"
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -18,9 +19,15 @@ func TestParseCPUInfoAMD64(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	cpus := parseCPUInfo(f)
+	cpus, flags := parseCPUInfo(f)
 	if len(cpus) != 2 {
 		t.Fatalf("parseCPUInfo = %d CPUs, want 2", len(cpus))
+	}
+	// The first CPU's "flags" line, whole: 119 of them on this Zen 5,
+	// seen from a Hyper-V guest ("hypervisor" is among them).
+	if len(flags) != 119 || flags[0] != "fpu" || flags[len(flags)-1] != "avx512_vp2intersect" ||
+		!slices.Contains(flags, "pclmulqdq") || !slices.Contains(flags, "hypervisor") {
+		t.Errorf("flags = %d: %v", len(flags), flags)
 	}
 	for i, c := range cpus {
 		if c.GetProcessor() != uint32(i) || c.GetModelName() != "AMD Ryzen AI 9 HX 370 w/ Radeon 890M" || c.GetMhz() < 1000 {
@@ -35,9 +42,13 @@ func TestParseCPUInfoARM64(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	cpus := parseCPUInfo(f)
+	cpus, flags := parseCPUInfo(f)
 	if len(cpus) != 4 {
 		t.Fatalf("parseCPUInfo = %d CPUs, want 4", len(cpus))
+	}
+	// arm64 calls them "Features".
+	if want := []string{"fp", "asimd", "aes", "pmull", "sha1", "sha2", "crc32", "cpuid"}; !slices.Equal(flags, want) {
+		t.Errorf("flags = %v, want %v", flags, want)
 	}
 	for i, c := range cpus {
 		if c.GetProcessor() != uint32(i) || c.GetModelName() != "ARM Cortex-A72" || c.GetMhz() != 0 {

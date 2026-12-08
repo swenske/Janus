@@ -55,6 +55,7 @@ topics:
               - { file: docs/letsencrypt.md, label: Let's Encrypt }
               - { file: docs/guide/letsencrypt-controller.md, label: "Let's Encrypt through the Controller" }
               - { file: docs/guide/kernel-tuning.md, label: Kernel tuning }
+              - { file: docs/guide/cpu-features.md, label: CPU features }
           - label: Network
             pages:
               - { file: docs/network-configuration.md, label: Network configuration }

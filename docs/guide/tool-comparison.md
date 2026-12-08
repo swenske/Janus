@@ -48,7 +48,7 @@ are calls the Controller makes for a `janus_node`.
 | `Dmesg` - the kernel's messages | `system dmesg` | - | Kernel | - |
 | `Logs` - a service's output | `system logs` | ✅ | Service logs | - |
 | `Stats` - each service's CPU and memory | `system stats` | ✅ | Metrics | - |
-| `SystemStat`, `Memory`, `CPUInfo`, `LoadAvg` - CPU, memory, load | `system info`, `systemstat` | ✅ | Overview, Metrics | - |
+| `SystemStat`, `Memory`, `CPUInfo`, `LoadAvg` - CPU and its instruction sets, memory, load | `system info`, `systemstat` | ✅ | Overview, Metrics | - |
 | `DiskStats` - each disk's counters | `system info` | - | Storage | - |
 | `DiskUsage` - a path's disk usage | `system du` | - | Storage | - |
 | `NetworkDeviceStats` - each interface's counters | `system netdev` | ✅ | Network | - |

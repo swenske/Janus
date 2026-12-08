@@ -200,6 +200,10 @@ function normalize(v, key = '') {
       v.models = [{ name: spec.node.cpu_model, count: spec.node.cpus }]
       v.max_mhz = spec.node.cpu_mhz
       if (v.cores) Object.assign(v, { cores: spec.node.cpus, sockets: 1 })
+      // The VM's Icelake has every instruction set Janus looks for
+      // (internal/cpufeatures) - the host's may not.
+      for (const f of v.features || []) Object.assign(f, { present: true, missing: undefined })
+      if (v.features) v.virtual = true
     }
     return v
   }

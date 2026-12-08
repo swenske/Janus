@@ -686,6 +686,14 @@ jobs:
       - name: SystemService stats RPCs return real values from a real boot (dashboard prep)
         run: make qemu-system-info-test
 
+      # Two nodes on two CPU models (Proxmox VE's x86-64-v2-AES: AES-NI
+      # without PCLMULQDQ; the host's own) report what their processor
+      # gives HAProxy's TLS - janusctl, janus_cpu_feature - and HAProxy
+      # negotiates ChaCha20-Poly1305 on the first, AES-128-GCM on the
+      # second. See internal/cpufeatures and hack/qemu-cpu-features-test.sh.
+      - name: CPU features reported as HAProxy uses them, on two CPU models
+        run: make qemu-cpu-features-test
+
       # Dashboard prep, tranche 2: proves dashboardd (dashboard/backend)
       # works end to end against a real running node, not a mock - the
       # whole add-node/list/per-node-mTLS-relay/delete/restart-

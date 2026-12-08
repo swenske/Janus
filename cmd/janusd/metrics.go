@@ -18,6 +18,7 @@ import (
 	"github.com/swenske/Janus/internal/boottime"
 	"github.com/swenske/Janus/internal/cluster"
 	"github.com/swenske/Janus/internal/consolelimit"
+	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/exporter"
 	"github.com/swenske/Janus/internal/extensions"
 	"github.com/swenske/Janus/internal/firewall"
@@ -143,6 +144,11 @@ func (m *metricsSources) node() []exporter.Family {
 		}
 		fams = append(fams, gauge("janus_boot_stage_seconds", "Seconds after the kernel started at which each stage of this boot completed: kernel (init started), init (janusd started), haproxy (serving), api (listening). The firmware's own time comes before.", stages...))
 	}
+	var feats []exporter.Sample
+	for _, f := range cpufeatures.Check(runtime.GOARCH, api.CPUFlags()) {
+		feats = append(feats, sample(exporter.Bool(f.Present), "feature", f.ID))
+	}
+	fams = append(fams, gauge("janus_cpu_feature", "1 when the processor has every instruction set a faster path of the node's code needs (HAProxy's AWS-LC, Go), 0 when one is missing - feature=\"aes-gcm\" at 0: AES-GCM in software, and HAProxy prefers ChaCha20-Poly1305 (docs/guide/cpu-features.md).", feats...))
 	marker, err := bootcommit.Read()
 	pending := err == nil && marker != nil
 	fams = append(fams, gauge("janus_upgrade_pending_confirmation", "1 while an upgrade waits for its health confirmation - the node reverts to the previous slot if it doesn't come.",

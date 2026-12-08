@@ -140,7 +140,7 @@ type SystemServiceClient interface {
 	// the processes the kernel killed for lack of it since boot.
 	Memory(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*MemoryResponse, error)
 	// CPUInfo describes the machine's CPUs: model, frequency, sockets and
-	// cores.
+	// cores, and the instruction sets the processor offers.
 	CPUInfo(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*CPUInfoResponse, error)
 	// LoadAvg reports the load averages over 1, 5 and 15 minutes.
 	LoadAvg(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*LoadAvgResponse, error)
@@ -1038,7 +1038,7 @@ type SystemServiceServer interface {
 	// the processes the kernel killed for lack of it since boot.
 	Memory(context.Context, *emptypb.Empty) (*MemoryResponse, error)
 	// CPUInfo describes the machine's CPUs: model, frequency, sockets and
-	// cores.
+	// cores, and the instruction sets the processor offers.
 	CPUInfo(context.Context, *emptypb.Empty) (*CPUInfoResponse, error)
 	// LoadAvg reports the load averages over 1, 5 and 15 minutes.
 	LoadAvg(context.Context, *emptypb.Empty) (*LoadAvgResponse, error)
