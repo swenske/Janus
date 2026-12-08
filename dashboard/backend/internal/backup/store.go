@@ -310,7 +310,7 @@ func (s *Store) sealing() ([]age.Recipient, ed25519.PrivateKey, error) {
 		return nil, nil, errors.New("make the backup kit first")
 	}
 	var out []age.Recipient
-	r, err := age.ParseX25519Recipient(s.st.KitRecipient)
+	r, err := age.ParseX25519Recipient(s.st.KitRecipient) //nolint:staticcheck // SA1019: post-quantum kits are #808
 	if err != nil {
 		return nil, nil, err
 	}

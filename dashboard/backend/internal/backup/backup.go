@@ -66,9 +66,9 @@ func ParseRecipient(s string) (age.Recipient, error) {
 	s = strings.TrimSpace(s)
 	switch {
 	case strings.HasPrefix(s, "age1"):
-		return age.ParseX25519Recipient(s)
+		return age.ParseX25519Recipient(s) //nolint:staticcheck // SA1019: post-quantum kits are #808
 	case strings.HasPrefix(s, "ssh-"):
-		return agessh.ParseRecipient(s)
+		return agessh.ParseRecipient(s) //nolint:staticcheck // SA1019: post-quantum kits are #808
 	}
 	return nil, errors.New("a recipient is an age public key (age1...) or an SSH one (ssh-ed25519, ssh-rsa)")
 }
