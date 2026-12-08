@@ -1791,6 +1791,39 @@ the dummy interfaces, **B** on the latest release.
 
 Both machines are destroyed at the end.
 
+### The updater that cleans up
+
+Since v2026.12.08 (#798): once an update succeeded, the Controller's
+updater removes the repository's images no container uses, except the
+one the update replaced. It does so only once it runs the release
+itself, so the Controller's host is read at each step - `docker images
+--digests` (the repository's and every other image), `docker ps -a`
+with each container's image, `docker system df`, `df -h` of Docker's
+disk, the updater's `backup/info.json`.
+
+| Step | Measured |
+|---|---|
+| The Controller updated by its updater still on the release (`"prerelease": true`) | the usual times; **nothing removed**: one image more in the repository, every other image identical |
+| `docker compose up -d` in the Controller's directory | the updater recreated on the new release (its image, its start line), the Controller's probes |
+| The Controller alone put back on the release by hand: `.env`'s `JANUS_CONTROLLER_IMAGE=` = the release's `controller-image.txt`, `docker compose up -d` **of that service only** | the Controller answering on the release, the updater still on the new one, the pre-release offered again |
+| The update from the Controller's page (the pre-release unfolded, its version typed), the updater's job polled every 0.25 s | each step and its time, the new `clean` step, the log's `removed …` lines and their total, any error line; the page's card before and after signing in again |
+| The host after | the repository holds the new release's image and the release's (named in `backup/info.json`) only; every other image of the host identical; the disk freed |
+
+A rollback by the updater (nothing removed) needs an image that fails
+on purpose: left to `controller-self-update-test`, as is the full-disk
+message.
+
+### HAProxy over TLS, A/B
+
+Since v2026.12.08 (AWS-LC and HAProxy rebuilt on a new base image):
+node 01 has no TLS, so the Let's Encrypt machine's own frontend
+(HAProxy answers itself, the ACME certificate) is measured from the
+build box with `wrk` over HTTPS - keep-alive with 64 connections and a
+new TLS connection per request with 32, three rounds of 30 s - on the
+release before the update and on the pre-release after; beyond ~3 %,
+that machine is rolled back and measured again. The cleartext series
+alternate on node 01 by rollbacks as above.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
@@ -2197,3 +2230,13 @@ ran:
   `netpage` with the Link column and the line under + Dummy
   (`HINTCLICK=1` follows its link); `rtime` with each boot's `efi:`
   line, oops and AVC (v2026.12.07).
+- `hostimg DIR TAG`: the Controller's host - images with digests, the
+  containers' images, `docker system df`, Docker's disk, the updater's
+  `backup/info.json`; `imgcmp A B`: the repository's images before and
+  after (gone, new, kept) and whether every other image is unchanged;
+  `cpage NAME VERSION` (`ONLY_READ=1`: the card only): the Controller's
+  update from its page, the pre-release unfolded; `cjob`: the updater's
+  job polled; `cupd NAME VERSION`: all of them with the Controller
+  probed; `tbench NAME`: the TLS series; `brestore`: a downloaded
+  backup restored on a throwaway Controller with no way out; `health96`,
+  `xsnap` (v2026.12.08).
