@@ -680,7 +680,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "One line per node: what it runs and how it is. Janus = the release, Schematic = the [image schematic](https://janus.sw-servers.net/docs/image-factory.md), Slot = the A/B slot it booted, Boot = seconds from the kernel's start to the API listening (firmware not counted), Clock offset = measured at the last NTP synchronization.",
+      "description": "One line per node: what it runs and how it is. Janus = the release, Schematic = the [image schematic](https://janus.sw-servers.net/docs/image-factory.md), Slot = the A/B slot it booted, Boot = seconds from the kernel's start to the API listening (firmware not counted), Clock offset = measured at the last NTP synchronization, AES-GCM = whether the processor has it in hardware - without, HAProxy prefers ChaCha20-Poly1305 ([CPU features](https://janus.sw-servers.net/docs/guide/cpu-features.md)).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -978,6 +978,48 @@
                 "value": 100
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "AES-GCM"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "0": {
+                        "color": "orange",
+                        "index": 1,
+                        "text": "software"
+                      },
+                      "1": {
+                        "color": "green",
+                        "index": 0,
+                        "text": "hardware"
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
           }
         ]
       },
@@ -1170,6 +1212,19 @@
           "legendFormat": "__auto",
           "range": false,
           "refId": "M"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "max by (instance) (janus_cpu_feature{job=\"$job\", instance=~\"$instance\", feature=\"aes-gcm\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "N"
         }
       ],
       "title": "Fleet",
@@ -1198,6 +1253,7 @@
               "Value #K": 11,
               "Value #L": 12,
               "Value #M": 13,
+              "Value #N": 14,
               "haproxy": 4,
               "instance": 0,
               "kernel": 5,
@@ -1214,6 +1270,7 @@
               "Value #K": "NTP",
               "Value #L": "Clock offset",
               "Value #M": "SELinux",
+              "Value #N": "AES-GCM",
               "haproxy": "HAProxy",
               "instance": "Node",
               "kernel": "Kernel",

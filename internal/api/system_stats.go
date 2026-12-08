@@ -82,9 +82,9 @@ func parseMeminfoLine(line string) (key string, kb uint64, ok bool) {
 	return key, value, true
 }
 
-// CPUInfo reads /proc/cpuinfo (parseCPUInfo), plus what sysfs adds:
-// the physical topology and, where /proc/cpuinfo has no frequency,
-// cpufreq's maximum.
+// CPUInfo reads /proc/cpuinfo (parseCPUInfo) - the CPUs and the
+// processor's instruction sets -, plus what sysfs adds: the physical
+// topology and, where /proc/cpuinfo has no frequency, cpufreq's maximum.
 func (s *System) CPUInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.CPUInfoResponse, error) {
 	f, err := os.Open("/proc/cpuinfo")
 	if err != nil {
@@ -92,7 +92,8 @@ func (s *System) CPUInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.CP
 	}
 	defer f.Close()
 
-	resp := &janusv1alpha1.CPUInfoResponse{Cpus: parseCPUInfo(f)}
+	cpus, flags := parseCPUInfo(f)
+	resp := &janusv1alpha1.CPUInfoResponse{Cpus: cpus, Flags: flags}
 	cpuDir := os.DirFS("/sys/devices/system/cpu")
 	fillMaxMHz(cpuDir, resp.Cpus)
 	resp.Sockets, resp.Cores = cpuTopology(cpuDir, resp.Cpus)

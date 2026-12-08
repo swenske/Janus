@@ -70,7 +70,7 @@ service SystemService {
   // the processes the kernel killed for lack of it since boot.
   rpc Memory(google.protobuf.Empty) returns (MemoryResponse);
   // CPUInfo describes the machine's CPUs: model, frequency, sockets and
-  // cores.
+  // cores, and the instruction sets the processor offers.
   rpc CPUInfo(google.protobuf.Empty) returns (CPUInfoResponse);
   // LoadAvg reports the load averages over 1, 5 and 15 minutes.
   rpc LoadAvg(google.protobuf.Empty) returns (LoadAvgResponse);
@@ -808,6 +808,12 @@ message CPUInfoResponse {
   // from sysfs topology; 0 = the kernel doesn't say.
   uint32 sockets = 2;
   uint32 cores = 3;
+  // The instruction sets the processor offers, as /proc/cpuinfo names
+  // them - its "flags" on x86 ("aes", "pclmulqdq", "avx2"...), its
+  // "Features" on arm64 ("aes", "pmull", "sha2"...) - for the first CPU:
+  // the kernel lists the same on every one. Empty from a node before
+  // this field.
+  repeated string flags = 4;
 }
 
 message CPUInfo {

@@ -120,6 +120,7 @@ authentication: restrict who reaches the port.
 | `janus_daemon_start_time_seconds` | gauge | | When janusd started - it changes when janusd restarts |
 | `janus_boot_stage_seconds` | gauge | `stage` (`kernel`, `init`, `haproxy`, `api`) | Seconds after the kernel started at which each stage of this boot completed: the kernel handed over to init, init started janusd, HAProxy served, the API listened. The firmware's own time (POST) comes before and isn't counted |
 | `janus_upgrade_pending_confirmation` | gauge | | 1 while an upgrade waits for its health confirmation; the node reverts if it doesn't come |
+| `janus_cpu_feature` | gauge | `feature` (`aes-gcm`, `bmi2-adx`, `sha-ni`...) | 1 when the processor has every instruction set a faster path of the node's code needs, 0 when one is missing - `feature="aes-gcm"` at 0: AES-GCM in software, and HAProxy prefers ChaCha20-Poly1305 ([CPU features](guide/cpu-features.md)). None from a processor the node can't read |
 | `janus_certificate_expiry_timestamp_seconds` | gauge | `source`, `certificate`, `cn` | When a certificate expires: the node API's CA and server certificates (`source="api"`), and every certificate HAProxy has loaded (`source="haproxy"`, by file or store name) |
 | `janus_haproxy_up` | gauge | | 1 if HAProxy answers on its stats socket - HAProxy's own metrics can't report it down |
 | `janus_haproxy_starts_total` | counter | | HAProxy processes janusd started, reloads included |

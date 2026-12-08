@@ -95,7 +95,7 @@ a rescue volume attached ([recovery](guide/recovery.md#neither)).
 | `Stats` | | ✅ | CPU (lifetime average, like `ps`) and RSS of `janusd` and `haproxy`, summed over processes |
 | `SystemStat` | | ✅ | `/proc/stat`: boot time, context switches, processes created |
 | `Memory` | | ✅ | `/proc/meminfo`, and the OOM kills since boot (`/proc/vmstat` `oom_kill`) |
-| `CPUInfo` | | ✅ | `/proc/cpuinfo` (arm64: the core named from its MIDR), sockets and cores from sysfs topology |
+| `CPUInfo` | | ✅ | `/proc/cpuinfo` (arm64: the core named from its MIDR), sockets and cores from sysfs topology, the processor's instruction-set flags (`flags`: the first CPU's x86 `flags` or arm64 `Features` - [CPU features](guide/cpu-features.md)) |
 | `LoadAvg` | | ✅ | `/proc/loadavg` |
 | `DiskStats` | | ✅ | `/proc/diskstats` |
 | `DiskUsage` | server | ✅ | Apparent size of each path; `recursive` adds one entry per directory (deepest first). Doesn't descend into `/proc`, `/sys`, `/dev` |
