@@ -14,6 +14,7 @@ import (
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/schematic"
 	"github.com/swenske/Janus/internal/settingscompat"
 )
@@ -161,6 +162,10 @@ type NodeInfo struct {
 	// documents use (VersionResponse.settings_used): nil from a node
 	// that doesn't say.
 	SettingsUsed map[string][]string
+	// CPU is what the node's processor gives Janus's code
+	// (internal/cpufeatures), present or missing: nil from a node before
+	// CPUInfoResponse.flags, or whose CPUInfo failed - a nice-to-have.
+	CPU []cpufeatures.Status
 }
 
 // SecureBootName is a node's Secure Boot state as the Controller's API
@@ -196,6 +201,9 @@ func GetNodeInfo(ctx context.Context, node *store.Node) (*NodeInfo, error) {
 	}
 	sc := NodeSchematic(v)
 	info.HAProxy, info.Kernel = sc.HAProxyBranch(), sc.KernelTrack()
+	if cpu, err := janusv1alpha1.NewSystemServiceClient(conn).CPUInfo(ctx, &emptypb.Empty{}); err == nil {
+		info.CPU = cpufeatures.Check(v.GetArch(), cpu.GetFlags())
+	}
 	return info, nil
 }
 

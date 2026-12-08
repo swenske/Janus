@@ -174,6 +174,10 @@ func TestCPUModelThroughTheAPI(t *testing.T) {
 	if host, err = d.HostInfo(ctx); err != nil || host.MachineCPUError != "" {
 		t.Fatalf("host: %q %v", host.MachineCPUError, err)
 	}
+	// Its flags, for the machines' cards: what their model could pass on.
+	if !slices.Equal(host.CPUFlags, strings.Fields(v3Host)) {
+		t.Errorf("host flags %v, want %s", host.CPUFlags, v3Host)
+	}
 	if err := d.Reconfigure(ctx, ref, hw, nil, hypervisor.Settings{}); err != nil {
 		t.Fatal(err)
 	}

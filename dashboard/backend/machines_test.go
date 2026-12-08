@@ -64,8 +64,10 @@ type fakeDriver struct {
 	// it stays open; consoles counts the consoles opened.
 	console  string
 	consoles int
-	// hostID, when set, is the physical host it says it reaches.
-	hostID string
+	// hostID, when set, is the physical host it says it reaches;
+	// hostCPUFlags its processor's flags, as Proxmox VE says them.
+	hostID       string
+	hostCPUFlags []string
 	// agent, when set, is the guest agent's option MachineStatus reports
 	// (Proxmox's); drift the settings it reports as not today's -
 	// Reconfigure sets both, and records each Settings it was given.
@@ -85,7 +87,7 @@ func (f *fakeDriver) HostInfo(context.Context) (*hypervisor.HostInfo, error) {
 	if f.hostFree != 0 {
 		free = f.hostFree
 	}
-	return &hypervisor.HostInfo{Hostname: "fake", HostID: f.hostID, CPUs: 4, MemoryTotal: 64 << 30, MemoryFree: free}, nil
+	return &hypervisor.HostInfo{Hostname: "fake", HostID: f.hostID, CPUs: 4, MemoryTotal: 64 << 30, MemoryFree: free, CPUFlags: f.hostCPUFlags}, nil
 }
 
 func (f *fakeDriver) HasImage(_ context.Context, img hypervisor.Image) (bool, error) {

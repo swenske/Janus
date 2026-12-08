@@ -24,7 +24,7 @@ import { PLACE_EXAMPLE, PLACE_KEYS } from './labels.js'
 import { AutoscaleFields, AutoscaleSummary } from './Autoscale.jsx'
 import { autoscalePolicy, initialAutoscale, samePolicy, sizeText, useAutoscale } from './autoscale.js'
 import { Badge, Card, ErrorBox, useAction, useConfirm, useToast } from './shared/ui.jsx'
-import { DriftNotice, LockNotice, ManagedBadge, PhaseBadge, PowerBadge, PowerButtons, SecureBootBadge, useMachineActions } from './machines.jsx'
+import { DriftNotice, LockNotice, MachineCPU, ManagedBadge, PhaseBadge, PowerBadge, PowerButtons, SecureBootBadge, useMachineActions } from './machines.jsx'
 import Gauge from './shared/Gauge.jsx'
 import { requirementError, toggleExtension } from './shared/requires.js'
 import ViewToggle from './shared/ViewToggle.jsx'
@@ -1449,6 +1449,14 @@ function MachineCard({ m, vm, vmError, actions, onEdit }) {
       <dl className="kv small">
         <dt>Size</dt>
         <dd>{sizeText(m)}</dd>
+        {m.cpu && (
+          <>
+            <dt>CPU</dt>
+            <dd>
+              <MachineCPU cpu={m.cpu} />
+            </dd>
+          </>
+        )}
         <dt>Image</dt>
         <dd className="mono">
           {m.version ? `${m.version}${m.schematic ? ` · ${m.schematic.slice(0, 8)}` : ''}` : m.spec.image ? 'custom image' : m.spec.version || 'newest release'}

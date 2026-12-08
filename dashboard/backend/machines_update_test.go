@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/schematic"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
@@ -34,6 +35,7 @@ type fakeNodes struct {
 	haproxy    string
 	kernel     string
 	secureBoot string
+	cpu        []cpufeatures.Status
 	cfg        *janusv1alpha1.NetworkConfig
 	shutdowns  int
 	applied    []*janusv1alpha1.NetworkConfig
@@ -226,7 +228,7 @@ func (f *fakeNodes) install(src *janusv1alpha1.ImageSource, mode janusv1alpha1.R
 func (f *fakeNodes) Info(context.Context, *store.Node) (*nodeproxy.NodeInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return &nodeproxy.NodeInfo{Version: f.version, Schematic: f.schematic, Extensions: f.extensions, HAProxy: f.haproxy, Kernel: f.kernel, SecureBoot: f.secureBoot, SettingsUsed: f.settingsUsed}, nil
+	return &nodeproxy.NodeInfo{Version: f.version, Schematic: f.schematic, Extensions: f.extensions, HAProxy: f.haproxy, Kernel: f.kernel, SecureBoot: f.secureBoot, SettingsUsed: f.settingsUsed, CPU: f.cpu}, nil
 }
 
 func (f *fakeNodes) Network(context.Context, *store.Node) (*janusv1alpha1.NetworkConfig, error) {

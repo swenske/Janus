@@ -104,9 +104,10 @@ func (r *machineRunner) syncAs(ctx context.Context, id, label string) error {
 		errs = append(errs, "network: "+err.Error())
 	}
 	var hw *hypervisor.MachineStatus
+	var host *hypervisor.HostInfo
 	if h, ok := a.hypervisors.Get(m.Spec.HypervisorID); ok && m.Ref != nil && m.Ref.UUID != "" {
 		st := a.hypervisorStatus(ctx, h)
-		hw = st.Machines[id]
+		hw, host = st.Machines[id], st.Host
 		if hw == nil && st.Error != "" {
 			errs = append(errs, "hypervisor: "+st.Error)
 		}
@@ -168,6 +169,16 @@ func (r *machineRunner) syncAs(ctx context.Context, id, label string) error {
 			if info.Kernel != m.Spec.Kernel {
 				note("kernel track %s → %s", or(m.Spec.Kernel, "default"), or(info.Kernel, "default"))
 				m.Spec.Kernel = info.Kernel
+			}
+			// What its processor gives Janus's code: a change - another
+			// CPU model, another host - goes in its history. A node that
+			// didn't say (too old, CPUInfo failed) leaves it as it was.
+			if info.CPU != nil {
+				cpu := machineCPU(info.CPU, hostCPUFlags(host, hw))
+				if m.CPU != nil && cpuGapText(m.CPU) != cpuGapText(cpu) {
+					note("CPU %s → %s", cpuGapText(m.CPU), cpuGapText(cpu))
+				}
+				m.CPU = cpu
 			}
 		}
 		if cfg != nil {
