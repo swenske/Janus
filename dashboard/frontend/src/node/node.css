@@ -155,6 +155,15 @@ mark.refused { background: var(--danger-soft); color: var(--danger); outline: 1p
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
+/* Overview › Node: the instruction sets the node's code looks for
+   (cpuFeatures.js), folded under the processor. */
+.cpu-warn { color: var(--warn); }
+.cpu-features > summary { cursor: pointer; width: fit-content; }
+.cpu-features ul { list-style: none; margin: 0.4rem 0; padding: 0; display: grid; gap: 0.45rem; }
+.cpu-features li { display: grid; grid-template-columns: 1rem 1fr; gap: 0.35rem; }
+.cpu-mark { font-weight: 700; color: var(--ok); }
+.cpu-features li.missing .cpu-mark { color: var(--warn); }
+
 .event-type { font-family: var(--mono); font-size: 0.85em; }
 /* Where janusd started (Events): what's below came before a restart, a
    reboot or an update. */

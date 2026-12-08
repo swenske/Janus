@@ -563,6 +563,10 @@ Measured with the release's HAProxy (AWS-LC 5.12), QEMU emulating each
 model's features: a TLS 1.3 client listing AES-128-GCM first got ChaCha20 with
 `kvm64`, `x86-64-v2-AES` and `x86-64-v3`, and AES-128-GCM once the
 model had PCLMULQDQ.
+A node's page says what its processor gives it: **Overview › Node**
+shows whether HAProxy has AES-GCM in hardware, and each instruction set
+Janus uses, present or missing ([CPU features](guide/cpu-features.md)) -
+what the machine really got, whichever model asked for it.
 
 **The trade-off is live migration.** A running machine moves (by hand,
 or with Proxmox's HA) only to a host that can run its model:

@@ -22,6 +22,7 @@ import (
 	pkcs12 "software.sslmate.com/src/go-pkcs12"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/pki"
 	"github.com/swenske/Janus/internal/settingscompat"
@@ -70,7 +71,7 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 		// The CPU is a nice-to-have on this page: without it, the rest
 		// is still worth showing.
 		if cpu, err := c.CPUInfo(ctx, empty); err == nil {
-			out["cpu"] = summarizeCPUs(cpu)
+			out["cpu"] = summarizeCPUs(cpu, v.GetArch())
 		}
 		return out, nil
 	}))
@@ -753,13 +754,19 @@ func encodePFX(caPEM, certPEM, keyPEM []byte, password string) ([]byte, error) {
 
 // cpuSummary is what a page shows of a node's CPUs: how many, the
 // physical topology when the node knows it (0 = unknown, left out),
-// and the models - several on a hybrid (big.LITTLE) chip.
+// the models - several on a hybrid (big.LITTLE) chip -, and the
+// instruction sets Janus's code looks for (internal/cpufeatures),
+// present or missing: none from a node before CPUInfoResponse.flags.
+// Virtual = a virtual machine's processor (x86's "hypervisor" flag):
+// its CPU model decides those, not the host's processor.
 type cpuSummary struct {
-	Count   int        `json:"count"`
-	Cores   uint32     `json:"cores,omitempty"`
-	Sockets uint32     `json:"sockets,omitempty"`
-	Models  []cpuModel `json:"models"`
-	MaxMHz  float64    `json:"max_mhz,omitempty"`
+	Count    int                  `json:"count"`
+	Cores    uint32               `json:"cores,omitempty"`
+	Sockets  uint32               `json:"sockets,omitempty"`
+	Models   []cpuModel           `json:"models"`
+	MaxMHz   float64              `json:"max_mhz,omitempty"`
+	Features []cpufeatures.Status `json:"features,omitempty"`
+	Virtual  bool                 `json:"virtual,omitempty"`
 }
 
 type cpuModel struct {
@@ -767,8 +774,9 @@ type cpuModel struct {
 	Count int    `json:"count"`
 }
 
-func summarizeCPUs(r *janusv1alpha1.CPUInfoResponse) cpuSummary {
-	out := cpuSummary{Count: len(r.GetCpus()), Cores: r.GetCores(), Sockets: r.GetSockets(), Models: []cpuModel{}}
+func summarizeCPUs(r *janusv1alpha1.CPUInfoResponse, arch string) cpuSummary {
+	out := cpuSummary{Count: len(r.GetCpus()), Cores: r.GetCores(), Sockets: r.GetSockets(), Models: []cpuModel{},
+		Features: cpufeatures.Check(arch, r.GetFlags()), Virtual: cpufeatures.Virtual(r.GetFlags())}
 	at := map[string]int{}
 	for _, c := range r.GetCpus() {
 		name := c.GetModelName()

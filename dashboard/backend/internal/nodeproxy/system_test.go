@@ -2,10 +2,12 @@ package nodeproxy
 
 import (
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
@@ -13,6 +15,7 @@ import (
 	pkcs12 "software.sslmate.com/src/go-pkcs12"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -110,15 +113,33 @@ func TestSummarizeCPUs(t *testing.T) {
 		}
 		r.Cpus = append(r.Cpus, c)
 	}
-	got := summarizeCPUs(r)
+	got := summarizeCPUs(r, "arm64")
 	if got.Count != 8 || got.Cores != 8 || got.Sockets != 1 || got.MaxMHz != 2400 || len(got.Models) != 2 ||
 		got.Models[0] != (cpuModel{"ARM Cortex-A76", 4}) || got.Models[1] != (cpuModel{"ARM Cortex-A55", 4}) {
 		t.Errorf("summarizeCPUs(hybrid) = %+v", got)
 	}
 
-	// An older node: no topology, a CPU without a name.
-	got = summarizeCPUs(&janusv1alpha1.CPUInfoResponse{Cpus: []*janusv1alpha1.CPUInfo{{Processor: 0}}})
-	if got.Count != 1 || got.Cores != 0 || len(got.Models) != 1 || got.Models[0].Name != "unknown" {
+	// An older node: no topology, a CPU without a name, no flags - so
+	// nothing said of its instruction sets, rather than all missing.
+	got = summarizeCPUs(&janusv1alpha1.CPUInfoResponse{Cpus: []*janusv1alpha1.CPUInfo{{Processor: 0}}}, "amd64")
+	if got.Count != 1 || got.Cores != 0 || len(got.Models) != 1 || got.Models[0].Name != "unknown" || got.Features != nil || got.Virtual {
 		t.Errorf("summarizeCPUs(old node) = %+v", got)
+	}
+	out, err := json.Marshal(got)
+	if err != nil || strings.Contains(string(out), "features") || strings.Contains(string(out), "virtual") {
+		t.Errorf("summarizeCPUs(old node) = %s, %v: features and virtual left out", out, err)
+	}
+
+	// A Proxmox VE machine with its x86-64-v2-AES model: AES-NI without
+	// PCLMULQDQ, a virtual machine.
+	v2AES := strings.Fields("fpu sse sse2 pni cx16 hypervisor lahf_lm ssse3 sse4_1 sse4_2 popcnt aes")
+	got = summarizeCPUs(&janusv1alpha1.CPUInfoResponse{Cpus: []*janusv1alpha1.CPUInfo{{Processor: 0, ModelName: "QEMU Virtual CPU version 2.5+"}}, Flags: v2AES}, "amd64")
+	if !got.Virtual || len(got.Features) != len(cpufeatures.Catalog("amd64")) || cpufeatures.Present(got.Features, cpufeatures.AESGCM) {
+		t.Errorf("summarizeCPUs(x86-64-v2-AES) = %+v", got)
+	}
+	out, _ = json.Marshal(got.Features[1])
+	if want := `{"id":"aes-gcm","name":"AES-GCM in hardware","flags":["aes","pclmulqdq"],`; !strings.HasPrefix(string(out), want) ||
+		!strings.HasSuffix(string(out), `"present":false,"missing":["pclmulqdq"]}`) {
+		t.Errorf("the page gets %s", out)
 	}
 }
