@@ -542,18 +542,25 @@ func series(v *nodeView, pick func(p point) float64) []float64 {
 }
 
 func (n *nodeScreen) renderCPU(f *termui.Frame, r termui.Rect, v *nodeView) {
+	in := n.box(f, panelCPU, r, cpuTitle(v))
+	termui.Graph(f, in, series(v, func(p point) float64 { return p.cpu }), 100, termui.Style{Grad: termui.GradCPU})
+}
+
+// cpuTitle is the CPU panel's title: the usage, "no AES-GCM" when the
+// processor lacks it, the load, the topology. The note comes before what
+// a narrow panel cuts off - load and topology - so it's always seen.
+func cpuTitle(v *nodeView) string {
 	title := "CPU " + fmtPct(v.last.cpu)
+	if note := aesNote(v.slow.version, v.slow.cpu); note != "" {
+		title += "  " + note
+	}
 	if !v.last.at.IsZero() {
 		title += fmt.Sprintf("  load %s %s %s", fmtFloat(v.last.load1, 2), fmtFloat(v.last.load5, 2), fmtFloat(v.last.load15, 2))
 	}
 	if t := compactTopology(v.slow.cpu); t != "" {
 		title += "  " + t
 	}
-	if note := aesNote(v.slow.version, v.slow.cpu); note != "" {
-		title += "  " + note
-	}
-	in := n.box(f, panelCPU, r, title)
-	termui.Graph(f, in, series(v, func(p point) float64 { return p.cpu }), 100, termui.Style{Grad: termui.GradCPU})
+	return title
 }
 
 // aesNote is "no AES-GCM" when the processor has no AES-GCM in

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/termui"
 )
 
 // A Proxmox VE machine on x86-64-v3 (qemu64 + the level's flags): AVX2
@@ -51,5 +53,33 @@ func TestAESNote(t *testing.T) {
 	}
 	if got := aesNote(nil, nil); got != "" {
 		t.Errorf("nothing yet: %q", got)
+	}
+}
+
+// The CPU panel's title keeps "no AES-GCM" on the narrowest panel the
+// node screen draws (40 columns, 36 for the title), on a node whose
+// title is long - load and two sockets: lab 97's x86-64-v2-AES machine
+// had it cut off when the note came last.
+func TestCPUTitleKeepsTheNote(t *testing.T) {
+	v := &nodeView{
+		last: point{at: time.Unix(1765000000, 0), cpu: 42, load1: 1.25, load5: 0.75, load15: 0.5},
+		slow: slowInfo{
+			version: &janusv1alpha1.VersionResponse{Arch: "amd64"},
+			cpu:     &janusv1alpha1.CPUInfoResponse{Flags: v3Flags, Cores: 2, Sockets: 2},
+		},
+	}
+	title := cpuTitle(v)
+	if !strings.HasPrefix(title, "CPU ") || !strings.Contains(title, "load 1.25") || !strings.Contains(title, "2 sockets") {
+		t.Fatalf("title %q", title)
+	}
+	for _, w := range []int{36, 56} {
+		if got := termui.Truncate(title, w); !strings.Contains(got, "no AES-GCM") {
+			t.Errorf("cut to %d columns: %q", w, got)
+		}
+	}
+	// With AES-GCM: no note, the rest as before.
+	v.slow.cpu.Flags = append(v3Flags, "pclmulqdq")
+	if title := cpuTitle(v); strings.Contains(title, "AES") {
+		t.Errorf("with AES-GCM: %q", title)
 	}
 }
