@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -135,6 +136,13 @@ func (p *realPlatform) discover(ctx context.Context) (*target, []string) {
 	} else if theirs, ok := ctr.mountAt("/data"); !ok || !mine.same(theirs) {
 		problems = append(problems, fmt.Sprintf("the updater's %s (%s) isn't the Controller's /data - mount the same volume", cfg.DataDir, mine))
 	}
+	if os.Geteuid() == 0 {
+		if status, err := os.ReadFile("/proc/self/status"); err == nil {
+			if missing := missingCapabilities(string(status)); len(missing) > 0 {
+				problems = append(problems, fmt.Sprintf("the updater runs as root without %s: it can't back up the Controller's data (user 65532's) nor give it to the new version - add cap_add: [CHOWN, DAC_OVERRIDE, FOWNER] to its service, next to cap_drop: [ALL]", strings.Join(missing, ", ")))
+			}
+		}
+	}
 	sockDir := filepath.Dir(cfg.Socket)
 	if mine, ok := self.mountAt(sockDir); !ok {
 		problems = append(problems, fmt.Sprintf("the updater's socket directory %s must be a volume the Controller mounts too", sockDir))
@@ -227,4 +235,41 @@ func (p *realPlatform) images(ctx context.Context) ([]repoImage, error) {
 
 func (p *realPlatform) removeReference(ctx context.Context, ref string) error {
 	return p.docker.removeReference(ctx, ref)
+}
+
+// The capabilities the updater's file work needs as root: the
+// Controller's data belongs to its user (65532), 0700 directories and
+// 0600 files. CHOWN gives it to the new version's user (ownData) and
+// keeps the owners in the backup; DAC_OVERRIDE reads it for the backup
+// and writes it back at a rollback; FOWNER sets the modes of
+// directories root no longer owns (copyTree). Without them - a Compose
+// service with cap_drop: [ALL] alone - the first update stopped at "open
+// /data: permission denied" (#818).
+var neededCapabilities = []struct {
+	name string
+	bit  uint
+}{{"CHOWN", 0}, {"DAC_OVERRIDE", 1}, {"FOWNER", 3}}
+
+// missingCapabilities reads /proc/self/status's CapEff and returns the
+// needed capabilities it lacks, by name; nil when the line can't be
+// read - nothing to say then.
+func missingCapabilities(status string) []string {
+	for _, line := range strings.Split(status, "\n") {
+		hex, ok := strings.CutPrefix(line, "CapEff:")
+		if !ok {
+			continue
+		}
+		eff, err := strconv.ParseUint(strings.TrimSpace(hex), 16, 64)
+		if err != nil {
+			return nil
+		}
+		var missing []string
+		for _, c := range neededCapabilities {
+			if eff&(1<<c.bit) == 0 {
+				missing = append(missing, c.name)
+			}
+		}
+		return missing
+	}
+	return nil
 }

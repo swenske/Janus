@@ -39,11 +39,14 @@ services:
     restart: unless-stopped
     # Root, unlike the Controller: the Docker socket is root on the host
     # already (by design, it recreates the Controller's container), and
-    # it gives the data to the Controller's user at an update. It at
-    # least keeps no capability of its own and nothing it starts gains
+    # it gives the data to the Controller's user at an update. It keeps
+    # only the capabilities that file work needs - the data is user
+    # 65532's: CHOWN to give it away, DAC_OVERRIDE to back it up and put
+    # it back, FOWNER to keep its modes - and nothing it starts gains
     # any.
     user: "0:0"
     cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
     security_opt: [no-new-privileges:true]
     volumes:
       # To pull the new image and recreate the Controller's container.

@@ -7,8 +7,11 @@
 #   - a fake GitHub releases API saying which one is newest, with its
 #     controller-image.txt (tag@digest), as image-build.yml publishes it;
 #   - the documented compose.yaml (janus-controller + janus-controller-
-#     updater), first without the Compose directory mounted in the updater
-#     - which must say so - then complete.
+#     updater) with its hardening - users, read-only, capabilities, no new
+#     privileges, checked against examples/compose/compose.yaml - first
+#     without the Compose directory mounted in the updater nor the
+#     capabilities it adds back (#818) - which it must say - then
+#     complete.
 #
 # Then, through the Controller's own API, as its page does: A -> B must
 # succeed (.env pinned to B's digest, data and TLS identity kept, the same
@@ -133,8 +136,8 @@ publish "$B" "$B_IMAGE"
 python3 -m http.server --bind 127.0.0.1 --directory "$WORK/gh" "$GH_PORT" >/dev/null 2>&1 &
 GH_PID=$!
 
-echo "== compose project (the updater without the Compose directory first)"
-write_compose() { # write_compose MOUNT_LINE
+echo "== compose project (the updater without the Compose directory and its capabilities first)"
+write_compose() { # write_compose MOUNT_LINE CAP_ADD_LINE
 	cat > "$WORK/compose.yaml" <<EOF
 services:
   janus-controller:
@@ -142,6 +145,9 @@ services:
     container_name: $PROJECT-controller
     network_mode: host
     restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     command: ["-register-addr", "127.0.0.1:$REGISTER_PORT"]
     environment:
       JANUS_CONTROLLER_ADDR: "127.0.0.1:$MAIN_PORT"
@@ -157,6 +163,9 @@ services:
     network_mode: none
     restart: unless-stopped
     user: "0:0"
+    cap_drop: [ALL]
+$2
+    security_opt: [no-new-privileges:true]
     environment:
       JANUS_UPDATER_REPOSITORY: "$REPO"
       JANUS_UPDATER_START_TIMEOUT: "45s"
@@ -173,7 +182,7 @@ volumes:
   janus-controller-updater-state:
 EOF
 }
-write_compose ""
+write_compose "" ""
 # An operator's .env, with a comment and another setting to keep.
 printf '# Janus Controller\nTZ=Europe/Paris\n' > "$WORK/.env"
 compose up -d --quiet-pull
@@ -206,15 +215,35 @@ S=$(status)
 [ "$(field 'd["update_available"] and d["latest"]["version"] == "'"$B"'" and d["latest"]["image"] == "'"$B_IMAGE"'"' <<<"$S")" = True ] || fail "no update offered: $S"
 [ "$(field 'd["updater"]["ready"]' <<<"$S")" = False ] || fail "ready without the Compose directory: $S"
 grep -q "mount the Compose directory at the same path: $WORK:$WORK" <<<"$S" || fail "the problem isn't explained: $S"
+# cap_drop: [ALL] alone, as the docs had it until #818: root can't read
+# the data (65532's) - the first update stopped at its backup.
+grep -q "the updater runs as root without CHOWN, DAC_OVERRIDE, FOWNER" <<<"$S" || fail "the missing capabilities aren't explained: $S"
 code=$(api -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"version\":\"$B\"}" "https://127.0.0.1:$MAIN_PORT/api/controller/update")
 [ "$code" = 412 ] || fail "an update was accepted with the setup incomplete ($code)"
-echo "ok: not ready, and why"
+echo "ok: not ready, and why - the Compose directory and the capabilities"
 
-write_compose "      - $WORK:$WORK"
+write_compose "      - $WORK:$WORK" "    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]"
+# The hardening the docs show, exactly: what each service runs as and
+# may do, compared with the example's own (compose's resolved form).
+hardening() { # hardening COMPOSE-FILE
+	"$WORK/docker-compose" -p hardening -f "$1" config --format json | python3 -c '
+import json, sys
+d = json.load(sys.stdin)["services"]
+for name in ("janus-controller", "janus-controller-updater"):
+    s = d[name]
+    print(name, {k: s.get(k) for k in ("user", "read_only", "cap_drop", "cap_add", "security_opt", "network_mode")})
+'
+}
+docs=$(hardening "$ROOT/examples/compose/compose.yaml")
+mine=$(hardening "$WORK/compose.yaml")
+[ "$mine" = "$docs" ] || fail "the test's compose.yaml isn't hardened as the docs' - the test's:
+$mine
+examples/compose/compose.yaml's:
+$docs"
 compose up -d --quiet-pull janus-controller-updater
 ready() { status | field 'd["updater"].get("ready")' | grep -qx True; }
 wait_for 60 "the updater to be ready" ready
-echo "ok: ready once the Compose directory is mounted"
+echo "ok: ready once the Compose directory is mounted and the capabilities added back"
 
 # The data of an installation from before v2026.10.08 is root's (the
 # Controller ran as root): the updater gives it to the new image's user
