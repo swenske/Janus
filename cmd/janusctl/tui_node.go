@@ -10,6 +10,7 @@ import (
 	"time"
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/termui"
 )
 
@@ -548,8 +549,23 @@ func (n *nodeScreen) renderCPU(f *termui.Frame, r termui.Rect, v *nodeView) {
 	if t := compactTopology(v.slow.cpu); t != "" {
 		title += "  " + t
 	}
+	if note := aesNote(v.slow.version, v.slow.cpu); note != "" {
+		title += "  " + note
+	}
 	in := n.box(f, panelCPU, r, title)
 	termui.Graph(f, in, series(v, func(p point) float64 { return p.cpu }), 100, termui.Style{Grad: termui.GradCPU})
+}
+
+// aesNote is "no AES-GCM" when the processor has no AES-GCM in
+// hardware - HAProxy's TLS then prefers ChaCha20-Poly1305
+// (internal/cpufeatures) -, else "": nothing to say, or a node that
+// doesn't report its flags.
+func aesNote(ver *janusv1alpha1.VersionResponse, cpu *janusv1alpha1.CPUInfoResponse) string {
+	feats := cpufeatures.Check(ver.GetArch(), cpu.GetFlags())
+	if feats == nil || cpufeatures.Present(feats, cpufeatures.AESGCM) {
+		return ""
+	}
+	return "no AES-GCM"
 }
 
 // compactTopology is "4 cores", or "8 cores, 2 sockets" when there are

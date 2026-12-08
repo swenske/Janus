@@ -26,7 +26,7 @@ janusctl -endpoint HOST:PORT -ca FILE -cert FILE -key FILE COMMAND ...
 
 - `janusctl version` - reads - janusctl's version, and the node's
 - `janusctl tui [-interval DURATION] [-once] [-theme NAME]` - reads - a live dashboard in the terminal: the node, or every node of the context. Interactive: only -once prints a frame and exits
-- `janusctl system info` - reads - version, kernel, slot, memory, CPU, load, disks
+- `janusctl system info` - reads - version, kernel, slot, memory, CPU and the instruction sets Janus uses, load, disks
 - `janusctl system hostname` - reads - the node's hostname
 - `janusctl system services` - reads - managed services and their health
 - `janusctl system service start|stop|restart ID` - **critical** - control a managed service (janusd: restart only). Stopping or restarting a service interrupts what it does
