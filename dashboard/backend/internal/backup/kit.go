@@ -35,7 +35,7 @@ var ErrKit = errors.New("this backup kit doesn't open with this passphrase")
 // Controller keeps), and the kit - armored, encrypted with passphrase -
 // holding it with signing's public key.
 func NewKit(controller string, signing ed25519.PublicKey, passphrase string) (kit []byte, recipient string, err error) {
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateX25519Identity() //nolint:staticcheck // SA1019: post-quantum kits are #808
 	if err != nil {
 		return nil, "", err
 	}

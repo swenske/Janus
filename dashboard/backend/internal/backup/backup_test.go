@@ -35,7 +35,7 @@ func (fakeSealer) Open(s []byte, purpose string) ([]byte, error) {
 // TestSealOpen: a backup opens with the kit's identity or an admin's SSH
 // key, and only with the Controller's signature intact.
 func TestSealOpen(t *testing.T) {
-	kitID, _ := age.GenerateX25519Identity()
+	kitID, _ := age.GenerateX25519Identity() //nolint:staticcheck // SA1019: the kits' kind until #808
 	edPub, edPriv, _ := ed25519.GenerateKey(rand.Reader)
 	sshPub, _ := ssh.NewPublicKey(edPub)
 	sshRecipient, err := ParseRecipient(string(ssh.MarshalAuthorizedKey(sshPub)))
@@ -67,7 +67,7 @@ func TestSealOpen(t *testing.T) {
 	if got, err := Decrypt(enc, sshID); err != nil || !bytes.Equal(got, archive) {
 		t.Errorf("the admin's SSH key: %v", err)
 	}
-	stranger, _ := age.GenerateX25519Identity()
+	stranger, _ := age.GenerateX25519Identity() //nolint:staticcheck // SA1019: the kits' kind until #808
 	if _, err := Decrypt(enc, stranger); err == nil {
 		t.Error("decrypted by a stranger")
 	}
@@ -208,7 +208,7 @@ func TestSettingsCheck(t *testing.T) {
 			t.Errorf("%s accepted", name)
 		}
 	}
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // SA1019: the kits' kind until #808
 	if err := (Settings{IntervalHours: 6, Recipients: []string{id.Recipient().String()}}).check(); err != nil {
 		t.Error(err)
 	}
