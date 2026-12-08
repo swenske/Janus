@@ -791,11 +791,14 @@ services:
     restart: unless-stopped
     # Root, unlike the Controller: the Docker socket is root on the host
     # already (by design, it recreates the Controller's container), and
-    # it gives the data to the Controller's user at an update. It at
-    # least keeps no capability of its own and nothing it starts gains
+    # it gives the data to the Controller's user at an update. It keeps
+    # only the capabilities that file work needs - the data is user
+    # 65532's: CHOWN to give it away, DAC_OVERRIDE to back it up and put
+    # it back, FOWNER to keep its modes - and nothing it starts gains
     # any.
     user: "0:0"
     cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
     security_opt: [no-new-privileges:true]
     volumes:
       # To pull the new image and recreate the Controller's container.
@@ -855,7 +858,16 @@ with what to do, for example:
   Controller's `janus-controller-updater:/run/janus-updater` line is
   missing;
 - *the updater needs the Controller's data volume* - the updater's
-  `janus-controller-data:/data` line is missing, or names another volume.
+  `janus-controller-data:/data` line is missing, or names another volume
+  (a directory of the host works too: the same `/srv/janus:/data` line
+  in both services);
+- *the updater runs as root without CHOWN, DAC_OVERRIDE, FOWNER* - its
+  `cap_add:` line is missing: a `compose.yaml` copied from these docs
+  before [#818](https://github.com/swenske/Janus/issues/818) had
+  `cap_drop: [ALL]` alone, and its first update stopped at "Backing up
+  failed, nothing was changed: open /data: permission denied" - the
+  previous version kept running. Add the line, then `docker compose up
+  -d`.
 
 The updater's own log (`docker logs janus-controller-updater`) says the
 same at startup, and logs every update step.
