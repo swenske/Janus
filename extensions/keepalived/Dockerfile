@@ -60,7 +60,7 @@ if readelf -l /out/usr/local/sbin/keepalived | grep -q INTERP; then echo "keepal
 if readelf -rW /out/usr/local/sbin/keepalived | grep -Eq 'R_X86_64_TPOFF|R_AARCH64_TLS_TPREL'; then echo "keepalived has TLS relocations a static PIE doesn't apply" >&2; exit 1; fi
 SCRIPT
 
-FROM --platform=linux/amd64 alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS build
+FROM --platform=linux/amd64 alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS build
 RUN apk add --no-cache build-base linux-headers
 COPY --from=fetch /src /src
 RUN STRIP=strip /src/build.sh
