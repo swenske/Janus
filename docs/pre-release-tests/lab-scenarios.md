@@ -1824,6 +1824,22 @@ release before the update and on the pre-release after; beyond ~3 %,
 that machine is rolled back and measured again. The cleartext series
 alternate on node 01 by rollbacks as above.
 
+### CPU features
+
+Since v2026.12.08-2 (#812): what a node reports of its processor is
+checked on the lab nodes and on two machines made for it.
+
+| Step | How | Measured |
+|---|---|---|
+| An older node | `janusctl system info` of the new janusctl, the node page under the new Controller | no CPU features block, no `tls:` line, the Node card unchanged |
+| The lab nodes | `system info`, `SystemService/CPUInfo` with grpcurl, the relay (`/nodes/<id>/api/system/overview`, also as a reader account), the metrics, the Overview › Node card light and dark (unfolded, axe, console), `janusctl tui -once` | the same sets everywhere; `flags` = the node's `/proc/cpuinfo`, compared with the host's; the card's verdict, colours, note and links |
+| Two machines | from the release's `janus-kvm.qcow2`, 2 vCPU, 1 GiB, NoCloud network only, added by pairing code: **T1** a custom `qemu64` requiring `aes popcnt pni sse4.1 sse4.2 ssse3` (= Proxmox VE's `x86-64-v2-AES`; the lab's libvirt has no such model), **T2** `host-passthrough` | T1: 1 of 8, `aes-gcm` missing `pclmulqdq` alone, the amber verdict, the virtual machine's note, metric 0, the tui's "no AES-GCM"; T2: as the lab nodes |
+| The cipher HAProxy picks | a test frontend on both (self-signed P-256 by `haproxy file-put`, `bind *:8443 ssl crt`), `openssl s_client` offering AES-128-GCM before ChaCha20, then TLS 1.2 | T1 ChaCha20-Poly1305, T2 AES-128-GCM |
+| What it costs | from the build box with `wrk`, one machine at a time, runners idle: new TLS 1.3 connections (32, `Connection: close`, `/` answered by HAProxy) and a 1 MiB keep-alive transfer (8 connections, from HAProxy's cache); T2 also with ChaCha20 forced by the client (`OPENSSL_CONF`), and new connections with X25519 alone; three runs of 30 s, median | handshakes per second and HAProxy's CPU (its utime + stime) per 1,000; CPU per GiB, the link being the limit; one run at 128 connections checks the machine is the limit |
+
+Both machines are removed from the Controller, then destroyed with
+their disks and serial logs (pairing codes).
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
