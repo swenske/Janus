@@ -471,6 +471,7 @@ func TestAuditedReads(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/api/fleet/recovery-kit":       true,
 		"/nodes/n1/api/support":         true,
+		"/api/ai/captures/0123abcd":     true,
 		"/nodes/n1/api/system/services": false,
 		"/api/support":                  false,
 		"/api/version":                  false,

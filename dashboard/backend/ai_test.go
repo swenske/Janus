@@ -52,7 +52,7 @@ func TestAIRoutesNeedTheirRole(t *testing.T) {
 			t.Errorf("%s %s as an operator: %d", tc.method, tc.path, code)
 		}
 	}
-	for _, path := range []string{"/api/ai/status", "/api/ai/conversations", "/api/ai/conversations/0123456789abcdef01234567", "/api/ai/proposals", "/api/ai/proposals/p0"} {
+	for _, path := range []string{"/api/ai/status", "/api/ai/conversations", "/api/ai/conversations/0123456789abcdef01234567", "/api/ai/proposals", "/api/ai/proposals/p0", "/api/ai/captures/0123456789abcdef0123456789abcdef"} {
 		if code, _ := a.req(t, "GET", path, "", nil); code != http.StatusUnauthorized {
 			t.Errorf("GET %s with nothing: %d", path, code)
 		}
@@ -137,6 +137,9 @@ func TestAIRoutesNeedTheirRole(t *testing.T) {
 	info, _ := os.Stat(dir)
 	if !backupSkipped("ai/conversations", fakeDirEntry{info}) {
 		t.Error("a backup would take the conversations")
+	}
+	if !backupSkipped("ai/captures", fakeDirEntry{info}) {
+		t.Error("a backup would take the packet captures")
 	}
 	// An account deleted takes its conversations.
 	if code, _ := a.req(t, "DELETE", "/api/users/olga", root, nil); code != http.StatusNoContent {

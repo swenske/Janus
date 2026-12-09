@@ -34,6 +34,21 @@ export function trialState(p, now) {
   return now < Date.parse(t.revert_at) ? 'waiting' : 'over'
 }
 
+// downloadState is whether a file the proposal left (a packet capture)
+// can still be downloaded at now (ms): none, ready, gone.
+export function downloadState(p, now) {
+  const d = p?.download
+  if (!d) return 'none'
+  return now < Date.parse(d.expires) ? 'ready' : 'gone'
+}
+
+// sizeText is a byte count for people.
+export function sizeText(n) {
+  if (n >= 1 << 20) return `${(n / (1 << 20)).toFixed(1)} MiB`
+  if (n >= 1 << 10) return `${(n / (1 << 10)).toFixed(1)} KiB`
+  return `${n} bytes`
+}
+
 // diffClass is a diff line's class.
 export function diffClass(line) {
   if (line.startsWith('@@')) return 'hunk'

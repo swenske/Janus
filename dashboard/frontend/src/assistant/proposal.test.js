@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { diffClass, newer, trialState, withProposal } from './proposal.js'
+import { diffClass, downloadState, newer, sizeText, trialState, withProposal } from './proposal.js'
 
 test('a decision never goes back', () => {
   const pending = { id: 'p1', state: 'pending' }
@@ -38,4 +38,14 @@ test('a trial: waiting, over, settled - and settled comes after applied', () => 
   assert.equal(trialState({ ...applied, state: 'failed' }, now), 'none')
   assert.equal(newer(applied, confirmed), confirmed)
   assert.equal(newer(confirmed, applied), confirmed)
+})
+
+test('a capture to download: ready for 24 hours, then gone', () => {
+  const p = { id: 'p1', state: 'applied', download: { id: 'c1', name: 'janus-edge-1-eth0.pcap', size: 2048, expires: '2026-12-10T20:00:00Z' } }
+  assert.equal(downloadState(p, Date.parse('2026-12-10T19:59:00Z')), 'ready')
+  assert.equal(downloadState(p, Date.parse('2026-12-10T20:00:00Z')), 'gone')
+  assert.equal(downloadState({ id: 'p2', state: 'applied' }, 0), 'none')
+  assert.equal(sizeText(2048), '2.0 KiB')
+  assert.equal(sizeText(3 << 20), '3.0 MiB')
+  assert.equal(sizeText(12), '12 bytes')
 })

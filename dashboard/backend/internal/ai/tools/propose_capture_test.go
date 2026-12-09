@@ -1,0 +1,150 @@
+package tools
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/captures"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
+	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
+	"github.com/swenske/Janus/dashboard/backend/internal/store"
+	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/pki"
+)
+
+type plainKey struct{}
+
+func (plainKey) Seal(p []byte, purpose string) ([]byte, error) {
+	return append([]byte(purpose+"|"), p...), nil
+}
+
+func (plainKey) Open(b []byte, purpose string) ([]byte, error) {
+	return bytes.TrimPrefix(b, []byte(purpose+"|")), nil
+}
+
+// pcapOf is a capture as a node streams it: n HTTP requests from
+// 192.0.2.10 to 198.51.100.6:80.
+func pcapOf(n int) []byte {
+	b := make([]byte, 24)
+	binary.LittleEndian.PutUint32(b[0:], 0xa1b2c3d4)
+	binary.LittleEndian.PutUint16(b[4:], 2)
+	binary.LittleEndian.PutUint16(b[6:], 4)
+	binary.LittleEndian.PutUint32(b[16:], 65535)
+	binary.LittleEndian.PutUint32(b[20:], 1)
+	for i := range n {
+		payload := "GET /health HTTP/1.1\r\nHost: app\r\nCookie: sid=s3cr3t\r\n\r\n"
+		tcp := make([]byte, 20)
+		binary.BigEndian.PutUint16(tcp[0:], uint16(50000+i))
+		binary.BigEndian.PutUint16(tcp[2:], 80)
+		tcp[12], tcp[13] = 5<<4, 0x18
+		ip := make([]byte, 20)
+		ip[0], ip[8], ip[9] = 0x45, 64, 6
+		binary.BigEndian.PutUint16(ip[2:], uint16(40+len(payload)))
+		copy(ip[12:], []byte{192, 0, 2, 10})
+		copy(ip[16:], []byte{198, 51, 100, 6})
+		frame := append(append(append(make([]byte, 12), 0x08, 0x00), ip...), append(tcp, payload...)...)
+		var h [16]byte
+		binary.LittleEndian.PutUint32(h[0:], uint32(1765310400+i))
+		binary.LittleEndian.PutUint32(h[8:], uint32(len(frame)))
+		binary.LittleEndian.PutUint32(h[12:], uint32(len(frame)))
+		b = append(append(b, h[:]...), frame...)
+	}
+	return b
+}
+
+type captureNode struct {
+	pb.UnimplementedSystemServiceServer
+	got  *pb.PacketCaptureRequest
+	pcap []byte
+}
+
+// PacketCapture streams the capture in batches cut anywhere, as the
+// node's 200 ms batches are.
+func (f *captureNode) PacketCapture(r *pb.PacketCaptureRequest, s pb.SystemService_PacketCaptureServer) error {
+	f.got = r
+	for b := f.pcap; len(b) > 0; {
+		n := min(len(b), 37)
+		if err := s.Send(&pb.Data{Bytes: b[:n]}); err != nil {
+			return err
+		}
+		b = b[n:]
+	}
+	return nil
+}
+
+func TestProposeCapture(t *testing.T) {
+	f := &captureNode{pcap: pcapOf(30)}
+	fakeSystemNode(t, "n-cap", f)
+	old := Captures
+	Captures = captures.Open(t.TempDir(), plainKey{})
+	t.Cleanup(func() { Captures = old })
+	node := &store.Node{ID: "n-cap", Name: "edge-1"}
+	tool, _ := Get("propose_capture")
+	in := func(content string, max int) json.RawMessage {
+		return json.RawMessage(`{"node":"edge-1","interface":"eth0","filter":"tcp port 80","seconds":5,"max_packets":` +
+			itoa(max) + `,"content":"` + content + `","reason":"are the health checks answered?"}`)
+	}
+
+	operator := nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleOperator}}}
+	d := &decider{env: env{node: node, user: operator}, board: &proposals.Board{}, approve: true}
+	if _, err := tool.Run(context.Background(), d, in("headers", 10)); err == nil || !strings.Contains(err.Error(), "may not capture") || f.got != nil {
+		t.Fatalf("an operator's: %v", err)
+	}
+
+	admin := nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleAdmin}}}
+	d = &decider{env: env{node: node, user: admin}, board: &proposals.Board{}, approve: false, as: admin}
+	if out, err := tool.Run(context.Background(), d, in("headers", 10)); err != nil || !strings.Contains(out, "rejected") || f.got != nil {
+		t.Fatalf("rejected: %q %v", out, err)
+	}
+	card := d.seen[0]
+	if card.Kind != "capture" || !strings.Contains(card.Change, "filter: tcp port 80") || !strings.Contains(card.Notes[0], "never what it carries") {
+		t.Fatalf("card: %+v", card)
+	}
+
+	d.approve = true
+	out, err := tool.Run(context.Background(), d, in("headers", 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.got.GetInterface() != "eth0" || f.got.GetBpfFilter() != "tcp port 80" || f.got.GetDurationSeconds() != 5 || f.got.GetIncludeOwnStream() {
+		t.Fatalf("request %+v", f.got)
+	}
+	for _, want := range []string{"Approved by the user and applied", "stopped after 10 packets", "10 packets", "192.0.2.10:50000 > 198.51.100.6:80 [P.]", "download the whole capture"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "GET /health") || strings.Contains(out, "s3cr3t") {
+		t.Errorf("headers mode shows the content:\n%s", out)
+	}
+	dl := d.final.Download
+	if dl == nil || dl.Size == 0 || !strings.HasPrefix(dl.Name, "janus-edge-1-eth0-") || time.Until(dl.Expires) < 23*time.Hour {
+		t.Fatalf("download %+v", dl)
+	}
+	c, pcap, err := Captures.Get("olga", dl.ID)
+	if err != nil || c.Packets != 10 || !bytes.Equal(pcap, f.pcap[:len(pcap)]) || len(pcap) != dl.Size {
+		t.Fatalf("kept: %+v %d bytes %v", c, len(pcap), err)
+	}
+	// Whole packets only: the next one starts where it ends.
+	if next := f.pcap[len(pcap):]; len(next) < 16 || binary.LittleEndian.Uint32(next[0:]) != uint32(1765310400+10) {
+		t.Fatalf("cut inside a packet at %d", len(pcap))
+	}
+	if _, _, err := Captures.Get("rita", dl.ID); err == nil {
+		t.Error("another account's download")
+	}
+
+	out, err = tool.Run(context.Background(), d, in("http", 100))
+	if err != nil || !strings.Contains(out, "30 packets") || !strings.Contains(out, "    GET /health HTTP/1.1") || strings.Contains(out, "s3cr3t") || !strings.Contains(out, "5 s") {
+		t.Fatalf("http: %v\n%s", err, out)
+	}
+}
+
+func itoa(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}

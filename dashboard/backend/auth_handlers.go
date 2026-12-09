@@ -661,6 +661,9 @@ func (a *app) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		if err := a.ai.conv.DeleteAccount(name); err != nil {
 			log.Printf("remove %s's AI conversations: %v", name, err)
 		}
+		if err := a.ai.captures.DeleteAccount(name); err != nil {
+			log.Printf("remove %s's packet captures: %v", name, err)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -737,13 +740,15 @@ func noteAudit(r *http.Request, user, via string) {
 var auditedReads = map[string]bool{"/api/fleet/recovery-kit": true}
 
 // auditedRead reports whether reading path is recorded: auditedReads,
-// and a node's diagnostic bundle - its logs leaving the Controller.
+// a node's diagnostic bundle - its logs leaving the Controller - and a
+// packet capture the assistant ran.
 // maxAuditPath caps the request path (with its query) an audit entry
 // records.
 const maxAuditPath = 512
 
 func auditedRead(path string) bool {
-	return auditedReads[path] || strings.HasPrefix(path, "/nodes/") && strings.HasSuffix(path, "/api/support")
+	return auditedReads[path] || strings.HasPrefix(path, "/nodes/") && strings.HasSuffix(path, "/api/support") ||
+		strings.HasPrefix(path, "/api/ai/captures/")
 }
 
 // audited records every API request that isn't a read - the

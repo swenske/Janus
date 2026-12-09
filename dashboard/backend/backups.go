@@ -26,6 +26,7 @@ import (
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/captures"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/conversations"
 	"github.com/swenske/Janus/dashboard/backend/internal/auth"
 	"github.com/swenske/Janus/dashboard/backend/internal/backup"
@@ -49,10 +50,11 @@ const maxBackupFile = 64 << 20
 // out: images downloaded on their way to a hypervisor, temporary files,
 // the running Controller's lock, its warm standby's state (internal/ha:
 // each Controller's own), the AI assistant's conversations (what nodes
-// answered, its authors' only - ai/conversations).
+// answered, its authors' only - ai/conversations) and packet captures
+// (ai/captures).
 func backupSkipped(rel string, d fs.DirEntry) bool {
 	base := d.Name()
-	return rel == "images" || rel == dataLockFile || rel == ha.Dir || filepath.ToSlash(rel) == conversations.Dir || strings.HasPrefix(base, "cidata-") || strings.HasSuffix(base, ".tmp") || strings.HasSuffix(base, ".download")
+	return rel == "images" || rel == dataLockFile || rel == ha.Dir || filepath.ToSlash(rel) == conversations.Dir || filepath.ToSlash(rel) == captures.Dir || strings.HasPrefix(base, "cidata-") || strings.HasSuffix(base, ".tmp") || strings.HasSuffix(base, ".download")
 }
 
 type archiveWriter struct {

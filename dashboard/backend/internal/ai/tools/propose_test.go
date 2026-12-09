@@ -79,6 +79,7 @@ type decider struct {
 	before  func()
 	seen    []proposals.Proposal
 	as      nodeproxy.User // who decides; an operator when unset
+	final   proposals.Proposal
 }
 
 func (d *decider) Propose(ctx context.Context, p proposals.Proposal, apply proposals.Apply, _ string) (proposals.Proposal, error) {
@@ -94,7 +95,8 @@ func (d *decider) Propose(ctx context.Context, p proposals.Proposal, apply propo
 		}
 		_, _ = d.board.Decide(context.Background(), "olga", p.ID, d.approve, u)
 	}()
-	return d.board.Await(ctx, p.ID), nil
+	d.final = d.board.Await(ctx, p.ID)
+	return d.final, nil
 }
 
 func TestProposeHAProxyConfig(t *testing.T) {

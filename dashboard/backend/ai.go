@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/agent"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/captures"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/conversations"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
@@ -37,6 +38,7 @@ import (
 type aiMgmt struct {
 	settings *settings.Store
 	conv     *conversations.Store
+	captures *captures.Store
 	agent    *agent.Agent
 	docs     *knowledge.Index
 	mcp      *mcpState
@@ -56,7 +58,9 @@ func (a *app) startAI(key settings.Sealer, locked, allowFake bool) error {
 		return err
 	}
 	conv := conversations.Open(filepath.Join(a.dataDir, conversations.Dir), key)
-	a.ai = &aiMgmt{settings: st, conv: conv, docs: docs,
+	caps := captures.Open(filepath.Join(a.dataDir, captures.Dir), key)
+	tools.Captures = caps
+	a.ai = &aiMgmt{settings: st, conv: conv, captures: caps, docs: docs,
 		agent: agent.New(st, conv, docs, agent.OpenBudget(filepath.Join(dir, "budget.json")))}
 	a.startMCP()
 	go a.aiSweepLoop(context.Background())
@@ -76,6 +80,7 @@ func (a *app) aiSweepLoop(ctx context.Context) {
 			log.Printf("ai: %d conversation(s) removed (past %d days, or unreadable)", n, days)
 		}
 		a.sweepMCP(time.Now())
+		a.ai.captures.Sweep()
 		t := time.NewTimer(time.Hour)
 		select {
 		case <-ctx.Done():
@@ -103,6 +108,7 @@ func (a *app) registerAIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/proposals/{pid}/approve", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIDecide(true))))
 	mux.HandleFunc("POST /api/ai/proposals/{pid}/reject", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIDecide(false))))
 	mux.HandleFunc("GET /api/ai/proposals/{pid}", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIProposal)))
+	mux.HandleFunc("GET /api/ai/captures/{id}", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAICapture)))
 	// A change applied on trial: confirmed or undone the same way, before
 	// the node undoes it itself.
 	mux.HandleFunc("POST /api/ai/proposals/{pid}/confirm", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAISettle(true))))
