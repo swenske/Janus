@@ -1315,8 +1315,10 @@ janusctl and Terraform don't see it.
   `Launcher.jsx`) are counted on the button and listed above the
   conversation (`Waiting.jsx`) - with the chat off, in a reduced panel
   (`ProposalsPanel.jsx`). The admin page
-  (`Admin.jsx`, `#/assistant`) saves through `UnsavedBar`, hidden
-  while read-only.
+  (`Admin.jsx`, `#/assistant`) saves through `UnsavedBar`; while
+  read-only its fields are disabled (`fieldset`) and adding or removing
+  a connector isn't offered - *Test* stays. A save sends
+  `SETTINGS_CHANGED` (`state.js`) so the top bar's button shows at once.
 
 ### Interaction rules
 

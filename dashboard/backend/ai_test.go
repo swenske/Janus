@@ -65,6 +65,12 @@ func TestAIRoutesNeedTheirRole(t *testing.T) {
 		t.Errorf("status: %d %s", code, body)
 	}
 
+	// No connector yet: a list the page can add to, never null - "Add a
+	// connector" blanked the page (v2026.12.09-2).
+	if code, body := a.req(t, "GET", "/api/ai/settings", root, nil); code != http.StatusOK || !strings.Contains(body, `"connectors":[]`) {
+		t.Errorf("fresh settings: %d %s", code, body)
+	}
+
 	// An admin turns it on for operators and up.
 	s := map[string]any{
 		"policy":     map[string]any{"enabled": true, "min_role": "operator", "default_connector": "test", "retention_days": 30, "max_tool_calls": 10},

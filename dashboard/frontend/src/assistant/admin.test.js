@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dirty, draftOf, hostOf, leaves, newConnector, settingsOf } from './admin.js'
+import { dirty, draftOf, hostOf, leaves, newConnector, saved, settingsOf } from './admin.js'
 
 const view = {
   policy: { enabled: false, min_role: 'reader', default_connector: 'claude', pseudonymize: false, retention_days: 30, daily_tokens: 0, max_tool_calls: 30, notice_version: 1 },
@@ -30,4 +30,14 @@ test('hosts', () => {
   assert.equal(hostOf({ kind: 'openai', base_url: 'http://192.168.1.5:11434/v1' }), '192.168.1.5:11434')
   assert.equal(leaves(draftOf(view)).host, 'api.anthropic.com')
   assert.equal(newConnector([{ id: 'ai-1' }]).id, 'ai-2')
+})
+
+test('no connector saved yet: one added, its ID still editable', () => {
+  const fresh = { ...view, policy: { ...view.policy, default_connector: '' }, connectors: null, has_key: {} }
+  const d = draftOf(fresh)
+  assert.deepEqual(d.connectors, [])
+  const c = newConnector(d.connectors)
+  assert.equal(saved(fresh, c.id), false)
+  assert.equal(saved(view, 'claude'), true)
+  assert.equal(saved({ ...view, connectors: [] }, 'claude'), false)
 })

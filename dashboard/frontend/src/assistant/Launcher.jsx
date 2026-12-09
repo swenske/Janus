@@ -3,7 +3,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyView } from '../shared/lazy.jsx'
 import { aiFetch } from './api.js'
-import { KEYS, tab } from './state.js'
+import { KEYS, SETTINGS_CHANGED, tab } from './state.js'
 
 // The assistant's button in both pages' top bars (docs/guide/ai-assistant.md):
 // shown only when the assistant is on and the account may use it - the
@@ -26,7 +26,11 @@ export default function AssistantLauncher() {
     load()
     const onVisible = () => document.visibilityState === 'visible' && load()
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    window.addEventListener(SETTINGS_CHANGED, load)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener(SETTINGS_CHANGED, load)
+    }
   }, [load])
 
   const toggle = useCallback(() => {
