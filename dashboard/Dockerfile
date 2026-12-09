@@ -49,6 +49,22 @@ COPY internal/ internal/
 COPY dashboard/backend/ dashboard/backend/
 COPY dashboard/updater/ dashboard/updater/
 COPY cmd/janus-acme/ cmd/janus-acme/
+# The repository's root package, imported by the AI assistant's knowledge
+# (dashboard/backend/internal/ai/knowledge): its Go files and what they
+# embed - the published docs, variants.mk. Its go:embed lines and these
+# stay equal (TestControllerImageHasTheRootPackage).
+COPY docs.go variants.go variants.mk SECURITY.md ./
+COPY site/docs/structure.yaml site/docs/
+COPY docs/*.md docs/
+COPY docs/guide/ docs/guide/
+COPY docs/internals/ docs/internals/
+COPY docs/contributing/ docs/contributing/
+COPY docs/private-cloud/ docs/private-cloud/
+COPY dashboard/README.md dashboard/
+COPY local-dev/README.md local-dev/
+COPY image/disk/README.md image/disk/
+COPY image/iso/README.md image/iso/
+COPY image/pxe/README.md image/pxe/
 # The Controller's version (make dashboard-image passes git describe's).
 ARG VERSION=dev
 # The modules and the build cache are kept by the Docker host between
