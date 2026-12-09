@@ -1840,6 +1840,26 @@ checked on the lab nodes and on two machines made for it.
 Both machines are removed from the Controller, then destroyed with
 their disks and serial logs (pairing codes).
 
+### A hypervisor's reboot
+
+Since v2026.12.09 (#821): a libvirt host prepared by the Controller's
+script turns on libvirt's polkit access driver, and its shutdown must
+still stop the machines through `libvirt-guests` rather than kill them.
+The second lab hypervisor (node 02, a backend, the Controller, an older
+node) is rebooted last, before the final health.
+
+| Step | How | Measured |
+|---|---|---|
+| Before | `systemctl show libvirt-guests -p Wants -p After`, `systemctl is-active polkit`, `/etc/default/libvirt-guests`, each guest's agent channel and `guest-ping`, the nodes' schematics (the qemu-guest-agent extension) | the drop-in in place, Debian's defaults (`ON_SHUTDOWN=shutdown`, `SHUTDOWN_TIMEOUT=300`, one guest at a time), which guests answer an agent |
+| The previous shutdown | `journalctl -b -1 -u libvirt-guests` and the `scope: Killing` / `access denied` lines, read before rebooting | what the host did last time |
+| The reboot | `sudo systemctl reboot`; VIP and anycast probes from the build box, the router read, every second the host's SSH, its running domains and each guest's own service (the Controller's `/api/version`, the nodes' API port, a backend's SSH) | the VIP on node 01 throughout; node 02's anycast route leaving and coming back; the time to each guest's return |
+| After | the host's `journalctl -b -1` (libvirt-guests' lines, polkit's stop, any SIGKILL or refusal); the nodes' `system events`; the Debian guests' `journalctl -b -1` | each guest's way down (agent, ACPI or timeout) and its time; `haproxy.exited` / `service.stopped` before the next `janusd.started`; "System Power Off" |
+| Then | autostart, BGP with BFD and VRRP on node 02, health of the host's nodes | every guest back, node 02 VRRP backup and BGP established |
+
+A Janus node ignores an ACPI shutdown: one without the qemu-guest-agent
+extension waits for `SHUTDOWN_TIMEOUT`, then is killed - measured and
+noted, not counted against the release.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
