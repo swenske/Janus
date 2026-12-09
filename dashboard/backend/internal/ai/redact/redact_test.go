@@ -97,6 +97,12 @@ func TestPseudonymizerRoundTrip(t *testing.T) {
 }
 
 func TestPseudonymizerKeepsPrefixes(t *testing.T) {
+	for range 200 { // a new key each time
+		keepsPrefixes(t)
+	}
+}
+
+func keepsPrefixes(t *testing.T) {
 	p := NewPseudonymizer(NewTable())
 	out := p.Alias("10.1.2.10 10.1.2.11 10.1.3.1 10.0.0.0/8 192.168.1.1")
 	f := strings.Fields(out)
@@ -141,5 +147,28 @@ func TestLeftover(t *testing.T) {
 	}
 	if l := Leftover("server s1 10.1.2.10:8080 # lb-paris-1"); len(l) != 0 {
 		t.Errorf("real text has leftovers: %v", l)
+	}
+}
+
+func TestPseudonymizerNetworksNeverOverlap(t *testing.T) {
+	for range 50 {
+		p := NewPseudonymizer(NewTable())
+		in := "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 203.0.113.0/24 fd00:1::/32 2001:db8::/32 2a01:e0a::/32"
+		f := strings.Fields(p.Alias(in))
+		for i := range f {
+			pi := netip.MustParsePrefix(f[i])
+			for j := range f {
+				if i != j && pi.Overlaps(netip.MustParsePrefix(f[j])) {
+					t.Fatalf("%s and %s overlap: %v", strings.Fields(in)[i], strings.Fields(in)[j], f)
+				}
+			}
+		}
+		if got := p.Restore(strings.Join(f, " ")); got != in {
+			t.Fatalf("restored %q", got)
+		}
+	}
+	p := NewPseudonymizer(NewTable())
+	if got := p.Alias("0.0.0.0/0 10.0.0.0/7 ::/0 2000::/3"); got != "0.0.0.0/0 10.0.0.0/7 ::/0 2000::/3" {
+		t.Errorf("wide prefixes aliased: %q", got)
 	}
 }

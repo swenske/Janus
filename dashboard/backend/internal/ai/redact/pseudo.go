@@ -47,6 +47,7 @@ type Table struct {
 	Real  map[string]string `json:"real"`  // alias -> real
 	Alias map[string]string `json:"alias"` // real (names lower-cased) -> alias
 	Next  map[string]int    `json:"next"`  // next number per kind
+	Nets  map[string]int    `json:"nets"`  // a /8 or /32's code (mapAddr)
 }
 
 // Pseudonymizer replaces addresses and names with aliases and back.
@@ -65,7 +66,7 @@ func NewTable() *Table {
 	if _, err := rand.Read(k); err != nil {
 		panic(err)
 	}
-	return &Table{Key: k, Real: map[string]string{}, Alias: map[string]string{}, Next: map[string]int{}}
+	return &Table{Key: k, Real: map[string]string{}, Alias: map[string]string{}, Next: map[string]int{}, Nets: map[string]int{}}
 }
 
 // NewPseudonymizer works on t (a conversation's, or NewTable's). keep
@@ -79,6 +80,9 @@ func NewPseudonymizer(t *Table, keep ...string) *Pseudonymizer {
 	}
 	if t.Next == nil {
 		t.Next = map[string]int{}
+	}
+	if t.Nets == nil {
+		t.Nets = map[string]int{}
 	}
 	p := &Pseudonymizer{t: t, keep: map[string]bool{}}
 	for _, k := range append([]string{"docs.haproxy.org", "www.haproxy.org", "haproxy.org", "janus.sw-servers.net", "github.com", "letsencrypt.org"}, keep...) {
@@ -239,6 +243,9 @@ func (p *Pseudonymizer) aliasAddr(m string) string {
 	if err != nil || keepAddr(a) || bits > a.BitLen() {
 		return m
 	}
+	if bits >= 0 && bits < familyOf(a).keyBits {
+		return m // wider than a /8 (/32): says nothing of a fleet
+	}
 	key := a.String()
 	al, ok := p.t.Alias[key]
 	if !ok {
@@ -246,55 +253,90 @@ func (p *Pseudonymizer) aliasAddr(m string) string {
 	}
 	out := al + zone
 	if bits >= 0 {
-		pa := netip.MustParseAddr(al)
-		pre, _ := pa.Prefix(bits)
-		if bits < reservedBits(a) {
-			pre = netip.PrefixFrom(pre.Addr(), reservedBits(a))
-		}
+		pre, _ := netip.MustParseAddr(al).Prefix(bits)
 		out = pre.Masked().String()
-		if pre.Masked().Addr() != pa {
+		if pre.Masked().Addr().String() != al {
 			p.remember(a.String()+"/"+strconv.Itoa(bits), out)
 		}
 	}
 	return out
 }
 
-func reservedBits(a netip.Addr) int {
-	if a.Is4() {
-		return aliasV4.Bits()
-	}
-	return aliasV6.Bits()
+// An alias is the family's reserved prefix, then a code naming the
+// address's top keyBits (its /8, its /32 - given in order of
+// appearance, so two networks never share one while codes last), then
+// the rest of the address, prefix-preserving.
+type family struct {
+	reserved netip.Prefix
+	keyBits  int // the top bits a code stands for
+	codeBits int
 }
 
-// mapAddr is the prefix-preserving mapping: bit i of the result is bit i
-// of a flipped by a keyed function of a's first i bits; then the top bits
-// are replaced by the reserved prefix. Collisions (two addresses that
-// differ only in those top bits) are moved to a free alias.
+var (
+	familyV4 = family{aliasV4, 8, 4}   // 4 + 4 + 24
+	familyV6 = family{aliasV6, 32, 12} // 20 + 12 + 96
+)
+
+func familyOf(a netip.Addr) family {
+	if a.Is4() {
+		return familyV4
+	}
+	return familyV6
+}
+
+// mapAddr maps an address: its family's reserved prefix, its top
+// keyBits' code, then each following bit i flipped by a keyed function
+// of the address's first i bits (prefix-preserving: two addresses
+// sharing n bits share n bits of their aliases past the code). Past 16
+// /8s (4096 /32s) in one conversation a code is derived from the key -
+// two networks may then share one, and a collision moves an address to
+// a free alias.
 func (p *Pseudonymizer) mapAddr(a netip.Addr) netip.Addr {
+	f := familyOf(a)
 	in := a.AsSlice()
+	top, _ := a.Prefix(f.keyBits)
+	code, ok := p.t.Nets[top.String()]
+	if !ok {
+		code = len(p.t.Nets)
+		if code >= 1<<f.codeBits {
+			code = int(p.digest(in, f.keyBits)) & (1<<f.codeBits - 1)
+		}
+		p.t.Nets[top.String()] = code
+	}
 	out := make([]byte, len(in))
-	for i := 0; i < len(in)*8; i++ {
+	pb := f.reserved.Addr().AsSlice()
+	setBit := func(i int, v byte) { out[i/8] |= v << (7 - i%8) }
+	o := 0
+	for ; o < f.reserved.Bits(); o++ {
+		setBit(o, (pb[o/8]>>(7-o%8))&1)
+	}
+	for i := f.codeBits - 1; i >= 0; i-- {
+		setBit(o, byte(code>>i)&1)
+		o++
+	}
+	for i := f.keyBits; i < len(in)*8; i++ {
 		bit := (in[i/8] >> (7 - i%8)) & 1
 		if p.flip(in, i) {
 			bit ^= 1
 		}
-		out[i/8] |= bit << (7 - i%8)
+		setBit(o, bit)
+		o++
 	}
 	res, _ := netip.AddrFromSlice(out)
-	pre := aliasV4
-	if a.Is6() {
-		pre = aliasV6
-	}
-	res = withPrefix(res, pre)
 	for {
 		if _, taken := p.t.Real[res.String()]; !taken {
 			return res
 		}
-		res = withPrefix(res.Next(), pre)
+		res = withPrefix(res.Next(), f.reserved)
 	}
 }
 
 func (p *Pseudonymizer) flip(in []byte, i int) bool {
+	return p.digest(in, i)&1 == 1
+}
+
+// digest is a keyed function of in's first i bits.
+func (p *Pseudonymizer) digest(in []byte, i int) byte {
 	m := hmac.New(sha256.New, p.t.Key)
 	m.Write([]byte{byte(i), byte(len(in))})
 	prefix := make([]byte, len(in))
@@ -302,7 +344,7 @@ func (p *Pseudonymizer) flip(in []byte, i int) bool {
 		prefix[j/8] |= in[j/8] & (1 << (7 - j%8))
 	}
 	m.Write(prefix)
-	return m.Sum(nil)[0]&1 == 1
+	return m.Sum(nil)[0]
 }
 
 // withPrefix sets a's top bits to pre's.
