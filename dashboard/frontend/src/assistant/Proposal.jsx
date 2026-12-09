@@ -2,13 +2,14 @@ import { Check, ClipboardCheck, X } from 'lucide-react'
 import { useState } from 'react'
 import { useEditing } from '../shared/editing.js'
 import { aiPost } from './api.js'
+import './assistant.css'
 import { diffClass, newer, STATE_LABEL, STATE_TONE } from './proposal.js'
 
 // ProposalCard is a change the assistant proposes: what, why, how it's
 // applied and undone - approved or rejected here, by the person who
 // asked, in edit mode. The server decides once and checks everything
 // again; the buttons are a convenience.
-export default function ProposalCard({ p: given }) {
+export default function ProposalCard({ p: given, onDecided }) {
   const { editing } = useEditing()
   const [local, setLocal] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -19,7 +20,13 @@ export default function ProposalCard({ p: given }) {
     setBusy(true)
     setError(null)
     aiPost(`/api/ai/proposals/${p.id}/${verb}`, {})
-      .then(setLocal, (e) => setError(e.message || String(e)))
+      .then(
+        (q) => {
+          setLocal(q)
+          onDecided?.()
+        },
+        (e) => setError(e.message || String(e)),
+      )
       .finally(() => setBusy(false))
   }
   const pending = p.state === 'pending'
@@ -30,6 +37,7 @@ export default function ProposalCard({ p: given }) {
         <strong>{p.title}</strong>
         <span className={`badge small ${STATE_TONE[p.state] || ''}`}>{STATE_LABEL[p.state] || p.state}</span>
       </div>
+      {p.via && <p className="muted small">From the MCP client “{p.via}”</p>}
       {p.why && <p className="ai-text">{p.why}</p>}
       {p.change && (
         <pre className="ai-diff small">

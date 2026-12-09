@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { aiFetch, aiPost } from './api.js'
 import Markdown from './Markdown.jsx'
 import ProposalCard from './Proposal.jsx'
+import Waiting from './Waiting.jsx'
 import { withProposal } from './proposal.js'
 import { clampWidth, KEYS, pageOf, secretsIn, shared, tokens, toolTarget } from './state.js'
 import './assistant.css'
@@ -14,7 +15,7 @@ const GUIDE = 'https://janus.sw-servers.net/docs/guide/ai-assistant.md'
 // follows from tab to tab; a tab follows a run only while its panel is
 // open and the tab is visible.
 
-export default function Panel({ open, status, onClose, onStatus }) {
+export default function Panel({ open, status, onClose, onStatus, waiting, onDecided }) {
   const [width, setWidth] = useState(() => clampWidth(shared.get(KEYS.width, 440), window.innerWidth))
   const [list, setList] = useState(null)
   const [current, setCurrent] = useState(() => shared.get(KEYS.current, null))
@@ -272,6 +273,7 @@ export default function Panel({ open, status, onClose, onStatus }) {
       )}
 
       <div className="ai-body">
+        <Waiting items={waiting} onDecided={onDecided} />
         {needsNotice ? (
           <Notice
             status={status}

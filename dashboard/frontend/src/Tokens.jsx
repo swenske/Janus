@@ -61,6 +61,7 @@ export default function TokensPage() {
   const [role, setRole] = useState(me.max_role || me.role)
   const [labels, setLabels] = useState('')
   const [domains, setDomains] = useState([])
+  const [mcp, setMcp] = useState(false)
   const [tokens, setTokens] = useState(null)
   const [error, setError] = useState(null)
   const [name, setName] = useState('')
@@ -84,12 +85,13 @@ export default function TokensPage() {
 
   const create = async (e) => {
     e.preventDefault()
-    const t = await run(() => postJSON('/api/tokens', { name: name.trim(), expires_in_days: Number(days), role, scope: { selector: parseLabels(labels), domains } }))
+    const t = await run(() => postJSON('/api/tokens', { name: name.trim(), expires_in_days: Number(days), role, scope: { selector: parseLabels(labels), domains }, mcp }))
     if (t) {
       setCreated(t)
       setName('')
       setLabels('')
       setDomains([])
+      setMcp(false)
       load()
     }
   }
@@ -169,6 +171,10 @@ export default function TokensPage() {
               A token narrowed to some nodes or domains reaches those nodes only - none of the Controller&apos;s own pages: for a Terraform user who may only change HAProxy on
               team=web, labels team=web and HAProxy alone.
             </span>
+            <label className="check small">
+              <input type="checkbox" checked={mcp} onChange={(e) => setMcp(e.target.checked)} /> For MCP clients (Claude Desktop, Claude Code…): it then works on the AI
+              assistant&apos;s MCP endpoint only - nowhere else in the API - and no other token works there.
+            </label>
           </div>
         </form>
       </Card>
@@ -194,7 +200,8 @@ export default function TokensPage() {
               {tokens.map((t) => (
                 <tr key={t.id}>
                   <td>
-                    <strong>{t.name}</strong> <span className="muted mono small">janus_{t.id}_…</span> {t.expired && <Badge tone="danger">expired</Badge>}
+                    <strong>{t.name}</strong> <span className="muted mono small">janus_{t.id}_…</span> {t.mcp && <Badge tone="accent">MCP</Badge>}{' '}
+                    {t.expired && <Badge tone="danger">expired</Badge>}
                   </td>
                   {me.role === 'admin' && <td>{t.owner}</td>}
                   <td>
