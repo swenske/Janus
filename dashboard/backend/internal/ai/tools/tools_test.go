@@ -23,10 +23,10 @@ import (
 	"github.com/swenske/Janus/internal/rbac"
 )
 
-// What no tool may call: secrets, raw files, traffic from the node.
+// What no tool may call: secrets, raw files, packets. Traffic from the
+// node (Probe) only through a proposal: approved first.
 var never = []string{
 	pb.SystemService_PacketCapture_FullMethodName,
-	pb.SystemService_Probe_FullMethodName,
 	pb.SystemService_Read_FullMethodName,
 	pb.SystemService_Copy_FullMethodName,
 	pb.SystemService_List_FullMethodName,
@@ -89,6 +89,9 @@ func TestRegistry(t *testing.T) {
 			}
 			if tool.Effect == Read && rbac.EffectOf(m) != rbac.EffectRead {
 				t.Errorf("%s: a read calling %s (%s)", tool.Name, m, rbac.EffectOf(m))
+			}
+			if tool.Effect == Read && m == pb.SystemService_Probe_FullMethodName {
+				t.Errorf("%s: a read sending traffic from the node", tool.Name)
 			}
 			for _, n := range never {
 				if m == n {

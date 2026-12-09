@@ -23,6 +23,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/tools"
 	"github.com/swenske/Janus/dashboard/backend/internal/audit"
 	"github.com/swenske/Janus/dashboard/backend/internal/auth"
+	"github.com/swenske/Janus/dashboard/backend/internal/machines"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
@@ -101,6 +102,11 @@ func (a *app) registerAIRoutes(mux *http.ServeMux) {
 	// author's only, once.
 	mux.HandleFunc("POST /api/ai/proposals/{pid}/approve", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIDecide(true))))
 	mux.HandleFunc("POST /api/ai/proposals/{pid}/reject", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIDecide(false))))
+	mux.HandleFunc("GET /api/ai/proposals/{pid}", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIProposal)))
+	// A change applied on trial: confirmed or undone the same way, before
+	// the node undoes it itself.
+	mux.HandleFunc("POST /api/ai/proposals/{pid}/confirm", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAISettle(true))))
+	mux.HandleFunc("POST /api/ai/proposals/{pid}/undo", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAISettle(false))))
 	a.registerMCPRoutes(mux)
 }
 
@@ -658,4 +664,72 @@ func (a *app) handleAIDecide(approve bool) http.HandlerFunc {
 			writeJSON(w, http.StatusOK, out)
 		}
 	}
+}
+
+// handleAIProposal is one of the account's proposals still on the board
+// - a card asks where its trial is.
+func (a *app) handleAIProposal(w http.ResponseWriter, r *http.Request) {
+	p, _ := principalOf(r)
+	prop, ok := a.ai.agent.Board.Get(p.User, r.PathValue("pid"))
+	if !ok {
+		writeError(w, http.StatusNotFound, proposals.ErrNone.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, prop)
+}
+
+// handleAISettle confirms or undoes a proposal applied on trial: its
+// author, from a session, with the rights they have now, once - as
+// System › Sysctl would. Undoing is always offered; the node undoes it
+// by itself anyway.
+func (a *app) handleAISettle(confirm bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, _ := principalOf(r)
+		id := r.PathValue("pid")
+		prop, ok := a.ai.agent.Board.Get(p.User, id)
+		if !ok {
+			writeError(w, http.StatusNotFound, proposals.ErrNone.Error())
+			return
+		}
+		noteAuditSubject(r, "node", prop.Node, prop.NodeName)
+		if prop.Trial == nil || prop.Trial.Settled != "" {
+			writeError(w, http.StatusConflict, proposals.ErrNoTrial.Error())
+			return
+		}
+		n := a.aiFindNode(p, prop.Node)
+		if n == nil {
+			writeError(w, http.StatusForbidden, "you no longer see this node")
+			return
+		}
+		u, err := a.nodeUserFor(p, n, true)
+		if err != nil {
+			writeError(w, http.StatusForbidden, err.Error())
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+		defer cancel()
+		out, err := a.ai.agent.Board.Settle(ctx, p.User, id, confirm, u)
+		switch {
+		case errors.Is(err, proposals.ErrNone):
+			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, proposals.ErrNoTrial), errors.Is(err, proposals.ErrTrialOver):
+			writeError(w, http.StatusConflict, err.Error())
+		case err != nil:
+			writeError(w, http.StatusBadGateway, err.Error())
+		default:
+			writeJSON(w, http.StatusOK, out)
+		}
+	}
+}
+
+// SysctlFollowed says whether auto-scaling makes the node's kernel
+// parameters follow its memory - its machine's policy: the assistant
+// never proposes those (tools.SysctlFollower).
+func (e *aiEnv) SysctlFollowed(nodeID string) bool {
+	n, ok := e.a.store.Get(nodeID)
+	if !ok || n.MachineID == "" {
+		return false
+	}
+	m, ok := e.a.machines.Get(n.MachineID)
+	return ok && m.Spec.Autoscale != nil && m.Spec.Autoscale.Sysctl && m.Spec.Autoscale.Mode != machines.AutoscaleOff
 }

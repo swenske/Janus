@@ -78,6 +78,7 @@ type decider struct {
 	approve bool
 	before  func()
 	seen    []proposals.Proposal
+	as      nodeproxy.User // who decides; an operator when unset
 }
 
 func (d *decider) Propose(ctx context.Context, p proposals.Proposal, apply proposals.Apply, _ string) (proposals.Proposal, error) {
@@ -87,7 +88,11 @@ func (d *decider) Propose(ctx context.Context, p proposals.Proposal, apply propo
 		if d.before != nil {
 			d.before()
 		}
-		_, _ = d.board.Decide(context.Background(), "olga", p.ID, d.approve, nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleOperator}}})
+		u := d.as
+		if u.Name == "" {
+			u = nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleOperator}}}
+		}
+		_, _ = d.board.Decide(context.Background(), "olga", p.ID, d.approve, u)
 	}()
 	return d.board.Await(ctx, p.ID), nil
 }

@@ -181,8 +181,8 @@ export default function AssistantAdmin() {
           </label>
           <label className="row">
             <input type="checkbox" checked={!!p.proposals} onChange={(e) => setPolicy({ proposals: e.target.checked })} />
-            Let it propose changes - haproxy.cfg, a server's state - each applied only if the user who asked approves it, as them (operators
-            and admins)
+            Let it propose changes - haproxy.cfg, a server's state, kernel parameters on trial (admins) - and connectivity tests from a node,
+            each applied or run only if the user who asked approves it, as them (operators and admins)
           </label>
         </div>
       </Card>

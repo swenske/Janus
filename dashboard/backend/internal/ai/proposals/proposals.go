@@ -42,7 +42,7 @@ func (s State) Final() bool { return s != Pending && s != Running }
 // Proposal is one change, as its card shows it.
 type Proposal struct {
 	ID       string `json:"id"`
-	Kind     string `json:"kind"` // haproxy_config, server_state
+	Kind     string `json:"kind"` // haproxy_config, server_state, sysctl, probe
 	Node     string `json:"node"` // the node's ID
 	NodeName string `json:"node_name"`
 	// Title says what, in a line; Change shows it (a diff of haproxy.cfg
@@ -61,6 +61,37 @@ type Proposal struct {
 	Created time.Time  `json:"created"`
 	Expires time.Time  `json:"expires"`
 	Decided *time.Time `json:"decided,omitempty"`
+	// Trial: applied on trial - undone by the node itself at RevertAt
+	// unless the user confirms it first (Settle).
+	Trial *Trial `json:"trial,omitempty"`
+}
+
+// Trial is an applied change waiting for its confirmation.
+type Trial struct {
+	RevertAt time.Time `json:"revert_at"`
+	// Settled: "confirmed" or "undone" through Settle; empty while it
+	// waits - or once RevertAt is past, whatever happened elsewhere.
+	Settled string `json:"settled,omitempty"`
+	Result  string `json:"result,omitempty"`
+}
+
+// Settle confirms (or undoes) the trial an Apply started, as u.
+type Settle func(ctx context.Context, u nodeproxy.User, confirm bool) (string, error)
+
+type trialKey struct{}
+
+type trialRec struct {
+	at     time.Time
+	settle Settle
+}
+
+// OnTrial tells the board, from an Apply, that the change it made is on
+// trial until revertAt: the proposal stays on the board until then, for
+// its author to confirm or undo through Settle.
+func OnTrial(ctx context.Context, revertAt time.Time, settle Settle) {
+	if r, ok := ctx.Value(trialKey{}).(*trialRec); ok {
+		r.at, r.settle = revertAt, settle
+	}
 }
 
 // Apply makes the change as u: the node's answer, or why not.
@@ -70,6 +101,9 @@ type Apply func(ctx context.Context, u nodeproxy.User) (string, error)
 var (
 	ErrNone    = errors.New("no proposal waits with this ID")
 	ErrDecided = errors.New("this proposal is already decided")
+	// Settle's.
+	ErrNoTrial   = errors.New("this proposal has no trial waiting: already confirmed or undone")
+	ErrTrialOver = errors.New("the trial is over: unless it was confirmed elsewhere, the node put the previous values back")
 )
 
 type item struct {
@@ -81,6 +115,9 @@ type item struct {
 	// detached: no turn waits for it (MCP) - the board expires it and
 	// lets it go Keep after its decision.
 	detached bool
+	// settle: its trial's, once applied on trial; settling while it runs.
+	settle   Settle
+	settling bool
 }
 
 // Board is the proposals waiting, in memory: a conversation's lives only
@@ -173,6 +210,13 @@ func (b *Board) Pending(account string) []Proposal {
 func (b *Board) sweepLocked() {
 	now := b.now()
 	for id, it := range b.items {
+		if it.settle != nil {
+			// On trial: kept for its author until Keep past its end.
+			if now.Sub(it.p.Trial.RevertAt) > Keep {
+				delete(b.items, id)
+			}
+			continue
+		}
 		if !it.detached {
 			continue
 		}
@@ -216,12 +260,16 @@ func (b *Board) Decide(ctx context.Context, account, id string, approve bool, u 
 	b.mu.Unlock()
 	it.changed(running)
 
-	out, err := it.apply(ctx, u)
+	rec := &trialRec{}
+	out, err := it.apply(context.WithValue(ctx, trialKey{}, rec), u)
 	b.mu.Lock()
 	if err != nil {
 		it.p.State, it.p.Result = Failed, err.Error()
 	} else {
 		it.p.State, it.p.Result = Applied, out
+		if rec.settle != nil {
+			it.p.Trial, it.settle = &Trial{RevertAt: rec.at.UTC()}, rec.settle
+		}
 	}
 	p := it.finish()
 	b.mu.Unlock()
@@ -247,7 +295,9 @@ func (b *Board) Await(ctx context.Context, id string) Proposal {
 	}
 	defer func() {
 		b.mu.Lock()
-		delete(b.items, id)
+		if it.settle == nil { // a trial waits for its author
+			delete(b.items, id)
+		}
 		b.mu.Unlock()
 	}()
 	timer := time.NewTimer(time.Until(it.p.Expires))
@@ -273,4 +323,46 @@ func (b *Board) Await(ctx context.Context, id string) Proposal {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return it.p
+}
+
+// Settle confirms (or undoes) account's proposal applied on trial, as u,
+// once - a failure leaves it waiting, to try again.
+func (b *Board) Settle(ctx context.Context, account, id string, confirm bool, u nodeproxy.User) (Proposal, error) {
+	b.mu.Lock()
+	b.sweepLocked()
+	it, ok := b.items[id]
+	if !ok || it.account != account {
+		b.mu.Unlock()
+		return Proposal{}, ErrNone
+	}
+	p := it.p
+	switch {
+	case it.settle == nil || it.settling || p.Trial.Settled != "":
+		b.mu.Unlock()
+		return p, ErrNoTrial
+	case !b.now().Before(p.Trial.RevertAt):
+		b.mu.Unlock()
+		return p, ErrTrialOver
+	}
+	it.settling = true
+	b.mu.Unlock()
+
+	out, err := it.settle(ctx, u, confirm)
+	b.mu.Lock()
+	it.settling = false
+	if err != nil {
+		p := it.p
+		b.mu.Unlock()
+		return p, err
+	}
+	t := *it.p.Trial // copies handed out share the old one
+	t.Settled, t.Result = "undone", out
+	if confirm {
+		t.Settled = "confirmed"
+	}
+	it.p.Trial = &t
+	p = it.p
+	b.mu.Unlock()
+	it.changed(p)
+	return p, nil
 }

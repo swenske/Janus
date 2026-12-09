@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { diffClass, newer, withProposal } from './proposal.js'
+import { diffClass, newer, trialState, withProposal } from './proposal.js'
 
 test('a decision never goes back', () => {
   const pending = { id: 'p1', state: 'pending' }
@@ -24,4 +24,18 @@ test('diff lines', () => {
   assert.equal(diffClass('+    bind :80'), 'add')
   assert.equal(diffClass('-    bind :81'), 'del')
   assert.equal(diffClass('     mode http'), '')
+})
+
+test('a trial: waiting, over, settled - and settled comes after applied', () => {
+  const at = '2026-12-09T17:10:00Z'
+  const applied = { id: 'p1', state: 'applied', trial: { revert_at: at } }
+  const now = Date.parse('2026-12-09T17:00:00Z')
+  assert.equal(trialState(applied, now), 'waiting')
+  assert.equal(trialState(applied, Date.parse(at)), 'over')
+  const confirmed = { ...applied, trial: { revert_at: at, settled: 'confirmed' } }
+  assert.equal(trialState(confirmed, Date.parse(at) + 1), 'confirmed')
+  assert.equal(trialState({ id: 'p2', state: 'applied' }, now), 'none')
+  assert.equal(trialState({ ...applied, state: 'failed' }, now), 'none')
+  assert.equal(newer(applied, confirmed), confirmed)
+  assert.equal(newer(confirmed, applied), confirmed)
 })

@@ -13,11 +13,25 @@ export const STATE_TONE = { pending: 'info', running: 'info', applied: 'ok', fai
 
 const ORDER = ['pending', 'running', 'applied', 'failed', 'rejected', 'expired']
 
+// A trial settled (confirmed or undone) comes after the same state.
+const rank = (p) => ORDER.indexOf(p.state) * 2 + (p.trial?.settled ? 1 : 0)
+
 // newer is the later of two views of a proposal: the one the stream
 // or the conversation gave, the one a decision here answered.
 export function newer(a, b) {
   if (!b || !a || a.id !== b.id) return a || b
-  return ORDER.indexOf(b.state) > ORDER.indexOf(a.state) ? b : a
+  return rank(b) > rank(a) ? b : a
+}
+
+// trialState is where an applied change on trial is at now (ms): none
+// (no trial), waiting (to confirm or undo), over (its time passed - the
+// node put the values back unless confirmed elsewhere), confirmed,
+// undone.
+export function trialState(p, now) {
+  const t = p?.trial
+  if (!t || p.state !== 'applied') return 'none'
+  if (t.settled) return t.settled
+  return now < Date.parse(t.revert_at) ? 'waiting' : 'over'
 }
 
 // diffClass is a diff line's class.

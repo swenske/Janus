@@ -30,6 +30,11 @@ var ProposeRPCs = []string{
 	pb.HAProxyService_ValidateConfig_FullMethodName,
 	pb.HAProxyService_ApplyConfig_FullMethodName,
 	pb.HAProxyService_ServerSetState_FullMethodName,
+	pb.SystemService_SysctlList_FullMethodName,
+	pb.SystemService_SysctlApply_FullMethodName,
+	pb.SystemService_SysctlConfirm_FullMethodName,
+	pb.SystemService_SysctlCancel_FullMethodName,
+	pb.SystemService_Probe_FullMethodName,
 }
 
 // nodeStep is one node call within a proposal's tool: its own timeout,
@@ -52,7 +57,18 @@ func proposer(env Env) (Proposer, error) {
 func Outcome(p proposals.Proposal) string {
 	switch p.State {
 	case proposals.Applied:
-		return "Approved by the user and applied: " + p.Result
+		out := "Approved by the user and applied: " + p.Result
+		if t := p.Trial; t != nil {
+			switch t.Settled {
+			case "confirmed":
+				out += ". Then confirmed by the user: it stays."
+			case "undone":
+				out += ". Then undone by the user: the previous values are back."
+			default:
+				out += fmt.Sprintf(". It stays only if the user confirms it on its card before %s UTC; otherwise the node puts the previous values back by itself.", t.RevertAt.UTC().Format("15:04"))
+			}
+		}
+		return out
 	case proposals.Failed:
 		return "Approved by the user, but not applied: " + p.Result
 	case proposals.Rejected:
