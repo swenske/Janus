@@ -14,6 +14,12 @@ export function newConnector(existing) {
   return { id: `ai-${n}`, name: 'Claude', kind: 'anthropic', base_url: '', api_key: '', model: 'claude-opus-5-5', models: [], effort: '', no_fallbacks: false, tls: {}, proxy: '', allow_http: false, compact: false, retention: '' }
 }
 
+// saved says whether a connector's ID is saved already (then it can't
+// change). A view without connectors may say null.
+export function saved(view, id) {
+  return (view.connectors || []).some((x) => x.id === id)
+}
+
 export function draftOf(view) {
   return {
     policy: { ...view.policy },

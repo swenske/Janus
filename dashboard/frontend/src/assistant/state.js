@@ -3,6 +3,11 @@
 // the notice a user accepted are the browser's (localStorage), followed
 // by the other tabs through storage events.
 
+// Sent on the page when the admin saves the settings: the top bar's
+// button asks again whether the assistant is on (otherwise it showed
+// only after a reload).
+export const SETTINGS_CHANGED = 'janus:ai-settings'
+
 export const KEYS = {
   open: 'janus.ai.open',
   current: 'janus.ai.current',

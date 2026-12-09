@@ -146,6 +146,10 @@ type aiSettingsView struct {
 func (a *app) aiSettingsView() aiSettingsView {
 	s := a.ai.settings.Get()
 	v := aiSettingsView{Settings: s.Redacted(), Locked: a.ai.settings.Locked(), HasKey: map[string]bool{}}
+	if v.Connectors == nil {
+		// A list, never null: the page adds to it (a null one blanked it).
+		v.Connectors = []settings.Connector{}
+	}
 	for _, c := range s.Connectors {
 		v.HasKey[c.ID] = c.APIKey != ""
 	}
@@ -229,7 +233,7 @@ func (a *app) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 		// MCP clients' proposals come to this account's page.
 		"mcp": a.mcpAllowed(p) == "", "mcp_proposals": a.mcpProposals(p)}
 	if why == "" {
-		var cs []aiConnectorView
+		cs := []aiConnectorView{}
 		for _, c := range s.Connectors {
 			models := append([]string{c.Model}, c.Models...)
 			cs = append(cs, aiConnectorView{ID: c.ID, Name: c.Name, Kind: string(c.Kind), Host: c.Host(), Model: c.Model, Models: dedupe(models), Retention: c.Retention, Local: c.AllowHTTP || isLocalHost(c.Host())})
