@@ -84,7 +84,7 @@ func (a *Agent) Create(account, connector, model string, changes bool) (*convers
 	// change something somewhere - fixed for the conversation (the
 	// provider caches the tools); each call checks the node again.
 	for _, t := range tools.All() {
-		if t.Effect == tools.Read || (t.Effect == tools.Action && s.Policy.Proposals && changes) {
+		if t.Offered(s.Policy.Proposals && changes, !s.Policy.GitHubOff) {
 			conv.Tools = append(conv.Tools, t.Name)
 		}
 	}
@@ -287,7 +287,7 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		mode = "Mode: you may propose changes with the propose_* tools; the user approves or rejects each."
 	}
 	q, _ := send(t.Question)
-	note, _ := send(strings.TrimSpace(t.Context + "\n" + mode))
+	note, _ := send(strings.TrimSpace(t.Context + "\n" + mode + "\n" + languageNote(t.Question)))
 	conv.Messages = append(conv.Messages, provider.Message{Role: provider.User, Text: q, Context: note})
 	entry(conversations.Entry{Kind: "user", Text: t.Question, Page: t.Page})
 	if conv.Title == "" {
@@ -412,7 +412,7 @@ func (a *Agent) call(ctx context.Context, conv *conversations.Conversation, t Tu
 		return provider.Result{Content: msg, IsError: true}, ent
 	}
 	input := json.RawMessage(show(string(call.Input)))
-	if !json.Valid(input) {
+	if !json.Valid(input) || tl.Online {
 		input = call.Input
 	}
 	ent.Input = input

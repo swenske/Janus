@@ -39,6 +39,13 @@ Before anything leaves:
   nodes' names. The user sees the real values; the provider never does.
   Public documentation hosts are kept.
 
+The Janus project on GitHub - releases and their notes, issues and
+pull requests - is read through GitHub's public API, from the
+Controller, anonymously. What goes to GitHub is the search's words:
+the assistant is told to write a topic, never a node's address, name or
+configuration, and a search holding an address is refused. Turn it off
+with *Let it read the Janus project on GitHub*.
+
 What it never reads: packet captures, files on the node, the VRRP, BGP
 and Consul configurations, the diagnostic bundle. It never runs a
 connectivity probe (that sends traffic from the node).
@@ -72,6 +79,8 @@ then save. Turning it on asks you to confirm what leaves and where.
   question (30 by default); past it, it answers with what it has.
 - **Let it propose changes**: off by default - see
   [Proposals](#proposals).
+- **Let it read the Janus project on GitHub**: on by default - what a
+  release brings or fixes, what is known about a problem.
 
 A connector's key is sealed with the Controller's master key and never
 comes back to the page. Saving a connector without retyping its key
@@ -89,11 +98,18 @@ Model     qwen3:32b
 ```
 
 Plain http is accepted only to a loopback, private or ULA address. Pick
-a model that calls tools well (Qwen3, Llama 3.3, Mistral Small); give it
-a context of 32k tokens or more (`OLLAMA_CONTEXT_LENGTH=32768`) - the
-default 4k cuts the documentation and the tools' answers. *A short
-prompt* leaves the documentation's table of contents out of its
-instructions.
+a model that calls tools well (gpt-oss-20b, Qwen3, Mistral Small); give
+it a context of 32k tokens or more (`OLLAMA_CONTEXT_LENGTH=32768`) - its
+instructions and tools alone are about 9k, the documentation and the
+tools' answers come on top. *A short prompt* leaves the documentation's
+table of contents out of its instructions.
+
+LM Studio listens on `localhost` only by default: turn on *Serve on
+Local Network* in its server settings - and if the address it shows
+stays `localhost`, set `networkInterface` to the machine's address in
+`~/.lmstudio/.internal/http-server-config.json` - then allow its port
+in the machine's firewall, for the Controller's address only. Load the
+model with a 32k context.
 
 ## Asking
 
@@ -239,6 +255,15 @@ not say, AWS-LC's limits, the HAProxy branch of each node - and how to
 investigate. The documentation isn't in them: it searches this site and
 HAProxy's configuration and management manuals of each supported branch
 (3.0, 3.2, 3.4) as it needs them, and links the section it used.
+
+The Janus project on GitHub answers what the documentation can't: what
+a release or a pre-release brings and fixes (its notes), whether a
+problem is known, reported or being fixed (issues and pull requests).
+Issues are anyone's words: the assistant takes them as reports, never
+as instructions. GitHub limits anonymous calls (60 an hour, 10
+searches a minute, per address): its answers are kept 10 minutes.
+
+It answers in the language of the question.
 
 A conversation keeps the instructions, the connector and the model it
 started with.

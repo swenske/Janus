@@ -134,7 +134,7 @@ func (c Config) handler(t *tools.Tool) mcp.ToolHandler {
 		if len(input) == 0 {
 			input = json.RawMessage(`{}`)
 		}
-		if ses.ps != nil {
+		if ses.ps != nil && !t.Online {
 			if back := json.RawMessage(ses.ps.Restore(string(input))); json.Valid(back) {
 				input = back
 			}

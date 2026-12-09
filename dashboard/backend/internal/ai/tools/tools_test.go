@@ -66,6 +66,9 @@ func TestRegistry(t *testing.T) {
 				t.Errorf("%s: requires %s, no such property", tool.Name, r)
 			}
 		}
+		if tool.Online && (len(tool.RPCs) > 0 || tool.Effect != Read) {
+			t.Errorf("%s: an online tool reads the internet only", tool.Name)
+		}
 		switch tool.Effect {
 		case Read:
 			if strings.HasPrefix(tool.Name, "propose_") {

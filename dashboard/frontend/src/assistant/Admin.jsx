@@ -6,6 +6,7 @@ import { UnsavedBar } from '../shared/LogTargets.jsx'
 import { Badge, Card, ErrorBox, Loading, useAction, useConfirm } from '../shared/ui.jsx'
 import { dirty as isDirty, draftOf, hostOf, KINDS, leaves, newConnector, saved, settingsOf } from './admin.js'
 import { SETTINGS_CHANGED } from './state.js'
+import './assistant.css'
 
 // The AI assistant (admin): the model providers the Controller may send
 // questions and node data to, and who may ask
@@ -69,6 +70,7 @@ export default function AssistantAdmin() {
             {l.proposals && (
               <p>It may propose changes: each is applied only once its user approves it, with their rights.</p>
             )}
+            {l.github && <p>It may read the Janus project on GitHub - releases, issues, pull requests: its search words go there.</p>}
             <p>Check the provider's own terms: how long it keeps what it gets, whether it trains on it.</p>
           </div>
         ),
@@ -145,7 +147,7 @@ export default function AssistantAdmin() {
             <input type="checkbox" checked={!!p.enabled} disabled={view.locked} onChange={(e) => setPolicy({ enabled: e.target.checked })} />
             The assistant is on
           </label>
-          <div className="row">
+          <div className="row ai-fields">
             <Field label="Least role">
               <select value={p.min_role} onChange={(e) => setPolicy({ min_role: e.target.value })}>
                 <option value="reader">reader</option>
@@ -186,6 +188,11 @@ export default function AssistantAdmin() {
             Let it propose changes - haproxy.cfg, a server's state, kernel parameters on trial (admins) - and connectivity tests from a node,
             each applied or run only if the user who asked approves it, as them (operators and admins)
           </label>
+          <label className="check">
+            <input type="checkbox" checked={!p.github_off} onChange={(e) => setPolicy({ github_off: !e.target.checked })} />
+            Let it read the Janus project on GitHub - releases and their notes, issues, pull requests (what goes to GitHub: its search
+            words)
+          </label>
         </fieldset>
       </Card>
 
@@ -209,7 +216,7 @@ export default function AssistantAdmin() {
           >
             <div className="stack">
               <fieldset className="plain stack" disabled={readOnly}>
-                <div className="row">
+                <div className="row ai-fields">
                   <Field label="Name">
                     <input value={c.name} onChange={(e) => setConn(i, { name: e.target.value })} />
                   </Field>
@@ -227,7 +234,7 @@ export default function AssistantAdmin() {
                     </select>
                   </Field>
                 </div>
-                <div className="row">
+                <div className="row ai-fields">
                   <Field label="API URL" grow hint="Empty: the provider's public API. A local server: http://192.168.1.5:11434/v1 (Ollama)">
                     <input value={c.base_url} placeholder={hostOf({ kind: c.kind })} onChange={(e) => setConn(i, { base_url: e.target.value })} />
                   </Field>
@@ -235,7 +242,7 @@ export default function AssistantAdmin() {
                     <input type="password" autoComplete="off" value={c.api_key} placeholder={view.has_key?.[c.id] ? '••••••••' : ''} onChange={(e) => setConn(i, { api_key: e.target.value })} />
                   </Field>
                 </div>
-                <div className="row">
+                <div className="row ai-fields">
                   <Field label="Model" grow>
                     <input value={c.model} onChange={(e) => setConn(i, { model: e.target.value })} />
                   </Field>
@@ -253,7 +260,7 @@ export default function AssistantAdmin() {
                     </Field>
                   )}
                 </div>
-                <div className="row">
+                <div className="row ai-fields">
                   <Field label="What the provider keeps" grow hint="Shown to users before they start: its retention, whether it trains on what it gets">
                     <input value={c.retention} maxLength={200} onChange={(e) => setConn(i, { retention: e.target.value })} />
                   </Field>

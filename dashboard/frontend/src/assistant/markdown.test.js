@@ -2,10 +2,15 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inline, linkAllowed, parse } from './markdown.js'
 
-test('only the documentation sites are links', () => {
+test('only the documentation sites and the project on GitHub are links', () => {
   assert.ok(linkAllowed('https://janus.sw-servers.net/docs/guide/ai-assistant.md#asking'))
   assert.ok(linkAllowed('https://docs.haproxy.org/3.4/configuration.html#4-timeout%20client'))
+  assert.ok(linkAllowed('https://github.com/swenske/Janus/releases/tag/v2026.12.09-3'))
+  assert.ok(linkAllowed('https://github.com/swenske/Janus/pull/826'))
   for (const bad of [
+    'https://github.com/swenske/Janus-fork/pull/1',
+    'https://github.com/someone/Janus/pull/1',
+    'https://github.com/swenske/Janus',
     '/nodes/abc/api/pcap',
     'nodes/abc',
     'http://janus.sw-servers.net/docs',

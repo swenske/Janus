@@ -128,6 +128,10 @@ type Policy struct {
 	// server's state), each approved by the user who asked - off: it
 	// reads only.
 	Proposals bool `json:"proposals"`
+	// GitHubOff keeps the assistant off the project on GitHub (releases,
+	// issues, pull requests) - on by default: what it sends there is
+	// its search words.
+	GitHubOff bool `json:"github_off,omitempty"`
 	// RetentionDays: conversations kept that long after their last
 	// message.
 	RetentionDays int `json:"retention_days"`
@@ -371,6 +375,11 @@ func (s *Store) Set(next Settings) (Settings, error) {
 func noticeOf(s Settings) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "pseudonymize=%v;proposals=%v;", s.Policy.Pseudonymize, s.Policy.Proposals)
+	if s.Policy.GitHubOff {
+		// Absent until a Controller turned it off: the notice users
+		// accepted before stays theirs.
+		b.WriteString("github=off;")
+	}
 	for _, c := range s.Connectors {
 		fmt.Fprintf(&b, "%s=%s@%s(%s);", c.ID, c.Kind, c.Host(), c.Retention)
 	}
