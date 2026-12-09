@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Smoke test of a schematic build (image/schematic/build.sh): boots its
-# disk.img under real UEFI firmware (the UKI's own signed cmdline,
-# SELinux enforcing), and checks HAProxy answers, the cmdline carries the
-# schematic's ID, every extension is loaded and none of their services
-# failed, and nothing was denied. The full proof of extensions is
-# hack/qemu-extensions-test.sh; this only checks that one built image is
-# sound before it's published.
+# Smoke test of a schematic build (image/schematic/build.sh): checks the
+# signed cmdline of the UKI the disk boots carries the schematic's ID and
+# its console, boots its disk.img under real UEFI firmware (that cmdline,
+# SELinux enforcing), and checks HAProxy answers, every extension is
+# loaded and none of their services failed, and nothing was denied. The
+# full proof of extensions is hack/qemu-extensions-test.sh; this only
+# checks that one built image is sound before it's published.
+#
+# A schematic with the screen console ("console": "screen") writes
+# nothing to the serial port past the firmware: its extensions and AVC
+# denials can't be read there. The console changes the cmdline only -
+# the extensions are the release's, proven on the serial console - so
+# such an image is checked for its cmdline, HAProxy and, with the
+# qemu-guest-agent extension, the agent's answer.
 #
 # Usage: hack/qemu-schematic-smoke-test.sh <disk.img> <schematic.json>
 set -euo pipefail
@@ -34,8 +41,30 @@ fail() {
 
 ID="$(cd "$HERE/.." && go run ./hack/extpack id -schematic "$SCHEMATIC_FILE")"
 EXTENSIONS="$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["customization"].get("extensions", [])))' "$SCHEMATIC_FILE")"
+CONSOLE="$(cd "$HERE/.." && go run ./hack/extpack variant -schematic "$SCHEMATIC_FILE" console)"
 cp "$SRC_DISK" "$WORKDIR/disk.img"
 cp "$OVMF_VARS_TEMPLATE" "$WORKDIR/OVMF_VARS.fd"
+
+# The cmdline the firmware boots: the ESP's UKI, whose signed .cmdline
+# section is plain text in the PE file - grepped, as
+# qemu-lifecycle-upgrade-https-test.sh does (no objcopy on the runners).
+esp_start="$(sgdisk -i 1 "$WORKDIR/disk.img" | awk -F': ' '/^First sector/ {print $2}' | awk '{print $1}')"
+[[ "$esp_start" =~ ^[0-9]+$ ]] || fail "no ESP in partition 1 of the disk"
+mcopy -n -i "$WORKDIR/disk.img@@$((esp_start * 512))" ::/EFI/BOOT/BOOTX64.EFI "$WORKDIR/boot.efi" ||
+  fail "no EFI/BOOT/BOOTX64.EFI on the disk's ESP"
+CMDLINE="$(grep -ao 'console=tty0[^[:cntrl:]]*' "$WORKDIR/boot.efi" | head -1 || true)"
+[ -n "$CMDLINE" ] || fail "no kernel command line in the ESP's UKI"
+case " $CMDLINE " in
+  *" janus.schematic=$ID "*) echo "  ok: the signed cmdline carries schematic $ID" ;;
+  *) fail "the signed cmdline doesn't carry janus.schematic=$ID: $CMDLINE" ;;
+esac
+case "$CONSOLE" in
+  serial) [[ " $CMDLINE " == *" console=ttyS0 "* ]] || fail "the serial console isn't on the cmdline: $CMDLINE" ;;
+  screen) [[ " $CMDLINE " != *" console=ttyS"* ]] || fail "the screen console's cmdline names a serial console: $CMDLINE" ;;
+  *) fail "unknown console $CONSOLE" ;;
+esac
+echo "  ok: the $CONSOLE console"
+
 qemu-system-x86_64 -accel kvm -accel tcg \
   -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
   -drive if=pflash,format=raw,file="$WORKDIR/OVMF_VARS.fd" \
@@ -53,9 +82,18 @@ until [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}
   sleep 1
 done
 echo "  ok: HAProxy answers"
-if [ -n "$EXTENSIONS" ]; then
-  grep -q "janus.schematic=$ID" "$LOG" || fail "the cmdline doesn't carry janus.schematic=$ID"
-  echo "  ok: the signed cmdline carries schematic $ID"
+if [ "$CONSOLE" = screen ]; then
+  for ext in $EXTENSIONS; do
+    [ "$ext" = qemu-guest-agent ] || continue
+    deadline=$((SECONDS + 30))
+    until python3 "$HERE/qga-client.py" "$WORKDIR/qga.sock" guest-ping >/dev/null 2>&1; do
+      [ "$SECONDS" -lt "$deadline" ] || fail "the guest agent doesn't answer"
+      sleep 1
+    done
+    echo "  ok: qemu-guest-agent answers"
+  done
+  echo "Schematic smoke test OK: schematic $ID boots and serves on the screen console ([${EXTENSIONS:-no extension}] not read from it: it shows on the screen only)"
+  exit 0
 fi
 # Every extension is loaded. Its services start, or wait for a
 # configuration applied through the API (keepalived, bird) - and some
