@@ -94,3 +94,12 @@ body.ai-pushed { padding-right: var(--ai-width, 440px); }
 .row.ai-fields { align-items: flex-start; }
 /* Back to the end of a conversation the user scrolled up in. */
 .ai-jump { position: sticky; bottom: 0.25rem; align-self: center; box-shadow: var(--shadow, 0 2px 6px rgb(0 0 0 / 0.2)); }
+.ai-mine h4 { margin: 0; }
+.ai-mine .card { box-shadow: none; }
+.ai-head .ghost.active { background: var(--accent-soft); color: var(--accent-ink); }
+/* The panel is narrow: a select's longest option must not push it out. */
+.ai-mine select,
+.ai-mine input,
+.ai-mine textarea { max-width: 100%; min-width: 0; }
+.ai-mine .field { min-width: 0; }
+.ai-mine .row > .field { flex: 1 1 100%; }

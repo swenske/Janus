@@ -103,6 +103,14 @@ func (demo) Stream(ctx context.Context, r Request, on func(Event)) (Answer, erro
 		m := demoReplace.FindStringSubmatch(last.Text)
 		s.Steps = []Step{{Text: "I'll propose it.\n\n", Calls: []Call{CallOf("demo-p", "propose_haproxy_config", map[string]any{
 			"node": m[3], "edits": []map[string]string{{"old": m[1], "new": m[2]}}, "reason": "You asked for it (test connector)."})}}}
+	case len(last.Results) == 0 && demoCapture.MatchString(last.Text) && offered("propose_capture"):
+		m := demoCapture.FindStringSubmatch(last.Text)
+		content := "headers"
+		if m[3] != "" {
+			content = "http"
+		}
+		s.Steps = []Step{{Text: "I'll propose a capture.\n\n", Calls: []Call{CallOf("demo-p", "propose_capture", map[string]any{
+			"node": m[2], "interface": m[1], "seconds": 3, "max_packets": 200, "content": content, "reason": "You asked for it (test connector)."})}}}
 	case len(last.Results) == 0:
 		s.Steps = []Step{{Text: "Let me look at the fleet first.\n\n", Calls: []Call{CallOf("demo-1", "fleet_nodes", map[string]any{})}}}
 	default:
@@ -121,10 +129,12 @@ func (demo) Stream(ctx context.Context, r Request, on func(Event)) (Answer, erro
 }
 
 // What the test connector proposes when asked (the UI preview):
-// "drain BACKEND/SERVER on NODE", `replace "OLD" with "NEW" on NODE`.
+// "drain BACKEND/SERVER on NODE", `replace "OLD" with "NEW" on NODE`,
+// "capture IFACE on NODE [with http]".
 var (
 	demoDrain   = regexp.MustCompile(`(?i)\bdrain (\S+)/(\S+) on (\S+?)[.?!]?$`)
 	demoReplace = regexp.MustCompile(`(?i)\breplace "([^"]+)" with "([^"]*)" on (\S+?)[.?!]?$`)
+	demoCapture = regexp.MustCompile(`(?i)\bcapture (\S+) on (\S+?)( with http)?[.?!]?$`)
 )
 
 func (demo) Models(context.Context) ([]string, error) { return []string{"test"}, nil }

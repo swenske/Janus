@@ -1,7 +1,8 @@
-import { AlertTriangle, ArrowDown, Brain, ChevronDown, EyeOff, Lock, MessageSquarePlus, Send, ShieldCheck, Square, Trash2, Wrench, X } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Brain, ChevronDown, EyeOff, KeyRound, Lock, MessageSquarePlus, Send, ShieldCheck, Square, Trash2, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { aiFetch, aiPost } from './api.js'
 import Markdown from './Markdown.jsx'
+import Mine from './Mine.jsx'
 import ProposalCard from './Proposal.jsx'
 import Waiting from './Waiting.jsx'
 import { withProposal } from './proposal.js'
@@ -24,10 +25,13 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
   const [live, setLive] = useState(null) // { text, thinking, tool }
   const [running, setRunning] = useState(false)
   const [showList, setShowList] = useState(false)
+  const [showMine, setShowMine] = useState(false)
   const [accepted, setAccepted] = useState(() => shared.get(KEYS.notice(status.user), 0))
-  const connectors = status.connectors || []
-  const [newConnector, setNewConnector] = useState(status.default_connector || connectors[0]?.id || '')
+  const connectors = useMemo(() => status.connectors || [], [status.connectors])
+  const [picked, setNewConnector] = useState(status.default_connector || connectors[0]?.id || '')
   const [newModel, setNewModel] = useState('')
+  // A connector the user removed, or none picked yet: the default.
+  const newConnector = connectors.some((c) => c.id === picked) ? picked : status.default_connector || connectors[0]?.id || ''
   const es = useRef(null)
   // The list follows a streaming answer only while the user is at its
   // end: scrolled up to read, it stays put (a button brings them back).
@@ -231,7 +235,26 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
             <strong>{conv?.title || 'New conversation'}</strong> <ChevronDown size={14} />
           </button>
           <div className="row">
-            <button className="ghost" onClick={() => show(null)} title="New conversation" aria-label="New conversation">
+            {status.personal_connectors && (
+              <button
+                className={`ghost ${showMine ? 'active' : ''}`}
+                onClick={() => setShowMine((s) => !s)}
+                title="Your connectors"
+                aria-label="Your connectors"
+                aria-pressed={showMine}
+              >
+                <KeyRound size={15} />
+              </button>
+            )}
+            <button
+              className="ghost"
+              onClick={() => {
+                setShowMine(false)
+                show(null)
+              }}
+              title="New conversation"
+              aria-label="New conversation"
+            >
               <MessageSquarePlus size={15} />
             </button>
             <button className="ghost" onClick={onClose} title="Close (Alt+Shift+A)" aria-label="Close">
@@ -297,7 +320,9 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
 
       <div className="ai-body" ref={body} onScroll={onScroll}>
         <Waiting items={waiting} onDecided={onDecided} />
-        {needsNotice ? (
+        {showMine ? (
+          <Mine onSaved={onStatus} />
+        ) : needsNotice ? (
           <Notice
             status={status}
             onAccept={() => {
@@ -307,7 +332,16 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
           />
         ) : (
           <>
-            {!conv && <Welcome connectors={connectors} connector={newConnector} setConnector={setNewConnector} model={newModel} setModel={setNewModel} />}
+            {!conv && (
+              <Welcome
+                connectors={connectors}
+                connector={newConnector}
+                setConnector={setNewConnector}
+                model={newModel}
+                setModel={setNewModel}
+                onMine={status.personal_connectors ? () => setShowMine(true) : null}
+              />
+            )}
             {conv?.entries.map((e, i) => <Entry key={i} e={e} />)}
             {live && (
               <div className="ai-msg assistant live">
@@ -339,13 +373,27 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
         )}
       </div>
 
-      {!needsNotice && <Composer running={running} onAsk={ask} onStop={stop} status={status} />}
+      {!needsNotice && !showMine && (conv || connectors.length > 0) && <Composer running={running} onAsk={ask} onStop={stop} status={status} />}
     </aside>
   )
 }
 
-function Welcome({ connectors, connector, setConnector, model, setModel }) {
+function Welcome({ connectors, connector, setConnector, model, setModel, onMine }) {
   const c = connectors.find((x) => x.id === connector) || connectors[0]
+  if (connectors.length === 0) {
+    return (
+      <div className="ai-welcome">
+        <p>No connector yet: the assistant needs a model to ask.</p>
+        {onMine ? (
+          <button className="primary" onClick={onMine}>
+            <KeyRound size={14} /> Add your own connector
+          </button>
+        ) : (
+          <p className="muted small">An admin adds one (AI tab).</p>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="ai-welcome">
       <p>
@@ -359,6 +407,7 @@ function Welcome({ connectors, connector, setConnector, model, setModel }) {
               {connectors.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
+                  {x.personal ? ' (yours)' : ''}
                 </option>
               ))}
             </select>
@@ -392,8 +441,9 @@ function Notice({ status, onAccept }) {
       <ul>
         <li>
           Your questions, and what the assistant reads to answer them - configurations, statistics, logs, events of the nodes your
-          account sees - are sent to <strong>{hosts.filter(Boolean).join(', ') || 'the connector'}</strong>
-          {local ? ' (a model on your network)' : ''}.
+          account sees - are sent to <strong>{hosts.filter(Boolean).join(', ') || 'the connector you add'}</strong>
+          {local && hosts.length > 0 ? ' (a model on your network)' : ''}
+          {status.personal_connectors && hosts.length > 0 ? ', or to a connector you add' : ''}.
         </li>
         <li>Private keys, passwords, tokens, credential headers and pairing codes are removed first. Don't paste any.</li>
         {status.pseudonymize ? (

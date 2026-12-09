@@ -65,7 +65,7 @@ func (a *Agent) Create(account, connector, model string, changes bool) (*convers
 	if !s.Policy.Enabled {
 		return nil, ErrDisabled
 	}
-	c, ok := s.Connector(connector)
+	c, ok := a.Settings.ConnectorFor(account, connector)
 	if !ok {
 		return nil, ErrConnector
 	}
@@ -78,7 +78,7 @@ func (a *Agent) Create(account, connector, model string, changes bool) (*convers
 	system, version := prompt.System(a.Docs, c.Compact)
 	conv := &conversations.Conversation{
 		ID: conversations.NewID(), Account: account, Created: a.now().UTC(),
-		Connector: c.ID, Host: c.Host(), Model: model, Prompt: version, System: system,
+		Connector: c.Ref(), Host: c.Host(), Model: model, Prompt: version, System: system,
 	}
 	// The proposals' tools when the policy has them and the account may
 	// change something somewhere - fixed for the conversation (the
@@ -149,11 +149,13 @@ func (a *Agent) Ask(id string, t Turn) (*Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, ok := s.Connector(conv.Connector)
+	c, ok := a.Settings.ConnectorFor(t.Account, conv.Connector)
 	if !ok {
 		return nil, fmt.Errorf("%w: this conversation's connector was removed - start a new one", ErrConnector)
 	}
-	if a.Budget != nil && !a.Budget.Left(t.Account, s.Policy.DailyTokens, a.now()) {
+	// The shared connectors' budget: an account's own connector is its
+	// own bill.
+	if a.Budget != nil && !c.Personal && !a.Budget.Left(t.Account, s.Policy.DailyTokens, a.now()) {
 		return nil, ErrBudget
 	}
 	a.mu.Lock()
@@ -320,7 +322,7 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 			fail(err)
 			return
 		}
-		if a.Budget != nil && !a.Budget.Left(t.Account, pol.DailyTokens, a.now()) {
+		if a.Budget != nil && !c.Personal && !a.Budget.Left(t.Account, pol.DailyTokens, a.now()) {
 			fail(ErrBudget)
 			return
 		}
@@ -347,7 +349,7 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 			return
 		}
 		conv.Usage.Add(ans.Usage)
-		if a.Budget != nil {
+		if a.Budget != nil && !c.Personal {
 			a.Budget.Add(t.Account, ans.Usage.Input+ans.Usage.Output, a.now())
 		}
 		conv.Messages = append(conv.Messages, ans.Message)

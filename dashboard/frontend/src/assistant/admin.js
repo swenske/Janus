@@ -22,10 +22,28 @@ export function saved(view, id) {
 
 export function draftOf(view) {
   return {
-    policy: { ...view.policy },
+    policy: { ...view.policy, private_hosts: (view.policy?.private_hosts || []).join('\n') },
     mcp: !!view.mcp,
-    connectors: (view.connectors || []).map((c) => ({ ...c, api_key: '', models: c.models || [], tls: c.tls || {} })),
+    connectors: (view.connectors || []).map(connectorDraft),
   }
+}
+
+const connectorDraft = (c) => ({ ...c, api_key: '', models: c.models || [], tls: c.tls || {} })
+
+// connectorOf is a connector's draft as the API takes it.
+const connectorOf = (c) => ({
+  ...c,
+  models: (Array.isArray(c.models) ? c.models : String(c.models).split(',')).map((m) => m.trim()).filter(Boolean),
+})
+
+// mineDraftOf and mineOf: a user's own connectors (the panel's), as
+// shown and as sent.
+export function mineDraftOf(view) {
+  return (view.connectors || []).map(connectorDraft)
+}
+
+export function mineOf(draft) {
+  return draft.map(connectorOf)
 }
 
 export function settingsOf(draft) {
@@ -35,13 +53,19 @@ export function settingsOf(draft) {
       retention_days: Number(draft.policy.retention_days) || 30,
       max_tool_calls: Number(draft.policy.max_tool_calls) || 30,
       daily_tokens: Number(draft.policy.daily_tokens) || 0,
+      private_hosts: lines(draft.policy.private_hosts),
     },
     mcp: !!draft.mcp,
-    connectors: draft.connectors.map((c) => ({
-      ...c,
-      models: (Array.isArray(c.models) ? c.models : String(c.models).split(',')).map((m) => m.trim()).filter(Boolean),
-    })),
+    connectors: draft.connectors.map(connectorOf),
   }
+}
+
+// lines is a textarea's non-empty lines.
+export function lines(text) {
+  return String(text || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
 }
 
 export function dirty(draft, view) {
@@ -58,6 +82,7 @@ export function leaves(draft) {
     pseudonymize: !!draft.policy.pseudonymize,
     proposals: !!draft.policy.proposals,
     github: !draft.policy.github_off,
+    personal: !!draft.policy.personal_connectors,
     role: draft.policy.min_role,
   }
 }

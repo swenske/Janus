@@ -82,6 +82,10 @@ then save. Turning it on asks you to confirm what leaves and where.
   [Proposals](#proposals).
 - **Let it read the Janus project on GitHub**: on by default - what a
   release brings or fixes, what is known about a problem.
+- **Let users add their own connectors**: off by default - see
+  [Your own connectors](#your-own-connectors). With it on, the
+  assistant can be on without a shared connector: each user brings
+  theirs.
 
 A connector's key is sealed with the Controller's master key and never
 comes back to the page. Saving a connector without retyping its key
@@ -112,6 +116,32 @@ stays `localhost`, set `networkInterface` to the machine's address in
 in the machine's firewall, for the Controller's address only. Load the
 model with a 32k context.
 
+### Your own connectors
+
+With *Let users add their own connectors* on, each user adds theirs in
+the panel - the key button in its header: their own API key, a model on
+their own machine. A connector of theirs:
+
+- is theirs only: nobody else sees it, uses it, or reads its key - sealed
+  with the master key like the shared ones, removed with the account;
+- shows in their connector list as *(yours)*, beside the shared ones; a
+  user with no shared connector starts on their first;
+- spends none of the *Tokens a day, per account* - its bill is theirs;
+- connects **directly** - no proxy - to a public address, or to a
+  private one an admin listed in *Private addresses their connectors may
+  reach*: one a line, an address (`192.168.1.5`, any port), an address
+  and a port (`10.1.2.3:1235`) or a prefix (`10.1.2.0/24`).
+
+The address checked is the one the Controller connects to, after the
+name is resolved: a name pointing to an internal address is refused like
+the address itself. The loopback, private, ULA and `100.64.0.0/10`
+addresses need the list; link-local addresses, multicast and a cloud's
+metadata service are refused even listed. Otherwise a user could make
+the Controller call a service of its own network.
+
+Everything else is the same as on a shared connector: what leaves (the
+secrets removed, the aliases), the audit, the proposals.
+
 ## Asking
 
 The *Assistant* button in the top bar of the Controller's page and of
@@ -123,6 +153,8 @@ others.
 - The first time, it tells you what leaves and where; you accept it
   once, again when an admin changes the provider, the aliases or the
   proposals.
+- With [your own connectors](#your-own-connectors) allowed, the key
+  button in its header lists, adds and tests them.
 - Its header always says where the conversation goes, that it reads
   only (or proposes and you decide), that secrets are removed, and
   whether names are aliased.

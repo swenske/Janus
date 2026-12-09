@@ -664,6 +664,9 @@ func (a *app) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		if err := a.ai.captures.DeleteAccount(name); err != nil {
 			log.Printf("remove %s's packet captures: %v", name, err)
 		}
+		if err := a.ai.settings.DeletePersonal(name); err != nil {
+			log.Printf("remove %s's AI connectors: %v", name, err)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dirty, draftOf, hostOf, leaves, newConnector, saved, settingsOf } from './admin.js'
+import { dirty, draftOf, hostOf, leaves, lines, mineDraftOf, mineOf, newConnector, saved, settingsOf } from './admin.js'
 
 const view = {
   policy: { enabled: false, min_role: 'reader', default_connector: 'claude', pseudonymize: false, retention_days: 30, daily_tokens: 0, max_tool_calls: 30, notice_version: 1 },
@@ -40,4 +40,20 @@ test('no connector saved yet: one added, its ID still editable', () => {
   assert.equal(saved(fresh, c.id), false)
   assert.equal(saved(view, 'claude'), true)
   assert.equal(saved({ ...view, connectors: [] }, 'claude'), false)
+})
+
+test('personal connectors: the private addresses as lines, a user own as sent', () => {
+  const view = { policy: { enabled: true, personal_connectors: true, private_hosts: ['10.1.2.3:1235', '192.168.1.0/24'] }, connectors: [] }
+  const d = draftOf(view)
+  assert.equal(d.policy.private_hosts, '10.1.2.3:1235\n192.168.1.0/24')
+  d.policy.private_hosts += '\n  \n fd00::5 '
+  assert.deepEqual(settingsOf(d).policy.private_hosts, ['10.1.2.3:1235', '192.168.1.0/24', 'fd00::5'])
+  assert.equal(dirty(draftOf(view), view), false)
+  assert.equal(leaves(d).personal, true)
+  assert.equal(leaves(d).host, '')
+  assert.deepEqual(lines(undefined), [])
+  const mine = mineDraftOf({ connectors: [{ id: 'lm', kind: 'openai', models: null, api_key: 'never shown' }] })
+  assert.equal(mine[0].api_key, '')
+  mine[0].models = 'a, b ,'
+  assert.deepEqual(mineOf(mine)[0].models, ['a', 'b'])
 })

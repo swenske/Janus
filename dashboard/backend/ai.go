@@ -81,6 +81,7 @@ func (a *app) aiSweepLoop(ctx context.Context) {
 		}
 		a.sweepMCP(time.Now())
 		a.ai.captures.Sweep()
+		a.ai.settings.SweepPersonal(accounts)
 		t := time.NewTimer(time.Hour)
 		select {
 		case <-ctx.Done():
@@ -95,6 +96,9 @@ func (a *app) registerAIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/settings", a.gate(auth.Admin, auth.Admin, a.handleAISettings))
 	mux.HandleFunc("PUT /api/ai/settings", a.sessionGate(auth.Admin, auth.Admin, a.handleAISettingsSet))
 	mux.HandleFunc("POST /api/ai/connectors/test", a.sessionGate(auth.Admin, auth.Admin, a.handleAIConnectorTest))
+	mux.HandleFunc("GET /api/ai/my-connectors", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIMine)))
+	mux.HandleFunc("PUT /api/ai/my-connectors", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIMineSet)))
+	mux.HandleFunc("POST /api/ai/my-connectors/test", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIMineTest)))
 	mux.HandleFunc("GET /api/ai/status", a.gate(anyone, anyone, a.handleAIStatus))
 	mux.HandleFunc("GET /api/ai/conversations", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIConversations)))
 	mux.HandleFunc("POST /api/ai/conversations", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIConversationNew)))
@@ -198,6 +202,11 @@ func (a *app) handleAIConnectorTest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, strings.Join(errs, "; "))
 		return
 	}
+	testConnector(w, r, c)
+}
+
+// testConnector answers the models c's provider lists.
+func testConnector(w http.ResponseWriter, r *http.Request, c settings.Connector) {
 	pc, err := c.Config("")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -229,6 +238,14 @@ type aiConnectorView struct {
 	Models    []string `json:"models"`
 	Retention string   `json:"retention,omitempty"`
 	Local     bool     `json:"local"`
+	// Personal: the account's own (its ID starts with "me/").
+	Personal bool `json:"personal,omitempty"`
+}
+
+func connectorView(c settings.Connector) aiConnectorView {
+	models := append([]string{c.Model}, c.Models...)
+	return aiConnectorView{ID: c.Ref(), Name: c.Name, Kind: string(c.Kind), Host: c.Host(), Model: c.Model, Models: dedupe(models),
+		Retention: c.Retention, Local: c.AllowHTTP || isLocalHost(c.Host()), Personal: c.Personal}
 }
 
 func (a *app) handleAIStatus(w http.ResponseWriter, r *http.Request) {
@@ -241,11 +258,22 @@ func (a *app) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	if why == "" {
 		cs := []aiConnectorView{}
 		for _, c := range s.Connectors {
-			models := append([]string{c.Model}, c.Models...)
-			cs = append(cs, aiConnectorView{ID: c.ID, Name: c.Name, Kind: string(c.Kind), Host: c.Host(), Model: c.Model, Models: dedupe(models), Retention: c.Retention, Local: c.AllowHTTP || isLocalHost(c.Host())})
+			cs = append(cs, connectorView(c))
+		}
+		mine, err := a.ai.settings.Personal(p.User)
+		if err != nil {
+			log.Printf("ai: %s's own connectors: %v", p.User, err)
+		}
+		for _, c := range mine {
+			cs = append(cs, connectorView(c))
 		}
 		out["connectors"] = cs
-		out["default_connector"] = s.Policy.Default
+		def := s.Policy.Default
+		if c, ok := a.ai.settings.ConnectorFor(p.User, ""); ok {
+			def = c.Ref()
+		}
+		out["default_connector"] = def
+		out["personal_connectors"] = s.Policy.Personal
 		out["pseudonymize"] = s.Policy.Pseudonymize
 		out["proposals"] = s.Policy.Proposals
 		out["github"] = !s.Policy.GitHubOff
