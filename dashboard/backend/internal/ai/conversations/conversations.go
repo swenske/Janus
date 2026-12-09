@@ -71,7 +71,8 @@ type Conversation struct {
 	Connector string   `json:"connector"`
 	Host      string   `json:"host"`
 	Model     string   `json:"model"`
-	Prompt    string   `json:"prompt"`
+	Prompt    string   `json:"prompt"` // its version
+	System    string   `json:"system"`
 	Tools     []string `json:"tools"`
 	// Pseudonyms: the table, when the policy said so at creation.
 	Pseudonyms *redact.Table `json:"pseudonyms,omitempty"`

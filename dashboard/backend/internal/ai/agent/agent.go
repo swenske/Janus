@@ -1,0 +1,423 @@
+// Package agent runs the AI assistant's turns: the question, scrubbed
+// and pseudonymized, to the conversation's provider; each tool it calls
+// run with the asker's own rights - checked again before every call -,
+// audited, its output scrubbed and pseudonymized before it leaves; the
+// answer's aliases put back for its author. Read tools only: what the
+// assistant may change comes later, through proposals a human approves.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/conversations"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/prompt"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/provider"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/redact"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/settings"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/tools"
+)
+
+// Errors a page is told.
+var (
+	ErrDisabled  = errors.New("the AI assistant is turned off")
+	ErrBusy      = errors.New("this conversation is already answering")
+	ErrTooMany   = errors.New("the assistant answers too many conversations at once - try again in a moment")
+	ErrBudget    = errors.New("your daily token budget for the assistant is spent")
+	ErrConnector = errors.New("no such connector or model")
+)
+
+// Agent runs the conversations' turns.
+type Agent struct {
+	Settings *settings.Store
+	Store    *conversations.Store
+	Docs     *knowledge.Index
+	Budget   *Budget
+	// NewProvider makes a connector (provider.New; tests swap it).
+	NewProvider func(provider.Config) (provider.Provider, error)
+	// MaxRuns at once on this Controller (default 8).
+	MaxRuns int
+	now     func() time.Time
+
+	mu   sync.Mutex
+	runs map[string]*Run
+}
+
+// New is an agent.
+func New(s *settings.Store, st *conversations.Store, docs *knowledge.Index, b *Budget) *Agent {
+	return &Agent{Settings: s, Store: st, Docs: docs, Budget: b, NewProvider: provider.New, MaxRuns: 8, now: time.Now, runs: map[string]*Run{}}
+}
+
+// Create starts account's conversation on a connector (empty: the
+// default) and model (empty: the connector's).
+func (a *Agent) Create(account, connector, model string) (*conversations.Conversation, error) {
+	s := a.Settings.Get()
+	if !s.Policy.Enabled {
+		return nil, ErrDisabled
+	}
+	c, ok := s.Connector(connector)
+	if !ok {
+		return nil, ErrConnector
+	}
+	if model == "" {
+		model = c.Model
+	}
+	if model != c.Model && !contains(c.Models, model) {
+		return nil, ErrConnector
+	}
+	system, version := prompt.System(a.Docs, c.Compact)
+	conv := &conversations.Conversation{
+		ID: conversations.NewID(), Account: account, Created: a.now().UTC(),
+		Connector: c.ID, Host: c.Host(), Model: model, Prompt: version, System: system,
+	}
+	for _, t := range tools.All() {
+		if t.Effect == tools.Read {
+			conv.Tools = append(conv.Tools, t.Name)
+		}
+	}
+	if s.Policy.Pseudonymize {
+		conv.Pseudonyms = redact.NewTable()
+	}
+	if err := a.Store.Save(conv); err != nil {
+		return nil, err
+	}
+	return conv, nil
+}
+
+func contains(l []string, s string) bool {
+	for _, v := range l {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Turn is a question and who asks it.
+type Turn struct {
+	Account  string
+	Question string
+	// Page is the route the question was asked on; Context the
+	// Controller's note for the turn (role, page, mode) - Controller-made
+	// values only, never the user's.
+	Page    string
+	Context string
+	// Env is the asker's view of the fleet; Names the inventory's names
+	// for pseudonyms, by the kinds redact.Restore knows: host (node
+	// names), cluster, label.
+	Env   tools.Env
+	Names map[string][]string
+	// Check says whether the asker may still go on: account, session or
+	// token, sign-in steps.
+	Check func() error
+	// Audit records a tool's call that sent a node's data to the
+	// provider (never its content).
+	Audit func(tool, node string, err error)
+}
+
+// Run is the conversation's current or last run.
+func (a *Agent) Run(account, conv string) *Run {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.runs[conv]
+	if r == nil || r.Account != account {
+		return nil
+	}
+	return r
+}
+
+// Ask answers t in conversation id, in the background.
+func (a *Agent) Ask(id string, t Turn) (*Run, error) {
+	s := a.Settings.Get()
+	if !s.Policy.Enabled {
+		return nil, ErrDisabled
+	}
+	conv, err := a.Store.Get(t.Account, id)
+	if err != nil {
+		return nil, err
+	}
+	c, ok := s.Connector(conv.Connector)
+	if !ok {
+		return nil, fmt.Errorf("%w: this conversation's connector was removed - start a new one", ErrConnector)
+	}
+	if a.Budget != nil && !a.Budget.Left(t.Account, s.Policy.DailyTokens, a.now()) {
+		return nil, ErrBudget
+	}
+	a.mu.Lock()
+	if r := a.runs[id]; r != nil && !r.Done() {
+		a.mu.Unlock()
+		return nil, ErrBusy
+	}
+	active := 0
+	for k, r := range a.runs {
+		if r.Done() {
+			delete(a.runs, k)
+		} else {
+			active++
+		}
+	}
+	if active >= a.MaxRuns {
+		a.mu.Unlock()
+		return nil, ErrTooMany
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r := newRun(id, t.Account, cancel)
+	a.runs[id] = r
+	a.mu.Unlock()
+	go func() {
+		defer cancel()
+		a.run(ctx, r, conv, t, c, s.Policy)
+	}()
+	return r, nil
+}
+
+func title(q string) string {
+	q = strings.Join(strings.Fields(q), " ")
+	if utf8.RuneCountInString(q) > 80 {
+		return string([]rune(q)[:80]) + "…"
+	}
+	return q
+}
+
+// learnEnv feeds the secrets a tool masked to the conversation.
+type learnEnv struct {
+	tools.Env
+	scr *redact.Scrubber
+}
+
+func (e learnEnv) Learn(secrets ...string) { e.scr.Learn(secrets...) }
+
+func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversation, t Turn, c settings.Connector, pol settings.Policy) {
+	scr := &redact.Scrubber{}
+	scr.Learn(conv.Secrets...)
+	var ps *redact.Pseudonymizer
+	if conv.Pseudonyms != nil {
+		ps = redact.NewPseudonymizer(conv.Pseudonyms)
+		for kind, names := range t.Names {
+			ps.Names(kind, names...)
+		}
+	}
+	send := func(s string) (string, int) {
+		out, n := scr.Text(s)
+		if ps != nil {
+			out = ps.Alias(out)
+		}
+		return out, n
+	}
+	show := func(s string) string {
+		if ps != nil {
+			return ps.Restore(s)
+		}
+		return s
+	}
+	entry := func(e conversations.Entry) {
+		e.At = a.now().UTC()
+		conv.Entries = append(conv.Entries, e)
+		r.publish(Event{Type: "entry", Entry: &conv.Entries[len(conv.Entries)-1]})
+	}
+	save := func() error {
+		conv.Secrets = scr.Learnt()
+		return a.Store.Save(conv)
+	}
+	fail := func(err error) {
+		msg := err.Error()
+		if errors.Is(err, context.Canceled) {
+			msg = "stopped"
+		}
+		entry(conversations.Entry{Kind: "error", Text: show(msg)})
+		_ = save()
+		r.publish(Event{Type: "failure", Text: show(msg)})
+	}
+
+	q, _ := send(t.Question)
+	note, _ := send(t.Context)
+	conv.Messages = append(conv.Messages, provider.Message{Role: provider.User, Text: q, Context: note})
+	entry(conversations.Entry{Kind: "user", Text: t.Question, Page: t.Page})
+	if conv.Title == "" {
+		conv.Title = title(t.Question)
+	}
+	if err := save(); err != nil {
+		fail(err)
+		return
+	}
+	pc, err := c.Config(conv.Model)
+	if err != nil {
+		fail(err)
+		return
+	}
+	p, err := a.NewProvider(pc)
+	if err != nil {
+		fail(err)
+		return
+	}
+	var defs []provider.Tool
+	for _, name := range conv.Tools {
+		if tl, ok := tools.Get(name); ok {
+			defs = append(defs, provider.Tool{Name: tl.Name, Description: tl.Description, Schema: tl.Schema})
+		}
+	}
+
+	calls, overLimit := 0, false
+	for {
+		if err := t.Check(); err != nil {
+			fail(err)
+			return
+		}
+		if a.Budget != nil && !a.Budget.Left(t.Account, pol.DailyTokens, a.now()) {
+			fail(ErrBudget)
+			return
+		}
+		var text, thinking strings.Builder
+		textOut, thinkOut := &restorer{show: show}, &restorer{show: show}
+		ans, err := p.Stream(ctx, provider.Request{System: conv.System, Tools: defs, Messages: conv.Messages}, func(e provider.Event) {
+			switch e.Kind {
+			case provider.EventText:
+				text.WriteString(e.Text)
+				if s := textOut.add(e.Text); s != "" {
+					r.publish(Event{Type: "text", Text: s})
+				}
+			case provider.EventThinking:
+				thinking.WriteString(e.Text)
+				if s := thinkOut.add(e.Text); s != "" {
+					r.publish(Event{Type: "thinking", Text: s})
+				}
+			case provider.EventCall:
+				r.publish(Event{Type: "tool", Text: e.Text})
+			}
+		})
+		if err != nil {
+			fail(err)
+			return
+		}
+		conv.Usage.Add(ans.Usage)
+		if a.Budget != nil {
+			a.Budget.Add(t.Account, ans.Usage.Input+ans.Usage.Output, a.now())
+		}
+		conv.Messages = append(conv.Messages, ans.Message)
+		u := ans.Usage
+		if ans.Message.Text != "" || ans.Message.Thinking != "" || len(ans.Message.Calls) == 0 {
+			entry(conversations.Entry{Kind: "assistant", Text: show(ans.Message.Text), Thinking: show(ans.Message.Thinking), Model: ans.Model, Usage: &u, Stop: ans.Stop})
+		}
+		if err := save(); err != nil {
+			fail(err)
+			return
+		}
+		if ans.Stop != provider.StopTools {
+			r.publish(Event{Type: "done"})
+			return
+		}
+		if overLimit {
+			fail(fmt.Errorf("the assistant kept calling tools past this turn's limit (%d)", pol.MaxToolCalls))
+			return
+		}
+		var results []provider.Result
+		for _, call := range ans.Message.Calls {
+			calls++
+			res := provider.Result{CallID: call.ID, Name: call.Name}
+			if calls > pol.MaxToolCalls {
+				overLimit = true
+				res.IsError, res.Content = true, fmt.Sprintf("Not run: this turn's limit of %d tool calls is reached. Answer with what you have, saying what you couldn't check.", pol.MaxToolCalls)
+				results = append(results, res)
+				continue
+			}
+			if err := t.Check(); err != nil {
+				fail(err)
+				return
+			}
+			out, ent := a.call(ctx, conv, t, scr, call, show, send)
+			res.Content, res.IsError, res.Sources = out.Content, out.IsError, out.Sources
+			results = append(results, res)
+			entry(ent)
+			if ctx.Err() != nil {
+				fail(ctx.Err())
+				return
+			}
+		}
+		conv.Messages = append(conv.Messages, provider.Message{Role: provider.User, Results: results})
+		if err := save(); err != nil {
+			fail(err)
+			return
+		}
+	}
+}
+
+// call runs one tool call: its input's aliases put back, run as the
+// asker, audited, its output scrubbed (and pseudonymized) - the
+// documentation's sections excepted, public and citable.
+func (a *Agent) call(ctx context.Context, conv *conversations.Conversation, t Turn, scr *redact.Scrubber, call provider.Call,
+	show func(string) string, send func(string) (string, int)) (provider.Result, conversations.Entry) {
+	ent := conversations.Entry{Kind: "tool", Tool: call.Name}
+	tl, ok := tools.Get(call.Name)
+	if !ok || !contains(conv.Tools, call.Name) {
+		msg := fmt.Sprintf("no tool %q", call.Name)
+		ent.Sent, ent.IsError, ent.Input = msg, true, call.Input
+		return provider.Result{Content: msg, IsError: true}, ent
+	}
+	input := json.RawMessage(show(string(call.Input)))
+	if !json.Valid(input) {
+		input = call.Input
+	}
+	ent.Input = input
+	out, err := tl.Run(ctx, learnEnv{t.Env, scr}, input)
+	var node struct {
+		Node string `json:"node"`
+	}
+	_ = json.Unmarshal(input, &node)
+	if t.Audit != nil && node.Node != "" {
+		t.Audit(call.Name, node.Node, err)
+	}
+	res := provider.Result{}
+	if err != nil {
+		res.IsError = true
+		out = err.Error()
+	}
+	if strings.HasPrefix(call.Name, "docs_") || call.Name == "haproxy_keyword" {
+		res.Content = out
+		if !res.IsError {
+			var docs []tools.DocResult
+			if json.Unmarshal([]byte(out), &docs) == nil {
+				for _, d := range docs {
+					head := d.Title
+					if d.Section != "" {
+						head += " - " + d.Section
+					}
+					res.Sources = append(res.Sources, provider.Source{Title: head, URL: d.URL, Text: "[id " + d.ID + "]\n" + d.Text})
+				}
+			}
+		}
+	} else {
+		res.Content, ent.Removed = send(out)
+	}
+	ent.Sent, ent.IsError = res.Content, res.IsError
+	return res, ent
+}
+
+// restorer puts the aliases back in a stream: only up to the last
+// whitespace (an alias has none), so one cut in two is restored whole.
+type restorer struct {
+	show    func(string) string
+	raw     string
+	emitted int // bytes of show(raw[:stable]) sent
+}
+
+func (r *restorer) add(piece string) string {
+	r.raw += piece
+	cut := strings.LastIndexAny(r.raw, " \n\t")
+	if cut < 0 {
+		return ""
+	}
+	shown := r.show(r.raw[:cut+1])
+	if len(shown) <= r.emitted {
+		return ""
+	}
+	out := shown[r.emitted:]
+	r.emitted = len(shown)
+	return out
+}

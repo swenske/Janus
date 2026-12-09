@@ -89,6 +89,13 @@ func (s *Scrubber) Learn(secrets ...string) {
 	sort.Slice(s.learnt, func(i, j int) bool { return len(s.learnt[i]) > len(s.learnt[j]) })
 }
 
+// Learnt is what Learn added, to keep with the conversation.
+func (s *Scrubber) Learnt() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.learnt...)
+}
+
 // Text returns in without its secrets, and how many were removed.
 func (s *Scrubber) Text(in string) (string, int) {
 	n := 0
