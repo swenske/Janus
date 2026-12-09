@@ -59,16 +59,21 @@ func pcapOf(n int) []byte {
 
 type captureNode struct {
 	pb.UnimplementedSystemServiceServer
-	got  *pb.PacketCaptureRequest
-	pcap []byte
+	got   *pb.PacketCaptureRequest
+	pcap  []byte
+	batch int // 37 by default
 }
 
 // PacketCapture streams the capture in batches cut anywhere, as the
 // node's 200 ms batches are.
 func (f *captureNode) PacketCapture(r *pb.PacketCaptureRequest, s pb.SystemService_PacketCaptureServer) error {
 	f.got = r
+	size := f.batch
+	if size == 0 {
+		size = 37
+	}
 	for b := f.pcap; len(b) > 0; {
-		n := min(len(b), 37)
+		n := min(len(b), size)
 		if err := s.Send(&pb.Data{Bytes: b[:n]}); err != nil {
 			return err
 		}
@@ -141,6 +146,17 @@ func TestProposeCapture(t *testing.T) {
 	out, err = tool.Run(context.Background(), d, in("http", 100))
 	if err != nil || !strings.Contains(out, "30 packets") || !strings.Contains(out, "    GET /health HTTP/1.1") || strings.Contains(out, "s3cr3t") || !strings.Contains(out, "5 s") {
 		t.Fatalf("http: %v\n%s", err, out)
+	}
+
+	// One batch carrying more than asked (a busy link: the node's
+	// batches hold up to 32 KiB): cut at the limit, not after the batch.
+	f.batch = len(f.pcap)
+	if out, err := tool.Run(context.Background(), d, in("headers", 12)); err != nil || !strings.Contains(out, "stopped after 12 packets") {
+		t.Fatalf("one batch: %v\n%s", err, out)
+	}
+	if c, pcap, err := Captures.Get("olga", d.final.Download.ID); err != nil || c.Packets != 12 || !bytes.Equal(pcap, f.pcap[:len(pcap)]) ||
+		binary.LittleEndian.Uint32(f.pcap[len(pcap):]) != uint32(1765310400+12) {
+		t.Fatalf("one batch kept: %+v %d bytes %v", c, len(pcap), err)
 	}
 }
 

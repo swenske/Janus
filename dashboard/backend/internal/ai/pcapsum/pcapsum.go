@@ -50,6 +50,9 @@ var credentialHeaders = map[string]bool{
 // Summary reads a capture as it comes.
 type Summary struct {
 	Mode Mode
+	// Max stops the decoding after that many packets (0: none): what
+	// came after is left in Pending - the capture is cut there.
+	Max int
 
 	buf     []byte
 	started bool
@@ -72,6 +75,9 @@ var ErrFormat = errors.New("not a pcap capture")
 // Pending is how many bytes fed so far belong to a packet not whole
 // yet: what a capture cut short ends with.
 func (s *Summary) Pending() int { return len(s.buf) }
+
+// Full says Max packets were read.
+func (s *Summary) Full() bool { return s.Max > 0 && s.Packets >= s.Max }
 
 // Write feeds the next bytes of the capture.
 func (s *Summary) Write(p []byte) (int, error) {
@@ -100,7 +106,7 @@ func (s *Summary) Write(p []byte) (int, error) {
 		s.buf = s.buf[24:]
 		s.started = true
 	}
-	for len(s.buf) >= 16 {
+	for len(s.buf) >= 16 && !s.Full() {
 		incl := int(s.order.Uint32(s.buf[8:12]))
 		if incl > 1<<20 {
 			s.err = ErrFormat

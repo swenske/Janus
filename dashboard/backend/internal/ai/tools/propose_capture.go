@@ -45,7 +45,7 @@ func init() {
 		Schema: schema(nodeProp+`,"interface":{"type":"string","description":"The interface: eth0, a VLAN (eth0.20), lo."},`+
 			`"filter":{"type":"string","maxLength":500,"description":"tcpdump-style: tcp port 443 and host 192.0.2.10. Everything when empty."},`+
 			`"seconds":{"type":"integer","minimum":1,"maximum":60,"description":"How long, 10 by default."},`+
-			`"max_packets":{"type":"integer","minimum":1,"maximum":20000,"description":"Stop after about this many, 2000 by default."},`+
+			`"max_packets":{"type":"integer","minimum":1,"maximum":20000,"description":"Stop after this many, 2000 by default."},`+
 			`"content":{"type":"string","enum":["headers","http"],"description":"What you get: headers (default) or http."},`+reasonProp,
 			"node", "interface", "reason"),
 		run: func(ctx context.Context, env Env, in json.RawMessage) (string, error) {
@@ -103,7 +103,7 @@ func init() {
 			p := proposals.Proposal{
 				Kind: "capture", Node: n.ID, NodeName: n.Name,
 				Title: fmt.Sprintf("Capture packets on %s %s", n.Name, a.Interface),
-				Change: fmt.Sprintf("interface: %s\nfilter: %s\nfor: %d s at most\npackets: about %d at most\nthe assistant gets: %s\n",
+				Change: fmt.Sprintf("interface: %s\nfilter: %s\nfor: %d s at most\npackets: %d at most\nthe assistant gets: %s\n",
 					a.Interface, shown, a.Seconds, a.MaxPackets, a.Content),
 				Why: a.Reason,
 				Notes: []string{
@@ -139,12 +139,12 @@ func init() {
 }
 
 // runCapture reads req's stream through do until the node ends it, or
-// until about maxPackets - or captures.MaxBytes - came: the capture's
-// bytes cut at the last whole packet, its summary, and why it stopped.
+// until maxPackets - or captures.MaxBytes - came: the capture's bytes
+// cut after the last packet read, its summary, and why it stopped.
 func runCapture(ctx context.Context, do func(context.Context, func(context.Context, *grpc.ClientConn) error) error,
 	req *pb.PacketCaptureRequest, mode pcapsum.Mode, maxPackets int) ([]byte, *pcapsum.Summary, string, error) {
 	var pcap bytes.Buffer
-	sum := &pcapsum.Summary{Mode: mode}
+	sum := &pcapsum.Summary{Mode: mode, Max: maxPackets}
 	stopped := fmt.Sprintf("%d s", req.GetDurationSeconds())
 	err := do(ctx, func(ctx context.Context, cc *grpc.ClientConn) error {
 		ctx, cancel := context.WithTimeout(ctx, time.Duration(req.GetDurationSeconds())*time.Second+captureStreamGrace)
@@ -169,7 +169,7 @@ func runCapture(ctx context.Context, do func(context.Context, func(context.Conte
 			if _, err := sum.Write(msg.GetBytes()); err != nil {
 				return err
 			}
-			if sum.Packets >= maxPackets {
+			if sum.Full() {
 				stopped = fmt.Sprintf("stopped after %d packets", sum.Packets)
 				return nil
 			}
@@ -178,6 +178,7 @@ func runCapture(ctx context.Context, do func(context.Context, func(context.Conte
 	if err != nil {
 		return nil, nil, "", err
 	}
-	// The last batch may end inside a packet: keep whole ones.
+	// The last batch may end inside a packet, or go past Max: keep the
+	// whole packets read.
 	return pcap.Bytes()[:pcap.Len()-sum.Pending()], sum, stopped, nil
 }

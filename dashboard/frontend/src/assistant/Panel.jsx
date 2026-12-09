@@ -431,7 +431,9 @@ function Welcome({ connectors, connector, setConnector, model, setModel, onMine 
 }
 
 function Notice({ status, onAccept }) {
-  const hosts = [...new Set((status.connectors || []).map((c) => c.host))]
+  // Where questions go: each connector's host, or its name when it has
+  // none (the test connector).
+  const hosts = [...new Set((status.connectors || []).map((c) => c.host || c.name).filter(Boolean))]
   const local = (status.connectors || []).every((c) => c.local)
   return (
     <div className="ai-notice">
@@ -441,7 +443,7 @@ function Notice({ status, onAccept }) {
       <ul>
         <li>
           Your questions, and what the assistant reads to answer them - configurations, statistics, logs, events of the nodes your
-          account sees - are sent to <strong>{hosts.filter(Boolean).join(', ') || 'the connector you add'}</strong>
+          account sees - are sent to <strong>{hosts.join(', ') || 'the connector you add'}</strong>
           {local && hosts.length > 0 ? ' (a model on your network)' : ''}
           {status.personal_connectors && hosts.length > 0 ? ', or to a connector you add' : ''}.
         </li>

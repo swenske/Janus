@@ -220,6 +220,14 @@ func TestLimits(t *testing.T) {
 	if !strings.Contains(out, "Conversations (450, the 30 with the most packets)") {
 		t.Errorf("flows: %s", out[:200])
 	}
+	// Max: the decoding stops there, the rest is pending - in one write.
+	m := &Summary{Max: 7}
+	if _, err := m.Write(c.b); err != nil || m.Packets != 7 || !m.Full() {
+		t.Fatalf("max: %d packets, %v", m.Packets, err)
+	}
+	if rest := len(c.b) - 24 - 7*(16+len(ipv4(17, "192.0.2.1", "192.0.2.2", udp(1000, 9, []byte("x"))))); m.Pending() != rest {
+		t.Errorf("pending %d, want %d", m.Pending(), rest)
+	}
 	if s := (&Summary{}); func() error { _, err := s.Write([]byte("not a capture at all....")); return err }() != ErrFormat {
 		t.Error("garbage accepted")
 	}
