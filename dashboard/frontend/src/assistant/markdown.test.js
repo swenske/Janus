@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { inline, linkAllowed, parse } from './markdown.js'
 
 test('only the documentation sites are links', () => {
-  assert.ok(linkAllowed('https://janus.sw-servers.net/docs/guide/ai-assistant.md#x'))
+  assert.ok(linkAllowed('https://janus.sw-servers.net/docs/guide/ai-assistant.md#asking'))
   assert.ok(linkAllowed('https://docs.haproxy.org/3.4/configuration.html#4-timeout%20client'))
   for (const bad of [
     '/nodes/abc/api/pcap',
@@ -17,8 +17,8 @@ test('only the documentation sites are links', () => {
   ]) {
     assert.equal(linkAllowed(bad), false, bad)
   }
-  const [l] = inline('[the guide](https://janus.sw-servers.net/docs/x.md)')
-  assert.deepEqual(l, { t: 'link', href: 'https://janus.sw-servers.net/docs/x.md', c: [{ t: 'text', v: 'the guide' }] })
+  const [l] = inline('[the guide](https://janus.sw-servers.net/docs/guide/ai-assistant.md)')
+  assert.deepEqual(l, { t: 'link', href: 'https://janus.sw-servers.net/docs/guide/ai-assistant.md', c: [{ t: 'text', v: 'the guide' }] })
   assert.deepEqual(inline('[click](/nodes/n1/api/system/reboot)'), [{ t: 'text', v: 'click (/nodes/n1/api/system/reboot)' }])
   assert.deepEqual(inline('see https://evil.example/x.'), [{ t: 'text', v: 'see https://evil.example/x.' }])
   const bare = inline('see https://docs.haproxy.org/3.4/configuration.html.')

@@ -77,6 +77,9 @@ func TestAIRoutesNeedTheirRole(t *testing.T) {
 	}
 	// A token can't chat (the page's only; MCP is for programs).
 	code, out := a.req(t, "POST", "/api/tokens", olga, map[string]any{"name": "t"})
+	if code >= 300 {
+		t.Fatalf("token: %d %s", code, out)
+	}
 	var tok struct{ Token string }
 	_ = json.Unmarshal([]byte(out), &tok)
 	if code, _ := a.req(t, "POST", "/api/ai/conversations", "Bearer "+tok.Token, map[string]string{}); code != http.StatusForbidden {
