@@ -132,9 +132,31 @@ publish_pre() {
   "assets": [{"name": "controller-image.txt", "browser_download_url": "http://127.0.0.1:$GH_PORT/controller-image-$B.txt"}]}]
 EOF
 }
+# free_port found GH_PORT free a moment ago: another job on the same runner
+# may have taken it since - then the Controller asked that one, an HTTPS
+# server answering its plain request 400 (v2026.12.09-2's first build).
+# The server must answer with this test's own file, else another port.
+start_fake_api() {
+	local token try
+	token=$(od -An -tx8 -N8 /dev/urandom | tr -d ' ')
+	echo "$token" > "$WORK/gh/whoami"
+	for try in 1 2 3 4 5; do
+		python3 -m http.server --bind 127.0.0.1 --directory "$WORK/gh" "$GH_PORT" >"$WORK/gh.log" 2>&1 &
+		GH_PID=$!
+		for _ in $(seq 50); do
+			kill -0 "$GH_PID" 2>/dev/null || break
+			if [ "$(curl -fsS "http://127.0.0.1:$GH_PORT/whoami" 2>/dev/null)" = "$token" ]; then return 0; fi
+			sleep 0.1
+		done
+		kill "$GH_PID" 2>/dev/null || true
+		wait "$GH_PID" 2>/dev/null || true
+		echo "the fake releases API didn't get port $GH_PORT (try $try): $(tail -1 "$WORK/gh.log")"
+		GH_PORT=$(free_port)
+	done
+	fail "the fake releases API got no port"
+}
+start_fake_api
 publish "$B" "$B_IMAGE"
-python3 -m http.server --bind 127.0.0.1 --directory "$WORK/gh" "$GH_PORT" >/dev/null 2>&1 &
-GH_PID=$!
 
 echo "== compose project (the updater without the Compose directory and its capabilities first)"
 write_compose() { # write_compose MOUNT_LINE CAP_ADD_LINE
