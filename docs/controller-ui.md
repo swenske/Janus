@@ -1287,6 +1287,30 @@ janusctl and Terraform don't see it.
   (`Update.jsx`) hold the edit mode; the delay counts from their end.
   Text typed in an editor stays: read-only only hides its Apply.
 
+### The AI assistant's panel
+
+`src/assistant/` (docs/guide/ai-assistant.md), on both pages:
+
+- `Launcher.jsx` in each top bar, beside the read-only switch: nothing
+  at all unless `/api/ai/status` says the account may use it, so a page
+  without the assistant - and the documentation's screenshots - look as
+  before. `Alt+Shift+A` toggles it.
+- `Panel.jsx` comes in its own chunk at the first opening, through a
+  portal on `document.body`; `body.ai-pushed` (≥ 1200 px wide) pads the
+  page by `--ai-width`, below it the panel covers the page.
+- Its requests are absolute (`api.js`, `/api/ai/...`), never
+  `apiURL()`/`useSSE`: on a node page those go to `/nodes/<id>/api`.
+- State: open/closed in sessionStorage (each tab), the conversation
+  shown, the width and the accepted notice in localStorage, followed
+  through `storage` events (`state.js`); a tab follows a run's events
+  only while its panel is open and visible.
+- Answers go through `markdown.js` (blocks, no HTML) and `Markdown.jsx`:
+  a link only to janus.sw-servers.net or docs.haproxy.org - never a
+  same-origin one, whatever the model wrote.
+- Asking is not a change: the panel works in read-only mode. The admin
+  page (`Admin.jsx`, `#/assistant`) saves through `UnsavedBar`, hidden
+  while read-only.
+
 ### Interaction rules
 
 - **Read-only first**: a new action that changes something is gated by
