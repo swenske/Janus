@@ -9,8 +9,13 @@ import (
 	"sync"
 	"testing"
 
+	"net"
+
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
@@ -144,6 +149,38 @@ func TestProposeHAProxyConfig(t *testing.T) {
 	// No proposer: no proposal.
 	if _, err := tool.Run(context.Background(), d.env, in("    bind :8405\n", "    bind :8408\n")); err == nil {
 		t.Fatal("proposed without a proposer")
+	}
+}
+
+// A cluster that manages haproxy.cfg: refused before the user sees it.
+type memberNode struct {
+	pb.UnimplementedClusterServiceServer
+}
+
+func (memberNode) ClusterGet(context.Context, *emptypb.Empty) (*pb.ClusterInfo, error) {
+	return &pb.ClusterInfo{Member: true, Name: "edge", Managed: []string{"haproxy", "files"}}, nil
+}
+
+func TestProposeRefusedOnAClusterMember(t *testing.T) {
+	l := bufconn.Listen(1 << 20)
+	s := grpc.NewServer()
+	pb.RegisterHAProxyServiceServer(s, &applyNode{cfg: realConfig})
+	pb.RegisterClusterServiceServer(s, memberNode{})
+	go func() { _ = s.Serve(l) }()
+	t.Cleanup(s.Stop)
+	cc, err := grpc.NewClient("passthrough:///n-member",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return l.DialContext(ctx) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cc.Close() })
+	nodeproxy.SetConnForTests("n-member", cc)
+	d := &decider{env: env{node: &store.Node{ID: "n-member", Name: "edge-1"}, user: nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleOperator}}}}, board: &proposals.Board{}, approve: true}
+	tool, _ := Get("propose_haproxy_config")
+	_, err = tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-1","reason":"x","edits":[{"old":"    bind :8404\n","new":"    bind :8405\n"}]}`))
+	if err == nil || !strings.Contains(err.Error(), "cluster edge") || len(d.seen) != 0 {
+		t.Fatalf("a cluster's haproxy.cfg proposed: %v", err)
 	}
 }
 

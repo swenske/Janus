@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/redact"
@@ -22,6 +25,7 @@ import (
 // (cmd/janusctl/effects.go) - no reboot, upgrade, trust, state or
 // cluster call is ever proposed.
 var ProposeRPCs = []string{
+	pb.ClusterService_ClusterGet_FullMethodName,
 	pb.HAProxyService_GetConfig_FullMethodName,
 	pb.HAProxyService_ValidateConfig_FullMethodName,
 	pb.HAProxyService_ApplyConfig_FullMethodName,
@@ -65,7 +69,7 @@ func init() {
 			"Each edit replaces `old` - an exact quote of haproxy_config's text without its line numbers, unique in the file - with `new`. " +
 			"Read haproxy_config first. Lines with [redacted]/<redacted> hold secrets: they can't be changed, nor can a new secret be written. " +
 			"The node checks it (haproxy -c) before the user sees it; applied only if haproxy.cfg hasn't changed since, with a seamless reload.",
-		Effect: Action, RPCs: []string{pb.HAProxyService_GetConfig_FullMethodName, pb.HAProxyService_ValidateConfig_FullMethodName, pb.HAProxyService_ApplyConfig_FullMethodName},
+		Effect: Action, RPCs: []string{pb.ClusterService_ClusterGet_FullMethodName, pb.HAProxyService_GetConfig_FullMethodName, pb.HAProxyService_ValidateConfig_FullMethodName, pb.HAProxyService_ApplyConfig_FullMethodName},
 		Schema: schema(nodeProp+`,"edits":{"type":"array","minItems":1,"maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["old","new"],`+
 			`"properties":{"old":{"type":"string"},"new":{"type":"string"}}}},`+reasonProp, "node", "edits", "reason"),
 		run: func(ctx context.Context, env Env, in json.RawMessage) (string, error) {
@@ -85,11 +89,27 @@ func init() {
 			if err != nil {
 				return "", err
 			}
+			// A cluster that manages haproxy.cfg locks it: the node would
+			// refuse it from anyone but the cluster's own calls.
+			var info *pb.ClusterInfo
+			sctx, cancel := nodeStep(ctx)
+			err = doNode(sctx, n, u, pb.ClusterService_ClusterGet_FullMethodName, func(ctx context.Context, cc *grpc.ClientConn) error {
+				var err error
+				info, err = clu(cc).ClusterGet(ctx, empty)
+				return err
+			})
+			cancel()
+			if err != nil && status.Code(err) != codes.Unimplemented {
+				return "", err
+			}
+			if info.GetMember() && slices.Contains(info.GetManaged(), "haproxy") {
+				return "", fmt.Errorf("%s belongs to cluster %s, which manages its haproxy.cfg: say what to change in the cluster's version (Clusters page) instead", n.Name, info.GetName())
+			}
 			// The real file, read as the user: one who may change it gets
 			// it whole.
 			var real []byte
 			var base string
-			sctx, cancel := nodeStep(ctx)
+			sctx, cancel = nodeStep(ctx)
 			err = doNode(sctx, n, u, pb.HAProxyService_GetConfig_FullMethodName, func(ctx context.Context, cc *grpc.ClientConn) error {
 				r, err := hap(cc).GetConfig(ctx, empty)
 				if r.GetRedacted() {
