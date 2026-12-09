@@ -115,7 +115,11 @@ func Get(name string) (*Tool, bool) {
 }
 
 // Run runs a tool: its input decoded strictly, at most Timeout, its
-// output cut at MaxOutput. An error is meant for the model.
+// output cut at MaxOutput. An error is meant for the model. The output
+// is the node's text as it is - logs, captured requests, events may
+// hold a token or a cookie: the caller passes it through its
+// conversation's redact.Scrubber (and Pseudonymizer) before any
+// provider sees it.
 func (t *Tool) Run(ctx context.Context, env Env, in json.RawMessage) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
