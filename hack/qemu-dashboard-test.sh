@@ -1020,6 +1020,73 @@ if grep -q "$PAIR_CODE" "$WORKDIR/paired-janusd.log" "$WORKDIR/dashboardd-restar
   echo "Dashboard test FAILED: the pairing code is in a log" >&2; exit 1
 fi
 grep -q "node added by its pairing code: paired-node" "$WORKDIR/dashboardd-restart.log" || { echo "Dashboard test FAILED: the Controller didn't log the node it paired" >&2; exit 1; }
+# The AI assistant's proposals on a real node (dashboard/backend
+# ai_mcp.go, internal/ai/tools/propose_*.go), through MCP - no connector
+# needed: a kernel parameter applied on trial once approved on the page,
+# confirmed there over a fresh connection, a second one undone; a
+# connectivity test run once approved.
+curl -sk -b "$COOKIE_JAR" "$API/api/ai/settings" >"$WORKDIR/ai-settings.json"
+python3 - "$WORKDIR/ai-settings.json" <<'PY'
+import json, sys
+p = sys.argv[1]; s = json.load(open(p))
+s["mcp"] = True; s["policy"]["proposals"] = True
+s.pop("locked", None); s.pop("has_key", None)
+json.dump(s, open(p, "w"))
+PY
+code="$(curl -sk -b "$COOKIE_JAR" -o "$WORKDIR/ai-put.txt" -w '%{http_code}' -X PUT -H 'Content-Type: application/json' --data-binary @"$WORKDIR/ai-settings.json" "$API/api/ai/settings")"
+[ "$code" = 200 ] || { echo "Dashboard test FAILED: turning MCP and proposals on -> $code: $(cat "$WORKDIR/ai-put.txt")" >&2; exit 1; }
+AI_TOKEN="$(curl -sk -b "$COOKIE_JAR" -H 'Content-Type: application/json' -d '{"name":"ai-test","mcp":true}' "$API/api/tokens" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+mcp_tool() { # mcp_tool NAME ARGUMENTS-JSON: the tool's text, "ERROR: ..." when it refused
+  curl -sk -H "Authorization: Bearer $AI_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" "$API/api/mcp" |
+    python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; t=r["content"][0]["text"]; print(("ERROR: " if r.get("isError") else "") + t)'
+}
+ai_decide() { # ai_decide ID VERB: the proposal as the page gets it
+  curl -sk -b "$COOKIE_JAR" -w '\n%{http_code}' -X POST "$API/api/ai/proposals/$1/$2"
+}
+paired_sysctl() { curl -sk -b "$COOKIE_JAR" "$API/nodes/$PAIRED_ID/api/system/sysctl"; }
+propose_fin_timeout() { # propose_fin_timeout VALUE: the proposal's ID
+  local out
+  out="$(mcp_tool propose_sysctl "{\"node\":\"paired-node\",\"changes\":[{\"name\":\"net.ipv4.tcp_fin_timeout\",\"value\":\"$1\"}],\"reason\":\"the test's\"}")"
+  grep -oE 'Proposed as p[0-9a-f]+' <<<"$out" | cut -d' ' -f3 | grep . || { echo "Dashboard test FAILED: propose_sysctl over MCP: $out" >&2; exit 1; }
+}
+AI_P1="$(propose_fin_timeout 45)"
+curl -sk -b "$COOKIE_JAR" "$API/api/ai/proposals" | python3 -c 'import json,sys; l=json.load(sys.stdin); assert any(p["id"] == sys.argv[1] and p["state"] == "pending" and p["kind"] == "sysctl" and "- net.ipv4.tcp_fin_timeout = 30" in p["change"] for p in l), l' "$AI_P1" 2>/dev/null \
+  || { echo "Dashboard test FAILED: the MCP proposal isn't waiting on the page: $(curl -sk -b "$COOKIE_JAR" "$API/api/ai/proposals")" >&2; exit 1; }
+paired_sysctl | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["trial"] is None and any(p["name"] == "net.ipv4.tcp_fin_timeout" and p["value"] == "30" for p in d["parameters"])' 2>/dev/null \
+  || { echo "Dashboard test FAILED: something changed before the approval: $(paired_sysctl)" >&2; exit 1; }
+out="$(ai_decide "$AI_P1" approve)"; code="${out##*$'\n'}"; body="${out%$'\n'*}"
+[ "$code" = 200 ] && python3 -c 'import json,sys; p=json.loads(sys.argv[1]); assert p["state"] == "applied" and p["trial"]["revert_at"] and not p["trial"].get("settled") and "on trial on paired-node" in p["result"]' "$body" 2>/dev/null \
+  || { echo "Dashboard test FAILED: approving the sysctl proposal -> $code: $body" >&2; exit 1; }
+paired_sysctl | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["trial"] and any(p["name"] == "net.ipv4.tcp_fin_timeout" and p["value"] == "45" and p["on_trial"] for p in d["parameters"])' 2>/dev/null \
+  || { echo "Dashboard test FAILED: the approved change isn't on trial on the node: $(paired_sysctl)" >&2; exit 1; }
+out="$(ai_decide "$AI_P1" confirm)"; code="${out##*$'\n'}"; body="${out%$'\n'*}"
+[ "$code" = 200 ] && grep -q '"settled":"confirmed"' <<<"$body" || { echo "Dashboard test FAILED: confirming the trial from the page -> $code: $body" >&2; exit 1; }
+[ "$(ai_decide "$AI_P1" undo | tail -1)" = 409 ] || { echo "Dashboard test FAILED: a confirmed trial undone" >&2; exit 1; }
+paired_sysctl | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["trial"] is None and any(p["name"] == "net.ipv4.tcp_fin_timeout" and p["value"] == "45" and p["saved"] for p in d["parameters"])' 2>/dev/null \
+  || { echo "Dashboard test FAILED: the confirmed value isn't saved on the node: $(paired_sysctl)" >&2; exit 1; }
+curl -sk -b "$COOKIE_JAR" "$API/nodes/$PAIRED_ID/api/system/sysctl/history?limit=2" |
+  python3 -c 'import json,sys; e=json.load(sys.stdin)["entries"]; assert e[0]["action"] == "confirm" and e[0]["actor"]["name"] == "admin" and e[1]["action"] == "trial" and e[1]["actor"]["name"] == "admin", e' 2>/dev/null \
+  || { echo "Dashboard test FAILED: the node doesn't name the account who approved and confirmed: $(curl -sk -b "$COOKIE_JAR" "$API/nodes/$PAIRED_ID/api/system/sysctl/history?limit=2")" >&2; exit 1; }
+grep -q 'Then confirmed by the user' <<<"$(mcp_tool proposal_status "{\"id\":\"$AI_P1\"}")" || { echo "Dashboard test FAILED: proposal_status after the confirmation: $(mcp_tool proposal_status "{\"id\":\"$AI_P1\"}")" >&2; exit 1; }
+AI_P2="$(propose_fin_timeout 50)"
+out="$(ai_decide "$AI_P2" approve)"; [ "${out##*$'\n'}" = 200 ] || { echo "Dashboard test FAILED: approving the second sysctl proposal: $out" >&2; exit 1; }
+out="$(ai_decide "$AI_P2" undo)"; code="${out##*$'\n'}"; body="${out%$'\n'*}"
+[ "$code" = 200 ] && grep -q '"settled":"undone"' <<<"$body" || { echo "Dashboard test FAILED: undoing the trial from the page -> $code: $body" >&2; exit 1; }
+paired_sysctl | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["trial"] is None and any(p["name"] == "net.ipv4.tcp_fin_timeout" and p["value"] == "45" for p in d["parameters"])' 2>/dev/null \
+  || { echo "Dashboard test FAILED: the undone trial left the node changed: $(paired_sysctl)" >&2; exit 1; }
+# A connectivity test from the node, once approved: a TCP connection to
+# the Controller's port, through QEMU's gateway.
+out="$(mcp_tool propose_probe "{\"node\":\"paired-node\",\"kind\":\"tcp\",\"target\":\"10.0.2.2:${DASHBOARD_ADDR_PORT}\",\"reason\":\"the test's\"}")"
+AI_P3="$(grep -oE 'Proposed as p[0-9a-f]+' <<<"$out" | cut -d' ' -f3)"
+[ -n "$AI_P3" ] || { echo "Dashboard test FAILED: propose_probe over MCP: $out" >&2; exit 1; }
+out="$(ai_decide "$AI_P3" approve)"; code="${out##*$'\n'}"; body="${out%$'\n'*}"
+[ "$code" = 200 ] && python3 -c 'import json,sys; p=json.loads(sys.argv[1]); assert p["state"] == "applied" and "connect ok" in p["result"] and "-> 10.0.2.2:" in p["result"], p' "$body" 2>/dev/null \
+  || { echo "Dashboard test FAILED: the approved probe -> $code: $body" >&2; exit 1; }
+for path in "/api/ai/proposals/$AI_P1/approve" "/api/ai/proposals/$AI_P1/confirm" "/api/ai/proposals/$AI_P2/undo" "/api/ai/proposals/$AI_P3/approve"; do
+  grep -q "\"$path\"" "$WORKDIR/data/audit.jsonl" || { echo "Dashboard test FAILED: $path isn't in the audit" >&2; exit 1; }
+done
+echo "AI proposals OK: over MCP, a kernel parameter applied on trial on a real node once approved on the page, confirmed there over a fresh connection - the node names the account -, another undone; a connectivity test run once approved; each decision audited"
 del_paired="$(curl -sk -b "$COOKIE_JAR" -o /dev/null -w '%{http_code}' -X DELETE "$API/api/nodes/$PAIRED_ID")"
 [ "$del_paired" = 204 ] || { echo "Dashboard test FAILED: removing the paired node: $del_paired" >&2; exit 1; }
 denials="$(grep -a 'avc:.*denied' "$WORKDIR/paired.log" || true)"

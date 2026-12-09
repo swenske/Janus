@@ -128,6 +128,8 @@ or an admin can end a turn with a proposal - a card in the panel:
 | --- | --- |
 | A change to a node's haproxy.cfg | The lines to change, as a diff (secrets masked). The node checks it with `haproxy -c` before you see it - what HAProxy refuses goes back to the assistant to fix. |
 | A backend server's state | Ready, drain or maintenance at runtime - until HAProxy's next reload. |
+| Kernel parameters (admins) | The values before and after, checked by the node against each parameter's bounds. Applied **on trial**: see below. |
+| A connectivity test from a node | DNS, TCP, TLS, HTTP, ping or traceroute, as *Tools › Connectivity test* runs it: it sends traffic from the node, so it waits for your approval too. It changes nothing; its result goes to the assistant. |
 
 - **Approve and apply** applies it **as you**, with the rights you have
   then: the Controller checks again that you see the node and may
@@ -141,6 +143,15 @@ or an admin can end a turn with a proposal - a card in the panel:
   node is compared just before.
 - The buttons show in edit mode only (the top bar's switch). A proposal
   waits 10 minutes, then lapses; *Stop* ends it too.
+- **Kernel parameters go on trial**, as on *System › Sysctl*: once
+  approved, the card says until when, with *Confirm* and *Undo now*.
+  Unconfirmed after 10 minutes, the node puts the previous values back
+  by itself - the assistant can't confirm. HAProxy reloads, without
+  dropping connections, when a parameter it reads at its listeners'
+  opening changes. Nothing is proposed while another trial runs on the
+  node, and *Confirm* refuses a trial someone else's change joined
+  since: that one is confirmed on *System › Sysctl*. The parameters
+  auto-scaling makes follow a machine's memory are left to it.
 - The assistant gets the outcome - applied, the node's refusal,
   rejected, lapsed - and checks what it changed.
 - It never writes a secret (a password, a credential header) nor
@@ -148,8 +159,8 @@ or an admin can end a turn with a proposal - a card in the panel:
   proposes a reboot, an update, a change of trust, or a change to a
   cluster member's managed domains - those go through their own pages.
 - Each decision is in the audit, with the node; the change itself in
-  the node's history (HAProxy › Configuration › History), under your
-  name.
+  the node's history (HAProxy › Configuration › History, System ›
+  Sysctl › History), under your name.
 
 A pseudonymized conversation can't propose a value it only knows by
 an alias it was never given: what it writes is put back to the real
