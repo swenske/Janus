@@ -387,8 +387,9 @@ function Notice({ status, onAccept }) {
         </li>
         {status.proposals ? (
           <li>
-            The assistant reads, and may propose changes - a haproxy.cfg change, a server's state: each is applied only if you approve it,
-            as you, once. It can be wrong: read what it proposes before you approve it.
+            The assistant reads, and may propose changes - a haproxy.cfg change, a server's state, kernel parameters on trial - and
+            connectivity tests from a node: each is applied or run only if you approve it, as you, once. It can be wrong: read what it
+            proposes before you approve it.
           </li>
         ) : (
           <li>The assistant reads; it changes nothing. It can be wrong: check what it says before you act on it.</li>

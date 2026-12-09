@@ -1,9 +1,9 @@
-import { Check, ClipboardCheck, X } from 'lucide-react'
-import { useState } from 'react'
+import { Check, ClipboardCheck, Undo2, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useEditing } from '../shared/editing.js'
-import { aiPost } from './api.js'
+import { aiFetch, aiPost } from './api.js'
 import './assistant.css'
-import { diffClass, newer, STATE_LABEL, STATE_TONE } from './proposal.js'
+import { diffClass, newer, STATE_LABEL, STATE_TONE, trialState } from './proposal.js'
 
 // ProposalCard is a change the assistant proposes: what, why, how it's
 // applied and undone - approved or rejected here, by the person who
@@ -15,6 +15,26 @@ export default function ProposalCard({ p: given, onDecided }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const p = newer(given, local)
+  const [now, setNow] = useState(() => Date.now())
+  const trial = trialState(p, now)
+
+  // A trial's card asks where it is (the conversation's copy may be
+  // older), and turns into "over" at its time.
+  const waiting = trial === 'waiting'
+  useEffect(() => {
+    if (!waiting) return undefined
+    let live = true
+    aiFetch(`/api/ai/proposals/${p.id}`).then(
+      (q) => live && setLocal((l) => newer(l, q)),
+      () => {},
+    )
+    const ms = Date.parse(p.trial.revert_at) - Date.now()
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, ms) + 500)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [waiting, p.id, p.trial?.revert_at])
 
   const decide = (verb) => {
     setBusy(true)
@@ -30,6 +50,7 @@ export default function ProposalCard({ p: given, onDecided }) {
       .finally(() => setBusy(false))
   }
   const pending = p.state === 'pending'
+  const until = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return (
     <div className={`ai-proposal ${p.state}`}>
       <div className="ai-proposal-head">
@@ -59,7 +80,38 @@ export default function ProposalCard({ p: given, onDecided }) {
           ))}
         </ul>
       )}
-      {p.result && !pending && <p className={`small ${p.state === 'failed' ? 'ai-bad' : 'muted'}`}>{p.result}</p>}
+      {p.result &&
+        !pending &&
+        (p.result.includes('\n') ? (
+          <pre className="ai-result small">{p.result}</pre>
+        ) : (
+          <p className={`small ${p.state === 'failed' ? 'ai-bad' : 'muted'}`}>{p.result}</p>
+        ))}
+      {trial === 'waiting' && (
+        <div className="ai-trial">
+          <p className="small">
+            <strong>On trial until {until(p.trial.revert_at)}</strong> - it stays only if you confirm it; otherwise {p.node_name} puts the previous values back by itself.
+          </p>
+          {editing ? (
+            <div className="row ai-proposal-actions">
+              <button className="primary" disabled={busy} onClick={() => decide('confirm')}>
+                <Check size={14} /> Confirm
+              </button>
+              <button disabled={busy} onClick={() => decide('undo')}>
+                <Undo2 size={14} /> Undo now
+              </button>
+            </div>
+          ) : (
+            <p className="muted small">Turn editing on (top bar) to confirm or undo it.</p>
+          )}
+        </div>
+      )}
+      {trial === 'over' && <p className="muted small">The trial ended at {until(p.trial.revert_at)}: unless it was confirmed elsewhere (System › Sysctl), {p.node_name} put the previous values back.</p>}
+      {(trial === 'confirmed' || trial === 'undone') && (
+        <p className="small muted">
+          {trial === 'confirmed' ? 'Confirmed' : 'Undone'}: {p.trial.result}
+        </p>
+      )}
       {error && <p className="small ai-bad">{error}</p>}
       {pending &&
         (editing ? (
