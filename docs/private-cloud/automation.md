@@ -47,7 +47,7 @@ What it gives a pipeline:
 ## The Controller's API
 
 Everything the Controller's pages do is an HTTP API, behind an API
-token for a program: the **API tokens** tab, sent as `Authorization:
+token for a program: the **Tokens** tab, sent as `Authorization:
 Bearer`. A token acts as its account, with its role or a lower one, and
 can be narrowed to some nodes' labels and domains.
 

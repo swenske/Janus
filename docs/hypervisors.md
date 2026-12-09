@@ -949,7 +949,7 @@ as one.
 ## The API
 
 Behind the Controller's login, like the rest of its API, or an API token
-(`Authorization: Bearer`, the **API tokens** tab) for a program. Reads
+(`Authorization: Bearer`, the **Tokens** tab) for a program. Reads
 need a reader, power and console an operator, the rest an admin. The shape is
 the one a Terraform provider needs, for the planned one:
 - `POST` answers `202` with the resource, whose `phase` is then polled;

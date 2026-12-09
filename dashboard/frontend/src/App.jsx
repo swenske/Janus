@@ -1469,16 +1469,16 @@ function MainApp() {
             { id: 'nodes', label: `Nodes${nodes ? ` (${nodes.length})` : ''}`, icon: Server },
             ...(can('reader') ? [{ id: 'clusters', label: 'Clusters', icon: Network }] : []),
             ...(can('reader') ? [{ id: 'hypervisors', label: `Hypervisors${hypervisors.length ? ` (${hypervisors.length})` : ''}`, icon: Boxes }] : []),
-            { id: 'tokens', label: 'API tokens', icon: KeyRound },
+            { id: 'tokens', label: 'Tokens', title: 'API tokens', icon: KeyRound },
             { id: 'settings', label: 'Settings', icon: Settings },
             ...(can('admin')
               ? [
                   { id: 'accounts', label: 'Accounts', icon: Users },
                   { id: 'audit', label: 'Audit', icon: ScrollText },
-                  { id: 'log-forwarding', label: 'Log forwarding', icon: Send },
+                  { id: 'log-forwarding', label: 'Logs', title: 'Log forwarding', icon: Send },
                   { id: 'letsencrypt', label: 'Let’s Encrypt', icon: LockKeyhole },
                   { id: 'consul', label: 'Consul', icon: Waypoints },
-                  { id: 'assistant', label: 'AI assistant', icon: Sparkles },
+                  { id: 'assistant', label: 'AI', title: 'AI assistant', icon: Sparkles },
                   { id: 'backups', label: 'Backups', icon: Archive },
                 ]
               : []),

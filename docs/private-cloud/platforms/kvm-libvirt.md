@@ -69,7 +69,7 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 
 ## 3. Terraform's access
 
-An **API token** of an admin's account (the **API tokens** tab), and
+An **API token** of an admin's account (the **Tokens** tab), and
 the provider binary from the release that matches your Controller
 ([setting it up](../../terraform.md#setting-it-up)), then:
 

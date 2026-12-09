@@ -69,7 +69,14 @@ export function Tabs({ tabs, active, onChange }) {
   return (
     <div className="tabs" role="tablist">
       {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={active === t.id} className={active === t.id ? 'tab active' : 'tab'} onClick={() => onChange(t.id)}>
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={active === t.id}
+          className={active === t.id ? 'tab active' : 'tab'}
+          title={t.title}
+          onClick={() => onChange(t.id)}
+        >
           {t.icon && <t.icon size={15} />}
           {t.label}
         </button>

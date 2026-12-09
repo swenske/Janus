@@ -429,7 +429,7 @@ profile picks.
 
 ## From the Controller
 
-The Controller's **Log forwarding** page (admins) sets two things:
+The Controller's **Logs** tab (*Log forwarding*, admins) sets two things:
 
 - **The Controller's own logs**: its log and its audit - every change
   made through it, every sign-in - to its own targets, its audit from

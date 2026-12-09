@@ -49,7 +49,7 @@ method `AI`.
 
 ## Turning it on
 
-*AI assistant* (admins): add a connector, test it, choose who may ask,
+the *AI* tab (admins): add a connector, test it, choose who may ask,
 then save. Turning it on asks you to confirm what leaves and where.
 
 | Provider | What to give |
@@ -173,9 +173,9 @@ client of the Model Context Protocol - with the client's own model: a
 Claude Pro or Max subscription works this way, with no connector and no
 API key on the Controller.
 
-1. An admin turns on *Serve its tools to MCP clients* (*AI assistant*).
+1. An admin turns on *Serve its tools to MCP clients* (the *AI* tab).
    The policy's minimum role, aliases and proposals apply.
-2. The user makes an API token *For MCP clients* (*API tokens*). It
+2. The user makes an API token *For MCP clients* (the *Tokens* tab). It
    works on the Controller's `/api/mcp` only, and no other token - nor a
    session - works there: a Terraform token never becomes an AI
    client's.

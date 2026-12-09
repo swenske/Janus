@@ -718,14 +718,14 @@ the Controller](../docs/guide/controller-standby.md)).
 
 ### API tokens and Terraform
 
-A program uses the Controller's API with an API token (the **API tokens**
+A program uses the Controller's API with an API token (the **Tokens**
 tab: shown once, revocable) sent as `Authorization: Bearer`. A token is
 its account's, with the account's role or a lower one: demoted with the
 account, stopped with it. Tokens manage neither accounts nor tokens. The
 Janus Terraform provider is one: it creates, changes and destroys the
 Controller's nodes as code ([docs/terraform.md](../docs/terraform.md)).
 
-![The API tokens tab: a new token's name, role, validity and scope, then two tokens - ci-haproxy, an operator narrowed to team=web and HAProxy, and terraform](../docs/assets/screenshots/controller-tokens-light.webp)
+![The Tokens tab: a new token's name, role, validity and scope, then two tokens - ci-haproxy, an operator narrowed to team=web and HAProxy, and terraform](../docs/assets/screenshots/controller-tokens-light.webp)
 
 ## Updating the Controller
 

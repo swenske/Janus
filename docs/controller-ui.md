@@ -148,7 +148,7 @@ row, then two of three, then three of two (`.overview-six`); without
 
 ## The main page
 
-Five tabs (hash routes `#/`, `#/clusters`, `#/hypervisors`, `#/tokens`, `#/settings`), and six more for an admin (`#/accounts`, `#/audit`, `#/log-forwarding`, `#/letsencrypt`, `#/consul`, `#/backups`).
+Five tabs (hash routes `#/`, `#/clusters`, `#/hypervisors`, `#/tokens`, `#/settings`), and seven more for an admin (`#/accounts`, `#/audit`, `#/log-forwarding`, `#/letsencrypt`, `#/consul`, `#/assistant`, `#/backups`). They fit one row at 1280 px: a long name gets a short label and the whole name as the tab's `title` (*Tokens* = API tokens, *Logs* = Log forwarding, *AI* = AI assistant) - its page's heading keeps the whole name. A new tab keeps that row: shorten a label, or the last one wraps alone.
 
 **Nodes**: until the fleet is set up, **Secure your fleet**
 (`Fleet.jsx`: create it, store the recovery kit and its passphrase,
@@ -319,7 +319,7 @@ A locked machine shows neither Edit nor Destroy. Its node's page shows a
 banner (`/api/node`'s `locked_by`), and refuses network changes and
 updates with 423.
 
-**API tokens** (`Tokens.jsx`): create one (name, role up to the
+**API tokens** (the *Tokens* tab, `Tokens.jsx`): create one (name, role up to the
 account's, validity) - shown once, with a copy button - see each one's
 last use, revoke. Each account sees its own, an admin everyone's (an
 **Account** column). Sessions only, never a token.
@@ -1146,7 +1146,7 @@ for every chart (`scheduler.js`).
 - **Streams** (logs, events, dmesg) are Server-Sent Events via `useSSE` /
   `LogViewer`. A node-side error arrives as a `failure` event - never
   `error`, which `EventSource` uses for its own connection problems.
-- **Log forwarding** (the Controller's tab, admins; a node's Logs ›
+- **Log forwarding** (the Controller's *Logs* tab, admins; a node's Logs ›
   Forwarding): both edit targets with `src/shared/LogTargets.jsx` (the
   model in `src/shared/logTargets.js`: sources, defaults, `cleanTarget`
   - an empty secret field keeps the saved secret, the server merges it).
