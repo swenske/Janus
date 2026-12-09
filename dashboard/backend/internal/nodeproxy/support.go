@@ -34,7 +34,7 @@ func registerSupportRoutes(mux *http.ServeMux, node *store.Node) {
 		u := userOf(r.Context())
 		col := &support.Collector{
 			Conn: conn, Node: node.Name, Role: strings.Join(u.Roles(), ","), By: "Janus Controller " + ControllerVersion + " for " + u.Name,
-			Allowed: func(method string) bool { return u.allows("/janus.v1alpha1." + method) },
+			Allowed: func(method string) bool { return u.Allows("/janus.v1alpha1." + method) },
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), supportTimeout)
 		defer cancel()

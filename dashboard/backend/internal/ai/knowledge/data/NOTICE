@@ -1,0 +1,10 @@
+haproxy-<branch>.json.gz hold HAProxy's doc/configuration.txt and
+doc/management.txt cut into sections, unchanged otherwise: copyright
+Willy Tarreau and HAProxy's contributors, distributed under the terms of
+HAProxy's license (HAPROXY-LICENSE.txt, the GNU General Public License
+version 2 for this documentation). Their source is the release tarball
+each file names (version and sha256 in its first line):
+https://www.haproxy.org/download/<branch>/src/haproxy-<version>.tar.gz
+
+Made by `make ai-knowledge`
+(dashboard/backend/internal/ai/knowledge/generate).

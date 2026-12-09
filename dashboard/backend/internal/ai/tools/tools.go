@@ -1,0 +1,211 @@
+// Package tools is what the AI assistant may call: each tool's name,
+// description, strict input schema, the fixed list of RPCs it makes and
+// its declared effect. The list is the same for every user and turn (a
+// provider caches it with the prompt): a tool a user may not use on a
+// node answers "refused for you on this node" (ai/nodecall).
+//
+// Reads only here. Left out on purpose: packet capture, file reads and
+// copies, the diagnostic bundle, map contents, the VRRP/BGP/Consul/ACME
+// configurations (they hold passwords and keys) and Probe - a read in
+// rbac, but it sends traffic from the node: an action here.
+package tools
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/nodecall"
+	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
+	"github.com/swenske/Janus/dashboard/backend/internal/store"
+)
+
+// Effect is what a tool does. Declared, never derived from rbac.
+type Effect string
+
+const (
+	// Read: reads the fleet, a node or the docs.
+	Read Effect = "read"
+	// Action: proposes a change a person approves (ai/proposals).
+	Action Effect = "action"
+)
+
+// Tool is one tool.
+type Tool struct {
+	Name        string
+	Description string
+	// Schema is the input's JSON schema: an object, additionalProperties
+	// false.
+	Schema json.RawMessage
+	// RPCs are every RPC it may make ("/janus.v1alpha1.Service/Method").
+	RPCs   []string
+	Effect Effect
+	run    func(ctx context.Context, env Env, in json.RawMessage) (string, error)
+}
+
+// NodeInfo is a node the user sees, as the fleet tool lists it.
+type NodeInfo struct {
+	ID      string            `json:"id"`
+	Name    string            `json:"name"`
+	Labels  map[string]string `json:"labels,omitempty"`
+	InFleet bool              `json:"trusts_fleet"`
+	Machine bool              `json:"controller_machine,omitempty"`
+}
+
+// Env is the user's view of the fleet, given by dashboardd per turn.
+type Env interface {
+	// Nodes are the nodes the user sees.
+	Nodes() []NodeInfo
+	// Node is a node the user sees, by name or ID, and whom its calls
+	// go as (dashboardd's nodeUserFor, for a read).
+	Node(nameOrID string) (*store.Node, nodeproxy.User, error)
+	// Docs is the documentation index.
+	Docs() *knowledge.Index
+}
+
+// Limits.
+const (
+	// MaxOutput is a tool result's size, in characters: past it the
+	// result says how much was cut and how to narrow the call.
+	MaxOutput = 30000
+	// Timeout is a tool call's.
+	Timeout = 60 * time.Second
+)
+
+// ErrInput: the model's input doesn't fit the tool's schema - told to
+// the model, which may retry.
+var ErrInput = errors.New("invalid input")
+
+var registry = map[string]*Tool{}
+
+func register(t *Tool) {
+	if _, dup := registry[t.Name]; dup {
+		panic("tools: two tools named " + t.Name)
+	}
+	if !json.Valid(t.Schema) {
+		panic("tools: " + t.Name + ": schema isn't JSON")
+	}
+	registry[t.Name] = t
+}
+
+// All are every tool, sorted by name.
+func All() []*Tool {
+	out := make([]*Tool, 0, len(registry))
+	for _, t := range registry {
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// Get is a tool by name.
+func Get(name string) (*Tool, bool) {
+	t, ok := registry[name]
+	return t, ok
+}
+
+// Run runs a tool: its input decoded strictly, at most Timeout, its
+// output cut at MaxOutput. An error is meant for the model. The output
+// is the node's text as it is - logs, captured requests, events may
+// hold a token or a cookie: the caller passes it through its
+// conversation's redact.Scrubber (and Pseudonymizer) before any
+// provider sees it.
+func (t *Tool) Run(ctx context.Context, env Env, in json.RawMessage) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	defer cancel()
+	out, err := t.run(ctx, env, in)
+	if err != nil {
+		return "", err
+	}
+	return Cap(out, MaxOutput), nil
+}
+
+// Cap cuts s at n characters, saying so.
+func Cap(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + fmt.Sprintf("\n[cut: %d more characters - narrow the call (a filter, a limit, a smaller section)]", len(r)-n)
+}
+
+// decode reads in into v strictly: no unknown field, no trailing data.
+func decode(in json.RawMessage, v any) error {
+	if len(bytes.TrimSpace(in)) == 0 {
+		in = json.RawMessage("{}")
+	}
+	dec := json.NewDecoder(bytes.NewReader(in))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("%w: %v", ErrInput, err)
+	}
+	if dec.More() {
+		return fmt.Errorf("%w: trailing data", ErrInput)
+	}
+	return nil
+}
+
+// schema is an object schema: props are "name": {schema} pairs, required
+// the names that must be given.
+func schema(props string, required ...string) json.RawMessage {
+	req, _ := json.Marshal(required)
+	if required == nil {
+		req = []byte("[]")
+	}
+	return json.RawMessage(`{"type":"object","properties":{` + props + `},"required":` + string(req) + `,"additionalProperties":false}`)
+}
+
+const nodeProp = `"node":{"type":"string","description":"The node's name or ID, as fleet_nodes lists it."}`
+
+// call makes one RPC on a node for the user through nodecall, and turns
+// the answer into compact JSON with stable key order.
+func call(ctx context.Context, env Env, node, method string, fn func(context.Context, *grpc.ClientConn) (proto.Message, error)) (string, error) {
+	n, u, err := env.Node(node)
+	if err != nil {
+		return "", err
+	}
+	var msg proto.Message
+	err = doNode(ctx, n, u, method, func(ctx context.Context, cc *grpc.ClientConn) error {
+		var err error
+		msg, err = fn(ctx, cc)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return stableJSON(msg)
+}
+
+// stableJSON is msg as compact JSON, keys sorted (protojson's own
+// output varies its spacing on purpose).
+func stableJSON(msg proto.Message) (string, error) {
+	b, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(msg)
+	if err != nil {
+		return "", err
+	}
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		return "", err
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+func nodecallDo(ctx context.Context, n *store.Node, u nodeproxy.User, method string, fn func(context.Context, *grpc.ClientConn) error) error {
+	return nodecall.Do(ctx, n, u, method, fn)
+}

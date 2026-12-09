@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/auth"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
+	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
 
 // handleNodePage serves /nodes/<id>/...: a node's page and its API
@@ -41,24 +43,36 @@ func (a *app) handleNodePage(w http.ResponseWriter, r *http.Request) {
 	}
 	a.gate(anyone, anyone, func(w http.ResponseWriter, r *http.Request) {
 		p, _ := principalOf(r)
-		l := a.nodeLabels(n) // its hypervisor's too
-		if !p.sees(l) {
-			writeError(w, http.StatusForbidden, p.User+" reaches no permission on this node")
-			return
-		}
-		if !safeMethod(r.Method) && !p.mayOn(l, auth.Operator, "") {
-			writeError(w, http.StatusForbidden, "changing this node needs the operator role on it: "+p.User+" may only read")
-			return
-		}
-		if !n.TrustsFleet() && p.Role != auth.Admin {
-			writeError(w, http.StatusForbidden, "this node doesn't trust the fleet yet - the Controller reaches it as admin: only an admin opens its page until it's updated")
+		u, err := a.nodeUserFor(p, n, !safeMethod(r.Method))
+		if err != nil {
+			writeError(w, http.StatusForbidden, err.Error())
 			return
 		}
 		// Each call it relays goes with the permission that allows it, or
 		// is refused (nodeproxy.User) - and the node checks it again.
-		ctx := nodeproxy.WithUser(r.Context(), p.nodeUser(l))
+		ctx := nodeproxy.WithUser(r.Context(), u)
 		page.ServeHTTP(w, r.WithContext(ctx))
 	})(w, r)
+}
+
+// nodeUserFor is whom p's calls to node n go as - the node page's rule,
+// shared with the AI assistant: p must reach a permission on n (its
+// role, or a grant whose labels n has - its hypervisor's too), a change
+// needs the operator role on it, and a node that doesn't trust the
+// fleet yet is reached with its service credential, an admin's: only
+// an admin may use it until it's updated.
+func (a *app) nodeUserFor(p principal, n *store.Node, change bool) (nodeproxy.User, error) {
+	l := a.nodeLabels(n)
+	if !p.sees(l) {
+		return nodeproxy.User{}, errors.New(p.User + " reaches no permission on this node")
+	}
+	if change && !p.mayOn(l, auth.Operator, "") {
+		return nodeproxy.User{}, errors.New("changing this node needs the operator role on it: " + p.User + " may only read")
+	}
+	if !n.TrustsFleet() && p.Role != auth.Admin {
+		return nodeproxy.User{}, errors.New("this node doesn't trust the fleet yet - the Controller reaches it as admin: only an admin opens its page until it's updated")
+	}
+	return p.nodeUser(l), nil
 }
 
 // nodePage is node id's page handler, made once.

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/swenske/Janus/internal/pairing"
+	"github.com/swenske/Janus/internal/scrub"
 )
 
 const consoleSample = "janusd: listening on :9505\r\n" +
@@ -128,8 +129,8 @@ func codeSample(t *testing.T) (in, want, code string) {
 		t.Fatal(err)
 	}
 	code = c.String()
-	if len(code) != codeLen {
-		t.Fatalf("a code is %d bytes (%q), the redactor expects %d", len(code), code, codeLen)
+	if len(code) != scrub.CodeLen {
+		t.Fatalf("a code is %d bytes (%q), the redactor expects %d", len(code), code, scrub.CodeLen)
 	}
 	lines := []struct{ in, want string }{
 		{"rescue: code " + code + " on :9506 until 10:30 UTC - janusctl access rescue -endpoint ADDRESS -code CODE DIR\r\n",

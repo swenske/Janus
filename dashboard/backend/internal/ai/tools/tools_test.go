@@ -1,0 +1,226 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"strings"
+	"testing"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/emptypb"
+
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/nodecall"
+	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
+	"github.com/swenske/Janus/dashboard/backend/internal/store"
+	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/pki"
+	"github.com/swenske/Janus/internal/rbac"
+)
+
+// What no tool may call: secrets, raw files, traffic from the node.
+var never = []string{
+	pb.SystemService_PacketCapture_FullMethodName,
+	pb.SystemService_Probe_FullMethodName,
+	pb.SystemService_Read_FullMethodName,
+	pb.SystemService_Copy_FullMethodName,
+	pb.SystemService_List_FullMethodName,
+	pb.SystemService_StateExport_FullMethodName,
+	pb.SystemService_GenerateClientConfiguration_FullMethodName,
+	pb.SystemService_CertificateRequest_FullMethodName,
+	pb.SystemService_LogForwardingGet_FullMethodName,
+	pb.HAProxyService_MapGet_FullMethodName,
+	pb.HAProxyService_FileGet_FullMethodName,
+	pb.HAProxyService_ACMEGetConfig_FullMethodName,
+	pb.NetworkService_VRRPGetConfig_FullMethodName,
+	pb.NetworkService_BGPGetConfig_FullMethodName,
+	pb.NetworkService_ConsulGetConfig_FullMethodName,
+	pb.ClusterService_ClusterExport_FullMethodName,
+}
+
+func TestRegistry(t *testing.T) {
+	all := All()
+	if len(all) < 30 {
+		t.Errorf("%d tools", len(all))
+	}
+	for i, tool := range all {
+		if i > 0 && all[i-1].Name >= tool.Name {
+			t.Errorf("not sorted: %s, %s", all[i-1].Name, tool.Name)
+		}
+		var s struct {
+			Type                 string
+			AdditionalProperties *bool
+			Required             []string
+			Properties           map[string]json.RawMessage
+		}
+		if err := json.Unmarshal(tool.Schema, &s); err != nil || s.Type != "object" || s.AdditionalProperties == nil || *s.AdditionalProperties {
+			t.Errorf("%s: schema %s", tool.Name, tool.Schema)
+		}
+		for _, r := range s.Required {
+			if _, ok := s.Properties[r]; !ok {
+				t.Errorf("%s: requires %s, no such property", tool.Name, r)
+			}
+		}
+		if tool.Effect != Read {
+			t.Errorf("%s: effect %s - only reads so far", tool.Name, tool.Effect)
+		}
+		for _, m := range tool.RPCs {
+			if _, ok := rbac.Required[m]; !ok {
+				t.Errorf("%s: %s isn't an RPC", tool.Name, m)
+			}
+			if tool.Effect == Read && rbac.EffectOf(m) != rbac.EffectRead {
+				t.Errorf("%s: a read calling %s (%s)", tool.Name, m, rbac.EffectOf(m))
+			}
+			for _, n := range never {
+				if m == n {
+					t.Errorf("%s calls %s", tool.Name, m)
+				}
+			}
+		}
+	}
+}
+
+type env struct {
+	node *store.Node
+	user nodeproxy.User
+}
+
+func (e env) Nodes() []NodeInfo { return []NodeInfo{{ID: e.node.ID, Name: e.node.Name}} }
+func (e env) Node(string) (*store.Node, nodeproxy.User, error) {
+	return e.node, e.user, nil
+}
+
+func (env) Docs() *knowledge.Index {
+	x, err := knowledge.Load()
+	if err != nil {
+		panic(err)
+	}
+	return x
+}
+
+type fakeHAProxy struct {
+	pb.UnimplementedHAProxyServiceServer
+	calls int
+}
+
+const realConfig = `global
+    stats socket /run/janus/haproxy-admin.sock mode 600 level admin
+userlist admins
+    user ops password $6$s3cr3tHash$abcdef
+frontend stats
+    bind :8404
+    stats enable
+    stats auth admin:Sup3rS3cret
+    http-request set-header Authorization "Bearer tok-abc123456789"
+`
+
+func (f *fakeHAProxy) GetConfig(context.Context, *emptypb.Empty) (*pb.GetConfigResponse, error) {
+	f.calls++
+	return &pb.GetConfigResponse{Config: []byte(realConfig)}, nil
+}
+
+// fakeNode serves f as node id's connection.
+func fakeNode(t *testing.T, id string, f *fakeHAProxy) {
+	t.Helper()
+	l := bufconn.Listen(1 << 20)
+	s := grpc.NewServer()
+	pb.RegisterHAProxyServiceServer(s, f)
+	go func() { _ = s.Serve(l) }()
+	t.Cleanup(s.Stop)
+	cc, err := grpc.NewClient("passthrough:///"+id,
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return l.DialContext(ctx) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cc.Close() })
+	nodeproxy.SetConnForTests(id, cc)
+}
+
+func TestHAProxyConfigIsAlwaysMasked(t *testing.T) {
+	f := &fakeHAProxy{}
+	fakeNode(t, "n-config", f)
+	admin := nodeproxy.User{Name: "alice", Perms: []nodeproxy.Perm{{Role: pki.RoleAdmin}}}
+	tool, _ := Get("haproxy_config")
+	out, err := tool.Run(context.Background(), env{&store.Node{ID: "n-config", Name: "edge-1"}, admin}, json.RawMessage(`{"node":"edge-1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"Sup3rS3cret", "s3cr3tHash", "tok-abc123456789"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("an admin's config gave %q to the model:\n%s", secret, out)
+		}
+	}
+	if !strings.Contains(out, "    8  ") || !strings.Contains(out, "9 lines") {
+		t.Errorf("lines not numbered:\n%s", out)
+	}
+	out, _ = tool.Run(context.Background(), env{&store.Node{ID: "n-config"}, admin}, json.RawMessage(`{"node":"x","from_line":5,"to_line":6}`))
+	if !strings.Contains(out, "(lines 5-6)") || strings.Contains(out, "userlist") {
+		t.Errorf("range:\n%s", out)
+	}
+}
+
+func TestRefusedBeforeTheNode(t *testing.T) {
+	f := &fakeHAProxy{}
+	fakeNode(t, "n-refused", f)
+	networkOnly := nodeproxy.User{Name: "bob", Perms: []nodeproxy.Perm{{Role: pki.RoleAdmin, Domains: []string{"network"}}}}
+	tool, _ := Get("haproxy_config")
+	_, err := tool.Run(context.Background(), env{&store.Node{ID: "n-refused"}, networkOnly}, json.RawMessage(`{"node":"x"}`))
+	var d nodecall.DeniedError
+	if !errors.As(err, &d) || f.calls != 0 {
+		t.Fatalf("err %v, node called %d times", err, f.calls)
+	}
+	if !strings.Contains(err.Error(), "refused for you on this node") {
+		t.Errorf("message %q", err)
+	}
+	_, err = tool.Run(context.Background(), env{&store.Node{ID: "n-refused"}, nodeproxy.Automation}, json.RawMessage(`{"node":"x"}`))
+	if !errors.Is(err, nodecall.ErrNoUser) || f.calls != 0 {
+		t.Fatalf("as the Controller: err %v, node called %d times", err, f.calls)
+	}
+}
+
+func TestStrictInput(t *testing.T) {
+	tool, _ := Get("haproxy_config")
+	for _, in := range []string{`{"node":"x","extra":1}`, `{"node":1}`, `{"node":"x"} {}`} {
+		if _, err := tool.Run(context.Background(), env{node: &store.Node{}}, json.RawMessage(in)); !errors.Is(err, ErrInput) {
+			t.Errorf("%s: %v", in, err)
+		}
+	}
+}
+
+func TestDocsTools(t *testing.T) {
+	e := env{node: &store.Node{}}
+	search, _ := Get("docs_search")
+	out, err := search.Run(context.Background(), e, json.RawMessage(`{"query":"timeout http-keep-alive","source":"haproxy","haproxy_branch":"3.2"}`))
+	if err != nil || !strings.Contains(out, "https://docs.haproxy.org/3.2/configuration.html#4.2-timeout%20http-keep-alive") {
+		t.Fatalf("%v: %.400s", err, out)
+	}
+	var rs []DocResult
+	if err := json.Unmarshal([]byte(out), &rs); err != nil || len(rs) == 0 {
+		t.Fatal(err)
+	}
+	read, _ := Get("docs_read")
+	whole, err := read.Run(context.Background(), e, json.RawMessage(`{"id":"`+rs[0].ID+`"}`))
+	if err != nil || len(whole) <= len(out)/len(rs) {
+		t.Errorf("docs_read: %v, %d bytes", err, len(whole))
+	}
+	kw, _ := Get("haproxy_keyword")
+	out, err = kw.Run(context.Background(), e, json.RawMessage(`{"name":"show info","branch":"3.0"}`))
+	if err != nil || !strings.Contains(out, "management.html#9.3-show%20info") {
+		t.Errorf("show info: %v %.300s", err, out)
+	}
+	out, _ = kw.Run(context.Background(), e, json.RawMessage(`{"name":"timeout keepalive"}`))
+	if !strings.Contains(out, "near:") {
+		t.Errorf("unknown keyword: %.300s", out)
+	}
+}
+
+func TestCap(t *testing.T) {
+	if got := Cap(strings.Repeat("é", 10), 4); !strings.HasPrefix(got, "éééé\n[cut: 6 more") {
+		t.Errorf("%q", got)
+	}
+}

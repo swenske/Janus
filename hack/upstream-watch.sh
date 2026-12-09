@@ -105,8 +105,16 @@ while read -r name latest <&3; do
       printf '\n### ⚙️ Kernel configuration\n\nkbuild resolves the committed configuration differently for this source: review `kernel/configs/` in the diff (new symbols take their defaults).\n' >>"$WORK/$name.md"
     fi
     ;;
+  haproxy-*)
+    # The AI assistant's HAProxy manual for the branch follows its pin
+    # (TestHAProxyDataMatchesPins).
+    make ai-knowledge >"$WORK/knowledge.log" 2>&1 || {
+      tail -20 "$WORK/knowledge.log"
+      not_proposed "$name" "$latest" "make ai-knowledge failed"; continue
+    }
+    ;;
   esac
-  git add versions.mk kernel/built-files-*.txt kernel/configs/ selinux/classes.conf
+  git add versions.mk kernel/built-files-*.txt kernel/configs/ selinux/classes.conf dashboard/backend/internal/ai/knowledge/data/
   git commit --quiet -m "upstream: $name $to" -m "$title $from -> $to, proposed by hack/upstream-watch.sh."
   if [ -n "$DRY_RUN" ]; then
     echo "--- dry run: would propose $branch"

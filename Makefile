@@ -67,7 +67,7 @@ GEN_DIR := gen
 	systemd-stub rpi4-uki-image qemu-arm64-uefi-boot-test \
 	pi4-firmware pi5-firmware pi4-sdcard-image pi5-sdcard-image \
 	pi4-sdcard-image-test pi5-sdcard-image-test kernel-built-files \
-	upstream-check upstream-bump upstream-security-notes upstream-sbom
+	upstream-check upstream-bump upstream-security-notes upstream-sbom ai-knowledge
 
 all: build
 
@@ -204,6 +204,14 @@ upstream-check:
 
 upstream-bump:
 	go run ./hack/upstream bump $(C) $(V)
+	$(if $(filter haproxy%,$(C)),$(MAKE) ai-knowledge)
+
+# The AI assistant's HAProxy manuals (dashboard/backend/internal/ai/
+# knowledge/data): each branch's at its versions.mk pin, downloaded and
+# sha256-checked only when the pin changed (TestHAProxyDataMatchesPins).
+# The Janus pages need nothing: the Controller embeds the docs (docs.go).
+ai-knowledge:
+	go run ./dashboard/backend/internal/ai/knowledge/generate
 
 upstream-security-notes:
 	mkdir -p $(BUILD_DIR)

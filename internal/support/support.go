@@ -23,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 	"time"
 
@@ -37,6 +36,7 @@ import (
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/kmsgwatch"
+	"github.com/swenske/Janus/internal/scrub"
 )
 
 // Format names the bundle's layout.
@@ -95,11 +95,9 @@ Logs are as the node wrote them: a URL with a token in its query, a
 client's address, are in them. Read them before sharing the bundle.
 `
 
-var privateKey = regexp.MustCompile(`(?s)-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----.*?-----END ([A-Z0-9 ]*)PRIVATE KEY-----`)
-
 // stripKeys cuts every PEM private key out of b.
 func stripKeys(b []byte) []byte {
-	return privateKey.ReplaceAll(b, []byte("[private key removed from the bundle]"))
+	return scrub.PrivateKeys(b, "[private key removed from the bundle]")
 }
 
 // Write writes the bundle to w, and returns its manifest. An error is
