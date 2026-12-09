@@ -18,7 +18,7 @@ is pointed at the binary with a development override (below).
 
 ## Setting it up
 
-1. **An API token**: the Controller's **API tokens** tab, **New token**.
+1. **An API token**: the Controller's **Tokens** tab, **New token**.
    It's shown once: keep it in your secret store.
    - It acts as you, with your role or the lower one you chose (an
      admin's, to create machines), except managing accounts and tokens.
