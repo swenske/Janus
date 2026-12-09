@@ -112,7 +112,7 @@ func TestProposeSysctl(t *testing.T) {
 		t.Fatalf("an operator's: %v", err)
 	}
 
-	d.env.user = admin
+	d.user = admin
 	out, err := tool.Run(context.Background(), d, in("net.core.somaxconn", "8192"))
 	if err != nil || !strings.Contains(out, "on trial on edge-1") || !strings.Contains(out, "stays only if the user confirms it") {
 		t.Fatalf("approved: %q %v", out, err)
@@ -195,7 +195,7 @@ func TestProposeProbe(t *testing.T) {
 	if _, err := tool.Run(context.Background(), d, in); err == nil || f.got != nil {
 		t.Fatalf("a reader's: %v", err)
 	}
-	d.env.user = nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleOperator}}}
+	d.user = nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleOperator}}}
 	if _, err := tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","kind":"http","target":"https://u:p@api.example.com/","reason":"x"}`)); err == nil {
 		t.Fatal("credentials in the target")
 	}
