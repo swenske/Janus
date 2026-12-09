@@ -125,6 +125,8 @@ func main() {
 	updaterSocket := flag.String("updater-socket", envOr("JANUS_CONTROLLER_UPDATER_SOCKET", updaterapi.DefaultSocket), "Unix socket of janus-controller-updater, which updates this Controller when asked from its page (dashboard/README.md, Updating the Controller) - nothing happens when it isn't there; empty to never use one; also settable via JANUS_CONTROLLER_UPDATER_SOCKET")
 	telemetryMode := flag.String("telemetry", envOr("JANUS_CONTROLLER_TELEMETRY", ""), "\"off\": the daily usage report (docs/guide/telemetry.md) stays off, and the page can't turn it on; empty: an admin decides, at setup or on the Settings page (off until then); also settable via JANUS_CONTROLLER_TELEMETRY")
 	telemetryURL := flag.String("telemetry-url", envOr("JANUS_CONTROLLER_TELEMETRY_URL", telemetry.DefaultURL), "where the usage report goes, when an admin turned it on; also settable via JANUS_CONTROLLER_TELEMETRY_URL")
+	aiMode := flag.String("ai", envOr("JANUS_CONTROLLER_AI", ""), "\"off\": the AI assistant (docs/guide/ai-assistant.md) stays off, its MCP tools too, and the page can't turn them on; empty: an admin decides on the AI assistant page (off until then); also settable via JANUS_CONTROLLER_AI")
+	aiTestConnector := os.Getenv("JANUS_CONTROLLER_AI_TEST_CONNECTOR") == "1" // a scripted connector: the UI preview and tests only
 	releasesURL := flag.String("releases-url", envOr("JANUS_CONTROLLER_RELEASES_URL", nodeproxy.ReleasesURL), "GitHub API URL listing Janus releases, newest first - where the Controller learns about new releases for itself and its nodes (a mirror, or a test's fake); also settable via JANUS_CONTROLLER_RELEASES_URL")
 	flag.Parse()
 	nodeproxy.ImageFactoryURL = *imageFactory
@@ -318,6 +320,12 @@ func main() {
 	if err := app.startConsul(masterKey); err != nil {
 		log.Fatalf("consul: %v", err)
 	}
+	if *aiMode != "" && *aiMode != "off" {
+		log.Fatalf("-ai: %q is neither \"off\" nor empty", *aiMode)
+	}
+	if err := app.startAI(masterKey, *aiMode == "off", aiTestConnector); err != nil {
+		log.Fatalf("ai assistant: %v", err)
+	}
 	// The node pages: a machine's lock, and its record read again after a
 	// change made there.
 	nodeproxy.LockedBy = func(n *store.Node) string {
@@ -425,6 +433,7 @@ func (a *app) routes(spa http.Handler) *http.ServeMux {
 	a.registerACMERelayRoutes(mux)
 	a.registerACMEOrderingRoutes(mux)
 	a.registerConsulRoutes(mux)
+	a.registerAIRoutes(mux)
 	a.registerRestoreRoutes(mux)
 	a.registerHypervisorRoutes(mux)
 	a.registerFleetRoutes(mux)
@@ -493,6 +502,8 @@ type app struct {
 	logfwd *logForwarding
 	// consul is the nodes' Consul agents (consul.go).
 	consul *consulMgmt
+	// ai is the AI assistant (ai.go); nil in tests that don't use it.
+	ai     *aiMgmt
 	runner *machineRunner
 	// clusters: the clusters of the Controller's nodes (cluster*.go).
 	clusters *clusterEngine

@@ -20,6 +20,7 @@ import {
   Trash2,
   UserRound,
   Users,
+  Sparkles,
   Waypoints,
   X,
 } from 'lucide-react'
@@ -57,6 +58,7 @@ import { worstSeverity } from './severity.js'
 import { Badge, Card, ErrorBox, Loading, Tabs, stateTone, useConfirm, useToast } from './shared/ui.jsx'
 import { groupByCluster, health as clusterHealth, versionOf } from './clusters.js'
 import { lazyView } from './shared/lazy.jsx'
+import AssistantLauncher from './assistant/Launcher.jsx'
 import { useSplash, useSplashStep } from './shared/Splash.jsx'
 import { fmtDateTime } from './shared/units.js'
 import { TELEMETRY_WHY } from './telemetry.js'
@@ -71,6 +73,7 @@ const HypervisorsPage = lazyView(() => import('./Hypervisors.jsx'))
 const LogForwardingPage = lazyView(() => import('./LogForwarding.jsx'))
 const LetsEncryptPage = lazyView(() => import('./LetsEncrypt.jsx'))
 const ConsulPage = lazyView(() => import('./Consul.jsx'))
+const AssistantAdmin = lazyView(() => import('./assistant/Admin.jsx'))
 const MachineConsole = lazyView(() => import('./Console.jsx'))
 const TokensPage = lazyView(() => import('./Tokens.jsx'))
 const SettingsPage = lazyView(() => import('./Settings.jsx'))
@@ -1232,7 +1235,7 @@ function MainApp() {
   const can = useCan()
   const offer = useAct()
   const me = useMe()
-  const tab = ['clusters', 'hypervisors', 'tokens', 'settings', 'accounts', 'audit', 'log-forwarding', 'letsencrypt', 'consul', 'backups'].find((t) => route.startsWith(`/${t}`)) || 'nodes'
+  const tab = ['clusters', 'hypervisors', 'tokens', 'settings', 'accounts', 'audit', 'log-forwarding', 'letsencrypt', 'consul', 'assistant', 'backups'].find((t) => route.startsWith(`/${t}`)) || 'nodes'
   // The account's Settings (preferences.js): how often the nodes and the
   // hypervisors are asked, the nodes' figures and their curves.
   const { prefs } = usePreferences()
@@ -1445,6 +1448,7 @@ function MainApp() {
           )}
         </div>
         <span className="grow" />
+        <AssistantLauncher />
         <ReadOnlySwitch available={changesAnything(me)} />
         <RefreshButton
           title="Refresh"
@@ -1474,6 +1478,7 @@ function MainApp() {
                   { id: 'log-forwarding', label: 'Log forwarding', icon: Send },
                   { id: 'letsencrypt', label: 'Let’s Encrypt', icon: LockKeyhole },
                   { id: 'consul', label: 'Consul', icon: Waypoints },
+                  { id: 'assistant', label: 'AI assistant', icon: Sparkles },
                   { id: 'backups', label: 'Backups', icon: Archive },
                 ]
               : []),
@@ -1505,6 +1510,8 @@ function MainApp() {
           <LetsEncryptPage />
         ) : tab === 'consul' && can('admin') ? (
           <ConsulPage />
+        ) : tab === 'assistant' && can('admin') ? (
+          <AssistantAdmin />
         ) : tab === 'backups' && can('admin') ? (
           <BackupsPage />
         ) : tab === 'clusters' && can('reader') ? (

@@ -1,0 +1,159 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// aiSealer binds the purpose, like the master key.
+type aiSealer struct{}
+
+func (aiSealer) Seal(p []byte, purpose string) ([]byte, error) {
+	return append([]byte(purpose+"|"), p...), nil
+}
+
+func (aiSealer) Open(b []byte, purpose string) ([]byte, error) {
+	if !bytes.HasPrefix(b, []byte(purpose+"|")) {
+		return nil, errors.New("does not open")
+	}
+	return b[len(purpose)+1:], nil
+}
+
+func newAIApp(t *testing.T) *authApp {
+	t.Helper()
+	a := newAuthApp(t)
+	a.dataDir = t.TempDir()
+	if err := a.startAI(aiSealer{}, false, true); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestAIRoutesNeedTheirRole(t *testing.T) {
+	a := newAIApp(t)
+	root, olga, rita := a.login(t, "root", "root-password"), a.login(t, "olga", "olga-password"), a.login(t, "rita", "rita-password")
+	for _, tc := range []struct{ method, path string }{
+		{"GET", "/api/ai/settings"}, {"PUT", "/api/ai/settings"}, {"POST", "/api/ai/connectors/test"},
+	} {
+		if code, _ := a.req(t, tc.method, tc.path, "", nil); code != http.StatusUnauthorized {
+			t.Errorf("%s %s with nothing: %d", tc.method, tc.path, code)
+		}
+		if code, _ := a.req(t, tc.method, tc.path, olga, nil); code != http.StatusForbidden {
+			t.Errorf("%s %s as an operator: %d", tc.method, tc.path, code)
+		}
+	}
+	for _, path := range []string{"/api/ai/status", "/api/ai/conversations", "/api/ai/conversations/0123456789abcdef01234567"} {
+		if code, _ := a.req(t, "GET", path, "", nil); code != http.StatusUnauthorized {
+			t.Errorf("GET %s with nothing: %d", path, code)
+		}
+	}
+	// Off by default: nobody chats.
+	if code, body := a.req(t, "POST", "/api/ai/conversations", root, map[string]string{}); code != http.StatusForbidden || !strings.Contains(body, "turned off") {
+		t.Errorf("off: %d %s", code, body)
+	}
+	if code, body := a.req(t, "GET", "/api/ai/status", rita, nil); code != http.StatusOK || !strings.Contains(body, `"allowed":false`) {
+		t.Errorf("status: %d %s", code, body)
+	}
+
+	// An admin turns it on for operators and up.
+	s := map[string]any{
+		"policy":     map[string]any{"enabled": true, "min_role": "operator", "default_connector": "test", "retention_days": 30, "max_tool_calls": 10},
+		"connectors": []map[string]any{{"id": "test", "name": "Test", "kind": "fake", "model": "test", "api_key": "sk-ant-api03-thekeythekeythekeythekey"}},
+	}
+	if code, body := a.req(t, "PUT", "/api/ai/settings", root, s); code != http.StatusOK || strings.Contains(body, "thekey") || !strings.Contains(body, `"has_key":{"test":true}`) {
+		t.Fatalf("set: %d %s", code, body)
+	}
+	if code, body := a.req(t, "GET", "/api/ai/status", rita, nil); !strings.Contains(body, "needs the operator role") {
+		t.Errorf("a reader: %d %s", code, body)
+	}
+	if code, _ := a.req(t, "POST", "/api/ai/conversations", rita, map[string]string{}); code != http.StatusForbidden {
+		t.Errorf("a reader started one: %d", code)
+	}
+	// A token can't chat (the page's only; MCP is for programs).
+	code, out := a.req(t, "POST", "/api/tokens", olga, map[string]any{"name": "t"})
+	if code >= 300 {
+		t.Fatalf("token: %d %s", code, out)
+	}
+	var tok struct{ Token string }
+	_ = json.Unmarshal([]byte(out), &tok)
+	if code, _ := a.req(t, "POST", "/api/ai/conversations", "Bearer "+tok.Token, map[string]string{}); code != http.StatusForbidden {
+		t.Errorf("a token started one: %d", code)
+	}
+
+	// olga asks; the test connector lists the fleet, then answers.
+	code, out = a.req(t, "POST", "/api/ai/conversations", olga, map[string]string{})
+	var conv struct {
+		ID   string `json:"id"`
+		Host string `json:"host"`
+	}
+	if err := json.Unmarshal([]byte(out), &conv); code != http.StatusCreated || err != nil || conv.ID == "" {
+		t.Fatalf("create: %d %s", code, out)
+	}
+	path := "/api/ai/conversations/" + conv.ID
+	if code, body := a.req(t, "POST", path+"/messages", olga, map[string]string{"text": "What runs here?", "page": "#/nodes"}); code != http.StatusAccepted {
+		t.Fatalf("ask: %d %s", code, body)
+	}
+	_, events := a.req(t, "GET", path+"/events?since=0", olga, nil)
+	if !strings.Contains(events, "event: tool") || !strings.Contains(events, "event: end") || !strings.Contains(events, `"type":"done"`) {
+		t.Errorf("events:\n%s", events)
+	}
+	_, body := a.req(t, "GET", path, olga, nil)
+	var got struct {
+		Entries []struct{ Kind, Text, Tool string }
+		Running bool
+	}
+	_ = json.Unmarshal([]byte(body), &got)
+	if len(got.Entries) != 4 || got.Entries[2].Tool != "fleet_nodes" || !strings.Contains(got.Entries[3].Text, "test connector") || got.Running {
+		t.Errorf("conversation: %s", body)
+	}
+	// Only its author sees it.
+	if code, _ := a.req(t, "GET", path, root, nil); code != http.StatusNotFound {
+		t.Errorf("root read olga's: %d", code)
+	}
+	if _, l := a.req(t, "GET", "/api/ai/conversations", olga, nil); !strings.Contains(l, "What runs here?") {
+		t.Errorf("list: %s", l)
+	}
+	// Never in a backup.
+	dir := filepath.Join(a.dataDir, "ai", "conversations")
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
+		t.Fatalf("conversations on disk: %d", len(ents))
+	}
+	info, _ := os.Stat(dir)
+	if !backupSkipped("ai/conversations", fakeDirEntry{info}) {
+		t.Error("a backup would take the conversations")
+	}
+	// An account deleted takes its conversations.
+	if code, _ := a.req(t, "DELETE", "/api/users/olga", root, nil); code != http.StatusNoContent {
+		t.Fatalf("delete olga: %d", code)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Error("olga's conversations stayed")
+	}
+}
+
+type fakeDirEntry struct{ os.FileInfo }
+
+func (f fakeDirEntry) Type() os.FileMode          { return f.Mode().Type() }
+func (f fakeDirEntry) Info() (os.FileInfo, error) { return f.FileInfo, nil }
+
+func TestAIOffByEnvironment(t *testing.T) {
+	a := newAuthApp(t)
+	a.dataDir = t.TempDir()
+	if err := a.startAI(aiSealer{}, true, true); err != nil {
+		t.Fatal(err)
+	}
+	root := a.login(t, "root", "root-password")
+	s := map[string]any{
+		"policy":     map[string]any{"enabled": true, "min_role": "reader", "default_connector": "test", "retention_days": 30, "max_tool_calls": 10},
+		"connectors": []map[string]any{{"id": "test", "name": "Test", "kind": "fake", "model": "test"}},
+	}
+	if code, body := a.req(t, "PUT", "/api/ai/settings", root, s); code != http.StatusConflict || !strings.Contains(body, "JANUS_CONTROLLER_AI=off") {
+		t.Errorf("locked: %d %s", code, body)
+	}
+}
