@@ -6,7 +6,8 @@ network - and let the people who run your fleet ask it about their nodes:
 why a backend is down, what a configuration does, where the time goes. It
 reads what their account may read, searches the Janus and HAProxy
 documentation, and answers in a panel that stays open from page to page.
-It changes nothing.
+It changes nothing by itself: when the admin lets it, it proposes a
+change, and the person who asked approves it or not.
 
 It is off until an admin turns it on, and a Controller started with
 `JANUS_CONTROLLER_AI=off` (or `-ai off`) keeps it off whatever its page
@@ -69,6 +70,8 @@ then save. Turning it on asks you to confirm what leaves and where.
   output; 0 for no limit.
 - **Tool calls a question**: the most the assistant reads to answer one
   question (30 by default); past it, it answers with what it has.
+- **Let it propose changes**: off by default - see
+  [Proposals](#proposals).
 
 A connector's key is sealed with the Controller's master key and never
 comes back to the page. Saving a connector without retyping its key
@@ -101,9 +104,11 @@ in every tab of the browser, and a question asked in one shows in the
 others.
 
 - The first time, it tells you what leaves and where; you accept it
-  once, again when an admin changes the provider or the aliases.
+  once, again when an admin changes the provider, the aliases or the
+  proposals.
 - Its header always says where the conversation goes, that it reads
-  only, that secrets are removed, and whether names are aliased.
+  only (or proposes and you decide), that secrets are removed, and
+  whether names are aliased.
 - Each tool call unfolds on **exactly what was sent** to the provider.
 - Pasting what looks like a key or a password shows a warning: it is
   removed before sending, but better left out.
@@ -113,6 +118,42 @@ Conversations are each user's own: an admin can't read them. They are
 kept on the Controller 30 days after their last message (the policy
 says how long), never in a backup or a standby's copy, and go with the
 account.
+
+## Proposals
+
+With *Let it propose changes* on, a conversation started by an operator
+or an admin can end a turn with a proposal - a card in the panel:
+
+| Proposal | What it does |
+| --- | --- |
+| A change to a node's haproxy.cfg | The lines to change, as a diff (secrets masked). The node checks it with `haproxy -c` before you see it - what HAProxy refuses goes back to the assistant to fix. |
+| A backend server's state | Ready, drain or maintenance at runtime - until HAProxy's next reload. |
+
+- **Approve and apply** applies it **as you**, with the rights you have
+  then: the Controller checks again that you see the node and may
+  change it. Once - a second tab or a second click is refused.
+- **Reject** applies nothing; the assistant is told and won't propose
+  it again unless asked.
+- A haproxy.cfg change is applied only over the configuration it was
+  made from: if someone applied another since, it fails, and the
+  assistant reads it again. The node compares itself (since this
+  release, `janusctl haproxy apply-config -if-sha256` too); an older
+  node is compared just before.
+- The buttons show in edit mode only (the top bar's switch). A proposal
+  waits 10 minutes, then lapses; *Stop* ends it too.
+- The assistant gets the outcome - applied, the node's refusal,
+  rejected, lapsed - and checks what it changed.
+- It never writes a secret (a password, a credential header) nor
+  touches a line that holds one: those are yours to change. It never
+  proposes a reboot, an update, a change of trust, or a change to a
+  cluster member's managed domains - those go through their own pages.
+- Each decision is in the audit, with the node; the change itself in
+  the node's history (HAProxy › Configuration › History), under your
+  name.
+
+A pseudonymized conversation can't propose a value it only knows by
+an alias it was never given: what it writes is put back to the real
+values first, and refused otherwise.
 
 ## What it knows
 
@@ -128,7 +169,8 @@ started with.
 
 ## Limits
 
-- It reads; it proposes changes in its answers, and you make them.
+- It reads; a change is applied only when you approve it - or by you,
+  when proposals are off.
 - It can be wrong: check what it says before acting on it.
 - The chat is for the Controller's page (a session); an API token can't
   use it.

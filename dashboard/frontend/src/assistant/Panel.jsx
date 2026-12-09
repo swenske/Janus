@@ -2,6 +2,8 @@ import { AlertTriangle, Brain, ChevronDown, EyeOff, Lock, MessageSquarePlus, Sen
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { aiFetch, aiPost } from './api.js'
 import Markdown from './Markdown.jsx'
+import ProposalCard from './Proposal.jsx'
+import { withProposal } from './proposal.js'
 import { clampWidth, KEYS, pageOf, secretsIn, shared, tokens, toolTarget } from './state.js'
 import './assistant.css'
 
@@ -62,6 +64,7 @@ export default function Panel({ open, status, onClose, onStatus }) {
       on('text', (e) => setLive((l) => ({ ...l, text: l.text + e.text })))
       on('thinking', (e) => setLive((l) => ({ ...l, thinking: l.thinking + e.text })))
       on('tool', (e) => setLive((l) => ({ ...l, tool: e.text })))
+      on('proposal', (e) => setConv((c) => (c && c.id === id ? { ...c, entries: withProposal(c.entries, e.proposal) } : c)))
       on('entry', (e) => {
         setConv((c) => (c && c.id === id ? { ...c, entries: [...c.entries, e.entry] } : c))
         if (e.entry.kind === 'assistant') setLive({ text: '', thinking: '', tool: '' })
@@ -219,9 +222,15 @@ export default function Panel({ open, status, onClose, onStatus }) {
               {chosen.host ? ` · ${chosen.host}` : ''}
             </span>
           )}
-          <span className="badge" title="The assistant reads; it changes nothing">
-            <Lock size={11} /> Read-only
-          </span>
+          {conv?.tools?.some((t) => t.startsWith('propose_')) && status.proposals ? (
+            <span className="badge" title="The assistant reads, and may propose changes: each is applied only if you approve it, as you">
+              <Lock size={11} /> Proposes, you decide
+            </span>
+          ) : (
+            <span className="badge" title="The assistant reads; it changes nothing">
+              <Lock size={11} /> Read-only
+            </span>
+          )}
           <span className="badge ok" title="Keys, passwords, tokens, credential headers and codes are removed before anything leaves">
             <ShieldCheck size={11} /> Secrets removed
           </span>
@@ -374,7 +383,14 @@ function Notice({ status, onAccept }) {
           Your conversations are kept on the Controller {status.retention_days} days after their last message, readable by you only,
           and never in a backup. Each read of a node is in the audit.
         </li>
-        <li>The assistant reads; it changes nothing. It can be wrong: check what it says before you act on it.</li>
+        {status.proposals ? (
+          <li>
+            The assistant reads, and may propose changes - a haproxy.cfg change, a server's state: each is applied only if you approve it,
+            as you, once. It can be wrong: read what it proposes before you approve it.
+          </li>
+        ) : (
+          <li>The assistant reads; it changes nothing. It can be wrong: check what it says before you act on it.</li>
+        )}
       </ul>
       <button className="primary" onClick={onAccept}>
         I understand
@@ -399,6 +415,7 @@ function Entry({ e }) {
     )
   }
   if (e.kind === 'tool') return <ToolEntry e={e} />
+  if (e.kind === 'proposal') return <ProposalCard p={e.proposal} />
   return (
     <div className="ai-msg assistant">
       {e.thinking && (

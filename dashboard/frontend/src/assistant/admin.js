@@ -50,6 +50,7 @@ export function leaves(draft) {
   return {
     host: c ? hostOf(c) : '',
     pseudonymize: !!draft.policy.pseudonymize,
+    proposals: !!draft.policy.proposals,
     role: draft.policy.min_role,
   }
 }

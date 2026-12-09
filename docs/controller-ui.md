@@ -1307,8 +1307,11 @@ janusctl and Terraform don't see it.
 - Answers go through `markdown.js` (blocks, no HTML) and `Markdown.jsx`:
   a link only to janus.sw-servers.net or docs.haproxy.org - never a
   same-origin one, whatever the model wrote.
-- Asking is not a change: the panel works in read-only mode. The admin
-  page (`Admin.jsx`, `#/assistant`) saves through `UnsavedBar`, hidden
+- Asking is not a change: the panel works in read-only mode. A
+  proposal's card (`Proposal.jsx`, `proposal.js`) shows Approve/Reject
+  in edit mode only (`useEditing`) - the server decides once, from the
+  author's session, whatever the page shows. The admin page
+  (`Admin.jsx`, `#/assistant`) saves through `UnsavedBar`, hidden
   while read-only.
 
 ### Interaction rules

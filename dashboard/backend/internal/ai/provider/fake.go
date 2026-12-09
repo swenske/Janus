@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 )
 
@@ -82,9 +84,28 @@ func (demo) Stream(ctx context.Context, r Request, on func(Event)) (Answer, erro
 	}
 	last := r.Messages[len(r.Messages)-1]
 	s := &Script{}
-	if len(last.Results) == 0 {
+	offered := func(name string) bool {
+		for _, t := range r.Tools {
+			if t.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case len(last.Results) > 0 && strings.HasPrefix(last.Results[0].Name, "propose_"):
+		s.Steps = []Step{{Text: "The proposal's outcome: " + last.Results[0].Content}}
+	case len(last.Results) == 0 && demoDrain.MatchString(last.Text) && offered("propose_server_state"):
+		m := demoDrain.FindStringSubmatch(last.Text)
+		s.Steps = []Step{{Text: "I'll propose it.\n\n", Calls: []Call{CallOf("demo-p", "propose_server_state", map[string]any{
+			"node": m[3], "backend": m[1], "server": m[2], "state": "drain", "reason": "You asked for it (test connector)."})}}}
+	case len(last.Results) == 0 && demoReplace.MatchString(last.Text) && offered("propose_haproxy_config"):
+		m := demoReplace.FindStringSubmatch(last.Text)
+		s.Steps = []Step{{Text: "I'll propose it.\n\n", Calls: []Call{CallOf("demo-p", "propose_haproxy_config", map[string]any{
+			"node": m[3], "edits": []map[string]string{{"old": m[1], "new": m[2]}}, "reason": "You asked for it (test connector)."})}}}
+	case len(last.Results) == 0:
 		s.Steps = []Step{{Text: "Let me look at the fleet first.\n\n", Calls: []Call{CallOf("demo-1", "fleet_nodes", map[string]any{})}}}
-	} else {
+	default:
 		var nodes []struct {
 			Name string `json:"name"`
 		}
@@ -98,5 +119,12 @@ func (demo) Stream(ctx context.Context, r Request, on func(Event)) (Answer, erro
 	}
 	return s.Stream(ctx, r, on)
 }
+
+// What the test connector proposes when asked (the UI preview):
+// "drain BACKEND/SERVER on NODE", `replace "OLD" with "NEW" on NODE`.
+var (
+	demoDrain   = regexp.MustCompile(`(?i)\bdrain (\S+)/(\S+) on (\S+?)[.?!]?$`)
+	demoReplace = regexp.MustCompile(`(?i)\breplace "([^"]+)" with "([^"]*)" on (\S+?)[.?!]?$`)
+)
 
 func (demo) Models(context.Context) ([]string, error) { return []string{"test"}, nil }
