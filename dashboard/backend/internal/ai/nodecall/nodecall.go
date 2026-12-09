@@ -45,3 +45,16 @@ func Do(ctx context.Context, node *store.Node, u nodeproxy.User, method string, 
 	}
 	return fn(nodeproxy.WithUser(ctx, u), cc)
 }
+
+// Fresh is Do for a call that must come over a connection of its own,
+// opened now - a trial's confirmation, proof the node still takes new
+// ones: fn dials it itself, its calls made for u.
+func Fresh(ctx context.Context, u nodeproxy.User, method string, fn func(context.Context) error) error {
+	if u.Name == "" || len(u.Perms) == 0 || u.Name == nodeproxy.Automation.Name {
+		return ErrNoUser
+	}
+	if !u.Allows(method) {
+		return DeniedError{method}
+	}
+	return fn(nodeproxy.WithUser(ctx, u))
+}

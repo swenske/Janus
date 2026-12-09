@@ -183,3 +183,70 @@ func TestDetached(t *testing.T) {
 		t.Fatalf("still listed: %+v", l)
 	}
 }
+
+// A change applied on trial stays on the board after its turn, for its
+// author to confirm or undo once, before the node undoes it itself.
+func TestTrial(t *testing.T) {
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	b := &Board{Now: func() time.Time { return now }}
+	var settled []bool
+	fail := true
+	apply := func(ctx context.Context, _ nodeproxy.User) (string, error) {
+		OnTrial(ctx, now.Add(10*time.Minute), func(_ context.Context, _ nodeproxy.User, confirm bool) (string, error) {
+			if fail {
+				fail = false
+				return "", errors.New("node unreachable")
+			}
+			settled = append(settled, confirm)
+			return "saved", nil
+		})
+		return "on trial", nil
+	}
+	var seen []Proposal
+	p := b.Open("olga", Proposal{Title: "somaxconn"}, apply, func(q Proposal) { seen = append(seen, q) })
+	done := make(chan Proposal)
+	go func() { done <- b.Await(context.Background(), p.ID) }()
+	got, err := b.Decide(context.Background(), "olga", p.ID, true, nodeproxy.User{})
+	if err != nil || got.State != Applied || got.Trial == nil || !got.Trial.RevertAt.Equal(now.Add(10*time.Minute)) {
+		t.Fatalf("approve: %+v %v", got, err)
+	}
+	if out := <-done; out.Trial == nil || out.Trial.Settled != "" {
+		t.Fatalf("the turn's outcome: %+v", out)
+	}
+	if _, ok := b.Get("olga", p.ID); !ok {
+		t.Fatal("gone with its turn while on trial")
+	}
+	if _, err := b.Settle(context.Background(), "rita", p.ID, true, nodeproxy.User{}); !errors.Is(err, ErrNone) {
+		t.Fatalf("settled by another: %v", err)
+	}
+	if _, err := b.Settle(context.Background(), "olga", p.ID, true, nodeproxy.User{}); err == nil || err.Error() != "node unreachable" {
+		t.Fatalf("a failure: %v", err)
+	}
+	got, err = b.Settle(context.Background(), "olga", p.ID, true, nodeproxy.User{})
+	if err != nil || got.Trial.Settled != "confirmed" || got.Trial.Result != "saved" || len(settled) != 1 || !settled[0] {
+		t.Fatalf("confirm after a failure: %+v %v %v", got, err, settled)
+	}
+	if last := seen[len(seen)-1]; last.Trial == nil || last.Trial.Settled != "confirmed" {
+		t.Fatalf("not told: %+v", last)
+	}
+	if _, err := b.Settle(context.Background(), "olga", p.ID, false, nodeproxy.User{}); !errors.Is(err, ErrNoTrial) || len(settled) != 1 {
+		t.Fatalf("settled twice: %v %v", err, settled)
+	}
+
+	// One left alone: over at its time, then let go.
+	q := b.OpenDetached("olga", Proposal{Title: "file-max"}, apply)
+	if _, err := b.Decide(context.Background(), "olga", q.ID, true, nodeproxy.User{}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(10 * time.Minute)
+	if _, err := b.Settle(context.Background(), "olga", q.ID, true, nodeproxy.User{}); !errors.Is(err, ErrTrialOver) || len(settled) != 1 {
+		t.Fatalf("past its time: %v %v", err, settled)
+	}
+	now = now.Add(Keep + time.Minute)
+	if _, ok := b.Get("olga", q.ID); ok {
+		t.Fatal("kept past Keep after its trial")
+	}
+	if _, ok := b.Get("olga", p.ID); ok {
+		t.Fatal("the settled one kept past Keep")
+	}
+}

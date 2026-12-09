@@ -52,7 +52,7 @@ func TestAIRoutesNeedTheirRole(t *testing.T) {
 			t.Errorf("%s %s as an operator: %d", tc.method, tc.path, code)
 		}
 	}
-	for _, path := range []string{"/api/ai/status", "/api/ai/conversations", "/api/ai/conversations/0123456789abcdef01234567", "/api/ai/proposals"} {
+	for _, path := range []string{"/api/ai/status", "/api/ai/conversations", "/api/ai/conversations/0123456789abcdef01234567", "/api/ai/proposals", "/api/ai/proposals/p0"} {
 		if code, _ := a.req(t, "GET", path, "", nil); code != http.StatusUnauthorized {
 			t.Errorf("GET %s with nothing: %d", path, code)
 		}
@@ -204,6 +204,15 @@ func TestAIProposalDecisions(t *testing.T) {
 	}
 	if code, _ := a.req(t, "POST", path+"/reject", olga, nil); code != http.StatusConflict {
 		t.Errorf("decided twice: %d", code)
+	}
+	if code, body := a.req(t, "POST", path+"/confirm", olga, nil); code != http.StatusConflict || !strings.Contains(body, "no trial") {
+		t.Errorf("confirmed with no trial: %d %s", code, body)
+	}
+	if code, body := a.req(t, "GET", path, olga, nil); code != http.StatusOK || !strings.Contains(body, `"state":"rejected"`) {
+		t.Errorf("read back: %d %s", code, body)
+	}
+	if code, _ := a.req(t, "GET", path, root, nil); code != http.StatusNotFound {
+		t.Errorf("read by someone else: %d", code)
 	}
 	// A token never decides.
 	code, out := a.req(t, "POST", "/api/tokens", olga, map[string]any{"name": "t"})
