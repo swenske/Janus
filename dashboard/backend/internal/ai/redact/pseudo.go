@@ -255,9 +255,7 @@ func (p *Pseudonymizer) aliasAddr(m string) string {
 	if bits >= 0 {
 		pre, _ := netip.MustParseAddr(al).Prefix(bits)
 		out = pre.Masked().String()
-		if pre.Masked().Addr().String() != al {
-			p.remember(a.String()+"/"+strconv.Itoa(bits), out)
-		}
+		p.remember(a.String()+"/"+strconv.Itoa(bits), out)
 	}
 	return out
 }
@@ -371,6 +369,12 @@ func (p *Pseudonymizer) Restore(text string) string {
 		}
 		if r, ok := p.t.Real[m]; ok {
 			return r
+		}
+		// an alias address with a prefix length the text added
+		if i := strings.IndexByte(m, '/'); i > 0 {
+			if r, ok := p.t.Real[m[:i]]; ok {
+				return r + m[i:]
+			}
 		}
 		// a domain whose subdomain labels are known one by one
 		if strings.HasSuffix(strings.ToLower(m), ".example") {
