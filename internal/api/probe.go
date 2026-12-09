@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/netip"
-	"net/url"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -12,18 +11,13 @@ import (
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/probe"
+	"github.com/swenske/Janus/internal/scrub"
 )
 
 // redactTarget hides the credentials of a probe target before it is
 // published in an event readers can read (security review 2026-11-05
 // #21): an http(s) target may carry user:pass@.
-func redactTarget(target string) string {
-	if u, err := url.Parse(target); err == nil && u.User != nil {
-		u.User = nil
-		return u.String()
-	}
-	return target
-}
+func redactTarget(target string) string { return scrub.URLCredentials(target) }
 
 // probeSlots: 4 probes at once per node - each a few sockets for up to a
 // minute, not a way to load it.

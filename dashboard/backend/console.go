@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/swenske/Janus/internal/pairing"
+	"github.com/swenske/Janus/internal/scrub"
 )
 
 // keyRedactor passes a console's output through, replacing every PEM
@@ -137,28 +137,7 @@ type codeRedactor struct {
 // codeNotice replaces a code.
 const codeNotice = "[hidden by the Controller - read it on the hypervisor's console]"
 
-// codeLen is a code's length as shown: its symbols and a dash between
-// each group of four.
-const codeLen = pairing.Symbols + pairing.Symbols/4 - 1
-
 func newCodeRedactor(w io.Writer) *codeRedactor { return &codeRedactor{w: w} }
-
-func isWordByte(b byte) bool {
-	return b == '-' || b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
-}
-
-// mayBeCode: word is the start of a code - or a whole one, at codeLen.
-func mayBeCode(word []byte) bool {
-	if len(word) > codeLen {
-		return false
-	}
-	for i, b := range word {
-		if (i%5 == 4) != (b == '-') {
-			return false
-		}
-	}
-	return true
-}
 
 func (r *codeRedactor) Write(p []byte) (int, error) {
 	out := make([]byte, 0, len(r.word)+len(p))
@@ -178,13 +157,13 @@ func (r *codeRedactor) Write(p []byte) (int, error) {
 			out = append(out, b)
 			continue
 		}
-		if isWordByte(b) {
+		if scrub.IsWordByte(b) {
 			if r.dead {
 				out = append(out, b)
 				continue
 			}
 			r.word = append(r.word, b)
-			if !mayBeCode(r.word) {
+			if !scrub.MayBeCode(r.word) {
 				out = append(out, r.word...)
 				r.word, r.dead = r.word[:0], true
 			}
@@ -206,7 +185,7 @@ func (r *codeRedactor) Write(p []byte) (int, error) {
 
 // endWord appends the word that just ended to out: the notice for a code.
 func (r *codeRedactor) endWord(out []byte) []byte {
-	if len(r.word) == codeLen {
+	if scrub.IsCode(r.word) {
 		out = append(out, codeNotice...)
 	} else {
 		out = append(out, r.word...)
