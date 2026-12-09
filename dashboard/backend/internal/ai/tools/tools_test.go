@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,8 +66,22 @@ func TestRegistry(t *testing.T) {
 				t.Errorf("%s: requires %s, no such property", tool.Name, r)
 			}
 		}
-		if tool.Effect != Read {
-			t.Errorf("%s: effect %s - only reads so far", tool.Name, tool.Effect)
+		switch tool.Effect {
+		case Read:
+			if strings.HasPrefix(tool.Name, "propose_") {
+				t.Errorf("%s: a proposal declared a read", tool.Name)
+			}
+		case Action:
+			if !strings.HasPrefix(tool.Name, "propose_") {
+				t.Errorf("%s: an action not named propose_", tool.Name)
+			}
+			for _, m := range tool.RPCs {
+				if !slices.Contains(ProposeRPCs, m) {
+					t.Errorf("%s may call %s, not among ProposeRPCs", tool.Name, m)
+				}
+			}
+		default:
+			t.Errorf("%s: effect %q", tool.Name, tool.Effect)
 		}
 		for _, m := range tool.RPCs {
 			if _, ok := rbac.Required[m]; !ok {
@@ -101,6 +116,10 @@ func (e env) Node(string) (*store.Node, nodeproxy.User, error) {
 	return e.node, e.user, nil
 }
 
+func (e env) Change(string) (*store.Node, nodeproxy.User, error) {
+	return e.node, e.user, nil
+}
+
 func (env) Docs() *knowledge.Index {
 	x, err := knowledge.Load()
 	if err != nil {
@@ -131,7 +150,7 @@ func (f *fakeHAProxy) GetConfig(context.Context, *emptypb.Empty) (*pb.GetConfigR
 }
 
 // fakeNode serves f as node id's connection.
-func fakeNode(t *testing.T, id string, f *fakeHAProxy) {
+func fakeNode(t *testing.T, id string, f pb.HAProxyServiceServer) {
 	t.Helper()
 	l := bufconn.Listen(1 << 20)
 	s := grpc.NewServer()

@@ -5,16 +5,19 @@ import (
 	"sync"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/conversations"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 )
 
 // Event is a piece of a run, as its author's page gets it.
 type Event struct {
 	Seq  int    `json:"seq"`
-	Type string `json:"type"` // text, thinking, tool, entry, done, failure
+	Type string `json:"type"` // text, thinking, tool, entry, proposal, done, failure
 	// Text: a piece of the answer or of its thinking (aliases put back),
 	// a tool's name, a failure's message.
 	Text  string               `json:"text,omitempty"`
 	Entry *conversations.Entry `json:"entry,omitempty"`
+	// Proposal: a proposal's new state.
+	Proposal *proposals.Proposal `json:"proposal,omitempty"`
 }
 
 // Run is a conversation's turn being answered.

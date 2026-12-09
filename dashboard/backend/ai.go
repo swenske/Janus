@@ -17,6 +17,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/agent"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/conversations"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/provider"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/settings"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/tools"
@@ -93,6 +94,10 @@ func (a *app) registerAIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/conversations/{id}/messages", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIMessage)))
 	mux.HandleFunc("GET /api/ai/conversations/{id}/events", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIEvents)))
 	mux.HandleFunc("POST /api/ai/conversations/{id}/stop", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIStop)))
+	// A proposal's decision: the page's only (never a token or MCP), its
+	// author's only, once.
+	mux.HandleFunc("POST /api/ai/proposals/{pid}/approve", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIDecide(true))))
+	mux.HandleFunc("POST /api/ai/proposals/{pid}/reject", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIDecide(false))))
 }
 
 // aiAllowed says why p may not use the assistant ("" = may).
@@ -220,6 +225,7 @@ func (a *app) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 		out["connectors"] = cs
 		out["default_connector"] = s.Policy.Default
 		out["pseudonymize"] = s.Policy.Pseudonymize
+		out["proposals"] = s.Policy.Proposals
 		out["notice_version"] = s.Policy.NoticeVersion
 		out["retention_days"] = s.Policy.RetentionDays
 		out["daily_tokens"] = s.Policy.DailyTokens
@@ -270,7 +276,7 @@ func (a *app) handleAIConversationNew(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	c, err := a.ai.agent.Create(p.User, in.Connector, in.Model)
+	c, err := a.ai.agent.Create(p.User, in.Connector, in.Model, p.Max.AtLeast(auth.Operator))
 	if err != nil {
 		writeError(w, aiStatus(err), err.Error())
 		return
@@ -400,7 +406,6 @@ func (a *app) aiContext(p principal, page string, s settings.Settings) string {
 	}
 	lines := []string{
 		"The user's role: " + role + ".",
-		"Mode: read-only (tools read; changes are proposed in the answer).",
 		"Controller version: " + version + ".",
 	}
 	if page != "" {
@@ -506,6 +511,19 @@ func (e *aiEnv) Node(nameOrID string) (*store.Node, nodeproxy.User, error) {
 	return n, u, err
 }
 
+func (e *aiEnv) Change(nameOrID string) (*store.Node, nodeproxy.User, error) {
+	p := e.principal()
+	n := e.a.aiFindNode(p, nameOrID)
+	if n == nil {
+		return nil, nodeproxy.User{}, fmt.Errorf("no node %q among those you see (fleet_nodes lists them)", nameOrID)
+	}
+	u, err := e.a.nodeUserFor(p, n, true)
+	if err != nil {
+		return nil, nodeproxy.User{}, fmt.Errorf("the user may not change %s: %w", n.Name, err)
+	}
+	return n, u, nil
+}
+
 func (e *aiEnv) Docs() *knowledge.Index { return e.a.ai.docs }
 func (e *aiEnv) Learn(...string)        {}
 
@@ -588,4 +606,50 @@ func aiStatus(err error) int {
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
+}
+
+// handleAIDecide approves or rejects a proposal: its author, from a
+// session, with the rights they have now - applied as them, once.
+func (a *app) handleAIDecide(approve bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, _ := principalOf(r)
+		id := r.PathValue("pid")
+		prop, ok := a.ai.agent.Board.Get(p.User, id)
+		if !ok {
+			writeError(w, http.StatusNotFound, proposals.ErrNone.Error())
+			return
+		}
+		noteAuditSubject(r, "node", prop.Node, prop.NodeName)
+		var u nodeproxy.User
+		if approve {
+			if !a.ai.settings.Get().Policy.Proposals {
+				writeError(w, http.StatusForbidden, "proposing changes is turned off: reject it")
+				return
+			}
+			n := a.aiFindNode(p, prop.Node)
+			if n == nil {
+				writeError(w, http.StatusForbidden, "you no longer see this node")
+				return
+			}
+			var err error
+			if u, err = a.nodeUserFor(p, n, true); err != nil {
+				writeError(w, http.StatusForbidden, err.Error())
+				return
+			}
+		}
+		// Applied whole even if the page goes away meanwhile.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
+		defer cancel()
+		out, err := a.ai.agent.Board.Decide(ctx, p.User, id, approve, u)
+		switch {
+		case errors.Is(err, proposals.ErrNone):
+			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, proposals.ErrDecided):
+			writeError(w, http.StatusConflict, err.Error())
+		case err != nil:
+			writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			writeJSON(w, http.StatusOK, out)
+		}
+	}
 }

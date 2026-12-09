@@ -56,6 +56,9 @@ func (env) Nodes() []tools.NodeInfo {
 func (env) Node(string) (*store.Node, nodeproxy.User, error) {
 	return nil, nodeproxy.User{}, errors.New("no node in this test")
 }
+func (env) Change(string) (*store.Node, nodeproxy.User, error) {
+	return nil, nodeproxy.User{}, errors.New("no node in this test")
+}
 func (env) Docs() *knowledge.Index { return docs }
 func (env) Learn(...string)        {}
 
@@ -76,7 +79,7 @@ func setup(t *testing.T, pseudo bool, steps ...provider.Step) (*Agent, *provider
 	script := &provider.Script{Steps: steps}
 	a := New(ss, conversations.Open(dir+"/conv", sealer{}), docs, OpenBudget(dir+"/budget.json"))
 	a.NewProvider = func(c provider.Config) (provider.Provider, error) { c.Script = script; return provider.New(c) }
-	conv, err := a.Create("alice", "", "")
+	conv, err := a.Create("alice", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

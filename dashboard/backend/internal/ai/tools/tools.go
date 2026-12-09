@@ -26,6 +26,7 @@ import (
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/nodecall"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
@@ -69,12 +70,22 @@ type Env interface {
 	// Node is a node the user sees, by name or ID, and whom its calls
 	// go as (dashboardd's nodeUserFor, for a read).
 	Node(nameOrID string) (*store.Node, nodeproxy.User, error)
+	// Change is the same for a change: refused when the user may not
+	// change the node.
+	Change(nameOrID string) (*store.Node, nodeproxy.User, error)
 	// Docs is the documentation index.
 	Docs() *knowledge.Index
 	// Learn tells the conversation's scrubber the exact secrets a tool
 	// masked (a configuration's passwords): wherever they show up later
 	// - an error quoting a line - they're removed too.
 	Learn(secrets ...string)
+}
+
+// Proposer shows a proposal to the user and waits for the decision:
+// the agent's, for a turn. check is the text the change writes - a
+// pseudonymized conversation refuses one holding an alias.
+type Proposer interface {
+	Propose(ctx context.Context, p proposals.Proposal, apply proposals.Apply, check string) (proposals.Proposal, error)
 }
 
 // Limits.
@@ -125,7 +136,12 @@ func Get(name string) (*Tool, bool) {
 // conversation's redact.Scrubber (and Pseudonymizer) before any
 // provider sees it.
 func (t *Tool) Run(ctx context.Context, env Env, in json.RawMessage) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	timeout := Timeout
+	if t.Effect == Action {
+		// A proposal waits for its decision, then is applied.
+		timeout = proposals.Wait + 3*time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	out, err := t.run(ctx, env, in)
 	if err != nil {
