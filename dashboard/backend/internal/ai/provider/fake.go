@@ -70,3 +70,33 @@ func CallOf(id, name string, input any) Call {
 	}
 	return Call{ID: id, Name: name, Input: b}
 }
+
+// demo is the test connector without a script (the UI preview): it
+// lists the fleet, then answers with what it got - every part of a turn,
+// no model.
+type demo struct{}
+
+func (demo) Stream(ctx context.Context, r Request, on func(Event)) (Answer, error) {
+	if err := ctx.Err(); err != nil {
+		return Answer{}, err
+	}
+	last := r.Messages[len(r.Messages)-1]
+	s := &Script{}
+	if len(last.Results) == 0 {
+		s.Steps = []Step{{Text: "Let me look at the fleet first.\n\n", Calls: []Call{CallOf("demo-1", "fleet_nodes", map[string]any{})}}}
+	} else {
+		var nodes []struct {
+			Name string `json:"name"`
+		}
+		_ = json.Unmarshal([]byte(last.Results[0].Content), &nodes)
+		text := "This is the **test connector**: no model answered. The fleet tool sent:\n\n| Node |\n| --- |\n"
+		for _, n := range nodes {
+			text += "| " + n.Name + " |\n"
+		}
+		text += "\nSee [the assistant's guide](https://janus.sw-servers.net/docs/guide/ai-assistant.md)."
+		s.Steps = []Step{{Text: text}}
+	}
+	return s.Stream(ctx, r, on)
+}
+
+func (demo) Models(context.Context) ([]string, error) { return []string{"test"}, nil }

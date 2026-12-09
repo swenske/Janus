@@ -13,7 +13,6 @@ package provider
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 )
@@ -186,7 +185,7 @@ func New(c Config) (Provider, error) {
 		return newGemini(c)
 	case Fake:
 		if c.Script == nil {
-			return nil, errors.New("fake connector without a script")
+			return demo{}, nil
 		}
 		return c.Script, nil
 	}

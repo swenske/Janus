@@ -646,6 +646,13 @@ func (a *app) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		// (authenticate checks their owner) - only left on disk.
 		log.Printf("revoke %s's API tokens: %v", name, err)
 	}
+	if a.ai != nil {
+		// Its conversations: nobody may read them now (the hourly sweep
+		// would take them too).
+		if err := a.ai.conv.DeleteAccount(name); err != nil {
+			log.Printf("remove %s's AI conversations: %v", name, err)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
