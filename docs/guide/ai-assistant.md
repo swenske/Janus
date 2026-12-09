@@ -54,7 +54,7 @@ then save. Turning it on asks you to confirm what leaves and where.
 
 | Provider | What to give |
 | --- | --- |
-| Anthropic (Claude) | An API key from the [Claude Console](https://console.anthropic.com) - a Claude Pro or Max subscription has none. Default model `claude-opus-5-5`, effort *medium*. |
+| Anthropic (Claude) | An API key from the [Claude Console](https://console.anthropic.com) - a Claude Pro or Max subscription has none: it works through [MCP](#mcp-clients) instead. Default model `claude-opus-5-5`, effort *medium*. |
 | OpenAI-compatible | The API URL (`https://api.openai.com/v1`, `https://api.mistral.ai/v1`, `https://openrouter.ai/api/v1`, a local server) and a key when it needs one. |
 | Google Gemini | An API key from Google AI Studio. |
 
@@ -155,6 +155,71 @@ A pseudonymized conversation can't propose a value it only knows by
 an alias it was never given: what it writes is put back to the real
 values first, and refused otherwise.
 
+## MCP clients
+
+The same tools can serve an MCP client - Claude Desktop, Claude Code, any
+client of the Model Context Protocol - with the client's own model: a
+Claude Pro or Max subscription works this way, with no connector and no
+API key on the Controller.
+
+1. An admin turns on *Serve its tools to MCP clients* (*AI assistant*).
+   The policy's minimum role, aliases and proposals apply.
+2. The user makes an API token *For MCP clients* (*API tokens*). It
+   works on the Controller's `/api/mcp` only, and no other token - nor a
+   session - works there: a Terraform token never becomes an AI
+   client's.
+
+What a client reads goes to its own provider, out of the Controller's
+hands. The same secrets are removed first, the same aliases applied; each
+read of a node is in the audit, via `mcp`, with the token's ID.
+
+### Claude Desktop
+
+Through `janusctl mcp`, once signed in to the Controller (`janusctl
+login`), in Claude Desktop's `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "janus": {
+      "command": "janusctl",
+      "args": ["mcp", "-context", "prod"],
+      "env": { "JANUS_TOKEN": "janus_..." }
+    }
+  }
+}
+```
+
+`janusctl mcp` reaches the Controller with the context's address and its
+pinned certificate, and the proxy the environment names.
+
+### Claude Code
+
+Over HTTP:
+
+```sh
+claude mcp add --transport http janus https://controller.example.com:8080/api/mcp \
+  --header "Authorization: Bearer janus_..."
+```
+
+For a Controller whose certificate no public authority signed, give
+Claude Code its CA (`NODE_EXTRA_CA_CERTS=/path/to/ca.pem`), or go through
+janusctl: `claude mcp add janus -e JANUS_TOKEN=janus_... -- janusctl mcp`.
+
+### What a client gets
+
+- The reading tools, the documentation's, and the `janus-expert` prompt:
+  the assistant's own instructions.
+- With proposals on and an operator's or admin's token, the `propose_*`
+  tools. A proposal waits up to 30 minutes on the Controller's page: the
+  *Assistant* button counts them, the panel lists them, and they're
+  approved or rejected there, in edit mode, as you - never by the
+  client. `proposal_status` tells the client what became of one.
+- With aliases on, the client sees only aliases - the Controller puts
+  the real values back in its own panel only - and may write them in
+  what it asks for.
+- 60 calls at once, then one a second, per token.
+
 ## What it knows
 
 The assistant's instructions say what Janus is - immutable nodes, roles,
@@ -173,4 +238,4 @@ started with.
   when proposals are off.
 - It can be wrong: check what it says before acting on it.
 - The chat is for the Controller's page (a session); an API token can't
-  use it.
+  use it - an MCP client uses its own token, on `/api/mcp` only.

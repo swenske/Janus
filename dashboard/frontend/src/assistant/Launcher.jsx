@@ -11,6 +11,10 @@ import { KEYS, tab } from './state.js'
 // panel's code comes at its first opening.
 
 const Panel = lazyView(() => import('./Panel.jsx'))
+const ProposalsPanel = lazyView(() => import('./ProposalsPanel.jsx'))
+
+// How often the MCP clients' proposals are asked, while the page is seen.
+const WAITING_EVERY = 15000
 
 export default function AssistantLauncher() {
   const [status, setStatus] = useState(null)
@@ -33,9 +37,23 @@ export default function AssistantLauncher() {
     setLoaded(true)
   }, [])
 
-  const allowed = !!status?.allowed
+  // The proposals the account's MCP clients made (aimcp): asked in the
+  // background - they don't keep a session alive.
+  const mcp = !!status?.mcp_proposals
+  const [waiting, setWaiting] = useState([])
+  const loadWaiting = useCallback(() => aiFetch('/api/ai/proposals', { headers: { 'X-Janus-Background': '1' } }).then(setWaiting, () => {}), [])
   useEffect(() => {
-    if (!allowed) return
+    if (!mcp) return
+    loadWaiting()
+    const t = setInterval(() => document.visibilityState === 'visible' && loadWaiting(), WAITING_EVERY)
+    return () => clearInterval(t)
+  }, [mcp, loadWaiting])
+  const pending = mcp ? waiting.filter((p) => p.state === 'pending').length : 0
+
+  const allowed = !!status?.allowed
+  const shown = allowed || mcp
+  useEffect(() => {
+    if (!shown) return
     const onKey = (e) => {
       if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyA') {
         e.preventDefault()
@@ -44,24 +62,29 @@ export default function AssistantLauncher() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [allowed, toggle])
+  }, [shown, toggle])
 
-  if (!allowed) return null
+  if (!shown) return null
   return (
     <>
       <button
         className={`ghost ai-launcher ${open ? 'active' : ''}`}
         onClick={toggle}
-        title="The AI assistant (Alt+Shift+A)"
+        title={`The AI assistant (Alt+Shift+A)${pending ? ` - ${pending} proposal${pending > 1 ? 's' : ''} from your MCP clients wait for you` : ''}`}
         aria-label="The AI assistant"
         aria-expanded={open}
       >
         <Sparkles size={15} /> Assistant
+        {pending > 0 && <span className="badge warn small ai-count">{pending}</span>}
       </button>
       {loaded &&
         createPortal(
           <Suspense fallback={null}>
-            <Panel open={open} status={status} onClose={toggle} onStatus={load} />
+            {allowed ? (
+              <Panel open={open} status={status} onClose={toggle} onStatus={load} waiting={mcp ? waiting : []} onDecided={loadWaiting} />
+            ) : (
+              <ProposalsPanel open={open} items={waiting} onClose={toggle} onDecided={loadWaiting} />
+            )}
           </Suspense>,
           document.body,
         )}

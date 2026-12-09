@@ -48,8 +48,8 @@ func proposer(env Env) (Proposer, error) {
 	return p, nil
 }
 
-// outcome is what the model learns of a decided proposal.
-func outcome(p proposals.Proposal) string {
+// Outcome is what the assistant is told of a proposal it made.
+func Outcome(p proposals.Proposal) string {
 	switch p.State {
 	case proposals.Applied:
 		return "Approved by the user and applied: " + p.Result
@@ -57,6 +57,10 @@ func outcome(p proposals.Proposal) string {
 		return "Approved by the user, but not applied: " + p.Result
 	case proposals.Rejected:
 		return "The user rejected it: nothing was changed. Don't propose it again unless asked."
+	case proposals.Pending:
+		// An MCP client's: nobody waits in a turn.
+		return fmt.Sprintf("Proposed as %s: it waits for the user's decision on the Controller (the Assistant panel) until %s UTC; nothing changes until then. "+
+			"proposal_status with this ID says what became of it.", p.ID, p.Expires.UTC().Format("15:04"))
 	default:
 		return "No decision (" + p.Result + "): nothing was changed."
 	}
@@ -169,7 +173,7 @@ func init() {
 			if err != nil {
 				return "", err
 			}
-			return outcome(out), nil
+			return Outcome(out), nil
 		},
 	})
 
@@ -225,7 +229,7 @@ func init() {
 			if err != nil {
 				return "", err
 			}
-			return outcome(out), nil
+			return Outcome(out), nil
 		},
 	})
 }

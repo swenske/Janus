@@ -52,7 +52,7 @@ func TestAIRoutesNeedTheirRole(t *testing.T) {
 			t.Errorf("%s %s as an operator: %d", tc.method, tc.path, code)
 		}
 	}
-	for _, path := range []string{"/api/ai/status", "/api/ai/conversations", "/api/ai/conversations/0123456789abcdef01234567"} {
+	for _, path := range []string{"/api/ai/status", "/api/ai/conversations", "/api/ai/conversations/0123456789abcdef01234567", "/api/ai/proposals"} {
 		if code, _ := a.req(t, "GET", path, "", nil); code != http.StatusUnauthorized {
 			t.Errorf("GET %s with nothing: %d", path, code)
 		}

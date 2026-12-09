@@ -37,6 +37,7 @@ var effects = map[string]effectOf{
 	"login":   {effectChanges, "interactive (browser, device code, SSH key passphrase): the user signs in, not the assistant"},
 	"context": {effectChanges, "list only reads"},
 	"nodes":   {effectReads, ""},
+	"mcp":     {effectReads, "a bridge for an MCP client, run by it: its proposals wait for a person on the Controller's page"},
 	"version": {effectReads, ""},
 	"tui":     {effectReads, "interactive: only -once prints a frame and exits"},
 

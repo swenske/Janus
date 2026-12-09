@@ -73,6 +73,16 @@ janusctl nodes
 
 Runs on this machine: no node is contacted.
 
+### janusctl mcp
+
+The Controller's AI assistant tools for an MCP client (Claude Desktop): stdio to its /api/mcp, JANUS_TOKEN a token made for MCP.
+
+```text
+janusctl mcp
+```
+
+Runs on this machine: no node is contacted.
+
 ## Node
 
 ### janusctl version

@@ -77,3 +77,7 @@ body.ai-pushed { padding-right: var(--ai-width, 440px); }
 .ai-diff .del { color: var(--danger); }
 .ai-diff .hunk { color: var(--muted); }
 .ai-bad { color: var(--danger); }
+
+/* The MCP clients' proposals */
+.ai-waiting { gap: 0.5rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); margin-bottom: 0.4rem; }
+.ai-launcher .ai-count { margin-left: 0.3rem; }

@@ -75,6 +75,29 @@ export default function AssistantAdmin() {
       })
       if (!ok) return
     }
+    if (draft.mcp && !view.mcp) {
+      const l = leaves(draft)
+      const ok = await confirm({
+        title: 'Serve the tools to MCP clients?',
+        body: (
+          <div className="stack">
+            <p>
+              Accounts with the <strong>{l.role}</strong> role or more can then make an API token for MCP clients. What the tools read
+              with it - configurations, statistics, logs, events of the nodes they see - goes to that client, and from it to whichever AI
+              provider it uses: out of this Controller&apos;s hands.
+            </p>
+            <p>
+              Keys, passwords, tokens and credential headers are removed first.{' '}
+              {l.pseudonymize ? 'Addresses and names are replaced with aliases.' : 'Addresses and names are sent as they are.'} Each read of a
+              node is in the audit, with the token.
+            </p>
+            {l.proposals && <p>Their proposals wait on this page for the account&apos;s approval.</p>}
+          </div>
+        ),
+        action: 'Turn on',
+      })
+      if (!ok) return
+    }
     await run(async () => {
       const v = await postJSON('/api/ai/settings', settingsOf(draft), 'PUT')
       setView(v)
@@ -150,6 +173,11 @@ export default function AssistantAdmin() {
           <label className="row">
             <input type="checkbox" checked={!!p.pseudonymize} onChange={(e) => setPolicy({ pseudonymize: e.target.checked })} />
             Replace addresses and names with aliases before anything leaves (the user sees the real ones; secrets are always removed)
+          </label>
+          <label className="row">
+            <input type="checkbox" checked={!!draft.mcp} onChange={(e) => setDraft({ ...draft, mcp: e.target.checked })} />
+            Serve its tools to MCP clients - Claude Desktop through janusctl mcp, Claude Code over HTTP - with an API token made for them (what
+            they read then goes to the client&apos;s own provider; the same secrets removed, the same aliases)
           </label>
           <label className="row">
             <input type="checkbox" checked={!!p.proposals} onChange={(e) => setPolicy({ proposals: e.target.checked })} />
