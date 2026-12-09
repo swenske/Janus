@@ -98,7 +98,7 @@ func handleUpgradeRelay(w http.ResponseWriter, r *http.Request, node *store.Node
 	// download as a blind request from the Controller's network position
 	// (an SSRF oracle) - security review 2026-11-05 #11, JANUS-2026-014.
 	u := userOf(r.Context())
-	if !u.allows(janusv1alpha1.LifecycleService_Upgrade_FullMethodName) || !u.allows(janusv1alpha1.LifecycleService_UploadReleaseFile_FullMethodName) {
+	if !u.Allows(janusv1alpha1.LifecycleService_Upgrade_FullMethodName) || !u.Allows(janusv1alpha1.LifecycleService_UploadReleaseFile_FullMethodName) {
 		http.Error(w, "you may not upgrade this node", http.StatusForbidden)
 		return
 	}

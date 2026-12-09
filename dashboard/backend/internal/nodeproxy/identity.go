@@ -72,9 +72,9 @@ func (u User) permFor(method string) (Perm, bool) {
 	return Perm{}, false
 }
 
-// allows reports whether u may call method: a permission's role and
-// domains.
-func (u User) allows(method string) bool {
+// Allows reports whether u may call method ("/janus.v1alpha1.Service/
+// Method"): a permission's role and domains.
+func (u User) Allows(method string) bool {
 	for _, p := range u.Perms {
 		if rbac.InDomains(method, p.Domains) && rbac.Allowed(method, []string{p.Role}) {
 			return true
@@ -87,7 +87,7 @@ func (u User) allows(method string) bool {
 func (u User) May() []string {
 	var out []string
 	for m := range rbac.Required {
-		if u.allows(m) {
+		if u.Allows(m) {
 			out = append(out, strings.TrimPrefix(m, "/janus.v1alpha1."))
 		}
 	}
@@ -115,6 +115,10 @@ type userKey struct{}
 func WithUser(ctx context.Context, u User) context.Context {
 	return context.WithValue(ctx, userKey{}, u)
 }
+
+// UserOf is whom the calls under ctx are made for: Automation when
+// nobody is named.
+func UserOf(ctx context.Context) User { return userOf(ctx) }
 
 func userOf(ctx context.Context) User {
 	if u, ok := ctx.Value(userKey{}).(User); ok {
