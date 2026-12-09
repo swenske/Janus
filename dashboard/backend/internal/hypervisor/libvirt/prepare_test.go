@@ -47,6 +47,7 @@ func TestHostPreparation(t *testing.T) {
 			"virsh -q pool-define-as janus2 dir --target /var/lib/libvirt/janus2\n", "for net in lan dmz; do",
 			"/etc/polkit-1/rules.d/50-janus-ctl2.rules", `var JANUS_PREFIX = "j2-";`, `var JANUS_POOL = "janus2";`,
 			`var JANUS_NETWORKS = ["lan", "dmz"];`, `var JANUS_GROUP = "janus-controllers";`, "(function () {", "})();\n",
+			"/etc/systemd/system/libvirt-guests.service.d/50-janus-polkit.conf", "Wants=polkit.service\nAfter=polkit.service\n",
 			"runuser -u janus-ctl2 -- virsh -c qemu:///system list --all --name\n",
 		} {
 			if !strings.Contains(script, want) {

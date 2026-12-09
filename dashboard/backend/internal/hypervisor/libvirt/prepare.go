@@ -197,7 +197,9 @@ fi
 		about: "Steps 1 to 5 are enough to work, but the libvirt group can do anything libvirt can - root on this host, in effect. " +
 			"With libvirt's polkit access driver, every API call is checked: {{.User}} only sees and acts on domains named {{.Prefix}}*, pool {{.Pool}} " +
 			"and networks {{words .Networks}}. Root and the rest of the libvirt group keep every right they had; another Controller's account " +
-			"({{.Group}}) is left to its own rule. Turning the driver on restarts libvirtd once - running machines aren't affected.",
+			"({{.Group}}) is left to its own rule. Turning the driver on restarts libvirtd once - running machines aren't affected. " +
+			"The driver checks root's calls too, libvirt-guests' when the host shuts down: a drop-in keeps polkit running until " +
+			"libvirt-guests is done, or libvirt refuses it and systemd kills the running machines.",
 		script: `# Its earlier name, from a docs/hypervisors.md that named no account.
 if grep -q 'JANUS_USER = "{{.User}}";' /etc/polkit-1/rules.d/50-janus-controller.rules 2>/dev/null; then rm /etc/polkit-1/rules.d/50-janus-controller.rules; fi
 cat > /etc/polkit-1/rules.d/50-{{.User}}.rules <<'JANUS'
@@ -261,6 +263,18 @@ cat > /etc/polkit-1/rules.d/50-{{.User}}.rules <<'JANUS'
     });
 })();
 JANUS
+# One file for every Controller on this host.
+install -d -m 755 /etc/systemd/system/libvirt-guests.service.d
+cat > /etc/systemd/system/libvirt-guests.service.d/50-janus-polkit.conf <<'JANUS'
+# Janus Controller (docs/hypervisors.md): with libvirt's polkit access
+# driver, libvirt-guests' calls go through polkit too when the host
+# shuts down. Without this, polkit stops at the same time, libvirt
+# refuses libvirt-guests and systemd kills the running machines.
+[Unit]
+Wants=polkit.service
+After=polkit.service
+JANUS
+systemctl daemon-reload
 if systemctl is-enabled --quiet libvirtd.service 2>/dev/null || systemctl is-active --quiet libvirtd.service; then
     if ! grep -q '^access_drivers' /etc/libvirt/libvirtd.conf; then
         echo 'access_drivers = [ "polkit" ]' >> /etc/libvirt/libvirtd.conf

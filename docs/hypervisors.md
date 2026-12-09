@@ -225,6 +225,15 @@ With libvirt's polkit access driver, every API call is checked:
 Turning the driver on restarts libvirtd once; the running virtual
 machines aren't affected.
 
+The driver checks root's calls too, including `libvirt-guests`' when
+the host shuts down. Left alone, systemd stops polkit at the same time:
+libvirt refuses `libvirt-guests`, whose journal says
+`Can't connect to default. Skipping.`, and systemd then kills the
+running machines instead of shutting them down. A drop-in makes
+`libvirt-guests` start polkit and stop before it. Up to v2026.12.08-2,
+the preparation didn't write it: run this step again on a host
+prepared before.
+
 ```sh
 # Its earlier name, from a docs/hypervisors.md that named no account.
 if grep -q 'JANUS_USER = "janus-ctl";' /etc/polkit-1/rules.d/50-janus-controller.rules 2>/dev/null; then rm /etc/polkit-1/rules.d/50-janus-controller.rules; fi
@@ -289,6 +298,18 @@ cat > /etc/polkit-1/rules.d/50-janus-ctl.rules <<'JANUS'
     });
 })();
 JANUS
+# One file for every Controller on this host.
+install -d -m 755 /etc/systemd/system/libvirt-guests.service.d
+cat > /etc/systemd/system/libvirt-guests.service.d/50-janus-polkit.conf <<'JANUS'
+# Janus Controller (docs/hypervisors.md): with libvirt's polkit access
+# driver, libvirt-guests' calls go through polkit too when the host
+# shuts down. Without this, polkit stops at the same time, libvirt
+# refuses libvirt-guests and systemd kills the running machines.
+[Unit]
+Wants=polkit.service
+After=polkit.service
+JANUS
+systemctl daemon-reload
 if systemctl is-enabled --quiet libvirtd.service 2>/dev/null || systemctl is-active --quiet libvirtd.service; then
     if ! grep -q '^access_drivers' /etc/libvirt/libvirtd.conf; then
         echo 'access_drivers = [ "polkit" ]' >> /etc/libvirt/libvirtd.conf
