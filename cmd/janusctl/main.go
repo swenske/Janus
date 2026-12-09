@@ -142,6 +142,10 @@ func main() {
 		echo()
 		runNodes(*ctxFlag)
 		return
+	case "mcp":
+		// stdout is the MCP client's: nothing else is written there.
+		runMCP(*ctxFlag, args[1:])
+		return
 	case "fleet":
 		echo()
 		runFleet(*ctxFlag, args[1:])
