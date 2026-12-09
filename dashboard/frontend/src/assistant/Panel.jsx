@@ -1,4 +1,4 @@
-import { AlertTriangle, Brain, ChevronDown, EyeOff, Lock, MessageSquarePlus, Send, ShieldCheck, Square, Trash2, Wrench, X } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Brain, ChevronDown, EyeOff, Lock, MessageSquarePlus, Send, ShieldCheck, Square, Trash2, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { aiFetch, aiPost } from './api.js'
 import Markdown from './Markdown.jsx'
@@ -29,7 +29,11 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
   const [newConnector, setNewConnector] = useState(status.default_connector || connectors[0]?.id || '')
   const [newModel, setNewModel] = useState('')
   const es = useRef(null)
-  const bottom = useRef(null)
+  // The list follows a streaming answer only while the user is at its
+  // end: scrolled up to read, it stays put (a button brings them back).
+  const body = useRef(null)
+  const following = useRef(true)
+  const [behind, setBehind] = useState(false)
 
   // Beside the page on a wide screen.
   useEffect(() => {
@@ -148,12 +152,31 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
     return () => window.removeEventListener('storage', onStorage)
   }, [open, current, show, loadList, status.user])
 
+  const toEnd = useCallback(() => {
+    following.current = true
+    setBehind(false)
+    const b = body.current
+    if (b) b.scrollTop = b.scrollHeight
+  }, [])
+  const onScroll = () => {
+    const b = body.current
+    if (!b) return
+    const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < 48
+    following.current = atEnd
+    if (atEnd) setBehind(false)
+  }
+  // Another conversation opens at its end.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' })
-  }, [conv?.entries?.length, live?.text, live?.tool])
+    following.current = true
+  }, [current])
+  useEffect(() => {
+    if (following.current) toEnd()
+    else setBehind(true)
+  }, [conv?.entries?.length, live?.text, live?.tool, toEnd])
 
   const ask = async (text, page) => {
     setError(null)
+    toEnd()
     try {
       let id = current
       if (!id) {
@@ -272,7 +295,7 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
         </div>
       )}
 
-      <div className="ai-body">
+      <div className="ai-body" ref={body} onScroll={onScroll}>
         <Waiting items={waiting} onDecided={onDecided} />
         {needsNotice ? (
           <Notice
@@ -307,7 +330,11 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
                 <AlertTriangle size={14} /> {error.message}
               </div>
             )}
-            <div ref={bottom} />
+            {behind && (
+              <button className="ai-jump" onClick={toEnd}>
+                <ArrowDown size={14} /> {running ? 'Follow the answer' : 'To the end'}
+              </button>
+            )}
           </>
         )}
       </div>
@@ -381,6 +408,7 @@ function Notice({ status, onAccept }) {
               {c.name}: {c.retention}
             </li>
           ))}
+        {status.github && <li>It may read the Janus project on GitHub - releases, issues, pull requests: its search words go there.</li>}
         <li>
           Your conversations are kept on the Controller {status.retention_days} days after their last message, readable by you only,
           and never in a backup. Each read of a node is in the audit.

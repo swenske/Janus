@@ -1,11 +1,12 @@
 // The assistant's answers as blocks for React: the Markdown a model
 // writes - headings, paragraphs, lists, code, tables, quotes - and
 // nothing else. No HTML (shown as text), no images (their text only),
-// and a link only to the documentation's two sites: an answer is the
+// and a link only to the documentation's two sites and the project on
+// GitHub (its releases, issues, pull requests): an answer is the
 // model's, whatever a node's log asked it to write - a same-origin link
 // (/nodes/<id>/api/...) would be a request in the user's name.
 
-const ALLOWED = ['https://janus.sw-servers.net/', 'https://docs.haproxy.org/']
+const ALLOWED = ['https://janus.sw-servers.net/', 'https://docs.haproxy.org/', 'https://github.com/swenske/Janus/']
 
 export function linkAllowed(href) {
   if (typeof href !== 'string') return false

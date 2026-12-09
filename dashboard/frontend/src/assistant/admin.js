@@ -57,6 +57,7 @@ export function leaves(draft) {
     host: c ? hostOf(c) : '',
     pseudonymize: !!draft.policy.pseudonymize,
     proposals: !!draft.policy.proposals,
+    github: !draft.policy.github_off,
     role: draft.policy.min_role,
   }
 }

@@ -242,6 +242,7 @@ func (a *app) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 		out["default_connector"] = s.Policy.Default
 		out["pseudonymize"] = s.Policy.Pseudonymize
 		out["proposals"] = s.Policy.Proposals
+		out["github"] = !s.Policy.GitHubOff
 		out["notice_version"] = s.Policy.NoticeVersion
 		out["retention_days"] = s.Policy.RetentionDays
 		out["daily_tokens"] = s.Policy.DailyTokens

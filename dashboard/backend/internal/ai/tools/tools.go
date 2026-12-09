@@ -4,7 +4,8 @@
 // provider caches it with the prompt): a tool a user may not use on a
 // node answers "refused for you on this node" (ai/nodecall).
 //
-// Reads only here. Left out on purpose: packet capture, file reads and
+// Reads, and proposals (propose*.go). The project on GitHub (github.go)
+// is the only thing read off the fleet. Left out on purpose: packet capture, file reads and
 // copies, the diagnostic bundle, map contents, the VRRP/BGP/Consul/ACME
 // configurations (they hold passwords and keys) and Probe - a read in
 // rbac, but it sends traffic from the node: an action here.
@@ -51,7 +52,20 @@ type Tool struct {
 	// RPCs are every RPC it may make ("/janus.v1alpha1.Service/Method").
 	RPCs   []string
 	Effect Effect
+	// Online tools reach the internet (the project on GitHub): offered
+	// only when the policy allows it; their input goes out as the model
+	// wrote it - aliases never put back.
+	Online bool
 	run    func(ctx context.Context, env Env, in json.RawMessage) (string, error)
+}
+
+// Offered says whether t is offered: reads, the proposals' tools when
+// changes may be proposed, online tools when they're allowed.
+func (t *Tool) Offered(changes, online bool) bool {
+	if t.Online && !online {
+		return false
+	}
+	return t.Effect == Read || (t.Effect == Action && changes)
 }
 
 // NodeInfo is a node the user sees, as the fleet tool lists it.

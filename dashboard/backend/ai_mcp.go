@@ -146,7 +146,7 @@ func (a *app) mcpServer(r *http.Request) *mcp.Server {
 	may := a.mcpProposals(p)
 	var names []string
 	for _, t := range tools.All() {
-		if t.Effect == tools.Read || (t.Effect == tools.Action && may) {
+		if t.Offered(may, !s.Policy.GitHubOff) {
 			names = append(names, t.Name)
 		}
 	}
