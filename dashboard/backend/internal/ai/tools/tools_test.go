@@ -85,8 +85,15 @@ func TestRegistry(t *testing.T) {
 }
 
 type env struct {
-	node *store.Node
-	user nodeproxy.User
+	node   *store.Node
+	user   nodeproxy.User
+	learnt *[]string
+}
+
+func (e env) Learn(secrets ...string) {
+	if e.learnt != nil {
+		*e.learnt = append(*e.learnt, secrets...)
+	}
 }
 
 func (e env) Nodes() []NodeInfo { return []NodeInfo{{ID: e.node.ID, Name: e.node.Name}} }
@@ -146,7 +153,8 @@ func TestHAProxyConfigIsAlwaysMasked(t *testing.T) {
 	fakeNode(t, "n-config", f)
 	admin := nodeproxy.User{Name: "alice", Perms: []nodeproxy.Perm{{Role: pki.RoleAdmin}}}
 	tool, _ := Get("haproxy_config")
-	out, err := tool.Run(context.Background(), env{&store.Node{ID: "n-config", Name: "edge-1"}, admin}, json.RawMessage(`{"node":"edge-1"}`))
+	var learnt []string
+	out, err := tool.Run(context.Background(), env{&store.Node{ID: "n-config", Name: "edge-1"}, admin, &learnt}, json.RawMessage(`{"node":"edge-1"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +162,14 @@ func TestHAProxyConfigIsAlwaysMasked(t *testing.T) {
 		if strings.Contains(out, secret) {
 			t.Errorf("an admin's config gave %q to the model:\n%s", secret, out)
 		}
+		if !strings.Contains(strings.Join(learnt, "\n"), secret) {
+			t.Errorf("the conversation didn't learn %q: %q", secret, learnt)
+		}
 	}
 	if !strings.Contains(out, "    8  ") || !strings.Contains(out, "9 lines") {
 		t.Errorf("lines not numbered:\n%s", out)
 	}
-	out, _ = tool.Run(context.Background(), env{&store.Node{ID: "n-config"}, admin}, json.RawMessage(`{"node":"x","from_line":5,"to_line":6}`))
+	out, _ = tool.Run(context.Background(), env{&store.Node{ID: "n-config"}, admin, nil}, json.RawMessage(`{"node":"x","from_line":5,"to_line":6}`))
 	if !strings.Contains(out, "(lines 5-6)") || strings.Contains(out, "userlist") {
 		t.Errorf("range:\n%s", out)
 	}
@@ -169,7 +180,7 @@ func TestRefusedBeforeTheNode(t *testing.T) {
 	fakeNode(t, "n-refused", f)
 	networkOnly := nodeproxy.User{Name: "bob", Perms: []nodeproxy.Perm{{Role: pki.RoleAdmin, Domains: []string{"network"}}}}
 	tool, _ := Get("haproxy_config")
-	_, err := tool.Run(context.Background(), env{&store.Node{ID: "n-refused"}, networkOnly}, json.RawMessage(`{"node":"x"}`))
+	_, err := tool.Run(context.Background(), env{&store.Node{ID: "n-refused"}, networkOnly, nil}, json.RawMessage(`{"node":"x"}`))
 	var d nodecall.DeniedError
 	if !errors.As(err, &d) || f.calls != 0 {
 		t.Fatalf("err %v, node called %d times", err, f.calls)
@@ -177,7 +188,7 @@ func TestRefusedBeforeTheNode(t *testing.T) {
 	if !strings.Contains(err.Error(), "refused for you on this node") {
 		t.Errorf("message %q", err)
 	}
-	_, err = tool.Run(context.Background(), env{&store.Node{ID: "n-refused"}, nodeproxy.Automation}, json.RawMessage(`{"node":"x"}`))
+	_, err = tool.Run(context.Background(), env{&store.Node{ID: "n-refused"}, nodeproxy.Automation, nil}, json.RawMessage(`{"node":"x"}`))
 	if !errors.Is(err, nodecall.ErrNoUser) || f.calls != 0 {
 		t.Fatalf("as the Controller: err %v, node called %d times", err, f.calls)
 	}

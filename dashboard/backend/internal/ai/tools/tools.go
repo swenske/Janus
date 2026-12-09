@@ -71,6 +71,10 @@ type Env interface {
 	Node(nameOrID string) (*store.Node, nodeproxy.User, error)
 	// Docs is the documentation index.
 	Docs() *knowledge.Index
+	// Learn tells the conversation's scrubber the exact secrets a tool
+	// masked (a configuration's passwords): wherever they show up later
+	// - an error quoting a line - they're removed too.
+	Learn(secrets ...string)
 }
 
 // Limits.

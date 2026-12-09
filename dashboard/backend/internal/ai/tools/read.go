@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/redact"
 	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/haproxy"
 )
@@ -204,7 +205,9 @@ func init() {
 			}
 			// The node masks for whoever may not apply a configuration
 			// only: the provider never gets what an admin would.
-			return numbered(haproxy.RedactConfig(cfg), a.FromLine, a.ToLine), nil
+			masked := haproxy.RedactConfig(cfg)
+			env.Learn(redact.ConfigSecrets(cfg, masked)...)
+			return numbered(masked, a.FromLine, a.ToLine), nil
 		},
 	})
 
