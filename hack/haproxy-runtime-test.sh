@@ -323,4 +323,14 @@ if out="$(reader haproxy config-revert 2 2>&1)"; then fail "a reader went back t
 grep -q PermissionDenied <<<"$out" || fail "a reader's revert: $out"
 echo "  ok: the configuration's history (versions, a reload not one, going back, a reader masked)"
 
+# --- applying only over the configuration read (-if-sha256) ---
+base="$(ctl haproxy get-config | sha256sum | cut -d' ' -f1)"
+if out="$(ctl haproxy apply-config "$WORKDIR/changed.cfg" -if-sha256 "$(sha256sum < "$WORKDIR/changed.cfg" | cut -d' ' -f1)" 2>&1)"; then fail "a configuration was applied over another than the one read"; fi
+grep -q "changed since it was read" <<<"$out" || fail "a stale -if-sha256: $out"
+ctl haproxy get-config | cmp -s - "$WORKDIR/first.cfg" || fail "a refused -if-sha256 changed the configuration"
+out="$(ctl haproxy apply-config "$WORKDIR/changed.cfg" -if-sha256 "$base" 2>&1)" || fail "-if-sha256 with the configuration's own SHA-256 was refused: $out"
+if grep -q "doesn't know" <<<"$out"; then fail "janusd didn't compare -if-sha256 itself: $out"; fi
+ctl haproxy get-config | cmp -s - "$WORKDIR/changed.cfg" || fail "-if-sha256 didn't apply the configuration"
+echo "  ok: -if-sha256 (a stale base refused, the configuration's own applied, compared by janusd)"
+
 echo "haproxy-runtime-test: OK"

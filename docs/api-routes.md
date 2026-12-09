@@ -143,7 +143,7 @@ a rescue volume attached ([recovery](guide/recovery.md#neither)).
 | Method | Streaming | Status | Purpose |
 |---|---|---|---|
 | `GetConfig` | | ✅ | Current `haproxy.cfg` - its secrets masked for a caller who may not apply one, see [haproxy-config.md](haproxy-config.md#who-reads-it) |
-| `ApplyConfig` | server | ✅ | Validate (`haproxy -c`) then seamless-reload (`-sf <pid>`); with `version`, a version of the history applied again - going back. Each accepted configuration is kept in the history |
+| `ApplyConfig` | server | ✅ | Validate (`haproxy -c`) then seamless-reload (`-sf <pid>`); with `version`, a version of the history applied again - going back. Each accepted configuration is kept in the history. `expected_sha256`: applied only over the configuration read (compared under the apply lock, `FailedPrecondition` otherwise; `base_checked` in the answer - an older node ignores it) |
 | `ValidateConfig` | | ✅ | Dry-run validation only |
 | `ConfigHistory` | | ✅ | The configurations applied: who, when, SHA-256, lines added and removed - figures of the masked texts for a caller who may not apply one, see [haproxy-config.md](haproxy-config.md#the-history-who-applied-what-and-going-back) |
 | `ConfigVersion` | | ✅ | One version's text, masked like `GetConfig` |
