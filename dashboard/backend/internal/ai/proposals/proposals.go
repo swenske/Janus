@@ -8,14 +8,21 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 )
 
-// Wait is how long a proposal waits for its decision.
-const Wait = 10 * time.Minute
+// Wait is how long a proposal waits for its decision; DetachedWait an
+// MCP client's (the user decides on another screen than the one they
+// asked from), Keep how long it stays readable once decided.
+const (
+	Wait         = 10 * time.Minute
+	DetachedWait = 30 * time.Minute
+	Keep         = time.Hour
+)
 
 // State is where a proposal is.
 type State string
@@ -45,7 +52,10 @@ type Proposal struct {
 	Change string   `json:"change"`
 	Notes  []string `json:"notes,omitempty"`
 	// Why is the assistant's reason, its aliases put back.
-	Why     string     `json:"why"`
+	Why string `json:"why"`
+	// Via is where it comes from when no conversation waits for it: an
+	// MCP client's token name.
+	Via     string     `json:"via,omitempty"`
 	State   State      `json:"state"`
 	Result  string     `json:"result,omitempty"`
 	Created time.Time  `json:"created"`
@@ -68,10 +78,14 @@ type item struct {
 	apply   Apply
 	changed func(Proposal)
 	done    chan struct{}
+	// detached: no turn waits for it (MCP) - the board expires it and
+	// lets it go Keep after its decision.
+	detached bool
 }
 
-// Board is the proposals waiting, in memory: one lives only as long as
-// the turn that made it waits for it.
+// Board is the proposals waiting, in memory: a conversation's lives only
+// as long as the turn that made it waits for it; an MCP client's until
+// Keep after its decision.
 type Board struct {
 	// Wait is how long a proposal waits (default Wait); Now the clock.
 	Wait time.Duration
@@ -96,6 +110,20 @@ func (b *Board) Open(account string, p Proposal, apply Apply, changed func(Propo
 	if wait <= 0 {
 		wait = Wait
 	}
+	return b.open(account, p, apply, changed, wait, false)
+}
+
+// OpenDetached puts p on the board for account with no turn waiting
+// for it (an MCP client's): it waits DetachedWait, and Pending lists
+// it.
+func (b *Board) OpenDetached(account string, p Proposal, apply Apply) Proposal {
+	return b.open(account, p, apply, nil, DetachedWait, true)
+}
+
+func (b *Board) open(account string, p Proposal, apply Apply, changed func(Proposal), wait time.Duration, detached bool) Proposal {
+	if changed == nil {
+		changed = func(Proposal) {}
+	}
 	var id [9]byte
 	_, _ = rand.Read(id[:])
 	p.ID = "p" + hex.EncodeToString(id[:])
@@ -107,7 +135,8 @@ func (b *Board) Open(account string, p Proposal, apply Apply, changed func(Propo
 	if b.items == nil {
 		b.items = map[string]*item{}
 	}
-	b.items[p.ID] = &item{p: p, account: account, apply: apply, changed: changed, done: make(chan struct{})}
+	b.items[p.ID] = &item{p: p, account: account, apply: apply, changed: changed, done: make(chan struct{}), detached: detached}
+	b.sweepLocked()
 	return p
 }
 
@@ -115,6 +144,7 @@ func (b *Board) Open(account string, p Proposal, apply Apply, changed func(Propo
 func (b *Board) Get(account, id string) (Proposal, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.sweepLocked()
 	it, ok := b.items[id]
 	if !ok || it.account != account {
 		return Proposal{}, false
@@ -122,10 +152,46 @@ func (b *Board) Get(account, id string) (Proposal, bool) {
 	return it.p, true
 }
 
+// Pending are account's detached proposals still on the board - waiting,
+// or decided less than Keep ago -, newest first.
+func (b *Board) Pending(account string) []Proposal {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.sweepLocked()
+	out := []Proposal{}
+	for _, it := range b.items {
+		if it.detached && it.account == account {
+			out = append(out, it.p)
+		}
+	}
+	slices.SortFunc(out, func(x, y Proposal) int { return y.Created.Compare(x.Created) })
+	return out
+}
+
+// sweepLocked expires the detached proposals past their time and lets
+// those decided more than Keep ago go - a turn's are its own (Await).
+func (b *Board) sweepLocked() {
+	now := b.now()
+	for id, it := range b.items {
+		if !it.detached {
+			continue
+		}
+		if it.p.State == Pending && !now.Before(it.p.Expires) {
+			t := now.UTC()
+			it.p.State, it.p.Result, it.p.Decided = Expired, "no decision", &t
+			close(it.done)
+		}
+		if it.p.State.Final() && it.p.Decided != nil && now.Sub(*it.p.Decided) > Keep {
+			delete(b.items, id)
+		}
+	}
+}
+
 // Decide is account's decision, once: approved, the change is applied
 // as u (Running, then Applied or Failed); rejected, nothing is.
 func (b *Board) Decide(ctx context.Context, account, id string, approve bool, u nodeproxy.User) (Proposal, error) {
 	b.mu.Lock()
+	b.sweepLocked()
 	it, ok := b.items[id]
 	if !ok || it.account != account {
 		b.mu.Unlock()

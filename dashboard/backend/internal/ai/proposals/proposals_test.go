@@ -137,3 +137,49 @@ func TestExpired(t *testing.T) {
 		t.Fatalf("an approval being applied wasn't waited for: %+v", out)
 	}
 }
+
+// An MCP client's proposal: listed for its author only, decided once,
+// readable Keep after its decision, then gone; one left alone lapses.
+func TestDetached(t *testing.T) {
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	b := &Board{Now: func() time.Time { return now }}
+	ran := 0
+	apply := func(context.Context, nodeproxy.User) (string, error) { ran++; return "done", nil }
+	p1 := b.OpenDetached("olga", Proposal{Title: "one", Via: "laptop"}, apply)
+	now = now.Add(time.Minute)
+	p2 := b.OpenDetached("olga", Proposal{Title: "two"}, apply)
+	b.Open("olga", Proposal{Title: "a turn's"}, apply, nil)
+	if l := b.Pending("olga"); len(l) != 2 || l[0].ID != p2.ID || l[1].ID != p1.ID || l[1].Via != "laptop" {
+		t.Fatalf("pending: %+v", l)
+	}
+	if l := b.Pending("rita"); len(l) != 0 {
+		t.Fatalf("another account's: %+v", l)
+	}
+	if _, err := b.Decide(context.Background(), "rita", p1.ID, true, nodeproxy.User{}); !errors.Is(err, ErrNone) {
+		t.Fatalf("decided by another: %v", err)
+	}
+	got, err := b.Decide(context.Background(), "olga", p1.ID, true, nodeproxy.User{})
+	if err != nil || got.State != Applied || ran != 1 {
+		t.Fatalf("approve: %+v %v (ran %d)", got, err, ran)
+	}
+	if _, err := b.Decide(context.Background(), "olga", p1.ID, true, nodeproxy.User{}); !errors.Is(err, ErrDecided) || ran != 1 {
+		t.Fatalf("twice: %v (ran %d)", err, ran)
+	}
+	now = now.Add(DetachedWait)
+	if g, ok := b.Get("olga", p2.ID); !ok || g.State != Expired {
+		t.Fatalf("left alone: %+v %v", g, ok)
+	}
+	if _, err := b.Decide(context.Background(), "olga", p2.ID, true, nodeproxy.User{}); !errors.Is(err, ErrDecided) || ran != 1 {
+		t.Fatalf("approved once lapsed: %v (ran %d)", err, ran)
+	}
+	if g, ok := b.Get("olga", p1.ID); !ok || g.State != Applied {
+		t.Fatalf("readable after its decision: %+v %v", g, ok)
+	}
+	now = now.Add(Keep + time.Minute)
+	if _, ok := b.Get("olga", p1.ID); ok {
+		t.Fatal("kept past Keep")
+	}
+	if l := b.Pending("olga"); len(l) != 0 {
+		t.Fatalf("still listed: %+v", l)
+	}
+}

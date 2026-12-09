@@ -106,7 +106,7 @@ func TestPreferencesAPI(t *testing.T) {
 		t.Errorf("60 s over a 30 s floor: %d", code)
 	}
 
-	secret, _, err := a.tokens.Create("rita", auth.Reader, "ci", time.Hour, auth.TokenScope{})
+	secret, _, err := a.tokens.Create("rita", auth.Reader, "ci", time.Hour, auth.TokenScope{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

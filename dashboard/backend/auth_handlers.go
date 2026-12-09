@@ -166,6 +166,15 @@ func (a *app) authenticate(w http.ResponseWriter, r *http.Request) (principal, b
 			http.Error(w, "invalid or expired API token", http.StatusUnauthorized)
 			return principal{}, false
 		}
+		if t.MCP != (r.URL.Path == mcpPath) {
+			// Not a failure to count: the token is good, for elsewhere.
+			if t.MCP {
+				http.Error(w, "this API token is for MCP clients only (/api/mcp)", http.StatusForbidden)
+			} else {
+				http.Error(w, "the MCP endpoint takes an API token made for MCP clients", http.StatusForbidden)
+			}
+			return principal{}, false
+		}
 		if u.Lapsed(time.Now()) {
 			// The token is good; its account needs a sign-in through its
 			// provider first (auth/sso.go) - not a failure to count.
@@ -743,7 +752,9 @@ func auditedRead(path string) bool {
 func (a *app) audited(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		api := strings.HasPrefix(r.URL.Path, "/api/") || (strings.HasPrefix(r.URL.Path, "/nodes/") && strings.Contains(r.URL.Path, "/api/"))
-		if !api || (safeMethod(r.Method) && !auditedRead(r.URL.Path)) {
+		// MCP: every JSON-RPC message is a POST - each tool's read of a
+		// node is recorded instead (aiAudit).
+		if !api || (safeMethod(r.Method) && !auditedRead(r.URL.Path)) || r.URL.Path == mcpPath {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -38,6 +38,7 @@ type aiMgmt struct {
 	conv     *conversations.Store
 	agent    *agent.Agent
 	docs     *knowledge.Index
+	mcp      *mcpState
 }
 
 // startAI opens the assistant's settings and conversations; locked:
@@ -56,6 +57,7 @@ func (a *app) startAI(key settings.Sealer, locked, allowFake bool) error {
 	conv := conversations.Open(filepath.Join(a.dataDir, conversations.Dir), key)
 	a.ai = &aiMgmt{settings: st, conv: conv, docs: docs,
 		agent: agent.New(st, conv, docs, agent.OpenBudget(filepath.Join(dir, "budget.json")))}
+	a.startMCP()
 	go a.aiSweepLoop(context.Background())
 	return nil
 }
@@ -72,6 +74,7 @@ func (a *app) aiSweepLoop(ctx context.Context) {
 		} else if n > 0 {
 			log.Printf("ai: %d conversation(s) removed (past %d days, or unreadable)", n, days)
 		}
+		a.sweepMCP(time.Now())
 		t := time.NewTimer(time.Hour)
 		select {
 		case <-ctx.Done():
@@ -96,8 +99,9 @@ func (a *app) registerAIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/conversations/{id}/stop", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIStop)))
 	// A proposal's decision: the page's only (never a token or MCP), its
 	// author's only, once.
-	mux.HandleFunc("POST /api/ai/proposals/{pid}/approve", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIDecide(true))))
-	mux.HandleFunc("POST /api/ai/proposals/{pid}/reject", a.sessionGate(anyone, anyone, a.aiUser(a.handleAIDecide(false))))
+	mux.HandleFunc("POST /api/ai/proposals/{pid}/approve", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIDecide(true))))
+	mux.HandleFunc("POST /api/ai/proposals/{pid}/reject", a.sessionGate(anyone, anyone, a.aiOrMCPUser(a.handleAIDecide(false))))
+	a.registerMCPRoutes(mux)
 }
 
 // aiAllowed says why p may not use the assistant ("" = may).
@@ -215,7 +219,9 @@ func (a *app) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	p, _ := principalOf(r)
 	s := a.ai.settings.Get()
 	why := a.aiAllowed(p)
-	out := map[string]any{"enabled": s.Policy.Enabled, "allowed": why == "", "why": why, "locked": a.ai.settings.Locked(), "user": p.User}
+	out := map[string]any{"enabled": s.Policy.Enabled, "allowed": why == "", "why": why, "locked": a.ai.settings.Locked(), "user": p.User,
+		// MCP clients' proposals come to this account's page.
+		"mcp": a.mcpAllowed(p) == "", "mcp_proposals": a.mcpProposals(p)}
 	if why == "" {
 		var cs []aiConnectorView
 		for _, c := range s.Connectors {
@@ -388,7 +394,7 @@ func (a *app) handleAIMessage(w http.ResponseWriter, r *http.Request) {
 		Names:    map[string][]string{"host": a.nodeNames(p)},
 		Check:    func() error { return a.aiRecheck(cookie.Value, env) },
 		Audit: func(tool, node string, err error) {
-			a.aiAudit(p, r.PathValue("id"), tool, node, err)
+			a.aiAudit(p, "assistant", "/api/ai/conversations/"+r.PathValue("id")+"/tools/"+tool, node, err)
 		},
 	}
 	if _, err := a.ai.agent.Ask(r.PathValue("id"), turn); err != nil {
@@ -445,14 +451,14 @@ func (a *app) aiRecheck(session string, env *aiEnv) error {
 }
 
 // aiAudit records a tool's read of a node whose answer went to the
-// provider: who, which node, which tool, which connector - never what.
-func (a *app) aiAudit(p principal, conv, tool, node string, err error) {
+// provider or an MCP client (via): who, which node, which tool - never
+// what.
+func (a *app) aiAudit(p principal, via, path, node string, err error) {
 	if a.audit == nil {
 		return
 	}
 	n := a.aiFindNode(p, node)
-	e := audit.Entry{Time: time.Now().UTC(), User: p.User, Via: "assistant", Method: "AI",
-		Path: "/api/ai/conversations/" + conv + "/tools/" + tool, Status: http.StatusOK}
+	e := audit.Entry{Time: time.Now().UTC(), User: p.User, Via: via, Method: "AI", Path: path, Status: http.StatusOK}
 	if err != nil {
 		e.Status = http.StatusForbidden
 	}

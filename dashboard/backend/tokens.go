@@ -23,6 +23,7 @@ type tokenView struct {
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	Expired    bool       `json:"expired"`
+	MCP        bool       `json:"mcp"`
 }
 
 // tokenScope is a token's scope as the API shows it: never null.
@@ -36,7 +37,7 @@ func viewToken(t auth.Token) tokenView {
 	if sel == nil {
 		sel = map[string]string{}
 	}
-	return tokenView{ID: t.ID, Name: t.Name, Owner: t.Owner, Role: t.Role, Scope: tokenScope{Selector: sel, Domains: nonNil(t.Scope.Domains)}, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, LastUsedAt: t.LastUsedAt, Expired: t.Expired(time.Now())}
+	return tokenView{ID: t.ID, Name: t.Name, Owner: t.Owner, Role: t.Role, Scope: tokenScope{Selector: sel, Domains: nonNil(t.Scope.Domains)}, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, LastUsedAt: t.LastUsedAt, Expired: t.Expired(time.Now()), MCP: t.MCP}
 }
 
 func (a *app) registerTokenRoutes(mux *http.ServeMux) {
@@ -71,6 +72,9 @@ func (a *app) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 		// Scope narrows it to some nodes (labels) and domains: then it
 		// reaches only those nodes, none of the Controller's own routes.
 		Scope auth.TokenScope `json:"scope"`
+		// MCP: for the AI assistant's MCP clients (/api/mcp) - only
+		// them.
+		MCP bool `json:"mcp"`
 	}
 	if !decodeBody(w, r, &req) {
 		return
@@ -90,7 +94,7 @@ func (a *app) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "a token can't do more than its account: "+p.User+" is "+string(p.Max)+" at most")
 		return
 	}
-	secret, t, err := a.tokens.Create(p.User, req.Role, req.Name, time.Duration(req.ExpiresInDays)*24*time.Hour, req.Scope)
+	secret, t, err := a.tokens.Create(p.User, req.Role, req.Name, time.Duration(req.ExpiresInDays)*24*time.Hour, req.Scope, req.MCP)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
