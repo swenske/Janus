@@ -35,6 +35,8 @@ var ProposeRPCs = []string{
 	pb.SystemService_SysctlConfirm_FullMethodName,
 	pb.SystemService_SysctlCancel_FullMethodName,
 	pb.SystemService_Probe_FullMethodName,
+	// propose_capture's: approved by an admin, its packets summarized.
+	pb.SystemService_PacketCapture_FullMethodName,
 }
 
 // nodeStep is one node call within a proposal's tool: its own timeout,

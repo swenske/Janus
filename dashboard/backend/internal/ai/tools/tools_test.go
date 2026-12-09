@@ -97,7 +97,9 @@ func TestRegistry(t *testing.T) {
 				t.Errorf("%s: a read sending traffic from the node", tool.Name)
 			}
 			for _, n := range never {
-				if m == n {
+				// A capture only as a proposal an admin approves, its
+				// packets summarized (propose_capture).
+				if m == n && (tool.Name != "propose_capture" || m != pb.SystemService_PacketCapture_FullMethodName) {
 					t.Errorf("%s calls %s", tool.Name, m)
 				}
 			}

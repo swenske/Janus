@@ -5,7 +5,8 @@
 // node answers "refused for you on this node" (ai/nodecall).
 //
 // Reads, and proposals (propose*.go). The project on GitHub (github.go)
-// is the only thing read off the fleet. Left out on purpose: packet capture, file reads and
+// is the only thing read off the fleet. A packet capture only as a
+// proposal an admin approves (propose_capture). Left out on purpose: file reads and
 // copies, the diagnostic bundle, map contents, the VRRP/BGP/Consul/ACME
 // configurations (they hold passwords and keys) and Probe - a read in
 // rbac, but it sends traffic from the node: an action here.

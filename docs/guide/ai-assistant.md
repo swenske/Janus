@@ -46,9 +46,10 @@ the assistant is told to write a topic, never a node's address, name or
 configuration, and a search holding an address is refused. Turn it off
 with *Let it read the Janus project on GitHub*.
 
-What it never reads: packet captures, files on the node, the VRRP, BGP
-and Consul configurations, the diagnostic bundle. It never runs a
-connectivity probe (that sends traffic from the node).
+What it never reads: files on the node, the VRRP, BGP and Consul
+configurations, the diagnostic bundle. A connectivity test and a packet
+capture only as a [proposal](#proposals) you approve: the first sends
+traffic from the node, the second sees whatever crosses its interface.
 
 Each tool call that reads a node is in the Controller's audit - the
 user, the node, the tool, never what it read -, under *Audit* with
@@ -81,6 +82,10 @@ then save. Turning it on asks you to confirm what leaves and where.
   [Proposals](#proposals).
 - **Let it read the Janus project on GitHub**: on by default - what a
   release brings or fixes, what is known about a problem.
+- **Let users add their own connectors**: off by default - see
+  [Your own connectors](#your-own-connectors). With it on, the
+  assistant can be on without a shared connector: each user brings
+  theirs.
 
 A connector's key is sealed with the Controller's master key and never
 comes back to the page. Saving a connector without retyping its key
@@ -111,6 +116,32 @@ stays `localhost`, set `networkInterface` to the machine's address in
 in the machine's firewall, for the Controller's address only. Load the
 model with a 32k context.
 
+### Your own connectors
+
+With *Let users add their own connectors* on, each user adds theirs in
+the panel - the key button in its header: their own API key, a model on
+their own machine. A connector of theirs:
+
+- is theirs only: nobody else sees it, uses it, or reads its key - sealed
+  with the master key like the shared ones, removed with the account;
+- shows in their connector list as *(yours)*, beside the shared ones; a
+  user with no shared connector starts on their first;
+- spends none of the *Tokens a day, per account* - its bill is theirs;
+- connects **directly** - no proxy - to a public address, or to a
+  private one an admin listed in *Private addresses their connectors may
+  reach*: one a line, an address (`192.168.1.5`, any port), an address
+  and a port (`10.1.2.3:1235`) or a prefix (`10.1.2.0/24`).
+
+The address checked is the one the Controller connects to, after the
+name is resolved: a name pointing to an internal address is refused like
+the address itself. The loopback, private, ULA and `100.64.0.0/10`
+addresses need the list; link-local addresses, multicast and a cloud's
+metadata service are refused even listed. Otherwise a user could make
+the Controller call a service of its own network.
+
+Everything else is the same as on a shared connector: what leaves (the
+secrets removed, the aliases), the audit, the proposals.
+
 ## Asking
 
 The *Assistant* button in the top bar of the Controller's page and of
@@ -122,6 +153,8 @@ others.
 - The first time, it tells you what leaves and where; you accept it
   once, again when an admin changes the provider, the aliases or the
   proposals.
+- With [your own connectors](#your-own-connectors) allowed, the key
+  button in its header lists, adds and tests them.
 - Its header always says where the conversation goes, that it reads
   only (or proposes and you decide), that secrets are removed, and
   whether names are aliased.
@@ -146,6 +179,7 @@ or an admin can end a turn with a proposal - a card in the panel:
 | A backend server's state | Ready, drain or maintenance at runtime - until HAProxy's next reload. |
 | Kernel parameters (admins) | The values before and after, checked by the node against each parameter's bounds. Applied **on trial**: see below. |
 | A connectivity test from a node | DNS, TCP, TLS, HTTP, ping or traceroute, as *Tools › Connectivity test* runs it: it sends traffic from the node, so it waits for your approval too. It changes nothing; its result goes to the assistant. |
+| A packet capture (admins) | An interface, a filter, a few seconds (60 at most) and a number of packets, as *HAProxy › Packet capture* runs it. The card says what the assistant will get - see below. Once it ran, the card offers the capture as a `.pcap` file to open in Wireshark. |
 
 - **Approve and apply** applies it **as you**, with the rights you have
   then: the Controller checks again that you see the node and may
@@ -168,6 +202,25 @@ or an admin can end a turn with a proposal - a card in the panel:
   node, and *Confirm* refuses a trial someone else's change joined
   since: that one is confirmed on *System › Sysctl*. The parameters
   auto-scaling makes follow a machine's memory are left to it.
+- **A packet capture** gives the assistant a summary, never the
+  file: the conversations (packets each way, SYN, FIN, RST,
+  retransmissions, zero windows) and a line per packet, the first 400.
+  It chooses what the summary shows, and the card says it before you
+  approve:
+  - *headers*: addresses, ports, TCP flags and sizes - never what a
+    packet carries;
+  - *http*: also what crosses in clear at the start of a message -
+    HTTP/1 request and status lines with their headers (credential
+    headers such as `Authorization` and `Cookie` removed), TLS server
+    names, DNS questions. What TLS encrypts stays unreadable.
+
+  The summary goes through the same masking as everything else (and
+  the aliases, in a pseudonymized conversation). The `.pcap` file holds
+  everything, payloads included: it stays on the Controller for 24
+  hours, sealed with the master key, five per account at most, never in
+  a backup, and only its author downloads it - while they may still
+  capture on that node. Each download is in the audit. The capture
+  leaves the Controller's own connection out.
 - The assistant gets the outcome - applied, the node's refusal,
   rejected, lapsed - and checks what it changed.
 - It never writes a secret (a password, a credential header) nor

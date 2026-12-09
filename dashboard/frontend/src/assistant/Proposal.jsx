@@ -1,9 +1,9 @@
-import { Check, ClipboardCheck, Undo2, X } from 'lucide-react'
+import { Check, ClipboardCheck, Download, Undo2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useEditing } from '../shared/editing.js'
 import { aiFetch, aiPost } from './api.js'
 import './assistant.css'
-import { diffClass, newer, STATE_LABEL, STATE_TONE, trialState } from './proposal.js'
+import { diffClass, downloadState, newer, sizeText, STATE_LABEL, STATE_TONE, trialState } from './proposal.js'
 
 // ProposalCard is a change the assistant proposes: what, why, how it's
 // applied and undone - approved or rejected here, by the person who
@@ -86,6 +86,19 @@ export default function ProposalCard({ p: given, onDecided }) {
           <pre className="ai-result small">{p.result}</pre>
         ) : (
           <p className={`small ${p.state === 'failed' ? 'ai-bad' : 'muted'}`}>{p.result}</p>
+        ))}
+      {p.download &&
+        (downloadState(p, now) === 'ready' ? (
+          <p className="small ai-download">
+            <a href={`/api/ai/captures/${p.download.id}`} download={p.download.name}>
+              <Download size={14} /> {p.download.name}
+            </a>{' '}
+            <span className="muted">
+              {sizeText(p.download.size)}, yours only, until {new Date(p.download.expires).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+            </span>
+          </p>
+        ) : (
+          <p className="muted small">The capture ({p.download.name}) was kept 24 hours: it's gone.</p>
         ))}
       {trial === 'waiting' && (
         <div className="ai-trial">

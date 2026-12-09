@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -75,5 +76,86 @@ func TestIdleAndCap(t *testing.T) {
 	}
 	if _, err := read("/big"); err == nil || !strings.Contains(err.Error(), "too long") {
 		t.Errorf("cap: %v", err)
+	}
+}
+
+func TestPersonalGuard(t *testing.T) {
+	a, err := ParseAllowed([]string{"10.1.2.3:1235", "192.168.5.7", "fd00:1::/64", " 100.64.1.1 "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := a.Personal()
+	for addr, ok := range map[string]bool{
+		"203.0.113.10:443":         true, // public
+		"[2001:db8::1]:443":        true,
+		"[2606:4700::1]:443":       true,
+		"10.1.2.3:1235":            true, // listed with its port
+		"10.1.2.3:22":              false,
+		"10.1.2.4:1235":            false,
+		"192.168.5.7:9999":         true, // listed, any port
+		"[fd00:1::5]:11434":        true, // in a listed prefix
+		"[fd00:2::5]:11434":        false,
+		"127.0.0.1:8080":           false, // the Controller itself
+		"100.64.1.1:80":            true,
+		"100.64.1.2:80":            false,
+		"169.254.169.254:80":       false, // metadata, link-local
+		"[fd00:ec2::254]:80":       false,
+		"[fe80::1]:80":             false,
+		"0.0.0.0:80":               false,
+		"224.0.0.1:80":             false,
+		"255.255.255.255:80":       false,
+		"[::ffff:10.1.2.3]:1235":   true, // mapped: as its IPv4
+		"[::ffff:127.0.0.1]:8080":  false,
+		"[64:ff9b::a01:203]:1235":  true,  // NAT64 to 10.1.2.3, listed with its port
+		"[64:ff9b::a09:909]:80":    false, // NAT64 to 10.9.9.9
+		"[64:ff9b::cb00:710a]:443": true,  // NAT64 to a public address
+		"[2002:a09:909::1]:80":     false, // 6to4 of 10.9.9.9
+		"[64:ff9b::a9fe:a9fe]:80":  false, // NAT64 to the metadata service
+	} {
+		ap := netip.MustParseAddrPort(addr)
+		ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+		if err := g(ap); (err == nil) != ok {
+			t.Errorf("%s: allowed %v, want %v (%v)", addr, err == nil, ok, err)
+		}
+	}
+	// Even listed, link-local and metadata stay refused.
+	b, _ := ParseAllowed([]string{"169.254.0.0/16", "fd00:ec2::254"})
+	if b.Personal()(netip.MustParseAddrPort("169.254.169.254:80")) == nil || b.Personal()(netip.MustParseAddrPort("[fd00:ec2::254]:80")) == nil {
+		t.Error("metadata reachable once listed")
+	}
+	for _, bad := range []string{"10.1.2.3:", "host.example:80", "10.1.2.0/33", ""} {
+		if _, err := ParseAllowed([]string{bad}); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+func TestGuardedDial(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	defer srv.Close()
+	ap := netip.MustParseAddrPort(strings.TrimPrefix(srv.URL, "http://"))
+	none, _ := ParseAllowed(nil)
+	c, err := New(srv.URL, Options{AllowHTTP: true, Guard: none.Personal()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Get(srv.URL); err == nil || !strings.Contains(err.Error(), "an admin must list it") {
+		t.Fatalf("an unlisted loopback: %v", err)
+	}
+	// A name resolving to it is refused the same way.
+	byName := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	c2, _ := New("https://localhost", Options{Guard: none.Personal()})
+	if _, err := c2.Get(strings.Replace(byName, "http://", "https://", 1)); err == nil || !strings.Contains(err.Error(), "an admin must list it") {
+		t.Fatalf("by name: %v", err)
+	}
+	listed, _ := ParseAllowed([]string{ap.String()})
+	c, _ = New(srv.URL, Options{AllowHTTP: true, Guard: listed.Personal()})
+	resp, err := c.Get(srv.URL)
+	if err != nil {
+		t.Fatalf("listed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if _, err := New("https://api.example.com", Options{Guard: listed.Personal(), Proxy: "http://proxy.example:3128"}); err == nil {
+		t.Error("a personal connector through a proxy")
 	}
 }

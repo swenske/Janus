@@ -2,6 +2,9 @@
 // (each one's API key a secret) and the policy - off by default. Sealed
 // with the Controller's master key, kept in backups and the standby's
 // copy like Consul's and ACME's. JANUS_CONTROLLER_AI=off locks it off.
+//
+// Connectors are shared - an admin's, for everyone - or personal: an
+// account's own (personal.go), when the policy allows them.
 package settings
 
 import (
@@ -56,6 +59,13 @@ type Connector struct {
 	// Retention is what the admin noted of the provider's data
 	// retention, shown to users in the notice.
 	Retention string `json:"retention,omitempty"`
+
+	// Personal: an account's own connector (its ID starts with
+	// PersonalPrefix where conversations name it). It connects only to
+	// public addresses and the private ones Policy.PrivateHosts lists,
+	// never through a proxy, and spends no shared budget.
+	Personal bool `json:"-"`
+	guard    egress.Guard
 }
 
 // Trust is tlstrust.Trust without a client certificate.
@@ -105,7 +115,10 @@ func (c Connector) Config(model string) (provider.Config, error) {
 	if base == "" {
 		base = "https://" + c.Host()
 	}
-	hc, err := egress.New(base, egress.Options{Trust: c.TLS.TLS(), Proxy: c.Proxy, AllowHTTP: c.AllowHTTP})
+	if c.Personal && c.guard == nil {
+		return pc, errors.New("a personal connector without its address check")
+	}
+	hc, err := egress.New(base, egress.Options{Trust: c.TLS.TLS(), Proxy: c.Proxy, AllowHTTP: c.AllowHTTP, Guard: c.guard})
 	if err != nil {
 		return pc, err
 	}
@@ -132,10 +145,17 @@ type Policy struct {
 	// issues, pull requests) - on by default: what it sends there is
 	// its search words.
 	GitHubOff bool `json:"github_off,omitempty"`
+	// Personal lets each user add their own connectors - their own key,
+	// their own local model - beside the shared ones.
+	Personal bool `json:"personal_connectors,omitempty"`
+	// PrivateHosts are the private addresses personal connectors may
+	// reach (egress.ParseAllowed): every public one may.
+	PrivateHosts []string `json:"private_hosts,omitempty"`
 	// RetentionDays: conversations kept that long after their last
 	// message.
 	RetentionDays int `json:"retention_days"`
-	// DailyTokens: a user's budget (input + output), 0 = none.
+	// DailyTokens: a user's budget (input + output) on the shared
+	// connectors, 0 = none; their own connectors spend none of it.
 	DailyTokens int64 `json:"daily_tokens"`
 	// MaxToolCalls in one turn.
 	MaxToolCalls int `json:"max_tool_calls"`
@@ -227,8 +247,27 @@ func (s Settings) Validate(allowFake bool) []string {
 	if p.DailyTokens < 0 {
 		errs = append(errs, "daily_tokens: 0 (none) or more")
 	}
+	if _, err := egress.ParseAllowed(p.PrivateHosts); err != nil {
+		errs = append(errs, "private_hosts: "+err.Error())
+	}
+	if len(p.PrivateHosts) > 100 {
+		errs = append(errs, "private_hosts: 100 at most")
+	}
+	errs = append(errs, validateConnectors(s.Connectors, allowFake)...)
+	if p.Enabled {
+		// Personal connectors alone: no shared default needed.
+		if _, ok := s.Connector(""); !ok && (!p.Personal || p.Default != "") {
+			errs = append(errs, "default_connector: one of the connectors")
+		}
+	}
+	return errs
+}
+
+// validateConnectors says what's wrong with each of l.
+func validateConnectors(l []Connector, allowFake bool) []string {
+	var errs []string
 	seen := map[string]bool{}
-	for _, c := range s.Connectors {
+	for _, c := range l {
 		at := fmt.Sprintf("connector %q: ", c.ID)
 		if !idPattern.MatchString(c.ID) || seen[c.ID] {
 			errs = append(errs, at+"an id of lower-case letters, digits and -, unique")
@@ -273,11 +312,6 @@ func (s Settings) Validate(allowFake bool) []string {
 		}
 		if len(c.Retention) > 200 {
 			errs = append(errs, at+"retention: 200 characters at most")
-		}
-	}
-	if p.Enabled {
-		if _, ok := s.Connector(""); !ok {
-			errs = append(errs, "default_connector: one of the connectors")
 		}
 	}
 	return errs

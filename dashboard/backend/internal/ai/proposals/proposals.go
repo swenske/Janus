@@ -42,7 +42,7 @@ func (s State) Final() bool { return s != Pending && s != Running }
 // Proposal is one change, as its card shows it.
 type Proposal struct {
 	ID       string `json:"id"`
-	Kind     string `json:"kind"` // haproxy_config, server_state, sysctl, probe
+	Kind     string `json:"kind"` // haproxy_config, server_state, sysctl, probe, capture
 	Node     string `json:"node"` // the node's ID
 	NodeName string `json:"node_name"`
 	// Title says what, in a line; Change shows it (a diff of haproxy.cfg
@@ -64,6 +64,26 @@ type Proposal struct {
 	// Trial: applied on trial - undone by the node itself at RevertAt
 	// unless the user confirms it first (Settle).
 	Trial *Trial `json:"trial,omitempty"`
+	// Download: a file the applied proposal left for its author (a
+	// packet capture) - on the card, never sent to the model.
+	Download *Download `json:"download,omitempty"`
+}
+
+// Download is a file an applied proposal left: the captures' store
+// keeps it, for its author only (GET /api/ai/captures/{id}).
+type Download struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Size    int       `json:"size"`
+	Expires time.Time `json:"expires"`
+}
+
+// Attach tells the board, from an Apply, that it left d for the
+// proposal's author.
+func Attach(ctx context.Context, d Download) {
+	if r, ok := ctx.Value(trialKey{}).(*trialRec); ok {
+		r.download = &d
+	}
 }
 
 // Trial is an applied change waiting for its confirmation.
@@ -81,8 +101,9 @@ type Settle func(ctx context.Context, u nodeproxy.User, confirm bool) (string, e
 type trialKey struct{}
 
 type trialRec struct {
-	at     time.Time
-	settle Settle
+	at       time.Time
+	settle   Settle
+	download *Download
 }
 
 // OnTrial tells the board, from an Apply, that the change it made is on
@@ -267,6 +288,7 @@ func (b *Board) Decide(ctx context.Context, account, id string, approve bool, u 
 		it.p.State, it.p.Result = Failed, err.Error()
 	} else {
 		it.p.State, it.p.Result = Applied, out
+		it.p.Download = rec.download
 		if rec.settle != nil {
 			it.p.Trial, it.settle = &Trial{RevertAt: rec.at.UTC()}, rec.settle
 		}
