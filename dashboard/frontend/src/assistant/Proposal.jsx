@@ -107,11 +107,7 @@ export default function ProposalCard({ p: given, onDecided }) {
         </div>
       )}
       {trial === 'over' && <p className="muted small">The trial ended at {until(p.trial.revert_at)}: unless it was confirmed elsewhere (System › Sysctl), {p.node_name} put the previous values back.</p>}
-      {(trial === 'confirmed' || trial === 'undone') && (
-        <p className="small muted">
-          {trial === 'confirmed' ? 'Confirmed' : 'Undone'}: {p.trial.result}
-        </p>
-      )}
+      {(trial === 'confirmed' || trial === 'undone') && <p className="small ai-settled">{p.trial.result}</p>}
       {error && <p className="small ai-bad">{error}</p>}
       {pending &&
         (editing ? (
