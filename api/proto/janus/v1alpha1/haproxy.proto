@@ -183,12 +183,21 @@ message ApplyConfigRequest {
   // validated and reloaded like any other, and recorded as a new version
   // that names the one it came from.
   uint64 version = 2;
+  // Apply only if the configuration on the node still hashes to this
+  // SHA-256 (hex, as GetConfig's sha256 gives it to who may apply one):
+  // what was read hasn't changed since. Checked under the lock every
+  // apply takes - FailedPrecondition otherwise. Empty: not checked. A
+  // node from before the field ignores it: base_checked says.
+  string expected_sha256 = 3;
 }
 
 message ApplyConfigResponse {
   string stage = 1; // "validating", "reloading", "done"
   string message = 2;
   bool accepted = 3;
+  // The node compared expected_sha256 with its configuration before
+  // applying - false from a node that doesn't know the field.
+  bool base_checked = 4;
 }
 
 message ConfigHistoryRequest {

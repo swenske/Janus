@@ -76,22 +76,28 @@ func (h *HAProxy) ApplyConfig(req *janusv1alpha1.ApplyConfigRequest, stream janu
 		}
 		cfg = stored
 	}
-	if err := stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "validating"}); err != nil {
+	base := req.GetExpectedSha256()
+	checked := base != ""
+	if err := stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "validating", BaseChecked: checked}); err != nil {
 		return err
 	}
 
 	// What it replaces: the history begins with it when it's empty.
 	prev, _ := readFile(h.Manager.ConfigPath)
-	errs, err := h.Manager.Apply(cfg)
+	errs, err := h.Manager.ApplyIf(cfg, base)
+	if errors.Is(err, haproxy.ErrConfigChanged) {
+		return status.Error(codes.FailedPrecondition, "the configuration changed since it was read: read it again")
+	}
 	if err != nil {
 		if len(errs) == 0 {
 			errs = []string{err.Error()}
 		}
 		events.Publish("haproxy.config.rejected", map[string]any{"sha256": readableSHA256(cfg), "errors": errs})
 		return stream.Send(&janusv1alpha1.ApplyConfigResponse{
-			Stage:    "rejected",
-			Message:  strings.Join(errs, "; "),
-			Accepted: false,
+			Stage:       "rejected",
+			Message:     strings.Join(errs, "; "),
+			Accepted:    false,
+			BaseChecked: checked,
 		})
 	}
 
@@ -110,13 +116,13 @@ func (h *HAProxy) ApplyConfig(req *janusv1alpha1.ApplyConfigRequest, stream janu
 		}
 	}
 	events.Publish("haproxy.config.applied", applied)
-	if err := stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "reloading"}); err != nil {
+	if err := stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "reloading", BaseChecked: checked}); err != nil {
 		return err
 	}
 	if h.ACME != nil {
 		h.ACME.HAProxyConfigChanged()
 	}
-	return stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "done", Accepted: true})
+	return stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "done", Accepted: true, BaseChecked: checked})
 }
 
 // ConfigHistory lists the history's versions. Whoever may not apply a

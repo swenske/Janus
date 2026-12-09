@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/provider"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/redact"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/settings"
@@ -39,7 +40,7 @@ var ErrNotFound = errors.New("no such conversation")
 
 // Entry is a step of the conversation as its author sees it.
 type Entry struct {
-	Kind string    `json:"kind"` // user, assistant, tool, error
+	Kind string    `json:"kind"` // user, assistant, tool, proposal, error
 	At   time.Time `json:"at"`
 	// Text: the question, or the answer with its aliases put back.
 	Text     string `json:"text,omitempty"`
@@ -57,6 +58,8 @@ type Entry struct {
 	Model string          `json:"model,omitempty"`
 	Usage *provider.Usage `json:"usage,omitempty"`
 	Stop  provider.Stop   `json:"stop,omitempty"`
+	// A proposal, as last decided (its card).
+	Proposal *proposals.Proposal `json:"proposal,omitempty"`
 }
 
 // Conversation is one, whole.

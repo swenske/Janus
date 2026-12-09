@@ -10,6 +10,8 @@ package haproxy
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -126,6 +128,10 @@ type Manager struct {
 	// certificates the configuration references.
 	FilesDir string
 	fileMu   sync.Mutex
+
+	// applyMu serializes Apply whole - validate, write, reload - so
+	// ApplyIf's comparison holds until the write.
+	applyMu sync.Mutex
 
 	mu  sync.Mutex
 	cur *process
@@ -303,6 +309,28 @@ func (m *Manager) Validate(cfg []byte) (bool, []string) {
 // starts/reloads the process. Returns the validation errors (config
 // untouched, process untouched) if cfg is invalid.
 func (m *Manager) Apply(cfg []byte) ([]string, error) {
+	return m.ApplyIf(cfg, "")
+}
+
+// ErrConfigChanged: ApplyIf's base isn't the configuration on disk.
+var ErrConfigChanged = errors.New("the configuration changed since it was read")
+
+// ApplyIf is Apply only if the configuration on disk hashes to base
+// (hex SHA-256; "" = any): compared under applyMu, which every Apply
+// holds until its reload - nothing is written in between.
+func (m *Manager) ApplyIf(cfg []byte, base string) ([]string, error) {
+	m.applyMu.Lock()
+	defer m.applyMu.Unlock()
+	if base != "" {
+		cur, err := os.ReadFile(m.ConfigPath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("read config: %w", err)
+		}
+		sum := sha256.Sum256(cur)
+		if !strings.EqualFold(hex.EncodeToString(sum[:]), base) {
+			return nil, ErrConfigChanged
+		}
+	}
 	if ok, errs := m.Validate(cfg); !ok {
 		m.counters.ApplyRejected.Add(1)
 		return errs, fmt.Errorf("invalid config")

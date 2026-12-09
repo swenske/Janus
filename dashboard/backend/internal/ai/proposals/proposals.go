@@ -1,0 +1,210 @@
+// Package proposals holds the changes the AI assistant proposes: each
+// waits for the person who asked, who approves it - applied then, as
+// that person, once - or rejects it. Nothing here runs on its own.
+package proposals
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
+)
+
+// Wait is how long a proposal waits for its decision.
+const Wait = 10 * time.Minute
+
+// State is where a proposal is.
+type State string
+
+const (
+	Pending  State = "pending"
+	Running  State = "running" // approved, being applied
+	Applied  State = "applied"
+	Failed   State = "failed"
+	Rejected State = "rejected"
+	Expired  State = "expired" // no decision in time, or the turn ended
+)
+
+// Final says whether nothing more happens to it.
+func (s State) Final() bool { return s != Pending && s != Running }
+
+// Proposal is one change, as its card shows it.
+type Proposal struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"` // haproxy_config, server_state
+	Node     string `json:"node"` // the node's ID
+	NodeName string `json:"node_name"`
+	// Title says what, in a line; Change shows it (a diff of haproxy.cfg
+	// with its secrets masked, a server's state); Notes say how it's
+	// applied and undone - all three Controller-made.
+	Title  string   `json:"title"`
+	Change string   `json:"change"`
+	Notes  []string `json:"notes,omitempty"`
+	// Why is the assistant's reason, its aliases put back.
+	Why     string     `json:"why"`
+	State   State      `json:"state"`
+	Result  string     `json:"result,omitempty"`
+	Created time.Time  `json:"created"`
+	Expires time.Time  `json:"expires"`
+	Decided *time.Time `json:"decided,omitempty"`
+}
+
+// Apply makes the change as u: the node's answer, or why not.
+type Apply func(ctx context.Context, u nodeproxy.User) (string, error)
+
+// Errors of Decide.
+var (
+	ErrNone    = errors.New("no proposal waits with this ID")
+	ErrDecided = errors.New("this proposal is already decided")
+)
+
+type item struct {
+	p       Proposal
+	account string
+	apply   Apply
+	changed func(Proposal)
+	done    chan struct{}
+}
+
+// Board is the proposals waiting, in memory: one lives only as long as
+// the turn that made it waits for it.
+type Board struct {
+	// Wait is how long a proposal waits (default Wait); Now the clock.
+	Wait time.Duration
+	Now  func() time.Time
+
+	mu    sync.Mutex
+	items map[string]*item
+}
+
+func (b *Board) now() time.Time {
+	if b.Now != nil {
+		return b.Now()
+	}
+	return time.Now()
+}
+
+// Open puts p on the board for account, the only one who may decide
+// it. changed is told each state it takes (from whichever goroutine
+// changed it).
+func (b *Board) Open(account string, p Proposal, apply Apply, changed func(Proposal)) Proposal {
+	wait := b.Wait
+	if wait <= 0 {
+		wait = Wait
+	}
+	var id [9]byte
+	_, _ = rand.Read(id[:])
+	p.ID = "p" + hex.EncodeToString(id[:])
+	p.State, p.Result, p.Decided = Pending, "", nil
+	p.Created = b.now().UTC()
+	p.Expires = p.Created.Add(wait)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.items == nil {
+		b.items = map[string]*item{}
+	}
+	b.items[p.ID] = &item{p: p, account: account, apply: apply, changed: changed, done: make(chan struct{})}
+	return p
+}
+
+// Get is a proposal account may decide.
+func (b *Board) Get(account, id string) (Proposal, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	it, ok := b.items[id]
+	if !ok || it.account != account {
+		return Proposal{}, false
+	}
+	return it.p, true
+}
+
+// Decide is account's decision, once: approved, the change is applied
+// as u (Running, then Applied or Failed); rejected, nothing is.
+func (b *Board) Decide(ctx context.Context, account, id string, approve bool, u nodeproxy.User) (Proposal, error) {
+	b.mu.Lock()
+	it, ok := b.items[id]
+	if !ok || it.account != account {
+		b.mu.Unlock()
+		return Proposal{}, ErrNone
+	}
+	if it.p.State != Pending {
+		p := it.p
+		b.mu.Unlock()
+		return p, ErrDecided
+	}
+	now := b.now().UTC()
+	it.p.Decided = &now
+	if !approve {
+		it.p.State, it.p.Result = Rejected, "rejected by "+account
+		p := it.finish()
+		b.mu.Unlock()
+		it.changed(p)
+		return p, nil
+	}
+	it.p.State = Running
+	running := it.p
+	b.mu.Unlock()
+	it.changed(running)
+
+	out, err := it.apply(ctx, u)
+	b.mu.Lock()
+	if err != nil {
+		it.p.State, it.p.Result = Failed, err.Error()
+	} else {
+		it.p.State, it.p.Result = Applied, out
+	}
+	p := it.finish()
+	b.mu.Unlock()
+	it.changed(p)
+	return p, nil
+}
+
+// finish closes it, under mu.
+func (it *item) finish() Proposal {
+	close(it.done)
+	return it.p
+}
+
+// Await returns the proposal once it's decided - or expired at its
+// time or when ctx ends while it's still pending; an approval being
+// applied is waited for whatever ctx says. It's then off the board.
+func (b *Board) Await(ctx context.Context, id string) Proposal {
+	b.mu.Lock()
+	it, ok := b.items[id]
+	b.mu.Unlock()
+	if !ok {
+		return Proposal{ID: id, State: Expired}
+	}
+	defer func() {
+		b.mu.Lock()
+		delete(b.items, id)
+		b.mu.Unlock()
+	}()
+	timer := time.NewTimer(time.Until(it.p.Expires))
+	defer timer.Stop()
+	select {
+	case <-it.done:
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+	b.mu.Lock()
+	if it.p.State == Pending {
+		it.p.State, it.p.Result = Expired, "no decision"
+		if ctx.Err() != nil {
+			it.p.Result = "the turn ended before a decision"
+		}
+		p := it.finish()
+		b.mu.Unlock()
+		it.changed(p)
+		return p
+	}
+	b.mu.Unlock()
+	<-it.done
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return it.p
+}

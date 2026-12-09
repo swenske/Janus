@@ -19,6 +19,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/conversations"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/prompt"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/provider"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/redact"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/settings"
@@ -44,7 +45,9 @@ type Agent struct {
 	NewProvider func(provider.Config) (provider.Provider, error)
 	// MaxRuns at once on this Controller (default 8).
 	MaxRuns int
-	now     func() time.Time
+	// Board holds the proposals waiting for their decision.
+	Board *proposals.Board
+	now   func() time.Time
 
 	mu   sync.Mutex
 	runs map[string]*Run
@@ -52,12 +55,12 @@ type Agent struct {
 
 // New is an agent.
 func New(s *settings.Store, st *conversations.Store, docs *knowledge.Index, b *Budget) *Agent {
-	return &Agent{Settings: s, Store: st, Docs: docs, Budget: b, NewProvider: provider.New, MaxRuns: 8, now: time.Now, runs: map[string]*Run{}}
+	return &Agent{Settings: s, Store: st, Docs: docs, Budget: b, NewProvider: provider.New, MaxRuns: 8, Board: &proposals.Board{}, now: time.Now, runs: map[string]*Run{}}
 }
 
 // Create starts account's conversation on a connector (empty: the
 // default) and model (empty: the connector's).
-func (a *Agent) Create(account, connector, model string) (*conversations.Conversation, error) {
+func (a *Agent) Create(account, connector, model string, changes bool) (*conversations.Conversation, error) {
 	s := a.Settings.Get()
 	if !s.Policy.Enabled {
 		return nil, ErrDisabled
@@ -77,8 +80,11 @@ func (a *Agent) Create(account, connector, model string) (*conversations.Convers
 		ID: conversations.NewID(), Account: account, Created: a.now().UTC(),
 		Connector: c.ID, Host: c.Host(), Model: model, Prompt: version, System: system,
 	}
+	// The proposals' tools when the policy has them and the account may
+	// change something somewhere - fixed for the conversation (the
+	// provider caches the tools); each call checks the node again.
 	for _, t := range tools.All() {
-		if t.Effect == tools.Read {
+		if t.Effect == tools.Read || (t.Effect == tools.Action && s.Policy.Proposals && changes) {
 			conv.Tools = append(conv.Tools, t.Name)
 		}
 	}
@@ -186,13 +192,29 @@ func title(q string) string {
 	return q
 }
 
-// learnEnv feeds the secrets a tool masked to the conversation.
+// learnEnv feeds the secrets a tool masked to the conversation, and
+// shows its proposals.
 type learnEnv struct {
 	tools.Env
-	scr *redact.Scrubber
+	scr     *redact.Scrubber
+	propose func(context.Context, proposals.Proposal, proposals.Apply, string) (proposals.Proposal, error)
 }
 
 func (e learnEnv) Learn(secrets ...string) { e.scr.Learn(secrets...) }
+
+func (e learnEnv) Propose(ctx context.Context, p proposals.Proposal, apply proposals.Apply, check string) (proposals.Proposal, error) {
+	return e.propose(ctx, p, apply, check)
+}
+
+// actions says whether conv has the proposals' tools.
+func actions(conv *conversations.Conversation) bool {
+	for _, name := range conv.Tools {
+		if t, ok := tools.Get(name); ok && t.Effect == tools.Action {
+			return true
+		}
+	}
+	return false
+}
 
 func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversation, t Turn, c settings.Connector, pol settings.Policy) {
 	scr := &redact.Scrubber{}
@@ -220,7 +242,7 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 	entry := func(e conversations.Entry) {
 		e.At = a.now().UTC()
 		conv.Entries = append(conv.Entries, e)
-		r.publish(Event{Type: "entry", Entry: &conv.Entries[len(conv.Entries)-1]})
+		r.publish(Event{Type: "entry", Entry: &e})
 	}
 	save := func() error {
 		conv.Secrets = scr.Learnt()
@@ -236,8 +258,36 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		r.publish(Event{Type: "failure", Text: show(msg)})
 	}
 
+	// A proposal: shown to the asker, waited for, its outcome kept in
+	// the conversation.
+	propose := func(ctx context.Context, p proposals.Proposal, apply proposals.Apply, check string) (proposals.Proposal, error) {
+		if !a.Settings.Get().Policy.Proposals {
+			return p, errors.New("proposing changes is turned off on this Controller: say what to change instead")
+		}
+		if ps != nil {
+			if left := redact.Leftover(check); len(left) > 0 {
+				return p, fmt.Errorf("%s: no real value has these aliases - write only values you were given", strings.Join(left, ", "))
+			}
+		}
+		p = a.Board.Open(t.Account, p, apply, func(q proposals.Proposal) {
+			r.publish(Event{Type: "proposal", Proposal: &q})
+		})
+		entry(conversations.Entry{Kind: "proposal", Proposal: &p})
+		at := len(conv.Entries) - 1
+		if err := save(); err != nil {
+			return p, err
+		}
+		out := a.Board.Await(ctx, p.ID)
+		conv.Entries[at].Proposal = &out
+		return out, save()
+	}
+
+	mode := "Mode: read-only (tools read; say what to change in the answer)."
+	if actions(conv) && pol.Proposals {
+		mode = "Mode: you may propose changes with the propose_* tools; the user approves or rejects each."
+	}
 	q, _ := send(t.Question)
-	note, _ := send(t.Context)
+	note, _ := send(strings.TrimSpace(t.Context + "\n" + mode))
 	conv.Messages = append(conv.Messages, provider.Message{Role: provider.User, Text: q, Context: note})
 	entry(conversations.Entry{Kind: "user", Text: t.Question, Page: t.Page})
 	if conv.Title == "" {
@@ -331,7 +381,7 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 				fail(err)
 				return
 			}
-			out, ent := a.call(ctx, conv, t, scr, call, show, send)
+			out, ent := a.call(ctx, conv, t, scr, call, show, send, propose)
 			res.Content, res.IsError, res.Sources = out.Content, out.IsError, out.Sources
 			results = append(results, res)
 			entry(ent)
@@ -352,7 +402,8 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 // asker, audited, its output scrubbed (and pseudonymized) - the
 // documentation's sections excepted, public and citable.
 func (a *Agent) call(ctx context.Context, conv *conversations.Conversation, t Turn, scr *redact.Scrubber, call provider.Call,
-	show func(string) string, send func(string) (string, int)) (provider.Result, conversations.Entry) {
+	show func(string) string, send func(string) (string, int),
+	propose func(context.Context, proposals.Proposal, proposals.Apply, string) (proposals.Proposal, error)) (provider.Result, conversations.Entry) {
 	ent := conversations.Entry{Kind: "tool", Tool: call.Name}
 	tl, ok := tools.Get(call.Name)
 	if !ok || !contains(conv.Tools, call.Name) {
@@ -365,7 +416,7 @@ func (a *Agent) call(ctx context.Context, conv *conversations.Conversation, t Tu
 		input = call.Input
 	}
 	ent.Input = input
-	out, err := tl.Run(ctx, learnEnv{t.Env, scr}, input)
+	out, err := tl.Run(ctx, learnEnv{t.Env, scr, propose}, input)
 	var node struct {
 		Node string `json:"node"`
 	}

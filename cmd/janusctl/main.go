@@ -1163,16 +1163,29 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		applyConfig(client, &janusv1alpha1.ApplyConfigRequest{Version: id})
 
 	case "apply-config":
-		if len(args) != 2 {
-			fmt.Fprintln(os.Stderr, "usage: janusctl haproxy apply-config FILE")
+		fs := flag.NewFlagSet("haproxy apply-config", flag.ExitOnError)
+		ifSHA := fs.String("if-sha256", "", "apply only if the node's configuration still has this SHA-256 (get-config's, through sha256sum)")
+		parseAnywhere(fs, args[1:])
+		if fs.NArg() != 1 {
+			fmt.Fprintln(os.Stderr, "usage: janusctl haproxy apply-config FILE [-if-sha256 HEX]")
 			os.Exit(2)
 		}
-		data, err := os.ReadFile(args[1])
+		data, err := os.ReadFile(fs.Arg(0))
 		if err != nil {
-			log.Fatalf("read %s: %v", args[1], err)
+			log.Fatalf("read %s: %v", fs.Arg(0), err)
 		}
-
-		applyConfig(client, &janusv1alpha1.ApplyConfigRequest{Config: data})
+		if *ifSHA != "" {
+			// A node from before the field would apply anyway: read
+			// first. A newer one compares again under its apply lock.
+			c, cancel := ctx()
+			resp, err := client.GetConfig(c, &emptypb.Empty{})
+			cancel()
+			check("GetConfig", err)
+			if !strings.EqualFold(resp.GetSha256(), *ifSHA) {
+				log.Fatalf("janusctl: the node's configuration has SHA-256 %s, not %s: it changed since it was read", resp.GetSha256(), *ifSHA)
+			}
+		}
+		applyConfig(client, &janusv1alpha1.ApplyConfigRequest{Config: data, ExpectedSha256: *ifSHA})
 
 	case "map-list":
 		c, cancel := ctx()

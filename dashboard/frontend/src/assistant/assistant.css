@@ -62,3 +62,18 @@ body.ai-pushed { padding-right: var(--ai-width, 440px); }
 .ai-chip { font-family: var(--mono); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; display: inline-block; vertical-align: bottom; }
 .ai-panel[hidden] { display: none !important; }
 @media (max-width: 640px) { .ai-panel { width: 100vw !important; } }
+
+/* A proposal's card */
+.ai-proposal { border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 0.5rem 0.6rem; display: grid; gap: 0.4rem; background: var(--accent-soft); }
+.ai-proposal.applied { border-color: var(--ok); background: var(--ok-soft); }
+.ai-proposal.failed { border-color: var(--warn); background: var(--warn-soft); }
+.ai-proposal.rejected, .ai-proposal.expired { border-color: var(--border); background: transparent; }
+.ai-proposal-head { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.ai-proposal-head strong { flex: 1; min-width: 0; }
+.ai-proposal-notes { margin: 0; padding-left: 1.1rem; }
+.ai-proposal-actions { gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.ai-diff { margin: 0; padding: 0.4rem 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-x: auto; max-height: 22rem; }
+.ai-diff .add { color: var(--ok); }
+.ai-diff .del { color: var(--danger); }
+.ai-diff .hunk { color: var(--muted); }
+.ai-bad { color: var(--danger); }

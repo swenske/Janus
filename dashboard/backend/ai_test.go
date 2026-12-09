@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,6 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
+	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 )
 
 // aiSealer binds the purpose, like the master key.
@@ -155,5 +159,61 @@ func TestAIOffByEnvironment(t *testing.T) {
 	}
 	if code, body := a.req(t, "PUT", "/api/ai/settings", root, s); code != http.StatusConflict || !strings.Contains(body, "JANUS_CONTROLLER_AI=off") {
 		t.Errorf("locked: %d %s", code, body)
+	}
+}
+
+// A proposal is decided from its author's session only, once; an
+// approval needs the policy and a node the author still sees.
+func TestAIProposalDecisions(t *testing.T) {
+	a := newAIApp(t)
+	root, olga := a.login(t, "root", "root-password"), a.login(t, "olga", "olga-password")
+	set := func(proposals bool) {
+		s := map[string]any{
+			"policy":     map[string]any{"enabled": true, "min_role": "operator", "default_connector": "test", "retention_days": 30, "max_tool_calls": 10, "proposals": proposals},
+			"connectors": []map[string]any{{"id": "test", "name": "Test", "kind": "fake", "model": "test"}},
+		}
+		if code, body := a.req(t, "PUT", "/api/ai/settings", root, s); code != http.StatusOK {
+			t.Fatalf("set: %d %s", code, body)
+		}
+	}
+	set(true)
+	if code, body := a.req(t, "GET", "/api/ai/status", olga, nil); !strings.Contains(body, `"proposals":true`) {
+		t.Fatalf("status: %d %s", code, body)
+	}
+	open := func() proposals.Proposal {
+		return a.ai.agent.Board.Open("olga", proposals.Proposal{Kind: "server_state", Node: "gone", NodeName: "gone"},
+			func(context.Context, nodeproxy.User) (string, error) { t.Error("applied"); return "", nil }, func(proposals.Proposal) {})
+	}
+	p := open()
+	path := "/api/ai/proposals/" + p.ID
+	if code, _ := a.req(t, "POST", path+"/approve", "", nil); code != http.StatusUnauthorized {
+		t.Errorf("approved with nothing: %d", code)
+	}
+	if code, _ := a.req(t, "POST", path+"/approve", root, nil); code != http.StatusNotFound {
+		t.Errorf("approved by someone else: %d", code)
+	}
+	if code, body := a.req(t, "POST", path+"/approve", olga, nil); code != http.StatusForbidden || !strings.Contains(body, "no longer see") {
+		t.Errorf("approved on a node olga doesn't see: %d %s", code, body)
+	}
+	set(false)
+	if code, body := a.req(t, "POST", path+"/approve", olga, nil); code != http.StatusForbidden || !strings.Contains(body, "turned off") {
+		t.Errorf("approved with the policy off: %d %s", code, body)
+	}
+	if code, body := a.req(t, "POST", path+"/reject", olga, nil); code != http.StatusOK || !strings.Contains(body, `"state":"rejected"`) {
+		t.Errorf("rejected: %d %s", code, body)
+	}
+	if code, _ := a.req(t, "POST", path+"/reject", olga, nil); code != http.StatusConflict {
+		t.Errorf("decided twice: %d", code)
+	}
+	// A token never decides.
+	code, out := a.req(t, "POST", "/api/tokens", olga, map[string]any{"name": "t"})
+	if code >= 300 {
+		t.Fatalf("token: %d %s", code, out)
+	}
+	var tok struct{ Token string }
+	_ = json.Unmarshal([]byte(out), &tok)
+	p = open()
+	if code, _ := a.req(t, "POST", "/api/ai/proposals/"+p.ID+"/reject", "Bearer "+tok.Token, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
+		t.Errorf("a token decided: %d", code)
 	}
 }

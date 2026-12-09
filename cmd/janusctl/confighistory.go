@@ -35,6 +35,9 @@ func applyConfig(client janusv1alpha1.HAProxyServiceClient, req *janusv1alpha1.A
 	if last != nil && !last.GetAccepted() {
 		os.Exit(1)
 	}
+	if req.GetExpectedSha256() != "" && last != nil && !last.GetBaseChecked() {
+		fmt.Fprintln(os.Stderr, "janusctl: this node doesn't know -if-sha256: applied without comparing")
+	}
 }
 
 // runConfigHistory prints "haproxy config-history": the versions, newest

@@ -282,6 +282,17 @@ Reloads are seamless (`-sf`, the listeners handed over - see
 [reloads](#reloads-and-idle-connections)), and the configuration is
 kept on the node across reboots and updates.
 
+Several people on the same node: apply only over the configuration you
+read, whose SHA-256 you took when you read it - the node refuses it if
+someone applied another since:
+
+```sh
+janusctl haproxy get-config > haproxy.cfg
+base=$(sha256sum < haproxy.cfg | cut -d' ' -f1)
+# ... edit haproxy.cfg ...
+janusctl haproxy apply-config haproxy.cfg -if-sha256 "$base"
+```
+
 ## The history: who applied what, and going back
 
 The node keeps every configuration it accepted, with who applied it and

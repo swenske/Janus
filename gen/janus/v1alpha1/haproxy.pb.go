@@ -202,9 +202,15 @@ type ApplyConfigRequest struct {
 	// then be empty: going back to a configuration applied before. It is
 	// validated and reloaded like any other, and recorded as a new version
 	// that names the one it came from.
-	Version       uint64 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Version uint64 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	// Apply only if the configuration on the node still hashes to this
+	// SHA-256 (hex, as GetConfig's sha256 gives it to who may apply one):
+	// what was read hasn't changed since. Checked under the lock every
+	// apply takes - FailedPrecondition otherwise. Empty: not checked. A
+	// node from before the field ignores it: base_checked says.
+	ExpectedSha256 string `protobuf:"bytes,3,opt,name=expected_sha256,json=expectedSha256,proto3" json:"expected_sha256,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ApplyConfigRequest) Reset() {
@@ -251,11 +257,21 @@ func (x *ApplyConfigRequest) GetVersion() uint64 {
 	return 0
 }
 
+func (x *ApplyConfigRequest) GetExpectedSha256() string {
+	if x != nil {
+		return x.ExpectedSha256
+	}
+	return ""
+}
+
 type ApplyConfigResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Stage         string                 `protobuf:"bytes,1,opt,name=stage,proto3" json:"stage,omitempty"` // "validating", "reloading", "done"
-	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
-	Accepted      bool                   `protobuf:"varint,3,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Stage    string                 `protobuf:"bytes,1,opt,name=stage,proto3" json:"stage,omitempty"` // "validating", "reloading", "done"
+	Message  string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Accepted bool                   `protobuf:"varint,3,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	// The node compared expected_sha256 with its configuration before
+	// applying - false from a node that doesn't know the field.
+	BaseChecked   bool `protobuf:"varint,4,opt,name=base_checked,json=baseChecked,proto3" json:"base_checked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -307,6 +323,13 @@ func (x *ApplyConfigResponse) GetMessage() string {
 func (x *ApplyConfigResponse) GetAccepted() bool {
 	if x != nil {
 		return x.Accepted
+	}
+	return false
+}
+
+func (x *ApplyConfigResponse) GetBaseChecked() bool {
+	if x != nil {
+		return x.BaseChecked
 	}
 	return false
 }
@@ -4745,14 +4768,16 @@ const file_janus_v1alpha1_haproxy_proto_rawDesc = "" +
 	"\x11GetConfigResponse\x12\x16\n" +
 	"\x06config\x18\x01 \x01(\fR\x06config\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x1a\n" +
-	"\bredacted\x18\x03 \x01(\bR\bredacted\"F\n" +
+	"\bredacted\x18\x03 \x01(\bR\bredacted\"o\n" +
 	"\x12ApplyConfigRequest\x12\x16\n" +
 	"\x06config\x18\x01 \x01(\fR\x06config\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x04R\aversion\"a\n" +
+	"\aversion\x18\x02 \x01(\x04R\aversion\x12'\n" +
+	"\x0fexpected_sha256\x18\x03 \x01(\tR\x0eexpectedSha256\"\x84\x01\n" +
 	"\x13ApplyConfigResponse\x12\x14\n" +
 	"\x05stage\x18\x01 \x01(\tR\x05stage\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1a\n" +
-	"\baccepted\x18\x03 \x01(\bR\baccepted\",\n" +
+	"\baccepted\x18\x03 \x01(\bR\baccepted\x12!\n" +
+	"\fbase_checked\x18\x04 \x01(\bR\vbaseChecked\",\n" +
 	"\x14ConfigHistoryRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\rR\x05limit\"\xb2\x01\n" +
 	"\x15ConfigHistoryResponse\x12=\n" +

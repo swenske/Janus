@@ -65,6 +65,9 @@ export default function AssistantAdmin() {
               {l.pseudonymize ? 'Addresses and names are replaced with aliases.' : 'Addresses and names are sent as they are.'} Each read of a
               node is in the audit; the conversations stay on the Controller, out of the backups.
             </p>
+            {l.proposals && (
+              <p>It may propose changes: each is applied only once its user approves it, with their rights.</p>
+            )}
             <p>Check the provider's own terms: how long it keeps what it gets, whether it trains on it.</p>
           </div>
         ),
@@ -147,6 +150,11 @@ export default function AssistantAdmin() {
           <label className="row">
             <input type="checkbox" checked={!!p.pseudonymize} onChange={(e) => setPolicy({ pseudonymize: e.target.checked })} />
             Replace addresses and names with aliases before anything leaves (the user sees the real ones; secrets are always removed)
+          </label>
+          <label className="row">
+            <input type="checkbox" checked={!!p.proposals} onChange={(e) => setPolicy({ proposals: e.target.checked })} />
+            Let it propose changes - haproxy.cfg, a server's state - each applied only if the user who asked approves it, as them (operators
+            and admins)
           </label>
         </div>
       </Card>

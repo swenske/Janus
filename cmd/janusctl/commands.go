@@ -270,7 +270,9 @@ var commands = &command{name: "janusctl", subs: []*command{
 		{name: "server-state", args: "BACKEND SERVER ready|drain|maint", help: "set a server ready, drain or maint - until HAProxy's next reload", pos: []argKind{argBackend, argServer, argServerState}, required: 3},
 		{name: "reload", help: "reload HAProxy seamlessly: haproxy.cfg and its files read again, the runtime changes (server-state, map-set, acl-add) gone"},
 		{name: "get-config", help: "the running haproxy.cfg, or a version of its history", flags: []flagDef{valFlag("version", "ID", "this version of config-history instead", argNone)}},
-		{name: "apply-config", args: "FILE", help: "validate, apply and reload seamlessly", pos: []argKind{argFile}, required: 1},
+		{name: "apply-config", args: "FILE", help: "validate, apply and reload seamlessly", pos: []argKind{argFile}, required: 1, flags: []flagDef{
+			valFlag("if-sha256", "HEX", "apply only if the node's configuration still has this SHA-256 (get-config | sha256sum): nobody changed it since", argNone),
+		}},
 		{name: "config-history", help: "the configurations applied: who, when, lines changed", flags: []flagDef{valFlag("limit", "N", "the newest N only", argNone)}},
 		{name: "config-revert", args: "ID", help: "apply a version of config-history again: back to it", required: 1},
 		{name: "map-list", help: "the running config's file-backed maps"},

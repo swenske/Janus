@@ -124,6 +124,10 @@ type Policy struct {
 	// Pseudonymize replaces addresses and names with aliases before
 	// anything leaves (secrets are always removed).
 	Pseudonymize bool `json:"pseudonymize"`
+	// Proposals: the assistant may propose changes (haproxy.cfg, a
+	// server's state), each approved by the user who asked - off: it
+	// reads only.
+	Proposals bool `json:"proposals"`
 	// RetentionDays: conversations kept that long after their last
 	// message.
 	RetentionDays int `json:"retention_days"`
@@ -366,7 +370,7 @@ func (s *Store) Set(next Settings) (Settings, error) {
 // noticeOf is what users are told before they use the assistant.
 func noticeOf(s Settings) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "pseudonymize=%v;", s.Policy.Pseudonymize)
+	fmt.Fprintf(&b, "pseudonymize=%v;proposals=%v;", s.Policy.Pseudonymize, s.Policy.Proposals)
 	for _, c := range s.Connectors {
 		fmt.Fprintf(&b, "%s=%s@%s(%s);", c.ID, c.Kind, c.Host(), c.Retention)
 	}

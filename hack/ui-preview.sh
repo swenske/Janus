@@ -212,6 +212,7 @@ EOF
   [ -z "$HOST" ] || names="$names,$HOST"
   docker create --name "$P-controller" --hostname janus-controller --network "$P-pub" -p "$BIND:$PORT:8080" \
     --user "$(id -u):$(id -g)" -v "$DIR/bin:/opt/janus:ro" -v "$DIR/controller:/data" \
+    -e JANUS_CONTROLLER_AI_TEST_CONNECTOR=1 \
     --entrypoint /opt/janus/dashboardd "$LOCAL_DEV_IMAGE" \
     -data-dir /data -master-key-file /data/master.key -image-factory "" -updater-socket "" \
     -advertise-address "$names" -releases-url "http://$NET.11:8081/releases" >/dev/null

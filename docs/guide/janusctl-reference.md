@@ -686,8 +686,12 @@ janusctl haproxy get-config [-version ID]
 Validate, apply and reload seamlessly.
 
 ```text
-janusctl haproxy apply-config FILE
+janusctl haproxy apply-config [-if-sha256 HEX] FILE
 ```
+
+| Flag | |
+|---|---|
+| `-if-sha256 HEX` | apply only if the node's configuration still has this SHA-256 (get-config \| sha256sum): nobody changed it since |
 
 #### janusctl haproxy config-history
 
