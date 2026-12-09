@@ -43,6 +43,7 @@ import RefreshButton from '../shared/RefreshButton.jsx'
 import ThemePicker from '../shared/ThemePicker.jsx'
 import { Badge, Loading } from '../shared/ui.jsx'
 import { lazyView } from '../shared/lazy.jsx'
+import AssistantLauncher from '../assistant/Launcher.jsx'
 import { useSplash, useSplashStep } from '../shared/Splash.jsx'
 import { PrereleaseBadge } from '../PrereleaseBadge.jsx'
 import { SecurityBadge } from '../SecurityBadge.jsx'
@@ -166,6 +167,7 @@ function RefreshSelect({ canChange }) {
   const { recheck } = useNodeStatus()
   return (
     <div className="refresh">
+      <AssistantLauncher />
       <ReadOnlySwitch available={canChange} />
       <RefreshButton onRefresh={() => Promise.all([refresh(), recheck()])} />
       <ThemePicker />

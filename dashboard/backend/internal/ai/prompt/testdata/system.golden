@@ -53,6 +53,7 @@ Search them with docs_search; read a section with docs_read.
 - Hypervisors: nodes the Controller creates itself - https://janus.sw-servers.net/docs/hypervisors.md
 - Auto-scaling - https://janus.sw-servers.net/docs/guide/auto-scaling.md
 - Clusters - https://janus.sw-servers.net/docs/guide/clusters.md
+- The AI assistant - https://janus.sw-servers.net/docs/guide/ai-assistant.md
 - Usage report - https://janus.sw-servers.net/docs/guide/telemetry.md
 - janusctl - https://janus.sw-servers.net/docs/janusctl.md
 - janusctl reference - https://janus.sw-servers.net/docs/guide/janusctl-reference.md

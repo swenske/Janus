@@ -210,7 +210,7 @@ func (a *app) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	p, _ := principalOf(r)
 	s := a.ai.settings.Get()
 	why := a.aiAllowed(p)
-	out := map[string]any{"enabled": s.Policy.Enabled, "allowed": why == "", "why": why, "locked": a.ai.settings.Locked()}
+	out := map[string]any{"enabled": s.Policy.Enabled, "allowed": why == "", "why": why, "locked": a.ai.settings.Locked(), "user": p.User}
 	if why == "" {
 		var cs []aiConnectorView
 		for _, c := range s.Connectors {
@@ -489,7 +489,7 @@ func (e *aiEnv) principal() principal {
 }
 
 func (e *aiEnv) Nodes() []tools.NodeInfo {
-	var out []tools.NodeInfo
+	out := []tools.NodeInfo{}
 	for _, n := range e.a.visibleNodes(e.principal()) {
 		out = append(out, tools.NodeInfo{ID: n.ID, Name: n.Name, Labels: e.a.nodeLabels(n), InFleet: n.TrustsFleet()})
 	}
