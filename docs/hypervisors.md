@@ -225,6 +225,13 @@ With libvirt's polkit access driver, every API call is checked:
 Turning the driver on restarts libvirtd once; the running virtual
 machines aren't affected.
 
+With the driver on, libvirtd's journal says `authentication failed:
+access denied by policy` once for every virtual machine that isn't the
+Controller's, each time the Controller reads the host - at least every
+minute, more often while its Hypervisors page is open. Counting the
+machines its account may see, libvirt checks each one and logs those
+the rule hides from it: that's the rule at work, nothing to fix.
+
 The driver checks root's calls too, including `libvirt-guests`' when
 the host shuts down. Left alone, systemd stops polkit at the same time:
 libvirt refuses `libvirt-guests`, whose journal says
