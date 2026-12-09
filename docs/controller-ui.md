@@ -1310,7 +1310,11 @@ janusctl and Terraform don't see it.
 - Asking is not a change: the panel works in read-only mode. A
   proposal's card (`Proposal.jsx`, `proposal.js`) shows Approve/Reject
   in edit mode only (`useEditing`) - the server decides once, from the
-  author's session, whatever the page shows. The admin page
+  author's session, whatever the page shows. The MCP clients' proposals
+  (`/api/ai/proposals`, asked every 15 s in the background by
+  `Launcher.jsx`) are counted on the button and listed above the
+  conversation (`Waiting.jsx`) - with the chat off, in a reduced panel
+  (`ProposalsPanel.jsx`). The admin page
   (`Admin.jsx`, `#/assistant`) saves through `UnsavedBar`, hidden
   while read-only.
 

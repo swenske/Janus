@@ -8,6 +8,11 @@ do: configurations validated on the node, trials that revert by
 themselves, one node at a time, and nothing that reboots, moves traffic
 or touches the nodes' trust unless you asked for exactly that.
 
+Another way, through the Controller rather than janusctl's commands: its
+AI assistant's tools as an MCP server - read-only, secrets removed, every
+change approved on the Controller's page
+([MCP clients](ai-assistant.md#mcp-clients)).
+
 ## What it needs
 
 - [janusctl](../janusctl.md), installed and signed in on the machine
