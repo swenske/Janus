@@ -3,6 +3,8 @@ package proxmox
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -228,19 +230,64 @@ func (d *Driver) HasImage(ctx context.Context, img hypervisor.Image) (bool, erro
 	if si := d.imageStorageInfo(ctx); si.Error != "" {
 		return false, fmt.Errorf("the image storage %s: %s", si.Name, si.Error)
 	}
+	return d.hasImport(ctx, img.Name)
+}
+
+// hasImport reports whether the image storage holds name as import
+// content.
+func (d *Driver) hasImport(ctx context.Context, name string) (bool, error) {
 	var vols []struct {
 		VolID string `json:"volid"`
 	}
 	if err := d.api.do(ctx, http.MethodGet, d.nodePath("/storage/%s/content", url.PathEscape(d.cfg.ImageStorage)), url.Values{"content": {"import"}}, &vols); err != nil {
 		return false, err
 	}
-	want := d.volume("import", img.Name)
+	want := d.volume("import", name)
 	for _, v := range vols {
 		if v.VolID == want {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// secureBootVolume is the import volume holding a Secure Boot variable
+// store, uploaded when the image storage hasn't got it yet: named after
+// its content, shared by every machine given the same one (528 KiB) -
+// an EFI disk is imported from it (efidiskParam).
+func (d *Driver) secureBootVolume(ctx context.Context, vars []byte) (string, error) {
+	name := secureBootVolumeName(vars)
+	if ok, err := d.hasImport(ctx, name); err != nil {
+		return "", err
+	} else if ok {
+		return d.volume("import", name), nil
+	}
+	if err := d.upload(ctx, "import", name, int64(len(vars)), bytes.NewReader(vars)); err != nil {
+		// Another machine's creation uploaded it meanwhile.
+		if ok, _ := d.hasImport(ctx, name); !ok {
+			return "", err
+		}
+	}
+	return d.volume("import", name), nil
+}
+
+// secureBootVolumeName names a variable store's import volume after its
+// content.
+func secureBootVolumeName(vars []byte) string {
+	sum := sha256.Sum256(vars)
+	return "janus-secureboot-" + hex.EncodeToString(sum[:8]) + ".raw"
+}
+
+// efidiskParam is a new EFI disk on storage: the 4 MiB firmware's
+// variables, imported from importVol - a Secure Boot variable store -,
+// or, without one, blank - Proxmox's template, no key, Secure Boot off.
+// pre-enrolled-keys=0 either way: Proxmox's keys are Microsoft's, which
+// don't sign Janus.
+func efidiskParam(storage, importVol string) string {
+	if importVol == "" {
+		return storage + ":1,efitype=4m,pre-enrolled-keys=0"
+	}
+	return storage + ":0,efitype=4m,pre-enrolled-keys=0,import-from=" + importVol
 }
 
 // UploadImage stores the image as import content: Proxmox writes it
@@ -356,7 +403,16 @@ func (d *Driver) CreateMachine(ctx context.Context, spec hypervisor.MachineSpec)
 	if err := checkHardware(spec.Hardware); err != nil {
 		return nil, err
 	}
-	params := d.createParams(spec, ci)
+	efiVol := ""
+	if spec.SecureBootVars != nil {
+		v, err := d.secureBootVolume(ctx, spec.SecureBootVars)
+		if err != nil {
+			_ = d.deleteVolume(ctx, d.volume("iso", ci))
+			return nil, fmt.Errorf("the Secure Boot variables: %w", err)
+		}
+		efiVol = v
+	}
+	params := d.createParams(spec, ci, efiVol)
 	for i, n := range spec.NICs {
 		p, err := nicParam(n)
 		if err != nil {
@@ -390,15 +446,16 @@ func (d *Driver) CreateMachine(ctx context.Context, spec hypervisor.MachineSpec)
 const agentParam = "enabled=1,type=virtio"
 
 // createParams is the new machine's configuration but its network
-// interfaces.
-func (d *Driver) createParams(spec hypervisor.MachineSpec, ci string) url.Values {
+// interfaces; efiVol, the Secure Boot variable store its EFI disk is
+// imported from, or "".
+func (d *Driver) createParams(spec hypervisor.MachineSpec, ci, efiVol string) url.Values {
 	params := url.Values{
 		"name":        {spec.Name},
 		"pool":        {d.cfg.Pool},
 		"machine":     {"q35"},
 		"bios":        {"ovmf"},
 		"cpu":         {d.cfg.CPU()}, // its API alone gives kvm64 (#372)
-		"efidisk0":    {d.cfg.Storage + ":1,efitype=4m,pre-enrolled-keys=0"},
+		"efidisk0":    {efidiskParam(d.cfg.Storage, efiVol)},
 		"scsihw":      {"virtio-scsi-single"},
 		"virtio0":     {d.cfg.Storage + ":0,import-from=" + d.volume("import", spec.Image.Name)},
 		"ide2":        {d.volume("iso", ci) + ",media=cdrom"},
@@ -750,6 +807,62 @@ func (d *Driver) Reconfigure(ctx context.Context, ref hypervisor.MachineRef, hw 
 		}
 	}
 	return d.api.do(ctx, http.MethodPut, d.nodePath("/qemu/%d/config", vmid), params, nil)
+}
+
+// SetSecureBoot gives a stopped machine a new EFI disk - imported from
+// vars, or blank - and removes the one it had: Proxmox keeps a replaced
+// disk as an unused one, deleted here.
+func (d *Driver) SetSecureBoot(ctx context.Context, ref hypervisor.MachineRef, vars []byte) error {
+	vmid, c, err := d.owned(ctx, ref)
+	if err != nil {
+		return err
+	}
+	var st struct {
+		Status string `json:"status"`
+	}
+	if err := d.api.do(ctx, http.MethodGet, d.nodePath("/qemu/%d/status/current", vmid), nil, &st); err != nil {
+		return err
+	}
+	if st.Status != "stopped" {
+		return fmt.Errorf("the virtual machine is %s - it must be stopped first", st.Status)
+	}
+	efiVol := ""
+	if vars != nil {
+		if efiVol, err = d.secureBootVolume(ctx, vars); err != nil {
+			return fmt.Errorf("the Secure Boot variables: %w", err)
+		}
+	}
+	old := option(c.raw["efidisk0"], "file", "file")
+	vm := d.nodePath("/qemu/%d/config", vmid)
+	if err := d.api.task(ctx, http.MethodPost, vm, url.Values{"efidisk0": {efidiskParam(d.cfg.Storage, efiVol)}}); err != nil {
+		return fmt.Errorf("its new EFI disk: %w", err)
+	}
+	if old == "" {
+		return nil
+	}
+	now, err := d.configOn(ctx, d.cfg.Node, vmid)
+	if err != nil {
+		return err
+	}
+	for _, k := range unusedKeys(now.raw, old) {
+		if err := d.api.task(ctx, http.MethodPost, vm, url.Values{"delete": {k}}); err != nil {
+			return fmt.Errorf("remove its previous EFI disk %s: %w", old, err)
+		}
+	}
+	return nil
+}
+
+// unusedKeys are the unused disks of a machine's configuration that are
+// volume vol.
+func unusedKeys(cfg map[string]any, vol string) []string {
+	var keys []string
+	for k, v := range cfg {
+		if strings.HasPrefix(k, "unused") && option(v, "file", "file") == vol {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // Resize plugs or unplugs a running scalable machine's vCPUs and memory

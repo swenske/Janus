@@ -5,7 +5,8 @@
 # host. Set before sourcing: TEST_NAME, IMAGE (a janus-kvm.qcow2, served
 # inside at http://127.0.0.1:8000/janus-kvm.qcow2), DASHBOARDD (static),
 # HOST_PORT (the Controller's API on 127.0.0.1), and optionally
-# EXTRA_DOCKER_ARGS. Gives NAME, WORKDIR, API, JAR and:
+# EXTRA_DOCKER_ARGS and LH_DASHBOARDD_ARGS (more of dashboardd's
+# flags). Gives NAME, WORKDIR, API, JAR and:
 #
 #   lh_start               the host and the Controller, admin set up
 #   lh_restart_controller  dashboardd again, logged in again
@@ -46,7 +47,7 @@ lh_wait_controller() {
 
 # Nodes boot on janus-test (192.168.123.0/24) and register at its gateway.
 lh_run_controller() {
-  docker exec -d "$NAME" sh -c 'exec dashboardd -addr :18080 -register-addr :18443 -data-dir /work/data -advertise-address 192.168.123.1 >>/work/dashboardd.log 2>&1'
+  docker exec -d "$NAME" sh -c "exec dashboardd -addr :18080 -register-addr :18443 -data-dir /work/data -advertise-address 192.168.123.1 ${LH_DASHBOARDD_ARGS:-} >>/work/dashboardd.log 2>&1"
   lh_wait_controller
 }
 

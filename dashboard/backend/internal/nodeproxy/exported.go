@@ -158,6 +158,11 @@ type NodeInfo struct {
 	HAProxy    string
 	Kernel     string
 	SecureBoot string
+	// InactiveVersion is the version in the node's other A/B slot - what
+	// a rollback boots -, InactiveError why it can't be told
+	// (VersionResponse.inactive_slot): both empty from a node that
+	// doesn't say.
+	InactiveVersion, InactiveError string
 	// SettingsUsed is, by document, the settings the node's stored
 	// documents use (VersionResponse.settings_used): nil from a node
 	// that doesn't say.
@@ -195,6 +200,9 @@ func GetNodeInfo(ctx context.Context, node *store.Node) (*NodeInfo, error) {
 	info := &NodeInfo{Version: v.GetVersion(), Schematic: v.GetSchematicId(), SecureBoot: SecureBootName(v.GetSecureBoot()), SettingsUsed: settingscompat.Unflatten(v.GetSettingsUsed())}
 	if info.Schematic == "" {
 		info.Schematic = schematic.DefaultID()
+	}
+	if in := v.GetInactiveSlot(); in != nil {
+		info.InactiveVersion, info.InactiveError = in.GetVersion(), in.GetError()
 	}
 	for _, e := range v.GetExtensions() {
 		info.Extensions = append(info.Extensions, e.GetName())

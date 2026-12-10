@@ -234,10 +234,11 @@ lxc.mount.entry: /dev/net/tun dev/net/tun none bind,optional,create=file
 EOF
 ```
 
-`/dev/net/tun` is for `make controller-libvirt-test`: the virtual
-machines its libvirt host creates are plugged into a network through
-it. Without it the test still runs, without booting a machine, and says
-so in a CI warning.
+`/dev/net/tun` is for `make controller-libvirt-test` and `make
+controller-secureboot-test`: the virtual machines their libvirt host
+creates are plugged into a network through it. Without it the first
+still runs, without booting a machine, the second is skipped, and each
+says so in a CI warning.
 
 Check both gids first (`getent group kvm` on the host and in the
 container) and adjust the four `idmap` lines to match.

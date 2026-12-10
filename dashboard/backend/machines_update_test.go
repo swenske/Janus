@@ -35,13 +35,19 @@ type fakeNodes struct {
 	haproxy    string
 	kernel     string
 	secureBoot string
-	cpu        []cpufeatures.Status
-	cfg        *janusv1alpha1.NetworkConfig
-	shutdowns  int
-	applied    []*janusv1alpha1.NetworkConfig
-	upgrades   []*janusv1alpha1.ImageSource
-	modes      []janusv1alpha1.RebootMode
-	upgradeErr error
+	// inactive and inactiveErr: its other slot's version, or why it
+	// can't be told; refusesSigned: with the Controller's Secure Boot
+	// variables, its firmware refuses its image - it never answers. Its
+	// Secure Boot is the driver's last SetSecureBoot's, once there's one.
+	inactive, inactiveErr string
+	refusesSigned         bool
+	cpu                   []cpufeatures.Status
+	cfg                   *janusv1alpha1.NetworkConfig
+	shutdowns             int
+	applied               []*janusv1alpha1.NetworkConfig
+	upgrades              []*janusv1alpha1.ImageSource
+	modes                 []janusv1alpha1.RebootMode
+	upgradeErr            error
 	// cantFetch: Upgrade fails as a node that can't reach the bundle's
 	// server does; relays: what RelayUpgrade was asked, relayErr its
 	// failure. settingsUsed: what the node says its settings use.
@@ -226,9 +232,24 @@ func (f *fakeNodes) install(src *janusv1alpha1.ImageSource, mode janusv1alpha1.R
 }
 
 func (f *fakeNodes) Info(context.Context, *store.Node) (*nodeproxy.NodeInfo, error) {
+	sb := ""
+	if f.drv != nil {
+		f.drv.mu.Lock()
+		if n := len(f.drv.secureBoot); n > 0 {
+			sb = onOff(f.drv.secureBoot[n-1])
+		}
+		f.drv.mu.Unlock()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return &nodeproxy.NodeInfo{Version: f.version, Schematic: f.schematic, Extensions: f.extensions, HAProxy: f.haproxy, Kernel: f.kernel, SecureBoot: f.secureBoot, SettingsUsed: f.settingsUsed, CPU: f.cpu}, nil
+	if sb == "on" && f.refusesSigned {
+		return nil, errors.New("connection refused")
+	}
+	if sb == "" {
+		sb = f.secureBoot
+	}
+	return &nodeproxy.NodeInfo{Version: f.version, Schematic: f.schematic, Extensions: f.extensions, HAProxy: f.haproxy, Kernel: f.kernel, SecureBoot: sb,
+		InactiveVersion: f.inactive, InactiveError: f.inactiveErr, SettingsUsed: f.settingsUsed, CPU: f.cpu}, nil
 }
 
 func (f *fakeNodes) Network(context.Context, *store.Node) (*janusv1alpha1.NetworkConfig, error) {

@@ -355,7 +355,62 @@ func (d *Driver) UploadImage(ctx context.Context, img hypervisor.Image, r io.Rea
 }
 
 func (d *Driver) Plan(spec hypervisor.MachineSpec) hypervisor.MachineRef {
-	return hypervisor.MachineRef{MachineID: spec.MachineID, Name: spec.Name, Volumes: []string{diskVolumeName(spec), ciDataVolumeName(spec)}}
+	vols := []string{diskVolumeName(spec), ciDataVolumeName(spec)}
+	if spec.SecureBootVars != nil {
+		vols = append(vols, nvramVolumeName(spec.Name, spec.MachineID))
+	}
+	return hypervisor.MachineRef{MachineID: spec.MachineID, Name: spec.Name, Volumes: vols}
+}
+
+// writeNVRAM puts vars into the pool's volume name - created when
+// missing, written over otherwise - and returns it and its path. A
+// volume it created is removed again when it fails.
+func writeNVRAM(l *golibvirt.Libvirt, pool golibvirt.StoragePool, name string, vars []byte) (golibvirt.StorageVol, string, error) {
+	vol, err := l.StorageVolLookupByName(pool, name)
+	made := false
+	if isCode(err, golibvirt.ErrNoStorageVol) {
+		vol, err = l.StorageVolCreateXML(pool, volumeXML(name, uint64(len(vars)), "raw"), 0)
+		made = err == nil
+	}
+	if err != nil {
+		return vol, "", fmt.Errorf("volume %s: %w", name, err)
+	}
+	fail := func(err error) (golibvirt.StorageVol, string, error) {
+		if made {
+			_ = l.StorageVolDelete(vol, 0)
+		}
+		return vol, "", err
+	}
+	if err := l.StorageVolUpload(vol, bytes.NewReader(vars), 0, uint64(len(vars)), 0); err != nil {
+		return fail(fmt.Errorf("upload %s: %w", name, err))
+	}
+	path, err := l.StorageVolGetPath(vol)
+	if err != nil {
+		return fail(fmt.Errorf("volume %s: %w", name, err))
+	}
+	return vol, path, nil
+}
+
+// defineSecureBoot defines a machine from req - a definition asking for
+// a Secure Boot firmware (osRequest) - then, read back, running that
+// firmware with its own variable store at nvram (secureBootXML).
+func defineSecureBoot(l *golibvirt.Libvirt, req, nvram string) (golibvirt.Domain, error) {
+	dom, err := l.DomainDefineXMLFlags(req, golibvirt.DomainDefineValidate)
+	if err != nil {
+		return dom, fmt.Errorf("define the virtual machine with a Secure Boot firmware: %w", err)
+	}
+	domXML, err := l.DomainGetXMLDesc(dom, golibvirt.DomainXMLInactive)
+	if err != nil {
+		return dom, err
+	}
+	next, err := secureBootXML(domXML, nvram)
+	if err != nil {
+		return dom, err
+	}
+	if dom, err = l.DomainDefineXMLFlags(next, golibvirt.DomainDefineValidate); err != nil {
+		return dom, fmt.Errorf("give the virtual machine its variable store: %w", err)
+	}
+	return dom, nil
 }
 
 func (d *Driver) CreateMachine(ctx context.Context, spec hypervisor.MachineSpec) (*hypervisor.MachineRef, error) {
@@ -419,17 +474,35 @@ func (d *Driver) CreateMachine(ctx context.Context, spec hypervisor.MachineSpec)
 			undo()
 			return fmt.Errorf("volume %s: %w", ciName, err)
 		}
-		defined, err := l.DomainDefineXMLFlags(domainXML(spec, diskPath, ciPath, d.controllerID), golibvirt.DomainDefineValidate)
-		if err != nil {
-			undo()
-			return fmt.Errorf("define the virtual machine: %w", err)
+		var defined golibvirt.Domain
+		if spec.SecureBootVars != nil {
+			nvName := nvramVolumeName(spec.Name, spec.MachineID)
+			nv, nvPath, err := writeNVRAM(l, pool, nvName, spec.SecureBootVars)
+			if err != nil {
+				undo()
+				return err
+			}
+			created = append(created, nv)
+			ref.Volumes = append(ref.Volumes, nvName)
+			if defined, err = defineSecureBoot(l, domainXML(spec, diskPath, ciPath, d.controllerID), nvPath); defined.Name != "" {
+				dom = &defined
+			}
+			if err != nil {
+				undo()
+				return err
+			}
+		} else {
+			if defined, err = l.DomainDefineXMLFlags(domainXML(spec, diskPath, ciPath, d.controllerID), golibvirt.DomainDefineValidate); err != nil {
+				undo()
+				return fmt.Errorf("define the virtual machine: %w", err)
+			}
+			dom = &defined
+			if err := d.stateless(l, defined); err != nil {
+				undo()
+				return fmt.Errorf("its firmware without a variable store: %w", err)
+			}
 		}
-		dom = &defined
 		ref.UUID = formatUUID(defined.UUID)
-		if err := d.stateless(l, defined); err != nil {
-			undo()
-			return fmt.Errorf("its firmware without a variable store: %w", err)
-		}
 		if err := l.DomainSetAutostart(defined, 1); err != nil {
 			undo()
 			return fmt.Errorf("enable autostart: %w", err)
@@ -604,6 +677,69 @@ func (d *Driver) Reconfigure(ctx context.Context, ref hypervisor.MachineRef, hw 
 	})
 }
 
+// SetSecureBoot defines a stopped machine again with a Secure Boot
+// firmware and its own variable store, vars, in the pool
+// (nvramVolumeName) - or, nil, with the plain firmware without a store,
+// as CreateMachine makes it, the volume removed. Its definition is put
+// back as it was when a step fails.
+func (d *Driver) SetSecureBoot(ctx context.Context, ref hypervisor.MachineRef, vars []byte) error {
+	return d.run(ctx, func(l *golibvirt.Libvirt) error {
+		dom, err := d.owned(l, ref)
+		if err != nil {
+			return err
+		}
+		state, _, err := l.DomainGetState(dom, 0)
+		if err != nil {
+			return err
+		}
+		if golibvirt.DomainState(state) != golibvirt.DomainShutoff {
+			return errors.New("the virtual machine must be stopped to change its firmware")
+		}
+		pool, err := l.StoragePoolLookupByName(d.cfg.Pool)
+		if err != nil {
+			return fmt.Errorf("storage pool %s: %w", d.cfg.Pool, err)
+		}
+		orig, err := l.DomainGetXMLDesc(dom, golibvirt.DomainXMLInactive)
+		if err != nil {
+			return err
+		}
+		putBack := func(err error) error {
+			if _, derr := l.DomainDefineXMLFlags(orig, 0); derr != nil {
+				return fmt.Errorf("%w - and its definition couldn't be put back: %v", err, derr)
+			}
+			return err
+		}
+		req, err := firmwareRequestXML(orig, vars != nil)
+		if err != nil {
+			return err
+		}
+		name := nvramVolumeName(ref.Name, ref.MachineID)
+		if vars != nil {
+			_, path, err := writeNVRAM(l, pool, name, vars)
+			if err != nil {
+				return err
+			}
+			if _, err := defineSecureBoot(l, req, path); err != nil {
+				return putBack(err)
+			}
+			return nil
+		}
+		defined, err := l.DomainDefineXMLFlags(req, golibvirt.DomainDefineValidate)
+		if err != nil {
+			return putBack(fmt.Errorf("define the virtual machine with its plain firmware: %w", err))
+		}
+		if err := d.stateless(l, defined); err != nil {
+			return putBack(fmt.Errorf("its firmware without a variable store: %w", err))
+		}
+		if vol, err := l.StorageVolLookupByName(pool, name); err == nil {
+			if err := l.StorageVolDelete(vol, 0); err != nil {
+				return fmt.Errorf("remove %s: %w", name, err)
+			}
+		}
+		return nil
+	})
+}
+
 // Console streams the serial console. Without VIR_DOMAIN_CONSOLE_FORCE:
 // a console someone already has open on the host (virsh console) wins,
 // and this returns libvirt's error saying so.
@@ -699,6 +835,9 @@ func (d *Driver) DestroyMachine(ctx context.Context, ref hypervisor.MachineRef) 
 				deletable[v] = true
 			}
 		}
+		// Its variable store, made when Secure Boot was turned on after
+		// it was created - not among the volumes CreateMachine recorded.
+		deletable[nvramVolumeName(ref.Name, ref.MachineID)] = true
 
 		dom, err := d.owned(l, ref)
 		switch {
@@ -735,6 +874,9 @@ func (d *Driver) DestroyMachine(ctx context.Context, ref hypervisor.MachineRef) 
 			if err := l.DomainUndefineFlags(dom, flags); err != nil && !isCode(err, golibvirt.ErrNoDomain) {
 				return fmt.Errorf("remove the virtual machine: %w", err)
 			}
+			// Undefining it removed its variable store's file: the pool
+			// learns it.
+			_ = l.StoragePoolRefresh(pool, 0)
 		}
 
 		var errs []string

@@ -323,3 +323,135 @@ func TestStatelessXML(t *testing.T) {
 		t.Errorf("domainXML's firmware:\n%s", x)
 	}
 }
+
+// Secure Boot: a new machine asks libvirt for a Secure Boot firmware
+// with SMM; read back, it runs that firmware's 4 MiB code without the
+// flash locked to SMM and with its own store - a firmware without
+// Secure Boot, or not the 4 MiB build, is refused. Turned on or off
+// later, the definition asks again, keeping its type and boot order.
+func TestSecureBootXML(t *testing.T) {
+	spec := testSpec()
+	spec.SecureBootVars = []byte{1}
+	x := domainXML(spec, "/d.qcow2", "/ci.iso", "ctl-1")
+	if !strings.Contains(x, "<feature enabled='yes' name='secure-boot'/>") || !strings.Contains(x, "<feature enabled='no' name='enrolled-keys'/>") || !strings.Contains(x, "<smm state='on'/>") {
+		t.Errorf("a Secure Boot machine's request:\n%s", x)
+	}
+	if x := domainXML(testSpec(), "/d.qcow2", "/ci.iso", "ctl-1"); strings.Contains(x, "smm") || !strings.Contains(x, "<feature enabled='no' name='secure-boot'/>") {
+		t.Errorf("a plain machine's request:\n%s", x)
+	}
+
+	// What Debian 13's libvirt 11.3 makes of that request.
+	defined := func(loader string) string {
+		return `<domain type='kvm'>
+  <name>janus-lb-1</name>
+  <os firmware='efi'>
+    <type arch='x86_64' machine='pc-q35-10.0'>hvm</type>
+    <firmware>
+      <feature enabled='no' name='enrolled-keys'/>
+      <feature enabled='yes' name='secure-boot'/>
+    </firmware>
+    <loader readonly='yes' secure='yes' type='pflash' format='raw'>` + loader + `</loader>
+    <nvram template='/usr/share/OVMF/OVMF_VARS_4M.fd' templateFormat='raw' format='raw'>/var/lib/libvirt/qemu/nvram/janus-lb-1_VARS.fd</nvram>
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <smm state='on'/>
+  </features>
+</domain>
+`
+	}
+	got, err := secureBootXML(defined("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"), "/var/lib/libvirt/janus/janus-lb-1-01234567-nvram.fd")
+	want := `<domain type='kvm'>
+  <name>janus-lb-1</name>
+  <os>
+    <type arch='x86_64' machine='pc-q35-10.0'>hvm</type>
+    <loader readonly='yes' secure='no' type='pflash'>/usr/share/OVMF/OVMF_CODE_4M.secboot.fd</loader>
+    <nvram>/var/lib/libvirt/janus/janus-lb-1-01234567-nvram.fd</nvram>
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <smm state='on'/>
+  </features>
+</domain>
+`
+	if err != nil || got != want {
+		t.Errorf("secureBootXML (%v):\n%s", err, got)
+	}
+	files, err := domainDiskFiles(got)
+	if err != nil || len(files) != 1 || files[0] != "/var/lib/libvirt/janus/janus-lb-1-01234567-nvram.fd" {
+		t.Errorf("its store among its files: %v %v", files, err)
+	}
+	for loader, why := range map[string]string{
+		"/usr/share/OVMF/OVMF_CODE_4M.fd":                 "has no Secure Boot",
+		"/usr/share/OVMF/OVMF_CODE.secboot.fd":            "4 MiB",
+		"/usr/share/edk2/ovmf/OVMF_CODE.secboot.fd":       "4 MiB",
+		"/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd":     "",
+		"/usr/share/OVMF/OVMF_CODE_4M.ms.fd":              "",
+		"/usr/share/edk2/ovmf/OVMF_CODE_4M.secboot.qcow2": "raw",
+	} {
+		_, err := secureBootXML(defined(loader), "/nv.fd")
+		if (why == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), why)) {
+			t.Errorf("%s: %v", loader, err)
+		}
+	}
+	if _, err := secureBootXML(strings.Replace(defined("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"), " secure='yes'", "", 1), "/nv.fd"); err == nil {
+		t.Error("a loader libvirt didn't mark secure accepted")
+	}
+	if _, err := secureBootXML(strings.Replace(defined("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"), "    <smm state='on'/>\n", "", 1), "/nv.fd"); err == nil {
+		t.Error("accepted without SMM")
+	}
+
+	// A stateless machine turned on, then back off: libvirt chooses
+	// again, its type and boot order kept, SMM added once.
+	stateless := `<domain type='kvm'>
+  <name>janus-lb-1</name>
+  <os>
+    <type arch='x86_64' machine='pc-q35-10.0'>hvm</type>
+    <loader readonly='yes' type='pflash' stateless='yes'>/usr/share/OVMF/OVMF_CODE_4M.fd</loader>
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+  </features>
+</domain>
+`
+	on, err := firmwareRequestXML(stateless, true)
+	wantOn := `<domain type='kvm'>
+  <name>janus-lb-1</name>
+  <os firmware='efi'>
+    <type arch='x86_64' machine='pc-q35-10.0'>hvm</type>
+    <firmware>
+      <feature enabled='yes' name='secure-boot'/>
+      <feature enabled='no' name='enrolled-keys'/>
+    </firmware>
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+    <smm state='on'/>
+  </features>
+</domain>
+`
+	if err != nil || on != wantOn {
+		t.Errorf("firmwareRequestXML on (%v):\n%s", err, on)
+	}
+	if again, err := firmwareRequestXML(want, true); err != nil || strings.Count(again, "<smm") != 1 || strings.Contains(again, "nvram") || strings.Contains(again, "<loader") {
+		t.Errorf("asked again (%v):\n%s", err, again)
+	}
+	off, err := firmwareRequestXML(want, false)
+	if err != nil || !strings.Contains(off, "<feature enabled='no' name='secure-boot'/>") || strings.Contains(off, "nvram") || strings.Contains(off, "<loader") || !strings.Contains(off, "<boot dev='hd'/>") {
+		t.Errorf("firmwareRequestXML off (%v):\n%s", err, off)
+	}
+	if _, err := firmwareRequestXML("<domain><features/></domain>", true); err == nil {
+		t.Error("no <os> accepted")
+	}
+	if !ownsVolumeName(nvramVolumeName("janus-lb-1", "0123456789abcdef"), "0123456789abcdef") || ownsVolumeName(nvramVolumeName("janus-lb-1", "0123456789abcdef"), "fedcba9876543210") {
+		t.Error("ownsVolumeName of the store")
+	}
+}

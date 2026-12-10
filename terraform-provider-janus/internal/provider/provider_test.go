@@ -229,6 +229,14 @@ func TestUpdateFor(t *testing.T) {
 		t.Errorf("the same reboot mode gave %+v", u)
 	}
 
+	// Secure Boot: in place, alone.
+	state.SecureBoot = types.BoolValue(false)
+	plan = *state
+	plan.SecureBoot = types.BoolValue(true)
+	if u := updateFor(ctx, state, &plan, &diags); u == nil || u.SecureBoot == nil || !*u.SecureBoot || u.Version != nil {
+		t.Fatalf("secure_boot: %+v", u)
+	}
+
 	// An unset version after creation means "keep whatever it runs".
 	plan = *state
 	plan.Version = types.StringUnknown()
@@ -281,6 +289,14 @@ func TestFromMachine(t *testing.T) {
 		t.Errorf("kexec read back as %v", s.UpdateRebootMode)
 	}
 	m.Spec.UpdateRebootMode = ""
+	if s.SecureBoot.ValueBool() {
+		t.Error("no secure_boot read back as on")
+	}
+	m.Spec.SecureBoot = true
+	if fromMachine(m, &s); !s.SecureBoot.ValueBool() {
+		t.Error("secure_boot read back as off")
+	}
+	m.Spec.SecureBoot = false
 	m.Spec.HAProxy = "3.2"
 	fromMachine(m, &s)
 	if s.HAProxy.ValueString() != "3.2" || !s.Kernel.IsNull() {

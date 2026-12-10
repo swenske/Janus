@@ -65,6 +65,7 @@ type nodeModel struct {
 	NTP              types.List       `tfsdk:"ntp"`
 	LockUI           types.Bool       `tfsdk:"lock_ui"`
 	UpdateRebootMode types.String     `tfsdk:"update_reboot_mode"`
+	SecureBoot       types.Bool       `tfsdk:"secure_boot"`
 	Labels           types.Map        `tfsdk:"labels"`
 	InheritedLabels  types.Map        `tfsdk:"inherited_labels"`
 	Autoscaling      *autoscaleModel  `tfsdk:"autoscaling"`
@@ -228,6 +229,10 @@ func (r *nodeResource) Schema(ctx context.Context, _ resource.SchemaRequest, res
 				Optional: true, Computed: true, Default: stringdefault.StaticString("firmware"),
 				Validators:  []validator.String{oneOf{"firmware", "kexec"}},
 				Description: "How the node reboots into an update of its version, extensions, HAProxy branch or kernel track: \"firmware\" (the default), or \"kexec\" - straight into the new kernel, in seconds where a server's POST takes a minute. A node that can't kexec (Secure Boot on and an image not signed by Janus) reboots through the firmware. Changed alone, nothing happens on the node; changed with the version, that update already reboots this way.",
+			},
+			"secure_boot": schema.BoolAttribute{
+				Optional: true, Computed: true, Default: booldefault.StaticBool(false),
+				Description: "UEFI Secure Boot, its firmware trusting only Janus's release key - and the certificates the Controller adds (dashboardd -secure-boot-certs). Needs images signed in both its A/B slots: releases since v2026.10.31. A change restarts the node in place; turned on, it must come back saying so, or Secure Boot is turned off again and the apply fails. A cluster member is drained first.",
 			},
 			"image": schema.SingleNestedAttribute{
 				Optional:    true,
@@ -423,6 +428,7 @@ func specFromPlan(ctx context.Context, m *nodeModel, diags *diag.Diagnostics) cl
 		ManagedBy:        "terraform",
 		Locked:           m.LockUI.ValueBool(),
 		UpdateRebootMode: strOrEmpty(m.UpdateRebootMode),
+		SecureBoot:       m.SecureBoot.ValueBool(),
 	}
 	if m.Image != nil {
 		spec.Image = &client.ImageSource{URL: m.Image.URL.ValueString(), SHA256: m.Image.SHA256.ValueString()}
@@ -560,6 +566,7 @@ func fromMachine(m *client.Machine, s *nodeModel) {
 	} else {
 		s.UpdateRebootMode = types.StringValue(m.Spec.UpdateRebootMode)
 	}
+	s.SecureBoot = types.BoolValue(m.Spec.SecureBoot)
 	s.Autoscaling = autoscaleFrom(m.Spec.Autoscale)
 	s.CurrentVCPUs, s.CurrentMemoryMiB = types.Int64Value(int64(m.Spec.VCPUs)), types.Int64Value(int64(m.Spec.MemoryMiB))
 	if m.Size != nil {
@@ -632,6 +639,10 @@ func updateFor(ctx context.Context, state, plan *nodeModel, diags *diag.Diagnost
 	if !plan.UpdateRebootMode.IsUnknown() && !plan.UpdateRebootMode.IsNull() && !plan.UpdateRebootMode.Equal(state.UpdateRebootMode) {
 		v := plan.UpdateRebootMode.ValueString()
 		u.UpdateRebootMode, changed = &v, true
+	}
+	if !plan.SecureBoot.IsUnknown() && !plan.SecureBoot.IsNull() && !plan.SecureBoot.Equal(state.SecureBoot) {
+		v := plan.SecureBoot.ValueBool()
+		u.SecureBoot, changed = &v, true
 	}
 	if pp, sp := plan.Autoscaling.policy(), state.Autoscaling.policy(); !samePolicy(pp, sp) {
 		raw, err := json.Marshal(pp) // nil: null - removed

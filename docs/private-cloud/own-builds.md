@@ -146,7 +146,9 @@ your patches -, your nodes must trust your key too.
    takes your first bundle with `janusctl lifecycle upgrade
    -insecure-skip-signature-check` - once, by hand - or is reinstalled.
 5. **Secure Boot**, if your nodes boot with it: your certificate in
-   their firmware's `db` - [Secure Boot](../guide/secure-boot.md).
+   their firmware's `db` - [Secure Boot](../guide/secure-boot.md). The
+   Controller's machines get it from `dashboardd -secure-boot-certs`
+   ([from the Controller](../guide/secure-boot.md#from-the-controller)).
 
 A build with a commit of yours isn't the published release any more:
 compare the tag's own rebuild first, then review your commits.

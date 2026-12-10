@@ -40,6 +40,9 @@ import (
 //   - its version and extensions: the node's own A/B update, from the
 //     release's bundle or the image factory's, checked by the node and
 //     confirmed healthy;
+//   - UEFI Secure Boot, on or off (machines_secureboot.go): a stop and a
+//     start with another variable store, turned off again when the
+//     node doesn't come back with it on;
 //   - who manages it as code, and whether that locks it.
 //
 // Its name, hypervisor and image don't change in place: that's a new
@@ -122,6 +125,7 @@ type machineUpdate struct {
 	Locked     *bool           `json:"locked,omitempty"`
 	// "kexec" or "firmware" - see machines.Spec.
 	UpdateRebootMode *string `json:"update_reboot_mode,omitempty"`
+	SecureBoot       *bool   `json:"secure_boot,omitempty"`
 	// Autoscale: a policy sets or changes it, null removes it - absent,
 	// it stays as it is.
 	Autoscale optionalAutoscale `json:"autoscale"`
@@ -161,7 +165,7 @@ func updateRebootMode(s string) (string, error) {
 // still do.
 func (u machineUpdate) onlyRelease() bool {
 	return u.VCPUs == nil && u.MemoryMiB == nil && u.Version == nil && u.Extensions == nil && u.HAProxy == nil && u.Kernel == nil && u.NICs == nil &&
-		u.DNS == nil && u.NTP == nil && u.UpdateRebootMode == nil && !u.Autoscale.set && (u.Locked == nil || !*u.Locked)
+		u.DNS == nil && u.NTP == nil && u.UpdateRebootMode == nil && u.SecureBoot == nil && !u.Autoscale.set && (u.Locked == nil || !*u.Locked)
 }
 
 // updatePlan is what an update changes.
@@ -191,10 +195,13 @@ type updatePlan struct {
 	// when the image gains or loses the guest agent on a hypervisor with
 	// an option for it.
 	settings bool
+	// secureBoot: Secure Boot turned on or off - next.SecureBoot -, a
+	// stop and a start of its own (secureBootStep).
+	secureBoot bool
 }
 
 func (p *updatePlan) changes() bool {
-	return p.hardware || p.network || p.upgrade || p.meta || p.autoscale
+	return p.hardware || p.network || p.upgrade || p.meta || p.autoscale || p.secureBoot
 }
 
 const (
@@ -302,6 +309,9 @@ func planUpdate(m *machines.Machine, u machineUpdate, allowed func(string) bool)
 		}
 	}
 	p.next = next
+	if u.SecureBoot != nil {
+		planSecureBoot(p, m, *u.SecureBoot)
+	}
 	return p, nil
 }
 
@@ -578,10 +588,15 @@ func (a *app) handleMachineUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Who manages it, the lock, how its updates reboot, auto-scaling's
-	// mode and thresholds: just the record.
-	if !p.hardware && !p.network && !p.upgrade {
+	// mode and thresholds, a Secure Boot its node already has: just the
+	// record.
+	if !p.hardware && !p.network && !p.upgrade && !p.secureBoot {
 		m, err = a.machines.Update(m.ID, func(m *machines.Machine) error {
 			m.Spec.ManagedBy, m.Spec.Locked = p.next.ManagedBy, p.next.Locked
+			if p.next.SecureBoot != m.Spec.SecureBoot {
+				m.Spec.SecureBoot = p.next.SecureBoot
+				m.Log("Secure Boot %s, as its node has it", onOff(m.Spec.SecureBoot))
+			}
 			if p.autoscale {
 				logAutoscaleChange(m, p.next.Autoscale)
 			}
@@ -628,6 +643,25 @@ func (a *app) handleMachineUpdate(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			if why := settingsRefusal(info.SettingsUsed, info.Version, p.version); why != "" {
 				writeError(w, http.StatusConflict, why)
+				return
+			}
+		}
+	}
+	// Secure Boot restarts it, twice if its node doesn't come back with
+	// it: not a cluster member in service; on, only with images it
+	// boots in both slots.
+	if p.secureBoot {
+		if msg := a.undrainedMember(r.Context(), m); msg != "" {
+			writeError(w, http.StatusConflict, msg)
+			return
+		}
+		if p.next.SecureBoot {
+			target := ""
+			if p.upgrade {
+				target = p.version
+			}
+			if msg := a.secureBootRefusal(r.Context(), node, target); msg != "" {
+				writeError(w, http.StatusConflict, "Secure Boot: "+msg)
 				return
 			}
 		}
@@ -679,6 +713,7 @@ func (r *machineRunner) update(ctx context.Context, id string, p *updatePlan) er
 			m.Error = ""
 			m.Spec.VCPUs, m.Spec.MemoryMiB, m.Spec.NICs, m.Spec.DNS, m.Spec.NTP = p.next.VCPUs, p.next.MemoryMiB, p.next.NICs, p.next.DNS, p.next.NTP
 			m.Spec.Extensions, m.Spec.HAProxy, m.Spec.Kernel = p.next.Extensions, p.next.HAProxy, p.next.Kernel
+			m.Spec.SecureBoot = p.next.SecureBoot
 			if p.autoscale {
 				logAutoscaleChange(m, p.next.Autoscale)
 			}
@@ -750,6 +785,14 @@ func (r *machineRunner) updateSteps(ctx context.Context, id string, p *updatePla
 			return err
 		}
 		networkDone = len(p.added) == 0
+	}
+
+	// Secure Boot first: an update in the same request is then checked
+	// by the node's firmware as well.
+	if p.secureBoot {
+		if err := r.secureBootStep(ctx, id, drv, node, *m.Ref, p.next.SecureBoot); err != nil {
+			return err
+		}
 	}
 
 	// The image gains or loses the guest agent: a hypervisor with an

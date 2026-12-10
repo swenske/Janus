@@ -119,11 +119,11 @@ func TestImageStorageProblem(t *testing.T) {
 func TestCreateParams(t *testing.T) {
 	d := &Driver{cfg: &hypervisor.ProxmoxConfig{Pool: "janus", Storage: "local-lvm", ImageStorage: "local"}, controllerID: "ctl1"}
 	spec := hypervisor.MachineSpec{Name: "janus-node1", MachineID: "m1", Image: hypervisor.Image{Name: "janus.qcow2"}, Hardware: hypervisor.Hardware{VCPUs: 2, MemoryMiB: 1024}}
-	if p := d.createParams(spec, "janus-cidata-m1.iso"); p.Has("agent") {
+	if p := d.createParams(spec, "janus-cidata-m1.iso", ""); p.Has("agent") {
 		t.Errorf("an agent without the extension: %q", p.Get("agent"))
 	}
 	spec.GuestAgent = true
-	p := d.createParams(spec, "janus-cidata-m1.iso")
+	p := d.createParams(spec, "janus-cidata-m1.iso", "")
 	if got := p.Get("agent"); got != "enabled=1,type=virtio" || !agentOn(map[string]any{"agent": got}) {
 		t.Errorf("agent = %q", got)
 	}
@@ -140,7 +140,7 @@ func TestCreateParams(t *testing.T) {
 	}
 	for _, model := range []string{"x86-64-v3", "x86-64-v4", "host", "EPYC-Rome"} {
 		d.cfg.CPUModel = model
-		if got := d.createParams(spec, "janus-cidata-m1.iso").Get("cpu"); got != model {
+		if got := d.createParams(spec, "janus-cidata-m1.iso", "").Get("cpu"); got != model {
 			t.Errorf("hypervisor's model %s: cpu = %q", model, got)
 		}
 	}

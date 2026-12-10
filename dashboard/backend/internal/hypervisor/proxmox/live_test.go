@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
+	"github.com/swenske/Janus/internal/ovmfvars"
+	"github.com/swenske/Janus/internal/releasetrust"
 )
 
 // TestLive drives a real Proxmox VE node with a token prepared as
@@ -26,12 +30,19 @@ import (
 // checked (#372) - the hypervisor's, JANUS_PVE_CPU_MODEL (x86-64-v3,
 // host...; unset: the default) -, and the option goes with a
 // Reconfigure. Another model the Controller gives is reported and set
-// back; one with options added by hand is left alone.
+// back; one with options added by hand is left alone. With
+// JANUS_PVE_SECURE_BOOT set - JANUS_PVE_IMAGE then a release's
+// janus.qcow2, v2026.10.31 or later: its UKIs signed by the release key
+// -, the machine is created with Secure Boot (the release certificate
+// enrolled, as the Controller does), its kernel says so; turned off
+// (a blank EFI disk) its next boot says disabled, and on again enabled -
+// the replaced EFI disk never left behind.
 //
 //	JANUS_PVE_URL=https://pve:8006 JANUS_PVE_NODE=pve JANUS_PVE_TOKEN_ID=janus-ctl@pve!controller
 //	JANUS_PVE_TOKEN_SECRET=... JANUS_PVE_FINGERPRINT=AA:BB:... JANUS_PVE_POOL=janus
 //	JANUS_PVE_STORAGE=local-lvm JANUS_PVE_IMAGE_STORAGE=janus-images JANUS_PVE_NETWORK=vmbr0.10
 //	JANUS_PVE_VMIDS=9100-9189 JANUS_PVE_IMAGE=janus.qcow2 JANUS_PVE_FOREIGN_VMID=100 [JANUS_PVE_CPU_MODEL=x86-64-v3]
+//	[JANUS_PVE_SECURE_BOOT=1]
 func TestLive(t *testing.T) {
 	env := func(k string) string { return os.Getenv("JANUS_PVE_" + k) }
 	if env("URL") == "" {
@@ -84,6 +95,19 @@ func TestLive(t *testing.T) {
 		NICs:     []hypervisor.NIC{{Network: env("NETWORK"), MAC: "52:54:00:4a:4e:01"}},
 		Settings: hypervisor.Settings{GuestAgent: true},
 	}
+	secureBoot := env("SECURE_BOOT") != ""
+	if secureBoot {
+		certs, err := releasetrust.Trusted()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if spec.SecureBootVars, err = ovmfvars.SecureBoot4M(certs...); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_ = d.deleteVolume(context.Background(), d.volume("import", secureBootVolumeName(spec.SecureBootVars)))
+		}()
+	}
 	ref, err := d.CreateMachine(ctx, spec)
 	if err != nil {
 		t.Fatal(err)
@@ -99,28 +123,87 @@ func TestLive(t *testing.T) {
 		t.Errorf("CPU model and guest agent: %+v %v", c, err)
 	}
 
-	// Its console shows the boot.
-	var out lockedBuffer
-	cctx, ccancel := context.WithTimeout(ctx, 40*time.Second)
-	go func() { _ = d.Console(cctx, *ref, &out) }()
-	time.Sleep(2 * time.Second)
-	if err := d.Power(ctx, *ref, hypervisor.PowerReset); err != nil {
-		t.Fatal(err)
+	// Its console shows the boot - with Secure Boot, the kernel saying
+	// so.
+	boots := func(power hypervisor.PowerAction, want string) {
+		t.Helper()
+		var out lockedBuffer
+		cctx, ccancel := context.WithTimeout(ctx, 60*time.Second)
+		defer ccancel()
+		go func() { _ = d.Console(cctx, *ref, &out) }()
+		time.Sleep(2 * time.Second)
+		if err := d.Power(ctx, *ref, power); err != nil {
+			t.Fatal(err)
+		}
+		for cctx.Err() == nil && !strings.Contains(out.String(), want) {
+			time.Sleep(time.Second)
+		}
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q not on the console: %q", want, out.String())
+		}
 	}
-	for cctx.Err() == nil && !strings.Contains(out.String(), "Linux version") {
-		time.Sleep(time.Second)
+	firstBoot := "Linux version"
+	if secureBoot {
+		firstBoot = "Secure boot enabled"
 	}
-	ccancel()
-	if !strings.Contains(out.String(), "Linux version") {
-		t.Errorf("no boot on the console: %q", out.String())
+	boots(hypervisor.PowerReset, firstBoot)
+	// Its volumes on the disks' storage, counted: a Secure Boot change
+	// replaces the EFI disk, never adds one.
+	disks := func() []string {
+		t.Helper()
+		var vols []struct {
+			VolID string `json:"volid"`
+		}
+		if err := d.api.do(ctx, http.MethodGet, d.nodePath("/storage/%s/content", url.PathEscape(d.cfg.Storage)), url.Values{"vmid": {ref.UUID}}, &vols); err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, v := range vols {
+			ids = append(ids, v.VolID)
+		}
+		sort.Strings(ids)
+		return ids
+	}
+	disksAtFirst := disks()
+	// secureBootTo turns the stopped machine's Secure Boot on or off:
+	// a new EFI disk, the previous one gone, no unused disk left.
+	secureBootTo := func(on bool) {
+		t.Helper()
+		_, before, _ := d.owned(ctx, *ref)
+		var vars []byte
+		if on {
+			vars = spec.SecureBootVars
+		}
+		if err := d.SetSecureBoot(ctx, *ref, vars); err != nil {
+			t.Fatal(err)
+		}
+		_, after, err := d.owned(ctx, *ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		was, now := option(before.raw["efidisk0"], "file", "file"), option(after.raw["efidisk0"], "file", "file")
+		if now == "" || now == was || len(unusedKeys(after.raw, was)) != 0 || !strings.Contains(fmt.Sprint(after.raw["efidisk0"]), "pre-enrolled-keys=0") {
+			t.Errorf("EFI disk %s -> %v, unused disks %v", was, after.raw["efidisk0"], unusedKeys(after.raw, was))
+		}
+		if got := disks(); len(got) != len(disksAtFirst) {
+			t.Errorf("volumes %v, at first %v", got, disksAtFirst)
+		}
 	}
 
 	st, err := d.MachineStatus(ctx, *ref)
 	if err != nil || st.Power != hypervisor.PowerRunning || st.VCPUs != 1 || st.MemoryMiB != 512 || len(st.Drift) != 0 || st.GuestAgent == nil || !*st.GuestAgent {
 		t.Fatalf("status: %+v %v", st, err)
 	}
+	if secureBoot {
+		if err := d.SetSecureBoot(ctx, *ref, nil); err == nil || !strings.Contains(err.Error(), "must be stopped") {
+			t.Errorf("SetSecureBoot on a running machine: %v", err)
+		}
+	}
 	if err := d.Power(ctx, *ref, hypervisor.PowerForceOff); err != nil {
 		t.Fatal(err)
+	}
+	if secureBoot {
+		secureBootTo(false)
 	}
 	nics := append(spec.NICs, hypervisor.NIC{Network: env("NETWORK"), MAC: "52:54:00:4a:4e:02"})
 	if err := d.Reconfigure(ctx, *ref, hypervisor.Hardware{VCPUs: 2, MemoryMiB: 768}, nics, hypervisor.Settings{}); err != nil {
@@ -177,7 +260,9 @@ func TestLive(t *testing.T) {
 	if err := d.Reconfigure(ctx, *ref, scalable, spec.NICs, spec.Settings); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Power(ctx, *ref, hypervisor.PowerStart); err != nil {
+	if secureBoot {
+		boots(hypervisor.PowerStart, "Secure boot disabled")
+	} else if err := d.Power(ctx, *ref, hypervisor.PowerStart); err != nil {
 		t.Fatal(err)
 	}
 	st, err = d.MachineStatus(ctx, *ref)
@@ -208,6 +293,13 @@ func TestLive(t *testing.T) {
 	}
 	if _, c, _ = d.owned(ctx, *ref); c.raw["vcpus"] != nil || c.raw["hotplug"] != nil || c.Cores != 2 {
 		t.Errorf("fixed again: %+v", c.raw)
+	}
+	if secureBoot {
+		secureBootTo(true)
+		boots(hypervisor.PowerStart, "Secure boot enabled")
+		if err := d.Power(ctx, *ref, hypervisor.PowerForceOff); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// Another Controller's record of the same machine: not ours.
