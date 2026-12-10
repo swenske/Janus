@@ -124,13 +124,19 @@ func TestLive(t *testing.T) {
 	}
 
 	// Its console shows the boot - with Secure Boot, the kernel saying
-	// so.
+	// so. A console ends with its machine's run, and none opens on a
+	// stopped machine: it's opened again, as the Controller's readers do.
 	boots := func(power hypervisor.PowerAction, want string) {
 		t.Helper()
 		var out lockedBuffer
 		cctx, ccancel := context.WithTimeout(ctx, 60*time.Second)
 		defer ccancel()
-		go func() { _ = d.Console(cctx, *ref, &out) }()
+		go func() {
+			for cctx.Err() == nil {
+				_ = d.Console(cctx, *ref, &out)
+				time.Sleep(200 * time.Millisecond)
+			}
+		}()
 		time.Sleep(2 * time.Second)
 		if err := d.Power(ctx, *ref, power); err != nil {
 			t.Fatal(err)

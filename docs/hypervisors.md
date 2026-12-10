@@ -778,7 +778,9 @@ On the machine's card, and on its node's card:
   a node that doesn't answer. A clean reboot or shutdown is on the
   node's own page (Power), through its API.
 - **Console**: the serial console, read-only (a node has no shell),
-  from the moment it's opened. Private keys are hidden - an older
+  from the moment it's opened. It closes when the machine stops or
+  starts again, and the page opens it again on the machine as it then
+  runs. Private keys are hidden - an older
   node's first boot printed its admin credential there -: the Controller
   never holds a node's admin credential, even passing through. So are
   pairing and rescue codes: a rescue code is an admin certificate of the
