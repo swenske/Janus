@@ -309,3 +309,106 @@ func TestMalformedNeverPanics(t *testing.T) {
 		}
 	}
 }
+
+// serverHello is a ServerHello choosing cipher: TLS 1.3's says so in
+// supported_versions, its legacy version staying 1.2.
+func serverHello(cipher uint16, tls13 bool) []byte {
+	body := append([]byte{3, 3}, make([]byte, 32)...) // version, random
+	body = append(body, 0, byte(cipher>>8), byte(cipher), 0)
+	var ext []byte
+	if tls13 {
+		ext = []byte{0, 43, 0, 2, 3, 4}
+	}
+	body = append(body, byte(len(ext)>>8), byte(len(ext)))
+	body = append(body, ext...)
+	hs := append([]byte{2, 0, byte(len(body) >> 8), byte(len(body))}, body...)
+	return append([]byte{22, 3, 3, byte(len(hs) >> 8), byte(len(hs))}, hs...)
+}
+
+// TestTimes: handshakes timed by server - the node answering a client,
+// the node asking a backend, a SYN nobody answers -, and in ModeHTTP the
+// time to a response, to a ServerHello, the TLS chosen and an alert in
+// clear.
+func TestTimes(t *testing.T) {
+	ms := func(v float64) time.Duration { return time.Duration(v * float64(time.Millisecond)) }
+	const node, client, backend = "198.51.100.6", "192.0.2.10", "10.0.0.5"
+	c := newCapture()
+	// A client to the node's :443: the node answers at once, the client
+	// 20 ms later; TLS 1.3.
+	c.add(ms(0), ipv4(6, client, node, tcp(40000, 443, 100, 0, 0x02, 64240, "")))
+	c.add(ms(0.2), ipv4(6, node, client, tcp(443, 40000, 900, 101, 0x12, 65160, "")))
+	c.add(ms(20.2), ipv4(6, client, node, tcp(40000, 443, 101, 901, 0x10, 502, "")))
+	c.add(ms(21), ipv4(6, client, node, tcp(40000, 443, 101, 901, 0x18, 502, string(clientHello("api.example", "h2")))))
+	c.add(ms(22.5), ipv4(6, node, client, tcp(443, 40000, 901, 300, 0x18, 502, string(serverHello(0x1301, true)))))
+	// The node to a backend: 1 ms there and back; three requests.
+	c.add(ms(30), ipv4(6, node, backend, tcp(50000, 80, 1, 0, 0x02, 64240, "")))
+	c.add(ms(31), ipv4(6, backend, node, tcp(80, 50000, 7, 2, 0x12, 65160, "")))
+	c.add(ms(31.05), ipv4(6, node, backend, tcp(50000, 80, 2, 8, 0x10, 502, "")))
+	for i, r := range []struct {
+		at, took float64
+		path     string
+	}{{32, 120, "/slow"}, {160, 5, "/a"}, {170, 8, "/b"}} {
+		seq := uint32(2 + 100*i)
+		c.add(ms(r.at), ipv4(6, node, backend, tcp(50000, 80, seq, 8, 0x18, 502, "GET "+r.path+" HTTP/1.1\r\nHost: app\r\n\r\n")))
+		c.add(ms(r.at+r.took), ipv4(6, backend, node, tcp(80, 50000, 8+uint32(100*i), seq+30, 0x18, 502, "HTTP/1.1 200 OK\r\n\r\n")))
+	}
+	// A SYN nobody answers, sent again.
+	c.add(ms(40), ipv4(6, node, "10.0.0.9", tcp(50001, 80, 1, 0, 0x02, 64240, "")))
+	c.add(ms(1040), ipv4(6, node, "10.0.0.9", tcp(50001, 80, 1, 0, 0x02, 64240, "")))
+	// Caught mid-way: a ClientHello the node refuses, a TLS 1.2 one.
+	c.add(ms(50), ipv4(6, "192.0.2.11", node, tcp(40001, 443, 1, 1, 0x18, 502, string(clientHello("old.example")))))
+	c.add(ms(51), ipv4(6, node, "192.0.2.11", tcp(443, 40001, 1, 200, 0x18, 502, "\x15\x03\x03\x00\x02\x02\x28")))
+	c.add(ms(60), ipv4(6, "192.0.2.12", node, tcp(40002, 443, 1, 1, 0x18, 502, string(clientHello("api.example")))))
+	c.add(ms(62), ipv4(6, node, "192.0.2.12", tcp(443, 40002, 1, 200, 0x18, 502, string(serverHello(0xc02f, false)))))
+
+	h := &Summary{Mode: ModeHTTP}
+	if _, err := h.Write(c.b); err != nil {
+		t.Fatal(err)
+	}
+	out := h.Text()
+	for _, want := range []string{
+		"TCP handshakes by server, timed on the node",
+		"  198.51.100.6:443: 1, SYN to SYN-ACK 0.20 ms; SYN-ACK to ACK 20 ms\n",
+		"  10.0.0.5:80: 1, SYN to SYN-ACK 1.00 ms; SYN-ACK to ACK 0.05 ms\n",
+		"  10.0.0.9:80: 0; 1 SYN unanswered\n",
+		"HTTP time from a request to its response's first packet, by server:\n  10.0.0.5:80: 3, median 8.00 ms, p90 120 ms, max 120 ms\n",
+		"Slowest requests:\n  120 ms GET app /slow (10.0.0.5:80)\n  8.00 ms GET app /b (10.0.0.5:80)\n  5.00 ms GET app /a (10.0.0.5:80)\n",
+		"TLS by server (what is sent in clear):\n  198.51.100.6:443: 2 ServerHellos - TLS 1.2 TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 1, TLS 1.3 TLS_AES_128_GCM_SHA256 1; ClientHello to ServerHello median 2.00 ms, p90 2.00 ms, max 2.00 ms; alerts in clear: fatal handshake_failure from the server 1\n",
+		", SYN to SYN-ACK 0.20 ms, SYN-ACK to ACK 20 ms, TLS 1.3 TLS_AES_128_GCM_SHA256 (ServerHello after 1.50 ms)",
+		", TLS alert fatal handshake_failure from the server",
+		"HTTP requests 3, responses 3 (first packet after 44 ms on average, 120 ms at most)",
+		"\n    TLS ServerHello TLS 1.3 TLS_AES_128_GCM_SHA256\n",
+		"\n    TLS alert fatal handshake_failure\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	// Headers only: the handshakes, nothing the payloads say.
+	p := &Summary{}
+	if _, err := p.Write(c.b); err != nil {
+		t.Fatal(err)
+	}
+	out = p.Text()
+	if !strings.Contains(out, "  10.0.0.5:80: 1, SYN to SYN-ACK 1.00 ms; SYN-ACK to ACK 0.05 ms\n") {
+		t.Errorf("no handshake times without the payloads:\n%s", out)
+	}
+	for _, not := range []string{"HTTP time", "TLS by server", "ServerHello", "TLS alert", "Slowest"} {
+		if strings.Contains(out, not) {
+			t.Errorf("%q in a headers-only summary:\n%s", not, out)
+		}
+	}
+}
+
+// TestTLSRecordsCutShort: a ServerHello or an alert cut anywhere is
+// never read past its end.
+func TestTLSRecordsCutShort(t *testing.T) {
+	for _, p := range [][]byte{serverHello(0x1301, true), serverHello(0xc02f, false), []byte("\x15\x03\x03\x00\x02\x02\x28")} {
+		for i := range len(p) {
+			s := &Summary{Mode: ModeHTTP}
+			f := &flow{server: netip.MustParseAddrPort("192.0.2.1:443")}
+			s.tlsRecord(f, t0, f.server, p[:i])
+			readServerHello(p[:i])
+		}
+	}
+}

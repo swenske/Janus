@@ -214,13 +214,19 @@ or an admin can end a turn with a proposal - a card in the panel:
   [filter language](../packet-capture.md#filter-language) is a part of
   tcpdump's) - and the card says it before you approve:
   - *packets*: addresses, ports, TCP flags and sizes - never what a
-    packet carries;
+    packet carries -, and each server's TCP handshake times, measured
+    on the node: SYN to SYN-ACK is the way to the server and back,
+    SYN-ACK to ACK the way to the client and back;
   - *packets and application*: also what crosses in clear at the
-    start of a message - TLS server names (SNI) and ALPN, HTTP/1
+    start of a message - TLS server names (SNI) and ALPN, the version
+    and cipher the server chose, TLS alerts sent in clear, HTTP/1
     request and status lines with their headers (credential headers
     such as `Authorization` and `Cookie` removed), DNS questions - each
     counted over the whole capture as well, past the 400 packets
-    listed. What TLS encrypts stays unreadable.
+    listed; and by server, the time from an HTTP request to its
+    response's first packet (the slowest requests named) and from a
+    ClientHello to the ServerHello. What TLS encrypts stays unreadable:
+    HTTP inside TLS, TLS 1.3's certificates and most of its alerts.
 
   The summary goes through the same masking as everything else (and
   the aliases, in a pseudonymized conversation). The `.pcap` file holds

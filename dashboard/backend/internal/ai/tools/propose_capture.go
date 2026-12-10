@@ -44,16 +44,20 @@ func init() {
 		Description: "Propose a packet capture on a node's interface, as HAProxy › Packet capture runs it. Give what the user asked for: " +
 			"seconds = the duration they said (1 to 60), filter = the traffic in question in the node's subset of tcpdump syntax (TLS: \"tcp port 443\"; HTTP: \"tcp port 80\"; " +
 			"DNS: \"port 53\"; add \"and host ADDRESS\" to narrow it; \"\" captures everything), content = \"application\" when the question is about " +
-			"TLS server names (SNI), HTTP requests and responses or DNS names, \"packets\" when only addresses, ports, TCP flags and sizes matter " +
-			"(handshakes, resets, retransmissions). The user approves it first (admins only: a capture sees whatever crosses the wire); you then get a " +
-			"summary - the conversations (packets each way, SNI, SYN, FIN, RST, retransmissions, zero windows), with content \"application\" the server " +
-			"names, HTTP requests, statuses and DNS questions counted over the whole capture, then the first packets one by one. The user can download " +
+			"TLS (server names, versions, ciphers, alerts), HTTP requests, responses and their times, or DNS names, \"packets\" when only addresses, " +
+			"ports, TCP flags, sizes and handshake times matter (handshakes, resets, retransmissions, network round trips). The user approves it " +
+			"first (admins only: a capture sees whatever crosses the wire); you then get a summary - the conversations (packets each way, SYN, FIN, " +
+			"RST, retransmissions, zero windows, SNI), TCP handshake times by server timed on the node (SYN to SYN-ACK: the way to the server and " +
+			"back; SYN-ACK to ACK: to the client and back); with content \"application\" also, by server, the time from an HTTP request to its " +
+			"response's first packet (the slowest requests named), from a ClientHello to the ServerHello, the TLS version and cipher chosen, the " +
+			"TLS alerts sent in clear, and the server names, HTTP requests, statuses and DNS questions counted over the whole capture; then the " +
+			"first packets one by one. The user can download " +
 			"the whole capture (pcap) from the card. network_status lists the interfaces.",
 		Effect: Action, RPCs: []string{pb.SystemService_PacketCapture_FullMethodName},
 		Schema: schema(nodeProp+`,"interface":{"type":"string","description":"The interface: eth0, a VLAN (eth0.20), lo."},`+
 			`"seconds":{"type":"integer","minimum":1,"maximum":60,"description":"How long to capture: what the user asked, 60 at most."},`+
 			`"filter":{"type":"string","maxLength":500,"description":"Examples: tcp port 443; tcp port 80 and host 192.0.2.10; udp port 53; (tcp port 80 or tcp port 443) and not net 10.0.0.0/8; \"\" for everything. `+filterSyntax+`."},`+
-			`"content":{"type":"string","enum":["packets","application"],"description":"application: also TLS server names (SNI) and ALPN, HTTP/1 lines and headers (credentials removed), DNS questions; packets: addresses, ports, flags and sizes only."},`+
+			`"content":{"type":"string","enum":["packets","application"],"description":"application: also TLS server names (SNI) and ALPN, versions, ciphers and alerts in clear, HTTP/1 lines and headers (credentials removed) and their times, DNS questions; packets: addresses, ports, flags, sizes and handshake times only."},`+
 			`"max_packets":{"type":"integer","minimum":1,"maximum":20000,"description":"Stop earlier, after this many packets; 20000 when not given."},`+reasonProp,
 			"node", "interface", "seconds", "filter", "content", "reason"),
 		run: func(ctx context.Context, env Env, in json.RawMessage) (string, error) {
@@ -125,8 +129,8 @@ func init() {
 			}
 			gets, content := "each packet's addresses, ports, TCP flags and sizes - never what it carries", "packets"
 			if mode == pcapsum.ModeHTTP {
-				gets = "each packet's headers, and what crosses in clear at the start of a message: TLS server names (SNI) and ALPN, HTTP/1 request " +
-					"and status lines with their headers (credential headers removed), DNS questions"
+				gets = "each packet's headers, and what crosses in clear at the start of a message: TLS server names (SNI) and ALPN, the TLS version " +
+					"and cipher chosen, TLS alerts, HTTP/1 request and status lines with their headers (credential headers removed), DNS questions"
 				content = "packets and application (SNI, HTTP, DNS)"
 			}
 			p := proposals.Proposal{

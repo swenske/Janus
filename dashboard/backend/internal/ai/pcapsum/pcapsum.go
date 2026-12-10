@@ -1,12 +1,15 @@
 // Package pcapsum turns a packet capture - the libpcap stream a node's
 // PacketCapture sends - into what the AI assistant reads: the
 // conversations it holds and a line a packet, as tcpdump would print
-// them. Headers only by default: addresses, ports, TCP flags, lengths,
-// never a payload. ModeHTTP adds what the application layer says in
-// clear: an HTTP/1 request or status line and its headers (credential
-// headers masked), a TLS ClientHello's server name and ALPN, a DNS
-// question - each counted over the whole capture too, past the lines
-// listed. Pure: no I/O, fed as the stream comes.
+// them, and where the time goes (timing.go). Headers only by default:
+// addresses, ports, TCP flags, lengths, never a payload; TCP handshakes
+// timed. ModeHTTP adds what the application layer says in clear: an
+// HTTP/1 request or status line and its headers (credential headers
+// masked), a TLS ClientHello's server name and ALPN, a ServerHello's
+// version and cipher, a TLS alert, a DNS question - each counted over
+// the whole capture too, past the lines listed -, and the time from a
+// request to its response, from a ClientHello to the ServerHello. Pure:
+// no I/O, fed as the stream comes.
 package pcapsum
 
 import (
@@ -77,6 +80,10 @@ type Summary struct {
 	http                        map[string]int // "METHOD host path"
 	status                      map[string]int // "200"
 	dns                         map[string]int // "A name"
+
+	// Times by server (timing.go).
+	servers map[netip.AddrPort]*server
+	slowest []slowRequest
 }
 
 // ErrFormat: not a libpcap stream.
@@ -157,6 +164,17 @@ type flow struct {
 	seenA, seenB           bool
 	httpRequests, httpResp int
 	sni                    string // its first ClientHello's server name
+
+	// timing.go: who is who, once a SYN, a request or a ClientHello
+	// said it, and when each step came.
+	client, server             netip.AddrPort
+	synAt, synackAt, ackAt     time.Time
+	helloAt                    time.Time
+	helloMS                    float64
+	waiting                    []pending // requests not answered yet
+	firstByteN                 int
+	firstByteSum, firstByteMax float64
+	tls, alert                 string // "TLS 1.3 TLS_AES_128_GCM_SHA256", "fatal unknown_ca from the client"
 }
 
 // count adds one to m[k], keeping at most MaxNames keys: past them, a
@@ -466,6 +484,7 @@ func (s *Summary) tcp(ts time.Time, src, dst netip.Addr, p []byte, length, orig 
 	if win == 0 && !rst && !syn {
 		f.zeroWindow++
 	}
+	s.handshake(f, ts, a, b, syn, ackf, rst)
 	payload := []byte{}
 	if off >= 20 && off <= len(p) {
 		payload = p[off:]
@@ -499,14 +518,21 @@ func (s *Summary) tcp(ts time.Time, src, dst netip.Addr, p []byte, length, orig 
 				if code, ok := statusCode(payload); ok {
 					count(&s.status, code)
 				}
+				s.response(f, ts, a)
 			} else {
 				f.httpRequests++
 				s.requests++
-				count(&s.http, requestKey(payload))
+				k := requestKey(payload)
+				count(&s.http, k)
+				s.request(f, ts, a, b, k)
 			}
 			line += h
 		} else if sni, alpn, ok := readHello(payload); ok {
 			s.hellos++
+			f.roles(a, b)
+			if f.helloAt.IsZero() {
+				f.helloAt = ts
+			}
 			if f.sni == "" {
 				f.sni = sni
 			}
@@ -519,6 +545,8 @@ func (s *Summary) tcp(ts time.Time, src, dst netip.Addr, p []byte, length, orig 
 			}
 			count(&s.sni, k)
 			line += "\n    " + helloLine(sni, alpn)
+		} else {
+			line += s.tlsRecord(f, ts, a, payload)
 		}
 	}
 	return line
@@ -761,8 +789,26 @@ func (s *Summary) Text() string {
 				if f.zeroWindow > 0 {
 					fmt.Fprintf(&b, ", zero windows %d", f.zeroWindow)
 				}
+				if !f.synackAt.IsZero() {
+					fmt.Fprintf(&b, ", SYN to SYN-ACK %s", ms(float64(f.synackAt.Sub(f.synAt))/float64(time.Millisecond)))
+					if !f.ackAt.IsZero() {
+						fmt.Fprintf(&b, ", SYN-ACK to ACK %s", ms(float64(f.ackAt.Sub(f.synackAt))/float64(time.Millisecond)))
+					}
+				}
+				if f.tls != "" {
+					fmt.Fprintf(&b, ", %s", f.tls)
+					if !f.helloAt.IsZero() {
+						fmt.Fprintf(&b, " (ServerHello after %s)", ms(f.helloMS))
+					}
+				}
+				if f.alert != "" {
+					fmt.Fprintf(&b, ", TLS alert %s", f.alert)
+				}
 				if f.httpRequests+f.httpResp > 0 {
 					fmt.Fprintf(&b, ", HTTP requests %d, responses %d", f.httpRequests, f.httpResp)
+					if f.firstByteN > 0 {
+						fmt.Fprintf(&b, " (first packet after %s on average, %s at most)", ms(f.firstByteSum/float64(f.firstByteN)), ms(f.firstByteMax))
+					}
 				}
 			}
 			b.WriteString("\n")
@@ -776,6 +822,7 @@ func (s *Summary) Text() string {
 		sort.Strings(kinds)
 		fmt.Fprintf(&b, "\nOther packets: %s\n", strings.Join(kinds, ", "))
 	}
+	s.timesText(&b)
 	if s.Mode == ModeHTTP {
 		counted(&b, fmt.Sprintf("TLS server names (%d ClientHellos)", s.hellos), s.sni)
 		counted(&b, fmt.Sprintf("HTTP requests (%d)", s.requests), s.http)
