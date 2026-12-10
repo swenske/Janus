@@ -162,6 +162,9 @@ others.
 - Pasting what looks like a key or a password shows a warning: it is
   removed before sending, but better left out.
 - *Stop* ends a question being answered.
+- **↑** in an empty question box brings back your previous questions -
+  this conversation's and those asked from this tab -, **↓** goes the
+  other way and *Escape* puts back what you were writing.
 
 Conversations are each user's own: an admin can't read them. They are
 kept on the Controller 30 days after their last message (the policy
@@ -179,7 +182,7 @@ or an admin can end a turn with a proposal - a card in the panel:
 | A backend server's state | Ready, drain or maintenance at runtime - until HAProxy's next reload. |
 | Kernel parameters (admins) | The values before and after, checked by the node against each parameter's bounds. Applied **on trial**: see below. |
 | A connectivity test from a node | DNS, TCP, TLS, HTTP, ping or traceroute, as *Tools › Connectivity test* runs it: it sends traffic from the node, so it waits for your approval too. It changes nothing; its result goes to the assistant. |
-| A packet capture (admins) | An interface, a filter, a few seconds (60 at most) and a number of packets, as *HAProxy › Packet capture* runs it. The card says what the assistant will get - see below. Once it ran, the card offers the capture as a `.pcap` file to open in Wireshark. |
+| A packet capture (admins) | An interface, a filter, as long as you asked (60 seconds at most), as *HAProxy › Packet capture* runs it - 20,000 packets at most unless it asks for fewer. The card says what the assistant will get - see below. Once it ran, the card offers the capture as a `.pcap` file to open in Wireshark. |
 
 - **Approve and apply** applies it **as you**, with the rights you have
   then: the Controller checks again that you see the node and may
@@ -203,16 +206,19 @@ or an admin can end a turn with a proposal - a card in the panel:
   since: that one is confirmed on *System › Sysctl*. The parameters
   auto-scaling makes follow a machine's memory are left to it.
 - **A packet capture** gives the assistant a summary, never the
-  file: the conversations (packets each way, SYN, FIN, RST,
-  retransmissions, zero windows) and a line per packet, the first 400.
-  It chooses what the summary shows, and the card says it before you
-  approve:
-  - *headers*: addresses, ports, TCP flags and sizes - never what a
+  file: the conversations (packets each way, the TLS server name,
+  SYN, FIN, RST, retransmissions, zero windows) and a line per packet,
+  the first 400. It must say how long, what to capture and what the
+  summary shows - a call leaving one out is sent back to it - and the
+  card says it before you approve:
+  - *packets*: addresses, ports, TCP flags and sizes - never what a
     packet carries;
-  - *http*: also what crosses in clear at the start of a message -
-    HTTP/1 request and status lines with their headers (credential
-    headers such as `Authorization` and `Cookie` removed), TLS server
-    names, DNS questions. What TLS encrypts stays unreadable.
+  - *packets and application*: also what crosses in clear at the
+    start of a message - TLS server names (SNI) and ALPN, HTTP/1
+    request and status lines with their headers (credential headers
+    such as `Authorization` and `Cookie` removed), DNS questions - each
+    counted over the whole capture as well, past the 400 packets
+    listed. What TLS encrypts stays unreadable.
 
   The summary goes through the same masking as everything else (and
   the aliases, in a pseudonymized conversation). The `.pcap` file holds

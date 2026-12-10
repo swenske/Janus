@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clampWidth, pageOf, secretsIn, tokens, toolTarget } from './state.js'
+import { clampWidth, pageOf, questionsOf, recall, secretsIn, tokens, toolTarget } from './state.js'
 
 test('the page is a route, nothing else', () => {
   assert.equal(pageOf({ pathname: '/', hash: '#/clusters/edge' }), '#/clusters/edge')
@@ -31,4 +31,27 @@ test('helpers', () => {
   assert.equal(tokens(1234), '1.2k')
   assert.equal(tokens(56789), '57k')
   assert.equal(tokens(2_500_000), '2.5M')
+})
+
+test('the questions asked, recalled with the arrows as a shell does', () => {
+  const asked = questionsOf([
+    { kind: 'user', text: 'capture 30 s' },
+    { kind: 'assistant', text: 'ok' },
+    { kind: 'user', text: 'capture 30 s' },
+    { kind: 'tool', name: 'x' },
+    { kind: 'user', text: 'with SNI' },
+  ])
+  assert.deepEqual(asked, ['capture 30 s', 'with SNI'])
+  assert.equal(recall([], null, '', 'up'), null)
+  assert.equal(recall(asked, null, 'draft', 'down'), null)
+  let r = recall(asked, null, 'draft', 'up')
+  assert.deepEqual(r, { nav: { i: 1, draft: 'draft' }, text: 'with SNI' })
+  r = recall(asked, r.nav, r.text, 'up')
+  assert.equal(r.text, 'capture 30 s')
+  r = recall(asked, r.nav, r.text, 'up') // the oldest: stays
+  assert.deepEqual(r, { nav: { i: 0, draft: 'draft' }, text: 'capture 30 s' })
+  r = recall(asked, r.nav, r.text, 'down')
+  assert.equal(r.text, 'with SNI')
+  r = recall(asked, r.nav, r.text, 'down') // past the newest: the draft back
+  assert.deepEqual(r, { nav: null, text: 'draft' })
 })

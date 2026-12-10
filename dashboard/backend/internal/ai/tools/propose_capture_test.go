@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -97,13 +98,13 @@ func TestProposeCapture(t *testing.T) {
 
 	operator := nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleOperator}}}
 	d := &decider{env: env{node: node, user: operator}, board: &proposals.Board{}, approve: true}
-	if _, err := tool.Run(context.Background(), d, in("headers", 10)); err == nil || !strings.Contains(err.Error(), "may not capture") || f.got != nil {
+	if _, err := tool.Run(context.Background(), d, in("packets", 10)); err == nil || !strings.Contains(err.Error(), "may not capture") || f.got != nil {
 		t.Fatalf("an operator's: %v", err)
 	}
 
 	admin := nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleAdmin}}}
 	d = &decider{env: env{node: node, user: admin}, board: &proposals.Board{}, approve: false, as: admin}
-	if out, err := tool.Run(context.Background(), d, in("headers", 10)); err != nil || !strings.Contains(out, "rejected") || f.got != nil {
+	if out, err := tool.Run(context.Background(), d, in("packets", 10)); err != nil || !strings.Contains(out, "rejected") || f.got != nil {
 		t.Fatalf("rejected: %q %v", out, err)
 	}
 	card := d.seen[0]
@@ -112,7 +113,7 @@ func TestProposeCapture(t *testing.T) {
 	}
 
 	d.approve = true
-	out, err := tool.Run(context.Background(), d, in("headers", 10))
+	out, err := tool.Run(context.Background(), d, in("packets", 10))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestProposeCapture(t *testing.T) {
 		t.Error("another account's download")
 	}
 
-	out, err = tool.Run(context.Background(), d, in("http", 100))
+	out, err = tool.Run(context.Background(), d, in("application", 100))
 	if err != nil || !strings.Contains(out, "30 packets") || !strings.Contains(out, "    GET /health HTTP/1.1") || strings.Contains(out, "s3cr3t") || !strings.Contains(out, "5 s") {
 		t.Fatalf("http: %v\n%s", err, out)
 	}
@@ -151,12 +152,60 @@ func TestProposeCapture(t *testing.T) {
 	// One batch carrying more than asked (a busy link: the node's
 	// batches hold up to 32 KiB): cut at the limit, not after the batch.
 	f.batch = len(f.pcap)
-	if out, err := tool.Run(context.Background(), d, in("headers", 12)); err != nil || !strings.Contains(out, "stopped after 12 packets") {
+	if out, err := tool.Run(context.Background(), d, in("headers", 12)); err != nil || !strings.Contains(out, "stopped after 12 packets") { // the first names still work
 		t.Fatalf("one batch: %v\n%s", err, out)
 	}
 	if c, pcap, err := Captures.Get("olga", d.final.Download.ID); err != nil || c.Packets != 12 || !bytes.Equal(pcap, f.pcap[:len(pcap)]) ||
 		binary.LittleEndian.Uint32(f.pcap[len(pcap):]) != uint32(1765310400+12) {
 		t.Fatalf("one batch kept: %+v %d bytes %v", c, len(pcap), err)
+	}
+}
+
+// TestProposeCaptureAsksWhatWasLeftOut: a model that leaves out the
+// duration, the filter or the content is told to give them - the
+// defaults it got weren't what the user asked - and a duration out of
+// bounds is refused, not replaced.
+func TestProposeCaptureAsksWhatWasLeftOut(t *testing.T) {
+	f := &captureNode{pcap: pcapOf(3)}
+	fakeSystemNode(t, "n-cap2", f)
+	old := Captures
+	Captures = captures.Open(t.TempDir(), plainKey{})
+	t.Cleanup(func() { Captures = old })
+	node := &store.Node{ID: "n-cap2", Name: "edge-2"}
+	tool, _ := Get("propose_capture")
+	admin := nodeproxy.User{Name: "olga", Perms: []nodeproxy.Perm{{Role: pki.RoleAdmin}}}
+	d := &decider{env: env{node: node, user: admin}, board: &proposals.Board{}, approve: false, as: admin}
+	for in, want := range map[string]string{
+		`{"node":"edge-2","interface":"eth0","reason":"SNI over 30 s"}`:                                                     "seconds - how long the user asked",
+		`{"node":"edge-2","interface":"eth0","seconds":30,"reason":"SNI over 30 s"}`:                                        "filter - the traffic in question",
+		`{"node":"edge-2","interface":"eth0","seconds":30,"filter":"tcp port 443","reason":"SNI over 30 s"}`:                "content - \"application\" for TLS server names",
+		`{"node":"edge-2","interface":"eth0","seconds":120,"filter":"","content":"packets","reason":"r"}`:                   "seconds is 1 to 60, not 120",
+		`{"node":"edge-2","interface":"eth0","seconds":0,"filter":"","content":"packets","reason":"r"}`:                     "seconds is 1 to 60, not 0",
+		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"","content":"tls","reason":"r"}`:                         `content is "application" or "packets"`,
+		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"","content":"packets","max_packets":50000,"reason":"r"}`: "max_packets is 1 to 20000",
+	} {
+		_, err := tool.Run(context.Background(), d, json.RawMessage(in))
+		if !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", in, err, want)
+		}
+	}
+	if len(d.seen) != 0 || f.got != nil {
+		t.Fatalf("a card or a capture for an incomplete call: %d %v", len(d.seen), f.got)
+	}
+	// Given, what the user asked is what the card says: no packet limit
+	// below the maximum unless asked.
+	_, err := tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","interface":"eth0","seconds":30,"filter":"tcp port 443","content":"application","reason":"SNI over 30 s"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := d.seen[0]
+	for _, want := range []string{"filter: tcp port 443\n", "for: 30 s\n", "packets: 20000 at most\n", "the assistant gets: packets and application (SNI, HTTP, DNS)\n"} {
+		if !strings.Contains(card.Change, want) {
+			t.Errorf("no %q on the card:\n%s", want, card.Change)
+		}
+	}
+	if !strings.Contains(card.Notes[0], "TLS server names (SNI)") {
+		t.Errorf("notes: %q", card.Notes[0])
 	}
 }
 
