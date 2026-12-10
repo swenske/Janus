@@ -5,16 +5,19 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/swenske/Janus/internal/consoledrain"
+	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/shutdown"
 )
 
 // Taking the machine down - a reboot, through the firmware or kexec, or
-// a power-off - after the RPC that asked for it has answered: HAProxy
+// a power-off - after the RPC that asked for it has answered, or when the
+// power button is pressed (PowerButton): HAProxy
 // soft-stopped, the extension services stopped (StopServices), the
 // shutdown hooks (what must survive: the event log,
 // the audit, the log shipper's cursors), the disks synced, the console
@@ -77,6 +80,37 @@ const logsDrain = time.Second
 // who names the caller in the log. It doesn't return when it works.
 func powerDown(who string, h *haproxy.Manager, cmd int) {
 	time.Sleep(replyGrace)
+	takeDown(who, h, cmd)
+}
+
+// PowerButton powers the machine off the way Shutdown does, when its
+// power button is pressed - an ACPI event janusd watches for (cmd/janusd's
+// powerbutton.go): the hypervisor's shutdown without a guest agent, i.e.
+// virsh shutdown, libvirt-guests at its host's shutdown, Proxmox VE's
+// Shutdown, a cloud's stop (#828). No caller waits for an answer: no
+// grace. what says which button, for the log.
+func PowerButton(h *haproxy.Manager, what string) {
+	if goingDown.Load() {
+		log.Printf("power button: %s pressed - already going down", what)
+		return
+	}
+	log.Printf("power button: %s pressed - shutting down", what)
+	events.Publish("system.shutdown", map[string]string{"by": "power button"})
+	takeDown("power button", h, syscall.LINUX_REBOOT_CMD_POWER_OFF)
+}
+
+// goingDown is set by the first takeDown: a second one - a power button
+// pressed again, or during a Shutdown the API asked for - would stop
+// HAProxy and run the shutdown hooks twice.
+var goingDown atomic.Bool
+
+// takeDown is powerDown's work, at once. A second call while the first
+// runs returns.
+func takeDown(who string, h *haproxy.Manager, cmd int) {
+	if !goingDown.CompareAndSwap(false, true) {
+		log.Printf("%s: the node is already going down", who)
+		return
+	}
 	t := newStepTimer(time.Now)
 	if h != nil {
 		if err := h.Stop(5 * time.Second); err != nil {
@@ -99,5 +133,6 @@ func powerDown(who string, h *haproxy.Manager, cmd int) {
 	consoledrain.Wait(os.Stderr, 2*time.Second)
 	if err := syscall.Reboot(cmd); err != nil {
 		log.Printf("%s: reboot(%#x): %v", who, cmd, err)
+		goingDown.Store(false) // still up: another try may go
 	}
 }

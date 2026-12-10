@@ -939,6 +939,14 @@ jobs:
       - name: vCPU and memory hot-plug
         run: make qemu-hotplug-test
 
+      # The hypervisor's shutdown without a guest agent (QMP
+      # system_powerdown = virsh shutdown, libvirt-guests, Proxmox VE's
+      # Shutdown) powers an enforcing node off the Shutdown RPC's way:
+      # HAProxy, node_exporter, the event log saved. See
+      # hack/qemu-powerbutton-test.sh.
+      - name: The power button powers a node off
+        run: make qemu-powerbutton-test
+
   test-network:
     name: "Tests: Network config, extensions, firewall, VRRP, BGP"
     runs-on: [self-hosted, docker, janus]

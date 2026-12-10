@@ -244,6 +244,15 @@ running machines instead of shutting them down. A drop-in makes
 the preparation didn't write it: run this step again on a host
 prepared before.
 
+A node answers `libvirt-guests`' shutdown, and `virsh shutdown`'s: the
+ACPI power button they press powers it off the way the `Shutdown` API
+call does - HAProxy soft-stopped, the extensions' services stopped,
+its event log and log cursors saved, the disks synced - in a second or
+two (the guest agent does the same when the image has the
+`qemu-guest-agent` extension). Nodes before v2026.12.11 ignored the
+power button without that extension: `libvirt-guests` waited for its
+`SHUTDOWN_TIMEOUT` (300 s by default) and the machine was then killed.
+
 ```sh
 # Its earlier name, from a docs/hypervisors.md that named no account.
 if grep -q 'JANUS_USER = "janus-ctl";' /etc/polkit-1/rules.d/50-janus-controller.rules 2>/dev/null; then rm /etc/polkit-1/rules.d/50-janus-controller.rules; fi
@@ -724,7 +733,9 @@ What happens then, followed on the machine's card:
      VE, the VM's **QEMU Guest Agent** option (`agent:
      enabled=1,type=virtio`) only when the image has the
      `qemu-guest-agent` extension: on without an agent, Proxmox's
-     shutdowns and backups wait for one and time out. A machine created
+     shutdowns and backups wait for one and time out. Off, Proxmox's
+     **Shutdown** presses the ACPI power button, which a node answers
+     like a `Shutdown` API call (nodes since v2026.12.11). A machine created
      from an image URL gets it once its node says it runs the extension,
      [applied on demand](#settings-an-earlier-controller-didnt-give).
    - **Console:** a serial console on a pty. Never a log file on the

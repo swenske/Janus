@@ -627,6 +627,11 @@ func main() {
 	for _, m := range extManifests {
 		log.Printf("extensions: %s %s", m.Name, m.Version)
 	}
+	// The hypervisor's shutdown without a guest agent is a press of the
+	// power button: the node powers off as the Shutdown RPC has it (#828).
+	if *manageHost {
+		go watchPowerButton(haproxyMgr)
+	}
 
 	if *manageHost {
 		go timeSvc.Run(context.Background())
