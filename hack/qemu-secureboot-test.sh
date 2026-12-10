@@ -60,7 +60,17 @@ cleanup() {
 trap cleanup EXIT
 
 "$SELF_DIR/../image/secureboot/gen-test-key.sh" "$WORKDIR"
-"$SELF_DIR/../image/secureboot/enroll-vars.sh" "$WORKDIR/vars.fd" "$WORKDIR/cert.pem" "$OVMF_VARS_TEMPLATE"
+# The variable store the Controller gives a machine (internal/ovmfvars,
+# docs/guide/secure-boot.md) - checked to be, byte for byte, what
+# virt-fw-vars writes for the same certificate and owner, then booted.
+(cd "$SELF_DIR/.." && go run ./hack/ovmfvars "$WORKDIR/vars.fd" "$WORKDIR/cert.pem")
+ENROLL_OWNER_GUID=49962684-302f-4dd7-8daf-c2f3024d00ea \
+  "$SELF_DIR/../image/secureboot/enroll-vars.sh" "$WORKDIR/vars-virt-fw.fd" "$WORKDIR/cert.pem" "$OVMF_VARS_TEMPLATE" >/dev/null
+if ! cmp "$WORKDIR/vars.fd" "$WORKDIR/vars-virt-fw.fd"; then
+  echo "Secure Boot test FAILED: internal/ovmfvars' store differs from virt-fw-vars' for the same certificate" >&2
+  exit 1
+fi
+echo "Variable store OK: internal/ovmfvars writes what virt-fw-vars does"
 
 # Data/hash devices here are /dev/vdb/vdc (ESP takes vda), same
 # reasoning as hack/qemu-uefi-boot-test.sh.
@@ -74,14 +84,19 @@ SQUASHFS="$ROOTFS_DIR/rootfs.squashfs"
 VERITY="$ROOTFS_DIR/rootfs.verity"
 
 # Boots $1 (an ESP image) under Secure Boot with $WORKDIR/vars.fd and
-# writes the console log to $2.
+# writes the console log to $2 - with the flash locked to SMM (libvirt's
+# <loader secure='yes'>), or, with a third argument "unlocked", without:
+# how Proxmox VE runs it, and the Controller's libvirt machines (kexec
+# fails on the locked flash under Debian 13's OVMF).
 boot() {
-  local esp="$1" log="$2"
+  local esp="$1" log="$2" lock=(-global driver=cfi.pflash01,property=secure,value=on)
+  [ "${3:-}" = unlocked ] && lock=()
+  cp "$WORKDIR/vars.fd" "$WORKDIR/vars-boot.fd"
   timeout "${BOOT_TIMEOUT_SECS}" qemu-system-x86_64 -accel kvm -accel tcg \
     -machine q35,smm=on \
-    -global driver=cfi.pflash01,property=secure,value=on \
+    "${lock[@]}" \
     -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
-    -drive if=pflash,format=raw,file="$WORKDIR/vars.fd" \
+    -drive if=pflash,format=raw,file="$WORKDIR/vars-boot.fd" \
     -drive file="$esp",format=raw,if=virtio \
     -drive file="$SQUASHFS",format=raw,if=virtio,readonly=on \
     -drive file="$VERITY",format=raw,if=virtio,readonly=on \
@@ -115,6 +130,18 @@ if ! grep -qi "Access Denied" "$UNSIGNED_LOG"; then
   exit 1
 fi
 echo "Unsigned UKI OK: refused by firmware (Access Denied) - Secure Boot enforcement confirmed"
+
+# The same two without the flash locked to SMM: Secure Boot is the
+# firmware's check, not the lock's.
+boot "$WORKDIR/esp-signed.img" "$SIGNED_LOG" unlocked
+grep -q "$MARKER" "$SIGNED_LOG" || { echo "Secure Boot test FAILED: the signed UKI didn't boot with the flash unlocked" >&2; cat "$SIGNED_LOG" >&2; exit 1; }
+boot "$WORKDIR/esp-unsigned.img" "$UNSIGNED_LOG" unlocked
+if grep -q "$MARKER" "$UNSIGNED_LOG" || ! grep -qi "Access Denied" "$UNSIGNED_LOG"; then
+  echo "Secure Boot test FAILED: with the flash unlocked, the unsigned UKI wasn't refused (Access Denied)" >&2
+  cat "$UNSIGNED_LOG" >&2
+  exit 1
+fi
+echo "Unlocked flash OK: the signed UKI boots, the unsigned one is refused"
 
 "$SELF_DIR/../rootfs/state-image.sh" "$WORKDIR/state.img" 128 >/dev/null
 LOGS_MB=0 UKI_SIGNING_KEY="$WORKDIR/key.pem" UKI_SIGNING_CERT="$WORKDIR/cert.pem" \
