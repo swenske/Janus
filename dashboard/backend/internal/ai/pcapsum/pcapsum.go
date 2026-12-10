@@ -547,11 +547,11 @@ func requestKey(p []byte) string {
 	host := "(no Host)"
 	for _, l := range lines[1:] {
 		if name, v, ok := strings.Cut(l, ":"); ok && strings.EqualFold(strings.TrimSpace(name), "host") {
-			host = strings.TrimSpace(v)
+			host = printable([]byte(strings.TrimSpace(v)))
 			break
 		}
 	}
-	return printable([]byte(f[0])) + " " + printable([]byte(host)) + " " + printable([]byte(path))
+	return printable([]byte(f[0])) + " " + host + " " + printable([]byte(path))
 }
 
 var methods = [][]byte{[]byte("GET "), []byte("POST "), []byte("PUT "), []byte("DELETE "), []byte("HEAD "), []byte("OPTIONS "), []byte("PATCH "), []byte("CONNECT "), []byte("TRACE ")}

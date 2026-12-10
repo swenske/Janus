@@ -228,7 +228,8 @@ func TestCounts(t *testing.T) {
 			c.add(at, ipv4(17, "192.0.2.10", "192.0.2.53", udp(port, 53, dnsQuery(uint16(i), "shop.example", false))))
 		}
 	}
-	// A late name, after every listed packet.
+	// A request without Host, a late name after every listed packet.
+	c.add(time.Second, ipv4(6, "192.0.2.12", "198.51.100.6", tcp(50001, 80, 1, 0, 0x18, 512, "GET /healthz HTTP/1.0\r\n\r\n")))
 	c.add(time.Second, ipv4(6, "192.0.2.11", "198.51.100.6", tcp(50000, 443, 1, 0, 0x18, 512, string(clientHello("late.example")))))
 	s := &Summary{Mode: ModeHTTP}
 	if _, err := s.Write(c.b); err != nil {
@@ -237,11 +238,11 @@ func TestCounts(t *testing.T) {
 	out := s.Text()
 	for _, want := range []string{
 		"TLS server names (201 ClientHellos):\n  api.example (ALPN h2): 100\n  www.example: 100\n  late.example: 1\n",
-		"HTTP requests (100):\n  GET shop.example /items: 100\n",
+		"HTTP requests (101):\n  GET shop.example /items: 100\n  GET (no Host) /healthz: 1\n",
 		"HTTP responses by status:\n  404: 100\n",
 		"DNS questions (100):\n  A shop.example.: 100\n",
 		"TCP 192.0.2.10:40000 <> 198.51.100.6:443: 1 packets (1 >, 0 <), 135 bytes, +0.000 to +0.000 s, SNI api.example, SYN 0",
-		"(the first 400 of 501)",
+		"(the first 400 of 502)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out[:min(len(out), 3000)])
