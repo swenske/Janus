@@ -394,6 +394,39 @@ func (d freebsdDistinfo) verify(ctx context.Context, f fetcher, a *artifact) err
 	return errNoCrossCheck
 }
 
+// homebrewFormula cross-checks the artifact against the sha256 Homebrew's
+// core formula pins for the same URL (its stable `url`, the `sha256` right
+// below it - the bottles' sums come later, indented deeper). Homebrew
+// follows some upstreams within days where the distributions take weeks
+// (AWS-LC). A formula at another version names another URL: not known yet.
+type homebrewFormula struct {
+	name string // "aws-lc"
+}
+
+func (h homebrewFormula) describe() string {
+	return "Homebrew's pinned sha256 (homebrew-core " + h.name + ")"
+}
+
+var brewStableRe = regexp.MustCompile(`(?m)^  url "([^"]+)"[^\n]*\n  sha256 "([0-9a-f]{64})"`)
+
+func (h homebrewFormula) verify(ctx context.Context, f fetcher, a *artifact) error {
+	data, err := f.get(ctx, "https://raw.githubusercontent.com/Homebrew/homebrew-core/main/Formula/"+h.name[:1]+"/"+h.name+".rb")
+	if err != nil {
+		return err
+	}
+	m := brewStableRe.FindSubmatch(data)
+	if m == nil {
+		return fmt.Errorf("homebrew-core %s: no stable url and sha256", h.name)
+	}
+	if string(m[1]) != a.url {
+		return errNoCrossCheck
+	}
+	if !strings.EqualFold(string(m[2]), a.sha256) {
+		return fmt.Errorf("sha256 differs from Homebrew's for %s", a.url)
+	}
+	return nil
+}
+
 // gitTagFiles cross-checks a release tarball against GitHub's archive of
 // the same version's git tag - another host than the tarball's: every
 // file both have must be identical, and the tarball may carry no other

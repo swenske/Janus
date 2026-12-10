@@ -820,3 +820,25 @@ func TestGeneratedFiles(t *testing.T) {
 		t.Error("a missing patterns file was read")
 	}
 }
+
+// TestHomebrewFormula: the stable url's sha256, never a bottle's; another
+// version's formula isn't a disagreement, only not known yet.
+func TestHomebrewFormula(t *testing.T) {
+	const url = "https://github.com/aws/aws-lc/archive/refs/tags/v5.16.0.tar.gz"
+	f := fakeFetcher{"https://raw.githubusercontent.com/Homebrew/homebrew-core/main/Formula/a/aws-lc.rb": "homebrew-aws-lc.rb"}
+	h := homebrewFormula{name: "aws-lc"}
+	ctx := context.Background()
+	if err := h.verify(ctx, f, &artifact{url: url, sha256: "6afc782dc7434ec3fff20d4d725e8980fdadb028924f3bc5771874d823eb54bb"}); err != nil {
+		t.Errorf("the pinned sum: %v", err)
+	}
+	// A bottle's sum is not the source's.
+	if err := h.verify(ctx, f, &artifact{url: url, sha256: "d3909e6763e2c9f9bc049c62f9f33b2b02df07f65373f44174c4bab862099d7e"}); err == nil || errors.Is(err, errNoCrossCheck) {
+		t.Errorf("another sum: %v", err)
+	}
+	if err := h.verify(ctx, f, &artifact{url: strings.Replace(url, "5.16.0", "5.17.0", 1), sha256: "00"}); !errors.Is(err, errNoCrossCheck) {
+		t.Errorf("another version: %v", err)
+	}
+	if err := h.verify(ctx, fakeFetcher{"https://raw.githubusercontent.com/Homebrew/homebrew-core/main/Formula/a/aws-lc.rb": "=class AwsLc < Formula\nend\n"}, &artifact{url: url}); err == nil || errors.Is(err, errNoCrossCheck) {
+		t.Errorf("a formula without a stable url: %v", err)
+	}
+}

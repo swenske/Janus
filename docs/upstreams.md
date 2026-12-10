@@ -42,7 +42,7 @@ no component follows.
 | `linux-longterm`, `linux-stable` | kernel.org's newest "longterm" and "stable" release, moving to a newer branch from its x.y.2 | Greg Kroah-Hartman's or Linus Torvalds's signature on the tar, and kernel.org's signed sha256sums | kernel.org CNA, filtered by the files each track's kernels build |
 | `haproxy-3.4`, `haproxy-3.2`, `haproxy-3.0` | its LTS branch (3.4.x, 3.2.x, 3.0.x) | haproxy.org's published sha256 (`.sha256`, `releases.json`) - HAProxy signs nothing. The build fetches the tarball from haproxy.org, else from Gentoo's or FreeBSD's distfiles: the pinned sha256 decides | haproxy.org's per-version bug lists |
 | `zlib` | every release | Mark Adler's signature, and Alpine's sha512 | osv.dev |
-| `aws-lc` | every release | Alpine's or FreeBSD's checksum of GitHub's tag archive - AWS-LC signs nothing | AWS-LC's own GitHub advisories |
+| `aws-lc` | every release | Alpine's, FreeBSD's or Homebrew's checksum of GitHub's tag archive - AWS-LC signs nothing | AWS-LC's own GitHub advisories |
 | `musl-cross-make` | by hand (a commit) | - | - |
 | `docker/dockerfile` (the BuildKit frontend every Dockerfile's `# syntax` line names - resolved on Docker Hub at each build until pinned) | its 1.x line, by hand: Dependabot reads `FROM`, not `# syntax` - bump the digest in the 14 Dockerfiles together (`docker buildx imagetools inspect docker/dockerfile:1`) | Docker Hub's digest | - |
 | `node-exporter` | its major - built from source with this tree's Go, not upstream's binary | Go's checksum database (`go mod download`) on the module's zip | govulncheck on its source, with this tree's Go |
@@ -117,9 +117,9 @@ component's checks; `versions.mk` is only rewritten when they all pass.
 - **Signatures** are checked with `gpgv` against a keyring holding only the
   keys that component expects (`hack/upstream/keys/<fingerprint>.asc`), and
   the primary key that signed must be one of them.
-- **Independent checksums** (Alpine's aports, FreeBSD ports) cover
-  upstreams that sign nothing: another party downloaded the same file
-  separately. At least one must agree. When none knows the new version
+- **Independent checksums** (Alpine's aports, FreeBSD ports, Homebrew's
+  core formulas) cover upstreams that sign nothing: another party
+  downloaded the same file separately. At least one must agree. When none knows the new version
   yet, the bump is refused ("no independent checksum yet") and a later run
   tries again.
 - **The git tag** stands in for them when distributions take months to
