@@ -46,6 +46,7 @@ Everything else is **experimental**:
 | [Lifecycle](lifecycle.md) | Updates with an automatic revert, rollbacks, scaling, the Controller's own updates and backups |
 | [Security](security.md) | What protects a node, the secrets of a deployment and who holds them, certificates, what to expose |
 | [Your own orchestrator](own-orchestrator.md) | Driving nodes without the Controller, from a private cloud's own orchestration in any language: the certificates, first contact, the API and its reference |
+| [Building and signing Janus yourself](own-builds.md) | Rebuilding a release from its tag, checking it is the published one byte for byte, signing it with your own key, serving it to your nodes - GitLab CI included |
 
 And one end-to-end guide per platform, each with a complete example:
 

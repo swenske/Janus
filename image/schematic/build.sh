@@ -25,6 +25,8 @@
 # at all without raspberry-pi.
 set -euo pipefail
 export PATH="$PATH:/usr/sbin:/sbin"
+# The same bytes whatever the builder's umask (hack/make-shell).
+umask 022
 
 IN="${1:?usage: $0 <inputs-dir> <arch> <schematic.json> <out-dir> [signing-key signing-cert]}"
 ARCH="${2:?}"

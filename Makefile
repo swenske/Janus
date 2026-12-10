@@ -1,6 +1,9 @@
 include versions.mk
 include variants.mk
 
+# Every recipe runs with umask 022, whatever the builder's (hack/make-shell).
+SHELL := $(CURDIR)/hack/make-shell
+
 # The HAProxy branch and kernel track of the image being built: what a
 # SCHEMATIC given on the command line picks, else the defaults
 # (variants.mk). Set them by hand only for targets that build that one
@@ -677,7 +680,8 @@ rootfs-build: init shutdown-bin daemon-static haproxy-build selinux-policy ca-ce
 	go run ./hack/extpack image-info $(if $(SCHEMATIC),-schematic $(SCHEMATIC)) -arch amd64 -version $(VERSION) \
 		-out $(BUILD_DIR)/rootfs/image.json.new && $(call keep,$(BUILD_DIR)/rootfs/image.json)
 	layers="$$($(if $(SCHEMATIC),go run ./hack/extpack layers -schematic $(SCHEMATIC) -arch amd64 -dir $(EXT_DIR),true))" && \
-	if ./hack/fresh.sh $(BUILD_DIR)/rootfs/rootfs.squashfs $(BUILD_DIR)/rootfs/.stamp "$(VERSION) $$layers" -- \
+	if [ -z "$$JANUS_EXPORT_BASE" ] && \
+		./hack/fresh.sh $(BUILD_DIR)/rootfs/rootfs.squashfs $(BUILD_DIR)/rootfs/.stamp "$(VERSION) $$layers" -- \
 		rootfs $(BUILD_DIR)/init $(BUILD_DIR)/shutdown $(BUILD_DIR)/janusd $(BUILD_DIR)/haproxy \
 		$(BUILD_DIR)/selinux/janus.policy $(BUILD_DIR)/ca-certificates/ca-certificates.crt \
 		$(BUILD_DIR)/rootfs/image.json $$layers; then \
