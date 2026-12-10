@@ -109,11 +109,11 @@ if it fits - its instructions and tools alone are about 9k, the
 documentation and the tools' answers come on top. *A short prompt*
 leaves the documentation's table of contents out of its instructions.
 
-For gpt-oss, set *Reasoning effort* to *high*: it reads more before it
-answers - the checks' results behind a server that's down, a test sent
-to the right address with the site's name - at the cost of time, a
-minute or more for a question that needs many reads. Its default
-answers in seconds, from fewer reads.
+For gpt-oss, set *Reasoning effort* to *medium*: it reads more before
+it answers - every node's backends, the checks' results behind a server
+that's down - and still answers in under a minute. *High* reads more
+again, at several minutes for a question that needs many reads; the
+server's default answers in seconds, from fewer reads.
 
 LM Studio listens on `localhost` only by default: turn on *Serve on
 Local Network* in its server settings - and if the address it shows
