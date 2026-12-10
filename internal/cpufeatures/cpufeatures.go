@@ -5,7 +5,7 @@
 // and what that costs.
 //
 // Every entry comes from the dispatch code of the AWS-LC versions.mk
-// pins (AWSLC_VERSION, 5.15.0) and of the Go toolchain go.mod names
+// pins (AWSLC_VERSION, 5.16.0) and of the Go toolchain go.mod names
 // (1.27): the CPU checks that pick one implementation over another
 // (crypto/fipsmodule/cpucap, modes/gcm.c, cipher/e_aes.c, ssl/s3_both.cc;
 // Go's crypto/internal/fips140, crypto/tls). Check them again when one

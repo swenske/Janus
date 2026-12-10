@@ -225,11 +225,12 @@ var components = []*component{
 		url: func(v, _ string) string {
 			return "https://github.com/aws/aws-lc/archive/refs/tags/v" + plain(v) + ".tar.gz"
 		},
-		// No signed artifact upstream: GitHub's tag archive, which Alpine and
-		// FreeBSD pin too.
+		// No signed artifact upstream: GitHub's tag archive, which Alpine,
+		// FreeBSD and Homebrew pin too (Homebrew first, often within days).
 		crossChecks: []check{
 			alpineAPKBUILD{path: "community/aws-lc", file: func(v string) string { return "aws-lc-" + plain(v) + ".tar.gz" }},
 			freebsdDistinfo{port: "security/aws-lc", file: func(v string) string { return "aws-aws-lc-v" + plain(v) + "_GH0.tar.gz" }},
+			homebrewFormula{name: "aws-lc"},
 		},
 		vulns: []vulnSource{ghsaRepo{repo: "aws/aws-lc", pkg: "AWS-LC"}},
 	},
