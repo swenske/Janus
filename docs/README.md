@@ -115,6 +115,7 @@ Contribute to Janus, or integrate it into your private cloud.
 
 - [Releasing](contributing/releasing.md)
 - [CI runners](ci-runners.md)
+- [A test lab](contributing/lab.md)
 - [Following upstreams](upstreams.md)
 
 ### Private cloud integration

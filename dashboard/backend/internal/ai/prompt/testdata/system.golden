@@ -114,6 +114,7 @@ Search them with docs_search; read a section with docs_read.
 - Testing Janus on real Raspberry Pi 4 / Pi 5 hardware - https://janus.sw-servers.net/docs/raspberry-pi-testing.md
 - Releasing - https://janus.sw-servers.net/docs/contributing/releasing.md
 - CI runners - https://janus.sw-servers.net/docs/ci-runners.md
+- A test lab - https://janus.sw-servers.net/docs/contributing/lab.md
 - Following upstreams - https://janus.sw-servers.net/docs/upstreams.md
 - Janus in a private cloud - https://janus.sw-servers.net/docs/private-cloud/README.md
 - Images and formats - https://janus.sw-servers.net/docs/private-cloud/images.md

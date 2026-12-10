@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# new-node HYPERVISOR NAME IMAGE NETWORK=ADDRESS/PREFIX[@GATEWAY]...
+# A Janus node on a libvirt host, provisioned at its first boot by a NoCloud
+# volume (docs/private-cloud/first-boot.md): UEFI, Secure Boot off, 2 vCPUs,
+# 1 GiB, one NIC per NETWORK (a libvirt network of that host) with its
+# static address - the first one carrying a @GATEWAY is the default route;
+# the interface is named after NETWORK without a lab- prefix (15 characters
+# at most) - and the lab Controller to register with (approve the node on
+# its page).
+# DNS and NTP: NODE_DNS (default: the gateway). IMAGE: a janus-kvm.qcow2 on
+# that host, used as the disk's backing file. MACs are made from NAME, so
+# a node made again keeps them.
+#
+#   new-node kvm01.example.net node-01 /var/lib/libvirt/images/base/janus-kvm.qcow2 \
+#     lab-mgmt=192.0.2.21/24 lab-front=203.0.113.21/24@203.0.113.1 lab-backend=198.51.100.21/25
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 4 ] || usage
+h=$1 name=$2 image=$3
+shift 3
+images=${LIBVIRT_IMAGES:-/var/lib/libvirt/images}
+# Debian's OVMF without Secure Boot: the KVM image is installed with it off.
+code=${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd} vars=${OVMF_VARS:-/usr/share/OVMF/OVMF_VARS_4M.fd}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+info=$(api GET /api/controller-info)
+[ "$(tail -1 <<<"$info")" = 200 ] || die "the lab Controller's /api/controller-info answered $(tail -1 <<<"$info") - is LAB_TOKEN_FILE an admin token?"
+sed '$d' <<<"$info" >"$work/ctl.json"
+python3 - "$work" "$name" "${NODE_DNS:-}" "$@" <<'EOF'
+import hashlib, json, sys
+work, name, dns, *nics = sys.argv[1:]
+ctl = json.load(open(f"{work}/ctl.json"))
+ifs, gateway, macs = [], None, []
+for i, spec in enumerate(nics):
+    net, addr = spec.split("=", 1)
+    addr, _, gw = addr.partition("@")
+    h = hashlib.sha256(f"{name}/{i}".encode()).digest()
+    mac = "52:54:00:%02x:%02x:%02x" % (h[0], h[1], h[2])
+    entry = {"name": net.removeprefix("lab-"), "mac": mac, "mode": "ADDRESSING_MODE_STATIC", "addresses": [addr]}
+    if gw and gateway is None:
+        entry["gateway"] = gateway = gw
+    ifs.append(entry)
+    macs.append(f"{net} {mac}")
+servers = [dns or gateway] if (dns or gateway) else []
+ud = {
+    "controller_address": ctl["address"],
+    "controller_ca_cert": ctl["ca_cert_pem"],
+    "network": {"hostname": name, "interfaces": ifs, "dns": {"servers": servers}, "ntp": {"servers": servers}},
+}
+if ctl.get("fleet_root_pem"):
+    ud["controller_fleet_root_cert"] = ctl["fleet_root_pem"]
+json.dump(ud, open(f"{work}/user-data", "w"), indent=2)
+open(f"{work}/meta-data", "w").write(f"instance-id: {name}\nlocal-hostname: {name}\n")
+open(f"{work}/nics", "w").write("\n".join(macs) + "\n")
+EOF
+xorriso -as mkisofs -quiet -o "$work/seed.iso" -V cidata -J -r "$work/user-data" "$work/meta-data"
+nets=()
+while read -r net mac; do nets+=(--network "network=$net,mac=$mac,model=virtio"); done <"$work/nics"
+hv "$h" "cat > /tmp/$name-seed.iso" <"$work/seed.iso"
+hv "$h" bash -s -- "$name" "$image" "$images" "$code" "$vars" "${nets[@]}" <<'EOF'
+set -euo pipefail
+name=$1 image=$2 images=$3 code=$4 vars=$5
+shift 5
+if sudo -n virsh dominfo "$name" >/dev/null 2>&1; then echo "$name already exists" >&2; exit 1; fi
+sudo -n install -m 0644 "/tmp/$name-seed.iso" "$images/$name-seed.iso"
+rm -f "/tmp/$name-seed.iso"
+sudo -n qemu-img create -q -f qcow2 -F qcow2 -b "$image" "$images/$name.qcow2"
+sudo -n virt-install --name "$name" --vcpus 2 --memory 1024 --osinfo linux2024 --import \
+  --boot "loader=$code,loader.readonly=yes,loader.type=pflash,nvram.template=$vars" \
+  --disk "$images/$name.qcow2" --disk "$images/$name-seed.iso,device=cdrom" "$@" \
+  --graphics none --serial pty,log.file="/var/log/libvirt/qemu/$name-serial.log",log.append=on \
+  --autostart --noautoconsole >/dev/null
+echo "$name created from $image - approve it on the Controller's Nodes page"
+EOF

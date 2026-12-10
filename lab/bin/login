@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# login - signs janusctl in to the lab Controller with the API token
+# (LAB_TOKEN_FILE) into the context LAB_CONTEXT, the Controller pinned by
+# LAB_CONTROLLER_FINGERPRINT or LAB_CONTROLLER_CA; then lists the nodes the
+# token sees. Every other script renews the context's certificate with the
+# same token. JANUSCONFIG keeps the lab's context away from yours.
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ -n "${JANUS_TOKEN:-}" ] || die "no token in LAB_TOKEN_FILE ($LAB_TOKEN_FILE)"
+pin=()
+if [ -n "${LAB_CONTROLLER_CA:-}" ]; then
+  pin=(-controller-ca "$LAB_CONTROLLER_CA")
+elif [ -n "${LAB_CONTROLLER_FINGERPRINT:-}" ]; then
+  pin=(-controller-fingerprint "$LAB_CONTROLLER_FINGERPRINT")
+fi
+"$JANUSCTL" login -context "$LAB_CONTEXT" -controller "${LAB_CONTROLLER#https://}" "${pin[@]}"
+"$JANUSCTL" -context "$LAB_CONTEXT" nodes

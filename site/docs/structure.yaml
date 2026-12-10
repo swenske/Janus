@@ -126,6 +126,7 @@ topics:
             pages:
               - { file: docs/contributing/releasing.md, label: Releasing }
               - { file: docs/ci-runners.md, label: CI runners }
+              - { file: docs/contributing/lab.md, label: A test lab }
               - { file: docs/upstreams.md, label: Following upstreams }
       - path: private-cloud
         label: Private cloud integration

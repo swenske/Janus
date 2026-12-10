@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# failover NAME node-loss|haproxy-stop [NODE] - the VRRP and BGP failover
+# under probes of the VIP and the anycast address (lab/bin/measure, 60 s):
+# node-loss destroys NODE's virtual machine (power cut) for 20 s, then
+# starts it; haproxy-stop stops its HAProxy for 10 s - keepalived's
+# track_file and BIRD's gate must move the traffic, then bring it back.
+# NODE: LAB_MASTER by default. Writes NAME.log[.N] and NAME-run.txt.
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 2 ] || usage
+name=$1 kind=$2 node=${3:-$LAB_MASTER}
+case $kind in
+node-loss)
+  read -r h dom < <(domainof "$node") || die "no virtual machine for $node on $LAB_HYPERVISORS"
+  cmd="hv $h sudo -n virsh destroy $dom >/dev/null; echo \"\$(ts) $node's machine destroyed\"; sleep 20; hv $h sudo -n virsh start $dom >/dev/null; echo \"\$(ts) $node's machine started\""
+  ;;
+haproxy-stop)
+  cmd="jx $node system service stop haproxy >/dev/null; echo \"\$(ts) HAProxy stopped on $node\"; sleep 10; jx $node system service start haproxy >/dev/null; echo \"\$(ts) HAProxy started on $node\""
+  ;;
+*) usage ;;
+esac
+{
+  "$LAB_KIT/bin/measure" "$name.log" 60 "$(targets)" "$cmd"
+  ts
+} 2>&1 | tee "$name-run.txt"

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# rollback NAME NODE BEFORE [N] - N (default 2) rollbacks of NODE to its
+# other slot (janusctl lifecycle rollback), each timed from the call to
+# janusd answering again (gone first); after each, its version and slot,
+# and its network configuration, network status and haproxy.cfg compared
+# with the snapshot BEFORE (lab/bin/snapshot): a rollback and its return
+# must leave the node configured as it was. Writes NAME.txt.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 3 ] || usage
+name=$1 node=$2 before=$3 count=${4:-2}
+norm() { grep -v '^time:'; }
+{
+  for i in $(seq "$count"); do
+    echo "# rollback $i ($(date -u +%T) UTC) from: $(jx "$node" version 2>/dev/null | grep -E '^(Node|Active slot):' | tr '\n' ' ')"
+    t0=$(date +%s.%N)
+    jx "$node" lifecycle rollback 2>&1 | sed 's/^/  call: /'
+    for _ in $(seq 100); do up "$node" || break; sleep 0.2; done
+    for _ in $(seq 900); do up "$node" && break; sleep 0.2; done
+    echo "  API back $(elapsed "$t0") s after the call"
+    jx "$node" version 2>/dev/null | grep -E '^(Node|Active slot|Other slot):' | sed 's/^/  /'
+    if jx "$node" network get 2>/dev/null | cmp -s - "$before/$node-net.json"; then echo "  network configuration == $before"; else echo "  network configuration DIFFERS from $before"; fi
+    if diff <(jx "$node" network status 2>/dev/null | norm) <(norm <"$before/$node-status.txt") >"$name-$i-status.diff"; then
+      echo "  network status == $before (but its time)"
+    else
+      echo "  network status DIFFERS:"
+      sed 's/^/    /' "$name-$i-status.diff"
+    fi
+    if jx "$node" haproxy get-config 2>/dev/null | cmp -s - "$before/$node.cfg"; then echo "  haproxy.cfg == $before"; else echo "  haproxy.cfg DIFFERS"; fi
+  done
+} 2>&1 | tee "$name.txt"

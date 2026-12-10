@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# reboot-time NAME NODE firmware|kexec [N] - reboots NODE N times (default 3)
+# and times each from the Reboot call to janusd answering again on its API
+# (gone first); after each boot, janusd's own boot line (`boot: api
+# listening ... after the kernel started`) and that boot's oopses and AVC
+# denials. Writes NAME-reboot.txt, NAME-<i>-janusd.txt, NAME-<i>-dmesg.txt.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 3 ] || usage
+name=$1 node=$2 mode=$3 count=${4:-3} flag=
+case $mode in firmware) ;; kexec) flag=-kexec ;; *) usage ;; esac
+{
+  echo "# $name: $node, $mode reboot, $(jx "$node" version 2>/dev/null | grep -E '^(Node|Kernel track):' | tr '\n' ' ')"
+  for i in $(seq "$count"); do
+    t0=$(date +%s.%N)
+    timeout 30 "$JANUSCTL" -context "$LAB_CONTEXT" -n "$node" system reboot $flag >/dev/null 2>&1
+    for _ in $(seq 300); do up "$node" || break; sleep 0.1; done
+    gone=$(elapsed "$t0")
+    for _ in $(seq 900); do up "$node" && break; sleep 0.1; done
+    echo "reboot $i ($(date -u -d "@${t0%.*}" +%T) UTC): API back $(elapsed "$t0") s after the call (gone after $gone s)"
+    sleep 4
+    jx "$node" system logs janusd >"$name-$i-janusd.txt" 2>&1
+    grep -E 'boot: api listening' "$name-$i-janusd.txt" | tail -1 | sed 's/^/    /'
+    jx "$node" system dmesg >"$name-$i-dmesg.txt" 2>&1
+    echo "    this boot: $(grep -ciE 'BUG:|Oops|general protection|RIP:' "$name-$i-dmesg.txt") oops line(s), $(grep -c 'avc:  denied' "$name-$i-dmesg.txt") AVC denial(s)"
+    sleep 3
+  done
+} 2>&1 | tee "$name-reboot.txt"

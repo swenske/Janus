@@ -1,0 +1,36 @@
+#cloud-config
+# A lab backend (lab/bin/new-debian): nginx answering its own name and
+# address, /health, and fixed-size files for throughput runs (/1m, /100m).
+users:
+  - name: debian
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys: ["ssh-ed25519 AAAA... you@example.net"]
+package_update: true
+# logrotate is missing from the Debian cloud image: without it, nginx's
+# logs fill the disk over a few campaigns.
+packages: [nginx, iperf3, logrotate]
+write_files:
+  # Written once nginx is installed: before, its default site and this one
+  # would both claim default_server and nginx's installation would fail.
+  - path: /etc/nginx/conf.d/lab.conf
+    defer: true
+    content: |
+      server {
+          listen 80 default_server;
+          # A load-test backend: nobody reads its access log.
+          access_log off;
+          default_type text/plain;
+          location = /       { return 200 "$hostname $server_addr\n"; }
+          location = /health { return 200 "ok\n"; }
+          location = /1m     { alias /var/www/1m.bin; }
+          location = /100m   { alias /var/www/100m.bin; }
+      }
+runcmd:
+  # Updated by hand between campaigns: unattended-upgrades would restart
+  # nginx in the middle of a measure.
+  - apt-get purge -y unattended-upgrades
+  - rm -f /etc/nginx/sites-enabled/default
+  - head -c 1048576 /dev/urandom > /var/www/1m.bin
+  - head -c 104857600 /dev/urandom > /var/www/100m.bin
+  - systemctl restart nginx

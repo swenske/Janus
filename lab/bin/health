@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# health [NODE...] - what a campaign checks on each node before and after:
+# version and slots, SELinux enforcing, AVC denials, kernel oopses and OOM
+# kills since boot, the CIS benchmark's audit, log forwarding, the boots
+# the LOGS partition keeps. Fails when a node isn't enforcing, or shows a
+# denial, an oops or an OOM kill. NODE: LAB_NODES by default.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+nodes=("$@")
+[ ${#nodes[@]} -gt 0 ] || read -ra nodes <<<"$LAB_NODES"
+bad=0
+for n in "${nodes[@]}"; do
+  echo "## $n"
+  jx "$n" version 2>&1 | grep -E '^(Node|HAProxy|Kernel track|Active slot|Other slot|Secure Boot):'
+  enf=$(jx "$n" system cat /sys/fs/selinux/enforce 2>/dev/null)
+  oom=$(jx "$n" system cat /proc/vmstat 2>/dev/null | awk '$1 == "oom_kill" { print $2 }')
+  d=$(jx "$n" system dmesg 2>/dev/null)
+  avc=$(grep -c 'avc:  denied' <<<"$d")
+  oops=$(grep -c -E 'Oops|BUG:|Call Trace' <<<"$d")
+  echo "SELinux enforcing: ${enf:-?}, AVC denials: $avc, oops lines: $oops, OOM kills: ${oom:-?}"
+  jx "$n" system sysctl list 2>/dev/null | grep -m1 'CIS '
+  jx "$n" system log-forwarding status 2>/dev/null
+  jx "$n" system boots 2>&1 | head -1
+  [ "$enf" = 1 ] && [ "$avc" = 0 ] && [ "$oops" = 0 ] && [ "${oom:-0}" = 0 ] || bad=1
+done
+exit $bad

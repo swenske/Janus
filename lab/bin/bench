@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# bench NAME [URL] - HAProxy's throughput through URL (default the VIP),
+# from LAB_BENCH_CLIENT with wrk: keep-alive with 64 connections, then a
+# new connection per request with 32, 30 s each, three rounds. Writes
+# NAME-bench.txt with the nodes' versions; prints the requests per second.
+# Compare a release with the previous one measured the same way, the same
+# day: the clients and the hypervisors move more than Janus does.
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 1 ] || usage
+name=$1 url=${2:-$LAB_VIP_URL} C=$LAB_BENCH_CLIENT
+ridle "$C" || exit 1
+{
+  echo "# $name - $(date -u +%FT%TZ) - $url from $C"
+  for n in $LAB_NODES; do echo "## $n: $(jx "$n" version 2>/dev/null | grep -E '^(Node|Active slot):' | tr '\n' ' ')"; done
+  for run in 1 2 3; do
+    echo "## run $run: keep-alive, 64 connections"
+    rx "$C" "wrk -t2 -c64 -d30s --latency '$url'"
+    echo "## run $run: a new connection per request, 32 connections"
+    rx "$C" "wrk -t2 -c32 -d30s --latency -H 'Connection: close' '$url'"
+  done
+} 2>&1 | tee "$name-bench.txt" | grep -E '^#|Requests/sec|Socket errors|Non-2xx'
