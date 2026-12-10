@@ -879,7 +879,7 @@ jobs:
   # tests. Its own job since 2026-10-20: these eight steps took 11 of
   # test-api's 20 minutes, the run's longest job by seven.
   test-logs:
-    name: "Tests: Logs, console, kernel parameters, hot-plug"
+    name: "Tests: Logs, console, kernel parameters, hot-plug, power button"
     runs-on: [self-hosted, docker, janus]
     # A hung QEMU test held an instance 6 h (the default) before.
     timeout-minutes: 120
@@ -938,6 +938,14 @@ jobs:
       # See hack/qemu-hotplug-test.sh.
       - name: vCPU and memory hot-plug
         run: make qemu-hotplug-test
+
+      # The hypervisor's shutdown without a guest agent (QMP
+      # system_powerdown = virsh shutdown, libvirt-guests, Proxmox VE's
+      # Shutdown) powers an enforcing node off the Shutdown RPC's way:
+      # HAProxy, node_exporter, the event log saved. See
+      # hack/qemu-powerbutton-test.sh.
+      - name: The power button powers a node off
+        run: make qemu-powerbutton-test
 
   test-network:
     name: "Tests: Network config, extensions, firewall, VRRP, BGP"
