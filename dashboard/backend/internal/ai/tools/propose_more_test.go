@@ -176,6 +176,10 @@ type probeNode struct {
 
 func (f *probeNode) Probe(r *pb.ProbeRequest, s pb.SystemService_ProbeServer) error {
 	f.got = r
+	if strings.Contains(r.GetTarget(), "shop.invalid") && r.GetConnectTo() == "" {
+		_ = s.Send(&pb.ProbeEvent{Stage: "dns", Ok: false, Message: "lookup shop.invalid: no such host"})
+		return s.Send(&pb.ProbeEvent{Stage: "done", Message: "lookup shop.invalid: no such host"})
+	}
 	_ = s.Send(&pb.ProbeEvent{Stage: "dns", Ok: true, ElapsedMs: 1.5, Detail: &pb.ProbeEvent_Dns{Dns: &pb.ProbeDNS{Name: "api.example.com", Type: "A", Server: "10.0.0.53:53", Records: []string{"192.0.2.10"}}}})
 	_ = s.Send(&pb.ProbeEvent{Stage: "tls", Ok: true, ElapsedMs: 3, Detail: &pb.ProbeEvent_Tls{Tls: &pb.ProbeTLS{
 		ServerName: "api.example.com", Version: "TLS 1.3", Cipher: "TLS_AES_128_GCM_SHA256", Alpn: "http/1.1", Verified: true,
@@ -268,5 +272,16 @@ func TestProposeProbe(t *testing.T) {
 	}
 	if len(d.seen) != before {
 		t.Fatal("a card for a refused header")
+	}
+
+	// A site's name the node can't resolve: the result says connect_to
+	// is the way to test one of its servers; not once it's given.
+	out, err = tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","kind":"http","target":"http://shop.invalid/","reason":"does it answer for the site?"}`))
+	if err != nil || !strings.Contains(out, "propose the test again with connect_to") {
+		t.Fatalf("no hint: %v\n%s", err, out)
+	}
+	out, err = tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","kind":"http","target":"http://shop.invalid/","connect_to":"192.0.2.10:8080","reason":"r"}`))
+	if err != nil || strings.Contains(out, "connect_to =") || f.got.GetConnectTo() != "192.0.2.10:8080" {
+		t.Fatalf("with connect_to: %v\n%s", err, out)
 	}
 }

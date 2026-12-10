@@ -26,6 +26,14 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/tools"
 )
 
+// retryable says whether err is the provider's own failure: a 5xx, or an
+// error the server sent in its stream - never a refusal of the request
+// (4xx: a key, a limit, a model that doesn't exist).
+func retryable(err error) bool {
+	var pe *provider.Error
+	return errors.As(err, &pe) && (pe.Status == 0 || pe.Status >= 500)
+}
+
 // Errors a page is told.
 var (
 	ErrDisabled  = errors.New("the AI assistant is turned off")
@@ -316,7 +324,7 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		}
 	}
 
-	calls, overLimit := 0, false
+	calls, overLimit, retried := 0, false, false
 	for {
 		if err := t.Check(); err != nil {
 			fail(err)
@@ -328,22 +336,33 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		}
 		var text, thinking strings.Builder
 		textOut, thinkOut := &restorer{show: show}, &restorer{show: show}
-		ans, err := p.Stream(ctx, provider.Request{System: conv.System, Tools: defs, Messages: conv.Messages}, func(e provider.Event) {
-			switch e.Kind {
-			case provider.EventText:
-				text.WriteString(e.Text)
-				if s := textOut.add(e.Text); s != "" {
-					r.publish(Event{Type: "text", Text: s})
+		stream := func() (provider.Answer, error) {
+			return p.Stream(ctx, provider.Request{System: conv.System, Tools: defs, Messages: conv.Messages}, func(e provider.Event) {
+				switch e.Kind {
+				case provider.EventText:
+					text.WriteString(e.Text)
+					if s := textOut.add(e.Text); s != "" {
+						r.publish(Event{Type: "text", Text: s})
+					}
+				case provider.EventThinking:
+					thinking.WriteString(e.Text)
+					if s := thinkOut.add(e.Text); s != "" {
+						r.publish(Event{Type: "thinking", Text: s})
+					}
+				case provider.EventCall:
+					r.publish(Event{Type: "tool", Text: e.Text})
 				}
-			case provider.EventThinking:
-				thinking.WriteString(e.Text)
-				if s := thinkOut.add(e.Text); s != "" {
-					r.publish(Event{Type: "thinking", Text: s})
-				}
-			case provider.EventCall:
-				r.publish(Event{Type: "tool", Text: e.Text})
-			}
-		})
+			})
+		}
+		ans, err := stream()
+		// A server's own failure mid-answer - a local server that
+		// couldn't parse what its model wrote ("output that does not
+		// match the expected format") - is asked once more, once a turn,
+		// when nothing of the answer was shown yet.
+		if err != nil && !retried && text.Len() == 0 && ctx.Err() == nil && retryable(err) {
+			retried = true
+			ans, err = stream()
+		}
 		if err != nil {
 			fail(err)
 			return

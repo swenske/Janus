@@ -15,17 +15,19 @@ var functionWords = map[string][]string{
 		"not", "can", "this", "there", "it", "on", "for", "you", "was", "were", "has", "have", "from", "show", "me", "a", "an"},
 	"French": {"le", "la", "les", "des", "est", "sont", "pourquoi", "comment", "quel", "quels", "quelle", "quelles", "mon",
 		"mes", "du", "et", "pas", "avec", "dans", "une", "un", "ce", "cette", "ces", "il", "je", "tu", "vous", "sur", "pour",
-		"qui", "que", "quoi", "peux", "peut", "est-ce", "au", "aux", "ou", "où", "donne", "moi", "y", "a", "ne", "se", "fait"},
+		"qui", "que", "quoi", "peux", "peut", "est-ce", "au", "aux", "ou", "où", "donne", "moi", "y", "a", "ne", "se", "fait",
+		"de", "ma", "ta", "sa", "ses", "nos", "vos", "leur", "leurs", "fais", "faire", "en", "si", "tous", "toutes", "sans",
+		"depuis", "entre", "chez", "dis", "dis-moi", "fais-moi", "montre", "montre-moi", "regarde", "est-il", "sont-ils"},
 	"German": {"der", "die", "das", "ist", "sind", "warum", "wie", "welche", "welcher", "mein", "meine", "und", "nicht",
 		"mit", "ein", "eine", "ich", "du", "sie", "auf", "für", "was", "den", "dem", "des", "zu", "kann", "gibt", "es", "im"},
 	"Spanish": {"el", "la", "los", "las", "es", "son", "por", "qué", "cómo", "cuál", "mi", "y", "no", "con", "en", "un",
-		"una", "que", "para", "del", "puedes", "hay", "está", "están", "al"},
+		"una", "que", "para", "del", "puedes", "hay", "está", "están", "al", "de"},
 	"Italian": {"il", "lo", "gli", "le", "è", "sono", "perché", "come", "quale", "mio", "e", "non", "con", "un", "una",
 		"che", "per", "del", "della", "puoi", "ci", "sul", "nel"},
 	"Portuguese": {"o", "os", "as", "é", "são", "por", "que", "como", "qual", "meu", "e", "não", "com", "um", "uma",
-		"para", "do", "da", "dos", "das", "você", "há", "está", "no", "na"},
+		"para", "do", "da", "dos", "das", "você", "há", "está", "no", "na", "de"},
 	"Dutch": {"de", "het", "een", "is", "zijn", "waarom", "hoe", "welke", "mijn", "en", "niet", "met", "van", "op",
-		"voor", "wat", "ik", "je", "er", "kan", "dit", "deze"},
+		"voor", "wat", "ik", "je", "er", "kan", "dit", "deze", "en"},
 }
 
 var wordLanguages = func() map[string][]string {
@@ -64,7 +66,7 @@ func language(q string) string {
 			score[l] += 1 / float64(len(langs))
 		}
 	}
-	if strings.ContainsAny(q, "œçêèàù") {
+	if strings.ContainsAny(q, "œçêèàùâîôûëï") {
 		score["French"] += 1
 	}
 	if strings.ContainsAny(q, "ßäöü") {

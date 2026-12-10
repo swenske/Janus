@@ -102,6 +102,22 @@ func TestOpenAI(t *testing.T) {
 	}
 }
 
+// The connector's effort goes as reasoning_effort - none when unset,
+// so a model that doesn't reason isn't refused for it.
+func TestOpenAIEffort(t *testing.T) {
+	for effort, want := range map[string]string{"": "", "low": `"reasoning_effort":"low"`, "high": `"reasoning_effort":"high"`, "max": `"reasoning_effort":"high"`} {
+		var got [][]byte
+		srv := serve(t, openaiSSE, &got, nil)
+		p, _ := New(Config{Kind: OpenAI, BaseURL: srv.URL + "/v1", Model: "m", Effort: effort})
+		if _, err := p.Stream(context.Background(), toolReq, func(Event) {}); err != nil {
+			t.Fatal(err)
+		}
+		if body := string(got[0]); (want == "" && strings.Contains(body, "reasoning_effort")) || (want != "" && !strings.Contains(body, want)) {
+			t.Errorf("effort %q: %s", effort, body)
+		}
+	}
+}
+
 const geminiSSE = `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Looking at lb-1.","thought":true}]}}],"modelVersion":"gemini-x"}
 
 data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"node_version","args":{"node":"lb-1"}},"thoughtSignature":"c2ln"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":400,"candidatesTokenCount":15,"thoughtsTokenCount":30}}
