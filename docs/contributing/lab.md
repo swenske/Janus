@@ -42,6 +42,8 @@ compare releases with each other, they don't size a production machine.
 
 Copy `lab/lab.env.example` to `lab/lab.env` (git ignores it) and fill
 it in as you go; every script reads it (`LAB_ENV` points elsewhere).
+The lab's janusctl context lives in its own `JANUSCONFIG`, apart from
+yours.
 The scripts reach the hypervisors and clients over SSH with your agent
 and run `sudo -n virsh` there.
 
@@ -107,10 +109,10 @@ directory per campaign keeps them together.
 | `measure LOG SECONDS URLS 'COMMAND'` | probes a request every 50 ms from the prober while a command runs; every outage, to 50 ms, and who served | [How it is measured](../pre-release-tests/lab-scenarios.md#how-it-is-measured) |
 | `bench NAME [URL]` | wrk keep-alive and a new connection per request, 30 s × 3 | [HAProxy's throughput](../pre-release-tests/lab-scenarios.md#haproxys-throughput) |
 | `failover NAME node-loss\|haproxy-stop` | the master's machine destroyed, or its HAProxy stopped, under probes of the VIP and the anycast address | [Failovers](../pre-release-tests/lab-scenarios.md#failovers) |
-| `reloads NAME CFG [N] [INTERVAL]` | N seamless reloads under a load of new connections: every error counted, each reload's hand-over, one HAProxy left | [A server drained, HAProxy reloaded](../pre-release-tests/lab-scenarios.md#a-server-drained-haproxy-reloaded) |
-| `reboot-time NAME NODE firmware\|kexec` | reboots timed from the call to the API back, janusd's boot line, each boot's oopses and denials | [Reboots](../pre-release-tests/lab-scenarios.md#reboots) |
-| `rollback NAME NODE BEFORE` | rollbacks there and back, timed, the node's configuration compared with a snapshot | [Rollback](../pre-release-tests/lab-scenarios.md#rollback) |
-| `controller-update NAME VERSION` | the Controller's own update, its absence measured every 0.1 s | [The Controller's update](../pre-release-tests/lab-scenarios.md#the-controllers-update) |
+| `reloads NAME CFG [N] [INTERVAL]` | N seamless reloads under a load of new connections: every error counted, each reload's hand-over, one HAProxy left; CFG applied back after | [A server drained, HAProxy reloaded](../pre-release-tests/lab-scenarios.md#a-server-drained-haproxy-reloaded) |
+| `reboot-time NAME NODE firmware\|kexec` | reboots timed from the call: when the API goes, when it is back; janusd's boot line, each boot's oopses and denials | [Reboots](../pre-release-tests/lab-scenarios.md#reboots) |
+| `rollback NAME NODE BEFORE` | rollbacks there and back, timed, the node's configuration compared with a snapshot; fails on a difference | [Rollback](../pre-release-tests/lab-scenarios.md#rollback) |
+| `controller-update NAME VERSION` | the Controller's own update, each absence measured to 0.1 s | [The Controller's update](../pre-release-tests/lab-scenarios.md#the-controllers-update) |
 | `compose-up NAME` | `docker compose up -d` on the Controller's host, measured the same way | [The Controller's update](../pre-release-tests/lab-scenarios.md#the-controllers-update) |
 | `new-node`, `new-debian` | the lab's machines on a libvirt host | - |
 

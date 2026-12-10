@@ -54,7 +54,9 @@ json.dump(ud, open(f"{work}/user-data", "w"), indent=2)
 open(f"{work}/meta-data", "w").write(f"instance-id: {name}\nlocal-hostname: {name}\n")
 open(f"{work}/nics", "w").write("\n".join(macs) + "\n")
 EOF
-xorriso -as mkisofs -quiet -o "$work/seed.iso" -V cidata -J -r "$work/user-data" "$work/meta-data"
+# xorriso prints its banner on stderr even with -quiet: shown on a failure only.
+xorriso -as mkisofs -quiet -o "$work/seed.iso" -V cidata -J -r "$work/user-data" "$work/meta-data" 2>"$work/xorriso.log" ||
+  { cat "$work/xorriso.log" >&2; exit 1; }
 nets=()
 while read -r net mac; do nets+=(--network "network=$net,mac=$mac,model=virtio"); done <"$work/nics"
 hv "$h" "cat > /tmp/$name-seed.iso" <"$work/seed.iso"
@@ -66,10 +68,15 @@ if sudo -n virsh dominfo "$name" >/dev/null 2>&1; then echo "$name already exist
 sudo -n install -m 0644 "/tmp/$name-seed.iso" "$images/$name-seed.iso"
 rm -f "/tmp/$name-seed.iso"
 sudo -n qemu-img create -q -f qcow2 -F qcow2 -b "$image" "$images/$name.qcow2"
-sudo -n virt-install --name "$name" --vcpus 2 --memory 1024 --osinfo linux2024 --import \
+if ! out=$(sudo -n virt-install --name "$name" --vcpus 2 --memory 1024 --osinfo linux2024 --import \
   --boot "loader=$code,loader.readonly=yes,loader.type=pflash,nvram.template=$vars" \
   --disk "$images/$name.qcow2" --disk "$images/$name-seed.iso,device=cdrom" "$@" \
   --graphics none --serial pty,log.file="/var/log/libvirt/qemu/$name-serial.log",log.append=on \
-  --autostart --noautoconsole >/dev/null
+  --autostart --noautoconsole 2>&1 >/dev/null); then
+  echo "$out" >&2
+  exit 1
+fi
+# Its only warning: 1 GiB is below what it advises for the OS type.
+[ -z "$out" ] || grep -v "less than the recommended" <<<"$out" >&2 || true
 echo "$name created from $image - approve it on the Controller's Nodes page"
 EOF

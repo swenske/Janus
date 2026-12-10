@@ -5,7 +5,8 @@
 # VIP) and the probes of lab/bin/measure. Every wrk error counts: connect,
 # read, write, timeout, non-2xx. Then the node's haproxy.started events -
 # each says whether the listeners were handed over (-x) - and its HAProxy
-# processes: one left. CFG: the node's haproxy.cfg (snapshot's NODE.cfg).
+# processes: one left; then CFG applied again as it is. CFG: the node's
+# haproxy.cfg (snapshot's NODE.cfg).
 # Writes NAME-wrk.txt, NAME.log[.N], NAME-run.txt, NAME-events.txt,
 # NAME-summary.txt.
 set -uo pipefail
@@ -36,3 +37,5 @@ jx "$node" system ps >"$name-ps.txt" 2>&1
   echo "haproxy.started: $(grep -c haproxy.started "$name-events.txt"), handed over: $(grep haproxy.started "$name-events.txt" | grep -c '"handover":true')"
   echo "HAProxy processes now: $(grep -c 'sbin/haproxy' "$name-ps.txt")"
 } | tee "$name-summary.txt"
+# CFG as it was, without the last reload's comment.
+jx "$node" haproxy apply-config "$cfg" >/dev/null 2>&1 || echo "$node: CFG not applied back" >&2

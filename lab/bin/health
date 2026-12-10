@@ -2,8 +2,9 @@
 # health [NODE...] - what a campaign checks on each node before and after:
 # version and slots, SELinux enforcing, AVC denials, kernel oopses and OOM
 # kills since boot, the CIS benchmark's audit, log forwarding, the boots
-# the LOGS partition keeps. Fails when a node isn't enforcing, or shows a
-# denial, an oops or an OOM kill. NODE: LAB_NODES by default.
+# the LOGS partition keeps. Fails when a node isn't enforcing, misses a
+# CIS control, or shows a denial, an oops or an OOM kill. NODE: LAB_NODES
+# by default.
 set -uo pipefail
 # shellcheck source=SCRIPTDIR/../lib.sh
 source "$(dirname "$0")/../lib.sh"
@@ -19,9 +20,12 @@ for n in "${nodes[@]}"; do
   avc=$(grep -c 'avc:  denied' <<<"$d")
   oops=$(grep -c -E 'Oops|BUG:|Call Trace' <<<"$d")
   echo "SELinux enforcing: ${enf:-?}, AVC denials: $avc, oops lines: $oops, OOM kills: ${oom:-?}"
-  jx "$n" system sysctl list 2>/dev/null | grep -m1 'CIS '
+  cis=$(jx "$n" system sysctl list 2>/dev/null | grep -m1 '^CIS ')
+  echo "${cis:-CIS audit: no answer}"
   jx "$n" system log-forwarding status 2>/dev/null
   jx "$n" system boots 2>&1 | head -1
+  # The audit's line ends "N/M controls compliant": every one of them.
+  [[ "$cis" =~ ([0-9]+)/([0-9]+)\ controls\ compliant ]] && [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ] || bad=1
   [ "$enf" = 1 ] && [ "$avc" = 0 ] && [ "$oops" = 0 ] && [ "${oom:-0}" = 0 ] || bad=1
 done
 exit $bad

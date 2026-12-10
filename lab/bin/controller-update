@@ -22,7 +22,4 @@ sleep 3
 cat "$name-call.txt"
 wait $probe
 sort -n "$name-probe.log" -o "$name-probe.log"
-awk '{ n++ } $2 == "000" { if (!a) a = $1; b = $1; bad++ } $2 != "000" && $3 > 0.5 { slow++ }
-  END { printf "%d probes, %d without an answer", n, bad
-        if (bad) printf ", from %.2f to %.2f = %.2f s", a, b, b - a + 0.1
-        printf "; %d slower than 0.5 s\n", slow }' "$name-probe.log"
+absences "$name-probe.log"
