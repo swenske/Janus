@@ -17,6 +17,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	"github.com/swenske/Janus/internal/pcapfilter"
 )
 
 // Captures keeps the packet captures for their author to download (set
@@ -30,11 +31,18 @@ const (
 	captureStreamGrace = 30 * time.Second
 )
 
+// filterSyntax is what the node's filter compiler (internal/pcapfilter)
+// takes: a filter outside it is refused there, after the user approved.
+const filterSyntax = "the node takes only this part of tcpdump's syntax: protocols ip, ip6, arp, tcp, udp, icmp, icmp6; " +
+	"[tcp|udp] [src|dst] host ADDRESS, net CIDR, port N, portrange N-M; and, or, not, parentheses - and/or have the same " +
+	"precedence, left to right, so use parentheses. Not supported: host names, service names (port https), byte offsets " +
+	"(tcp[13] & 2 != 0), vlan, ether, greater/less"
+
 func init() {
 	register(&Tool{
 		Name: "propose_capture",
 		Description: "Propose a packet capture on a node's interface, as HAProxy › Packet capture runs it. Give what the user asked for: " +
-			"seconds = the duration they said (1 to 60), filter = the traffic in question in tcpdump syntax (TLS: \"tcp port 443\"; HTTP: \"tcp port 80\"; " +
+			"seconds = the duration they said (1 to 60), filter = the traffic in question in the node's subset of tcpdump syntax (TLS: \"tcp port 443\"; HTTP: \"tcp port 80\"; " +
 			"DNS: \"port 53\"; add \"and host ADDRESS\" to narrow it; \"\" captures everything), content = \"application\" when the question is about " +
 			"TLS server names (SNI), HTTP requests and responses or DNS names, \"packets\" when only addresses, ports, TCP flags and sizes matter " +
 			"(handshakes, resets, retransmissions). The user approves it first (admins only: a capture sees whatever crosses the wire); you then get a " +
@@ -44,7 +52,7 @@ func init() {
 		Effect: Action, RPCs: []string{pb.SystemService_PacketCapture_FullMethodName},
 		Schema: schema(nodeProp+`,"interface":{"type":"string","description":"The interface: eth0, a VLAN (eth0.20), lo."},`+
 			`"seconds":{"type":"integer","minimum":1,"maximum":60,"description":"How long to capture: what the user asked, 60 at most."},`+
-			`"filter":{"type":"string","maxLength":500,"description":"tcpdump syntax: tcp port 443, tcp port 80 and host 192.0.2.10, port 53 - \"\" for everything."},`+
+			`"filter":{"type":"string","maxLength":500,"description":"Examples: tcp port 443; tcp port 80 and host 192.0.2.10; udp port 53; (tcp port 80 or tcp port 443) and not net 10.0.0.0/8; \"\" for everything. `+filterSyntax+`."},`+
 			`"content":{"type":"string","enum":["packets","application"],"description":"application: also TLS server names (SNI) and ALPN, HTTP/1 lines and headers (credentials removed), DNS questions; packets: addresses, ports, flags and sizes only."},`+
 			`"max_packets":{"type":"integer","minimum":1,"maximum":20000,"description":"Stop earlier, after this many packets; 20000 when not given."},`+reasonProp,
 			"node", "interface", "seconds", "filter", "content", "reason"),
@@ -89,6 +97,14 @@ func init() {
 			default:
 				return "", fmt.Errorf("%w: content is \"application\" or \"packets\"", ErrInput)
 			}
+			// The node's own compiler, before the card: a filter it
+			// refuses would fail only once approved.
+			filter := strings.TrimSpace(*a.Filter)
+			if filter != "" {
+				if _, err := pcapfilter.Compile(filter, 1); err != nil {
+					return "", fmt.Errorf("%w: filter %q: %v - %s", ErrInput, filter, err, filterSyntax)
+				}
+			}
 			if Captures == nil {
 				return "", errors.New("packet captures aren't available on this Controller")
 			}
@@ -103,7 +119,6 @@ func init() {
 			if !u.Allows(pb.SystemService_PacketCapture_FullMethodName) {
 				return "", fmt.Errorf("the user may not capture packets on %s (an admin's): say what to capture instead", n.Name)
 			}
-			filter := strings.TrimSpace(*a.Filter)
 			shown := filter
 			if shown == "" {
 				shown = "(everything)"

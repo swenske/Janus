@@ -209,8 +209,10 @@ or an admin can end a turn with a proposal - a card in the panel:
   file: the conversations (packets each way, the TLS server name,
   SYN, FIN, RST, retransmissions, zero windows) and a line per packet,
   the first 400. It must say how long, what to capture and what the
-  summary shows - a call leaving one out is sent back to it - and the
-  card says it before you approve:
+  summary shows - a call leaving one out is sent back to it, as is a
+  filter the node wouldn't take (the
+  [filter language](../packet-capture.md#filter-language) is a part of
+  tcpdump's) - and the card says it before you approve:
   - *packets*: addresses, ports, TCP flags and sizes - never what a
     packet carries;
   - *packets and application*: also what crosses in clear at the
