@@ -153,7 +153,9 @@ var commands = &command{name: "janusctl", subs: []*command{
 	}},
 	{name: "context", offline: true, args: "[list | use NAME | delete NAME]", help: "the Controllers and fleets signed in to", pos: []argKind{argContextAction, argContext}},
 	{name: "nodes", offline: true, help: "the context's nodes (refreshed with JANUS_TOKEN)"},
-	{name: "mcp", offline: true, help: "the Controller's AI assistant tools for an MCP client (Claude Desktop): stdio to its /api/mcp, JANUS_TOKEN a token made for MCP"},
+	{name: "mcp", offline: true, help: "the Controller's AI assistant tools for an MCP client (Claude Desktop): stdio to its /api/mcp, JANUS_TOKEN a token made for MCP", flags: []flagDef{
+		valFlag("context", "NAME", "the Controller's context (default: the current one)", argContext),
+	}},
 	{name: "version", group: "🖥  Node", help: "janusctl's version, and the node's"},
 	{name: "tui", help: "a live dashboard in the terminal: the node, or every node of the context", flags: []flagDef{
 		valFlag("interval", "DURATION", "how often the nodes are asked (default 2s, 1s to 30s)", argNone),

@@ -80,3 +80,29 @@ func TestMCPBridge(t *testing.T) {
 		}
 	}
 }
+
+// The context as an MCP client's configuration gives it, after the
+// command (lab campaign 99: the guide's Claude Desktop configuration
+// was refused, "flag provided but not defined: -context"), or before
+// it as a global flag.
+func TestMCPContext(t *testing.T) {
+	for _, c := range []struct {
+		global string
+		args   []string
+		want   string
+	}{
+		{"", []string{"-context", "prod"}, "prod"},
+		{"", []string{"-context=prod"}, "prod"},
+		{"lab", nil, "lab"},
+		{"lab", []string{"-context", "prod"}, "prod"},
+		{"", nil, ""},
+	} {
+		got, err := mcpContext(c.global, c.args)
+		if err != nil || got != c.want {
+			t.Errorf("mcpContext(%q, %q) = %q, %v; want %q", c.global, c.args, got, err, c.want)
+		}
+	}
+	if _, err := mcpContext("", []string{"extra"}); err == nil {
+		t.Error("an argument was accepted")
+	}
+}
