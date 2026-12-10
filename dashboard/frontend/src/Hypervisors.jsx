@@ -24,7 +24,18 @@ import { PLACE_EXAMPLE, PLACE_KEYS } from './labels.js'
 import { AutoscaleFields, AutoscaleSummary } from './Autoscale.jsx'
 import { autoscalePolicy, initialAutoscale, samePolicy, sizeText, useAutoscale } from './autoscale.js'
 import { Badge, Card, ErrorBox, useAction, useConfirm, useToast } from './shared/ui.jsx'
-import { DriftNotice, LockNotice, MachineCPU, ManagedBadge, PhaseBadge, PowerBadge, PowerButtons, SecureBootBadge, useMachineActions } from './machines.jsx'
+import {
+  DriftNotice,
+  LockNotice,
+  MachineCPU,
+  ManagedBadge,
+  PhaseBadge,
+  PowerBadge,
+  PowerButtons,
+  SecureBootBadge,
+  SecureBootNotice,
+  useMachineActions,
+} from './machines.jsx'
 import Gauge from './shared/Gauge.jsx'
 import { requirementError, toggleExtension } from './shared/requires.js'
 import ViewToggle from './shared/ViewToggle.jsx'
@@ -956,6 +967,7 @@ function CreateMachineForm({ hypervisors, onCreated, onClose }) {
   const [ntp, setNtp] = useState('')
   const [imageURL, setImageURL] = useState('')
   const [imageSHA, setImageSHA] = useState('')
+  const [secureBoot, setSecureBoot] = useState(false)
   const [catalog, setCatalog] = useState(null)
   const [error, setError] = useState(null)
   const [busy, run] = useAction()
@@ -1008,6 +1020,7 @@ function CreateMachineForm({ hypervisors, onCreated, onClose }) {
       })),
       ...(splitList(dns).length ? { dns: splitList(dns) } : {}),
       ...(splitList(ntp).length ? { ntp: splitList(ntp) } : {}),
+      ...(secureBoot ? { secure_boot: true } : {}),
     }
     if (imageURL.trim()) spec.image = { url: imageURL.trim(), sha256: imageSHA.trim() }
     else {
@@ -1207,6 +1220,13 @@ function CreateMachineForm({ hypervisors, onCreated, onClose }) {
             </label>
           </div>
         )}
+        <label className="check">
+          <input type="checkbox" checked={secureBoot} onChange={(e) => setSecureBoot(e.target.checked)} /> Secure Boot
+          <span className="muted small">
+            {' '}
+            - its firmware boots only what Janus&apos;s release key signed (releases since v2026.10.31){imageURL.trim() ? ': the image below must be signed too' : ''}
+          </span>
+        </label>
         <details>
           <summary className="small">Another image (a mirror, a development build)</summary>
           <div className="grid grid-2" style={{ marginTop: '0.5rem' }}>
@@ -1260,6 +1280,9 @@ function EditMachine({ m, hv, onClose, onSaved }) {
   const [nics, setNics] = useState(() =>
     m.spec.nics.map((n) => ({ ...n, origNetwork: n.network, address: (n.addresses || []).join(', '), gateway: n.gateway || '', isNew: false })),
   )
+  // Secure Boot as its node has it - its spec for a node that doesn't say.
+  const secureBootNow = m.secure_boot === 'on' || m.secure_boot === 'off' ? m.secure_boot === 'on' : !!m.spec.secure_boot
+  const [secureBoot, setSecureBoot] = useState(secureBootNow)
   const [error, setError] = useState(null)
   const [busy, run] = useAction()
   const confirm = useConfirm()
@@ -1292,6 +1315,7 @@ function EditMachine({ m, hv, onClose, onSaved }) {
     }
     const policy = auto ? autoscalePolicy(auto, defaults) : m.spec.autoscale || null
     if (!samePolicy(policy, m.spec.autoscale)) body.autoscale = policy
+    if (secureBoot !== secureBootNow || secureBoot !== !!m.spec.secure_boot) body.secure_boot = secureBoot
     const maxima = (p) => (p ? `${p.max_vcpus}/${p.max_memory_mib}` : '')
     const removed = m.spec.nics.filter((o) => !nics.some((n) => n.mac === o.mac)).length
     const hardware =
@@ -1300,11 +1324,23 @@ function EditMachine({ m, hv, onClose, onSaved }) {
       removed > 0 ||
       nics.some((n) => n.isNew || n.network !== n.origNetwork) ||
       maxima(policy) !== maxima(m.spec.autoscale)
-    if (hardware) {
+    const sbChange = secureBoot !== secureBootNow
+    if (hardware || sbChange) {
       const room = policy ? ` with room to grow to ${policy.max_vcpus} vCPU and ${policy.max_memory_mib} MiB while it runs` : ''
       const ok = await confirm({
         title: `Restart ${m.spec.name}?`,
-        body: <p>Its hardware changes: the node shuts down cleanly (HAProxy stops), its virtual machine is reconfigured and started again{room}.</p>,
+        body: (
+          <>
+            {hardware && <p>Its hardware changes: the node shuts down cleanly (HAProxy stops), its virtual machine is reconfigured and started again{room}.</p>}
+            {sbChange && secureBoot && (
+              <p>
+                Secure Boot on: the node shuts down cleanly, its firmware gets the Controller&apos;s keys and it starts again. If it doesn&apos;t come back saying
+                Secure Boot is on within 5 minutes, Secure Boot is turned off again.
+              </p>
+            )}
+            {sbChange && !secureBoot && <p>Secure Boot off: the node shuts down cleanly, its firmware forgets its keys and it starts again.</p>}
+          </>
+        ),
         action: 'Change and restart',
         danger: true,
       })
@@ -1326,7 +1362,7 @@ function EditMachine({ m, hv, onClose, onSaved }) {
       <div className="modal card wide edit-machine" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="card-header">
           <div className="card-title">
-            <Pencil size={16} /> {m.spec.name}: hardware and auto-scaling
+            <Pencil size={16} /> {m.spec.name}: hardware, Secure Boot and auto-scaling
           </div>
           <button className="ghost icon" onClick={onClose} aria-label="Close">
             <X size={16} />
@@ -1397,6 +1433,14 @@ function EditMachine({ m, hv, onClose, onSaved }) {
               <li>The interface the Controller reaches the node through can&apos;t be removed or moved to another network.</li>
             </ul>
           </div>
+          <label className="check">
+            <input type="checkbox" checked={secureBoot} onChange={(e) => setSecureBoot(e.target.checked)} /> Secure Boot
+            <span className="muted small">
+              {' '}
+              - its firmware boots only what Janus&apos;s release key signed: both its A/B slots must hold releases since v2026.10.31. A cluster member is drained
+              first.
+            </span>
+          </label>
           {auto && <AutoscaleFields form={auto} setForm={setAuto} vcpus={Number(vcpus)} memory={Number(memory)} current={!!m.spec.autoscale} />}
           <ErrorBox error={error} />
           <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -1446,6 +1490,7 @@ function MachineCard({ m, vm, vmError, actions, onEdit }) {
         <div className="notice warn small">The node calls itself {m.node_hostname}: its hostname was changed on its page.</div>
       )}
       <DriftNotice m={m} actions={actions} />
+      <SecureBootNotice m={m} />
       <dl className="kv small">
         <dt>Size</dt>
         <dd>{sizeText(m)}</dd>
@@ -1493,7 +1538,7 @@ function MachineCard({ m, vm, vmError, actions, onEdit }) {
           <History size={14} />
         </button>
         {act('admin') && m.phase === 'ready' && m.node_id && !m.spec.locked && (
-          <button className="small" onClick={() => onEdit(m)} disabled={actions.busy} title="vCPUs, memory, network interfaces, auto-scaling">
+          <button className="small" onClick={() => onEdit(m)} disabled={actions.busy} title="vCPUs, memory, network interfaces, Secure Boot, auto-scaling">
             <Pencil size={14} /> Edit
           </button>
         )}
@@ -1762,7 +1807,7 @@ function MachineRow({ m, vm, vmError, actions, onEdit }) {
               <History size={14} />
             </button>
             {act('admin') && m.phase === 'ready' && m.node_id && !m.spec.locked && (
-              <button className="small" onClick={() => onEdit(m)} disabled={actions.busy} title="vCPUs, memory, network interfaces, auto-scaling">
+              <button className="small" onClick={() => onEdit(m)} disabled={actions.busy} title="vCPUs, memory, network interfaces, Secure Boot, auto-scaling">
                 <Pencil size={14} /> Edit
               </button>
             )}
@@ -1794,6 +1839,7 @@ function MachineRow({ m, vm, vmError, actions, onEdit }) {
               <div className="notice warn small">The node calls itself {m.node_hostname}: its hostname was changed on its page.</div>
             )}
             <DriftNotice m={m} actions={actions} />
+            <SecureBootNotice m={m} />
             <AutoscaleSummary m={m} />
             {history && <pre className="logview machine-events">{m.events.map((e) => `${fmtTime(e.time)}  ${e.message}`).join('\n')}</pre>}
           </td>

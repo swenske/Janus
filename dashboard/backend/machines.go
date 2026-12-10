@@ -391,6 +391,13 @@ func (r *machineRunner) create(ctx context.Context, id string) error {
 		// agent's then (machineDrift).
 		Settings: m.Spec.Settings(),
 	}
+	if m.Spec.SecureBoot {
+		s, err := a.secureBootConfig()
+		if err != nil {
+			return err
+		}
+		spec.SecureBootVars = s.vars
+	}
 	for _, n := range m.Spec.NICs {
 		spec.NICs = append(spec.NICs, hypervisor.NIC{Network: n.Network, MAC: n.MAC})
 	}
@@ -778,6 +785,17 @@ func (a *app) checkSpec(spec *machines.Spec) error {
 	}
 	if spec.Version != "" && !versionRe.MatchString(spec.Version) {
 		return fmt.Errorf("version %q isn't a Janus release (vYYYY.MM.DD[-N])", spec.Version)
+	}
+	// Secure Boot: an image a release signed. One from an image URL is
+	// the operator's word (docs/guide/secure-boot.md).
+	if spec.SecureBoot && spec.Version != "" {
+		s, err := a.secureBootConfig()
+		if err != nil {
+			return err
+		}
+		if why := s.unsigned(spec.Version); why != "" {
+			return fmt.Errorf("secure_boot: %s", why)
+		}
 	}
 	var err error
 	if spec.UpdateRebootMode, err = updateRebootMode(spec.UpdateRebootMode); err != nil {

@@ -66,6 +66,13 @@ type Driver interface {
 	// hypervisor's CPU model, where an older Controller left Proxmox's
 	// default or an earlier setting gave another).
 	Reconfigure(ctx context.Context, ref MachineRef, hw Hardware, nics []NIC, s Settings) error
+	// SetSecureBoot gives a stopped machine's firmware a new UEFI
+	// variable store: vars (MachineSpec.SecureBootVars) - Secure Boot on,
+	// only its certificates trusted -, or, nil, a blank one - Secure Boot
+	// off, the firmware in setup mode as the machine was created. Its next
+	// start runs with it. The store it replaces is gone: a machine of the
+	// Controller's never keeps anything there Janus needs.
+	SetSecureBoot(ctx context.Context, ref MachineRef, vars []byte) error
 	// Resize changes a running scalable machine's vCPUs and memory, within
 	// the maxima it was started with, without stopping it (hot-plug: the
 	// Controller's auto-scaling). It returns once the hypervisor took the
@@ -199,6 +206,12 @@ type MachineSpec struct {
 	CIData []byte
 	NICs   []NIC
 	Settings
+	// SecureBootVars, when not nil, is the UEFI variable store the
+	// machine's firmware starts with: an OVMF 4 MiB one with Secure Boot
+	// on and only the Controller's certificates trusted
+	// (internal/ovmfvars). nil: its hypervisor's blank store, Secure Boot
+	// off.
+	SecureBootVars []byte
 }
 
 // NIC attaches the machine to one of the hypervisor's networks.

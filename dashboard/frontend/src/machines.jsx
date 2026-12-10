@@ -180,6 +180,19 @@ export function DriftNotice({ m, actions }) {
   )
 }
 
+// SecureBootNotice: the machine is meant to have Secure Boot on
+// (spec.secure_boot) but its node says it's off - turned off on its
+// hypervisor, or its variables lost: Edit turns it on again.
+export function SecureBootNotice({ m }) {
+  if (!m.spec.secure_boot || m.secure_boot !== 'off') return null
+  return (
+    <div className="notice warn small lock-notice">
+      <ShieldOff size={14} />
+      <span className="grow">Secure Boot is meant to be on, but its node says it&apos;s off - changed on its hypervisor? Edit turns it on again.</span>
+    </div>
+  )
+}
+
 // MachineCPU: what its node's processor gives Janus's code, as the sync
 // read it - HAProxy's TLS first, then what its CPU model hides from what
 // its host has (Proxmox VE), then what it lacks otherwise. Nothing from

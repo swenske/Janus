@@ -241,6 +241,9 @@ type MachineSpec struct {
 	UpdateRebootMode string `json:"update_reboot_mode,omitempty"`
 	// Autoscale: its auto-scaling policy; nil, none.
 	Autoscale *Autoscale `json:"autoscale,omitempty"`
+	// SecureBoot: UEFI Secure Boot on, trusting the Controller's
+	// certificates.
+	SecureBoot bool `json:"secure_boot,omitempty"`
 }
 
 // Autoscale is a machine's auto-scaling policy (docs/guide/auto-scaling.md):
@@ -306,7 +309,8 @@ type MachineUpdate struct {
 	// "kexec" or "firmware".
 	UpdateRebootMode *string `json:"update_reboot_mode,omitempty"`
 	// Autoscale: a policy's JSON, or null to remove it; unset, unchanged.
-	Autoscale json.RawMessage `json:"autoscale,omitempty"`
+	Autoscale  json.RawMessage `json:"autoscale,omitempty"`
+	SecureBoot *bool           `json:"secure_boot,omitempty"`
 }
 
 func (c *Client) Machine(ctx context.Context, id string) (*Machine, error) {

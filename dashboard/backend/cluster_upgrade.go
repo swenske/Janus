@@ -468,8 +468,8 @@ func (a *app) memberMachineUpgrade(w http.ResponseWriter, r *http.Request, m *ma
 		return false
 	}
 	member := c.MemberOf(m.NodeID)
-	if p.hardware || p.network {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("%s is member %s of cluster %s: change its version alone - it goes through the cluster's update, which drains it first - and its hardware or network apart", m.Spec.Name, member.Name, c.Name))
+	if p.hardware || p.network || p.secureBoot {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("%s is member %s of cluster %s: change its version alone - it goes through the cluster's update, which drains it first - and its hardware, network or Secure Boot apart", m.Spec.Name, member.Name, c.Name))
 		return true
 	}
 	if a.clusters.isBusy(c.ID) {
@@ -481,6 +481,7 @@ func (a *app) memberMachineUpgrade(w http.ResponseWriter, r *http.Request, m *ma
 	if p.meta || p.autoscale {
 		if _, err := a.machines.Update(m.ID, func(mm *machines.Machine) error {
 			mm.Spec.ManagedBy, mm.Spec.Locked = p.next.ManagedBy, p.next.Locked
+			mm.Spec.SecureBoot = p.next.SecureBoot
 			if p.autoscale {
 				logAutoscaleChange(mm, p.next.Autoscale)
 			}

@@ -167,8 +167,11 @@ done
 ### 5. The UEFI firmware
 
 libvirt picks a machine's UEFI firmware among QEMU's firmware
-descriptors (`/usr/share/qemu/firmware/*.json`) - the Controller only
-asks for one without Secure Boot. A build loaded into memory
+descriptors (`/usr/share/qemu/firmware/*.json`) - the Controller asks
+for one without Secure Boot, or, for a machine with
+[Secure Boot](guide/secure-boot.md#from-the-controller), for a Secure
+Boot build without Microsoft's keys: Debian's `ovmf` package has both
+(`60-edk2-x86_64.json`, `50-edk2-x86_64-secure.json`). A build loaded into memory
 (`"device": "memory"`) - AMD SEV's, Intel TDX's: no flash, no variable
 store - can't run a Janus node, yet it may win that choice. Ubuntu's
 `ovmf` package installs both, and the SEV descriptor,
@@ -696,15 +699,17 @@ What happens then, followed on the machine's card:
      - the Controller's address and CA;
      - the node's network: hostname, interfaces;
      - a one-time registration token.
-   - **Firmware:** UEFI without Secure Boot - the hypervisors' keys
-     don't include the Janus release certificate; it can be turned on
-     node by node ([Secure Boot](guide/secure-boot.md)). On libvirt, the firmware
+   - **Firmware:** UEFI, without Secure Boot unless the machine asks for
+     it ([Secure Boot](guide/secure-boot.md#from-the-controller)) - the
+     hypervisors' keys don't include the Janus release certificate: the
+     Controller writes its own. On libvirt, the firmware
      libvirt chooses, then - before the first start - its plain OVMF
      code alone, read-only and without a UEFI variable store: Janus uses
      none, and a store fills up and slows a reboot now and then
      ([updates](guide/updates.md#with-janusctl)). When libvirt's choice
      isn't the plain code (a host with Secure Boot builds only), it stays
-     as chosen, with a store.
+     as chosen, with a store. With Secure Boot, the Secure Boot build's
+     code with the machine's own store, a volume of the pool.
    - **CPU model:** the host's own on libvirt (`host-passthrough`). On
      Proxmox VE, the hypervisor's
      ([above](#the-cpu-model-of-proxmox-ve-machines)): `x86-64-v2-AES`
@@ -773,7 +778,9 @@ On the machine's card, and on its node's card:
   a node that doesn't answer. A clean reboot or shutdown is on the
   node's own page (Power), through its API.
 - **Console**: the serial console, read-only (a node has no shell),
-  from the moment it's opened. Private keys are hidden - an older
+  from the moment it's opened. It closes when the machine stops or
+  starts again, and the page opens it again on the machine as it then
+  runs. Private keys are hidden - an older
   node's first boot printed its admin credential there -: the Controller
   never holds a node's admin credential, even passing through. So are
   pairing and rescue codes: a rescue code is an admin certificate of the
@@ -966,9 +973,9 @@ the one a Terraform provider needs, for the planned one:
 | `POST /api/hypervisors/{id}/probe` | what the host presents: `{host_key, fingerprint}` (libvirt), `{fingerprint, subject, issuer}` (the API's certificate, Proxmox) |
 | `POST /api/hypervisors/{id}/trust` | `{fingerprint}`: pins the host key or certificate, if the host presents that one |
 | `GET /api/hypervisors/{id}/status` | the host, CPU use, and each of its machines' state; Proxmox: `host.machine_cpu_error` when the node's processor can't run its machines' CPU model |
-| `GET`, `POST /api/machines` | list; create (`{name, hypervisor_id, vcpus, memory_mib, version, extensions, haproxy, kernel, image: {url, sha256}, nics: [{network, name, mac, mode, addresses, gateway}], dns, ntp, update_reboot_mode}`) - `update_reboot_mode`: how the node reboots into an update of its version or image, `kexec` (straight into the new kernel, without the firmware) or `firmware`, the default (left out of the answers) |
+| `GET`, `POST /api/machines` | list; create (`{name, hypervisor_id, vcpus, memory_mib, version, extensions, haproxy, kernel, image: {url, sha256}, nics: [{network, name, mac, mode, addresses, gateway}], dns, ntp, update_reboot_mode, secure_boot}`) - `update_reboot_mode`: how the node reboots into an update of its version or image, `kexec` (straight into the new kernel, without the firmware) or `firmware`, the default (left out of the answers); `secure_boot`: `true` starts it with [Secure Boot](guide/secure-boot.md#from-the-controller) on - a `version` from before v2026.10.31 is refused |
 | `GET`, `DELETE /api/machines/{id}` | one (`?refresh=true`: read from its node and hypervisor first): `phase` is `pending`, `preparing-image`, `creating`, `waiting-registration`, `ready`, `updating`, `failed` or `destroying`; `hardware_drift` (`[{setting, have, want}]`): its hypervisor settings that aren't today's; `secure_boot`: `on`, `off` or `none` (not a UEFI boot) as its node says - left out for a node too old to say ([Secure Boot](guide/secure-boot.md)); `cpu` (`{missing: [{id, name, hidden}], host_checked}`): the [instruction sets Janus uses](guide/cpu-features.md#what-janus-looks-for) its node lacks, `hidden` when its host's processor has them - its CPU model doesn't pass them on (`host_checked`: the host's processor was compared, a Proxmox VE host) - left out for a node too old to say; destroy (`?forget=true`: records only) |
-| `PATCH /api/machines/{id}` | change it in place (`{vcpus, memory_mib, version, extensions, haproxy, kernel, nics, dns, ntp, managed_by, locked, update_reboot_mode}`, those given; `nics` is the whole new set, by MAC; `update_reboot_mode` alone only changes the record, given with a version that update already reboots its way). A locked machine refuses its pages (`423`) except `{"locked": false}` |
+| `PATCH /api/machines/{id}` | change it in place (`{vcpus, memory_mib, version, extensions, haproxy, kernel, nics, dns, ntp, managed_by, locked, update_reboot_mode, secure_boot}`, those given; `nics` is the whole new set, by MAC; `update_reboot_mode` alone only changes the record, given with a version that update already reboots its way; `secure_boot` turns [Secure Boot](guide/secure-boot.md#from-the-controller) on or off with a restart, turned off again when the node doesn't come back with it - `409` with why for a node whose A/B slots don't both hold signed images or a cluster member that isn't drained; only the record when its node already has it so). A locked machine refuses its pages (`423`) except `{"locked": false}` |
 | `POST /api/machines/{id}/power` | `{action: "start" \| "force-off" \| "reset"}` |
 | `POST /api/machines/{id}/retry` | a failed creation, again |
 | `POST /api/machines/{id}/apply-settings` | gives it the hypervisor settings in its `hardware_drift`: a clean shutdown, then a start (`202`, phase `updating`); `200` when there's nothing to apply, `409` for a cluster member that isn't drained, or for a CPU model its host's processor can't run |

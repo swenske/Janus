@@ -1226,6 +1226,14 @@ jobs:
       - name: Controller creates, admits and destroys a node on libvirt
         run: make controller-libvirt-test
 
+      # Secure Boot on the Controller's libvirt machines: created with it
+      # from an image signed by a throwaway key the Controller trusts
+      # (-secure-boot-certs), turned off and on, and an unsigned image's
+      # turned off again once its firmware refused it. See
+      # hack/controller-secureboot-test.sh and docs/guide/secure-boot.md.
+      - name: Controller turns Secure Boot on and off on libvirt machines
+        run: make controller-secureboot-test
+
       # The Terraform provider driven by OpenTofu (pinned, checked) against
       # the same libvirt host and a real Controller: hypervisor, node,
       # in-place memory and address changes, replacement, import, destroy.

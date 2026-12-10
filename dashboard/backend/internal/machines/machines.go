@@ -99,6 +99,12 @@ type Spec struct {
 	// between its nominal size - VCPUs, MemoryMiB - and the policy's
 	// maxima (autoscale.go).
 	Autoscale *Autoscale `json:"autoscale,omitempty"`
+	// SecureBoot: its firmware has UEFI Secure Boot on, trusting only
+	// the Controller's certificates - Janus's release key, and those
+	// dashboardd -secure-boot-certs adds (machines_secureboot.go,
+	// docs/guide/secure-boot.md). Machine.SecureBoot is what the node
+	// says.
+	SecureBoot bool `json:"secure_boot,omitempty"`
 }
 
 // Schematic is the image schematic the spec asks for: its extensions,

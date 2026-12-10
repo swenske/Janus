@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -74,6 +75,10 @@ type fakeDriver struct {
 	agent    *bool
 	drift    []hypervisor.Drift
 	settings []hypervisor.Settings
+	// secureBoot records each SetSecureBoot (true: a store given);
+	// secureBootErr, when set, is what SetSecureBoot answers.
+	secureBoot    []bool
+	secureBootErr error
 }
 
 func newFakeDriver() *fakeDriver {
@@ -183,6 +188,21 @@ func (f *fakeDriver) Reconfigure(_ context.Context, ref hypervisor.MachineRef, h
 		f.hw.MemoryStepMiB = 128
 	}
 	f.ops = append(f.ops, "reconfigure")
+	return nil
+}
+
+func (f *fakeDriver) SetSecureBoot(_ context.Context, ref hypervisor.MachineRef, vars []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.secureBootErr != nil {
+		return f.secureBootErr
+	}
+	f.secureBoot = append(f.secureBoot, vars != nil)
+	if spec, ok := f.vms[ref.UUID]; ok {
+		spec.SecureBootVars = vars
+		f.vms[ref.UUID] = spec
+	}
+	f.ops = append(f.ops, fmt.Sprintf("secure-boot %v", vars != nil))
 	return nil
 }
 

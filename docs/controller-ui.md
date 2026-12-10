@@ -303,13 +303,15 @@ A machine's card shows:
   machine (`POST /api/machines/{id}/apply-settings`).
 
 **Edit** (`EditMachine`) is the hardware only: vCPUs, memory, interfaces
-added, removed or moved - and the machine's auto-scaling
+added, removed or moved, Secure Boot (ticked as its node has it - the
+spec's for a node that doesn't say; `SecureBootNotice` on the card when
+the spec wants it on and the node says off) - and the machine's auto-scaling
 (`Autoscale.jsx`: mode, maxima, thresholds prefilled with the defaults
 from `GET /api/machines/{id}/autoscale`, a threshold left at its default
 not sent, whether the kernel parameters follow). An existing interface's addresses are shown read-only -
 they're the node's, changed on its page - and editable only once the
 interface is added or moved. A hardware change - its maxima included -
-asks first (restart).
+or Secure Boot turned on or off asks first (restart).
 
 A machine with auto-scaling shows its mode, maxima and status line on
 its card (`AutoscaleSummary`) and its journal on demand; **Size** says

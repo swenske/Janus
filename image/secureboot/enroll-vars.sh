@@ -30,7 +30,9 @@ TEMPLATE="${3:-/usr/share/OVMF/OVMF_VARS_4M.fd}"
 
 # Any well-formed GUID works as the "owner" of our custom cert entries -
 # nothing here reads it back or compares it against anything else.
-GUID="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+# ENROLL_OWNER_GUID fixes it (hack/qemu-secureboot-test.sh compares the
+# result with internal/ovmfvars', whose owner is fixed).
+GUID="${ENROLL_OWNER_GUID:-$(python3 -c 'import uuid; print(uuid.uuid4())')}"
 
 virt-fw-vars -i "$TEMPLATE" \
   --set-pk "$GUID" "$CERT" \

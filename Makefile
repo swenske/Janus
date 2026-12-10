@@ -61,7 +61,7 @@ GEN_DIR := gen
 	qemu-lifecycle-upgrade-url-test qemu-lifecycle-slots-test qemu-lifecycle-upgrade-relay-test qemu-lifecycle-upgrade-https-test qemu-probe-test qemu-packet-capture-test qemu-system-api-test qemu-fleet-trust-test qemu-fleetctl-test qemu-pairing-test qemu-rescue-test qemu-cluster-test qemu-state-migrate-test qemu-controller-cluster-test qemu-clusterctl-test qemu-cluster-upgrade-test qemu-cluster-upgrade-bgp-test qemu-cluster-handoff-test qemu-controller-cluster-upgrade-test qemu-self-register-fleet-test qemu-self-register-enroll-test qemu-self-register-legacy-test qemu-network-config-test qemu-dhcp-test \
 	lifecycle-install-test qemu-hardening-test selinux-policy qemu-selinux-test \
 	proxmox-image qemu-system-info-test qemu-cpu-features-test dashboard-frontend-build dashboard-build dashboard-bin \
-	qemu-dashboard-test controller-standby-test dashboard-image controller-self-update-test controller-libvirt-test controller-sso-test terraform-provider-build terraform-provider-dist terraform-provider-dist-test terraform-provider-test routeros-hook-test local-dev-image ca-certificates seed-controller-test \
+	qemu-dashboard-test controller-standby-test dashboard-image controller-self-update-test controller-libvirt-test controller-secureboot-test controller-sso-test terraform-provider-build terraform-provider-dist terraform-provider-dist-test terraform-provider-test routeros-hook-test local-dev-image ca-certificates seed-controller-test \
 	nocloud-seed-test kvm-image vmware-image iso-image qemu-iso-boot-test \
 	qemu-iso-install-test iso-image-with-bundle qemu-pxe-fetch-test \
 	rpi4-kernel-build rpi4-init rpi4-initramfs qemu-raspi4-boot-test \
@@ -1158,6 +1158,23 @@ controller-libvirt-test: kvm-image
 	mkdir -p $(BIN_DIR)
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/dashboardd-static ./dashboard/backend
 	./hack/controller-libvirt-test.sh $(BUILD_DIR)/janus-kvm.qcow2 $(BIN_DIR)/dashboardd-static
+
+# Secure Boot on the Controller's libvirt machines (docs/guide/secure-boot.md,
+# "From the Controller"), in the same libvirt host: a throwaway key
+# (image/secureboot/gen-test-key.sh, never committed) signs a second
+# janus-kvm.qcow2 from the same rootfs, the Controller trusts its
+# certificate (-secure-boot-certs). Created with Secure Boot, turned off
+# and on, and an unsigned image's turned off again by itself - see
+# hack/controller-secureboot-test.sh. Needs /dev/kvm and /dev/net/tun.
+controller-secureboot-test: kvm-image
+	mkdir -p $(BIN_DIR) $(BUILD_DIR)/sbtest
+	[ -f $(BUILD_DIR)/sbtest/key.pem ] || ./image/secureboot/gen-test-key.sh $(BUILD_DIR)/sbtest
+	UKI_SIGNING_KEY=$(BUILD_DIR)/sbtest/key.pem UKI_SIGNING_CERT=$(BUILD_DIR)/sbtest/cert.pem \
+		./image/kvm/assemble.sh $(BUILD_DIR)/sbtest/janus-kvm-signed.qcow2 $(BUILD_DIR)/bzImage \
+		$(BUILD_DIR)/rootfs $(BUILD_DIR)/rootfs/state.img A
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/dashboardd-static ./dashboard/backend
+	./hack/controller-secureboot-test.sh $(BUILD_DIR)/sbtest/janus-kvm-signed.qcow2 $(BUILD_DIR)/janus-kvm.qcow2 \
+		$(BUILD_DIR)/sbtest/cert.pem $(BIN_DIR)/dashboardd-static
 
 # Single sign-on through a real Keycloak (hack/keycloak, pinned): the
 # Controller and Keycloak by their own names on a private network,

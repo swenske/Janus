@@ -236,6 +236,7 @@ stays the same:
 | `vcpus`, `memory_mib`; an interface added, removed or moved to another `network` | The node shuts down cleanly (HAProxy stops), the virtual machine is reconfigured and started again. A removed interface leaves the node's configuration before it's unplugged; an added one is configured once plugged in. |
 | `version`, `extensions`, `haproxy`, `kernel` | The node's own A/B update. The bundle is the release's, or the image factory's build of the new schematic: the node downloads it, or the Controller pushes it to a node that can't. The node checks its signature, and confirms itself healthy. A release that doesn't know a setting the node uses - a dummy interface on a release from before them - is refused by the apply, nothing touched ([updates.md](guide/updates.md#a-setting-the-release-doesnt-know)). Another HAProxy branch may refuse the node's configuration: check it against that branch first ([haproxy-config.md](haproxy-config.md#haproxy-branches)) - the update then reverts by itself. It reboots the way `update_reboot_mode` says. Adding or removing `qemu-guest-agent` on Proxmox VE also stops and starts the virtual machine first, for its guest agent option ([hypervisors.md](hypervisors.md#changing-a-node)). |
 | `update_reboot_mode` | Nothing on the node: how its next updates reboot. Changed together with `version`, that update already reboots the new way. |
+| `secure_boot` | The node shuts down cleanly, its firmware gets the Controller's keys - or forgets them - and it starts again; turned on, it must come back saying so, or Secure Boot is turned off again and the apply fails. Refused before anything stops when its A/B slots don't both hold signed images, or for a cluster member that isn't drained. |
 | `autoscaling`'s `mode`, `sysctl` and thresholds | Nothing on the node: auto-scaling's policy on the Controller. |
 | `autoscaling` set, removed, or its `max_vcpus` / `max_memory_mib` changed | A clean restart, like a size change: the virtual machine starts with room to grow to them, or without it. |
 
@@ -265,6 +266,13 @@ minute. A node that can't kexec (Secure Boot on and an image not signed
 by Janus) reboots through the firmware, and the machine's history on the
 Controller says which way each update went. What to know before
 choosing kexec: [updating nodes](guide/updates.md#with-janusctl).
+
+**`secure_boot`** (default `false`) starts the node's firmware with
+UEFI Secure Boot on, trusting only Janus's release key and the
+certificates the Controller adds: releases since v2026.10.31 only
+([Secure Boot](guide/secure-boot.md#from-the-controller)). The state
+is the setting; whether the node really runs with it is
+`secure_boot` in the Controller's API.
 
 **`labels`** (`labels = { team = "web" }`) are the node's own labels on
 the Controller: the grants and scoped tokens of its accounts pick nodes by

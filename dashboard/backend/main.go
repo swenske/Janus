@@ -127,6 +127,7 @@ func main() {
 	telemetryURL := flag.String("telemetry-url", envOr("JANUS_CONTROLLER_TELEMETRY_URL", telemetry.DefaultURL), "where the usage report goes, when an admin turned it on; also settable via JANUS_CONTROLLER_TELEMETRY_URL")
 	aiMode := flag.String("ai", envOr("JANUS_CONTROLLER_AI", ""), "\"off\": the AI assistant (docs/guide/ai-assistant.md) stays off, its MCP tools too, and the page can't turn them on; empty: an admin decides on the AI assistant page (off until then); also settable via JANUS_CONTROLLER_AI")
 	aiTestConnector := os.Getenv("JANUS_CONTROLLER_AI_TEST_CONNECTOR") == "1" // a scripted connector: the UI preview and tests only
+	secureBootCerts := flag.String("secure-boot-certs", envOr("JANUS_CONTROLLER_SECURE_BOOT_CERTS", ""), "a PEM file of certificates the machines the Controller makes on its hypervisors trust with Secure Boot on, besides Janus's release certificate (docs/guide/secure-boot.md): those signing your own builds; also settable via JANUS_CONTROLLER_SECURE_BOOT_CERTS")
 	releasesURL := flag.String("releases-url", envOr("JANUS_CONTROLLER_RELEASES_URL", nodeproxy.ReleasesURL), "GitHub API URL listing Janus releases, newest first - where the Controller learns about new releases for itself and its nodes (a mirror, or a test's fake); also settable via JANUS_CONTROLLER_RELEASES_URL")
 	flag.Parse()
 	nodeproxy.ImageFactoryURL = *imageFactory
@@ -290,6 +291,9 @@ func main() {
 		ha:                    haStore,
 		haKey:                 masterKey,
 		haPairLimiter:         ratelimit.New(5, time.Minute),
+	}
+	if app.secureBoot, err = newSecureBootConfig(*secureBootCerts); err != nil {
+		log.Fatalf("-secure-boot-certs: %v", err)
 	}
 	app.runner = newMachineRunner(app)
 	app.clusters = newClusterEngine(app, clusterStore)
@@ -548,6 +552,10 @@ type app struct {
 	// telemetryURL; nil in tests that don't use it.
 	telemetry    *telemetry.Store
 	telemetryURL string
+	// secureBoot is the variable store its machines get with Secure
+	// Boot on (machines_secureboot.go); nil: the release certificate's
+	// alone.
+	secureBoot *secureBootConfig
 }
 
 // addNodeRequest is the JSON form of "add a node": three raw PEM blocks
