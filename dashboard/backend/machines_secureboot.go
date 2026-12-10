@@ -205,7 +205,7 @@ func (r *machineRunner) secureBootStep(ctx context.Context, id string, drv hyper
 	}
 	if err := drv.SetSecureBoot(ctx, ref, vars); err != nil {
 		_ = drv.Power(ctx, ref, hypervisor.PowerStart)
-		return fmt.Errorf("Secure Boot %s: %w", want, err)
+		return fmt.Errorf("turning Secure Boot %s: %w", want, err)
 	}
 	if err := drv.Power(ctx, ref, hypervisor.PowerStart); err != nil {
 		return fmt.Errorf("start: %w", err)
@@ -224,13 +224,13 @@ func (r *machineRunner) secureBootStep(ctx context.Context, id string, drv hyper
 		return err
 	}
 	if !on || errors.Is(err, context.Canceled) {
-		return fmt.Errorf("Secure Boot %s: %w", want, err)
+		return fmt.Errorf("turning Secure Boot %s: %w", want, err)
 	}
 	r.logEvent(id, "%v - its console says why; turning Secure Boot off again", err)
 	if rerr := r.secureBootOff(ctx, drv, node, ref); rerr != nil {
-		return fmt.Errorf("Secure Boot on: %v - and turning it off again failed: %w", err, rerr)
+		return fmt.Errorf("turning Secure Boot on: %v - and turning it off again failed: %w", err, rerr)
 	}
-	return fmt.Errorf("Secure Boot on: %v - turned off again, the node is back", err)
+	return fmt.Errorf("turning Secure Boot on: %v - turned off again, the node is back", err)
 }
 
 // secureBootOff puts a machine's blank variable store back and waits
