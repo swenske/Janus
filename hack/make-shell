@@ -1,0 +1,9 @@
+#!/bin/sh
+# make-shell - the shell the Makefile runs its recipes with: /bin/sh with
+# umask 022. A release's bytes must not depend on who builds it: under a
+# umask of 0002 (Debian's for a user with a group of their own), every
+# directory the build made and every file it unpacked landed
+# group-writable in the squashfs, the HAProxy layers and the extension
+# packs - other bytes than the runners' for the same tag.
+umask 022
+exec /bin/sh "$@"
