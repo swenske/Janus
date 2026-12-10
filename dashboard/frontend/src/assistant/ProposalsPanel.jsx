@@ -33,7 +33,7 @@ export default function ProposalsPanel({ open, items, onClose, onDecided }) {
         </div>
         <p className="muted small">An MCP client (janusctl mcp, Claude Code…) only proposes: each change is applied once you approve it, with your rights.</p>
       </header>
-      <div className="ai-body">{items?.length ? <Waiting items={items} onDecided={onDecided} /> : <p className="muted small">Nothing waits for you.</p>}</div>
+      <div className="ai-body" tabIndex={0} role="region" aria-label="Proposals">{items?.length ? <Waiting items={items} onDecided={onDecided} /> : <p className="muted small">Nothing waits for you.</p>}</div>
     </aside>
   )
 }

@@ -318,7 +318,7 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
         </div>
       )}
 
-      <div className="ai-body" ref={body} onScroll={onScroll}>
+      <div className="ai-body" ref={body} onScroll={onScroll} tabIndex={0} role="region" aria-label="Conversation">
         <Waiting items={waiting} onDecided={onDecided} />
         {showMine ? (
           <Mine onSaved={onStatus} />
