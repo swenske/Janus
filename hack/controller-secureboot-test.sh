@@ -92,7 +92,26 @@ node_says() {
   done
   fail "the node of machine $1 says Secure Boot is '$sb', not $2: $(api "$API/api/machines/$1")"
 }
-console_of() { timeout "$2" curl -skN -b "$JAR" "$API/api/machines/$1/console" 2>/dev/null || true; }
+# console_follow ID OUT: the machine's console appended to OUT,
+# reconnected whenever it closes - stopping the machine closes it -
+# until console_stop. CONSOLE_PID is the follower.
+console_follow() {
+  rm -f "$WORKDIR/console-stop"
+  (
+    while [ ! -e "$WORKDIR/console-stop" ]; do
+      curl -skN --max-time 900 -b "$JAR" "$API/api/machines/$1/console" >>"$2" 2>/dev/null &
+      echo $! >"$WORKDIR/console.pid"
+      wait $! || true
+      sleep 1
+    done
+  ) &
+  CONSOLE_PID=$!
+}
+console_stop() {
+  touch "$WORKDIR/console-stop"
+  kill "$(cat "$WORKDIR/console.pid" 2>/dev/null)" 2>/dev/null || true
+  wait "$CONSOLE_PID" 2>/dev/null || true
+}
 
 # =========================================================================
 # 1. Created with Secure Boot.
@@ -102,8 +121,7 @@ for _ in $(seq 1 120); do
   [ -n "$(api "$API/api/machines/$M1" | json "d.get('vm_uuid','')")" ] && break
   sleep 0.5
 done
-console_of "$M1" 120 >"$WORKDIR/console1.sse" &
-CONSOLE_PID=$!
+console_follow "$M1" "$WORKDIR/console1.sse"
 [ "$(settle "$M1")" = ready ] || fail "sb1 didn't get ready: $(api "$API/api/machines/$M1")"
 [ "$(api "$API/api/machines/$M1" | json "d['spec'].get('secure_boot')")" = True ] || fail "sb1's spec: $(api "$API/api/machines/$M1")"
 node_says "$M1" on
@@ -117,7 +135,11 @@ in_host virsh vol-list janus | grep -q "janus-sb1-.*-nvram.fd" || fail "sb1's st
 # against both (the machine's firmware wrote boot entries beside them).
 docker cp "$NAME:$nvram" "$WORKDIR/nvram.fd"
 (cd "$(dirname "$0")/.." && go run ./hack/ovmfvars -check "$WORKDIR/nvram.fd" internal/releasetrust/certs/*.pem "$CERT") || fail "sb1's store doesn't hold the Controller's variables"
-wait "$CONSOLE_PID" 2>/dev/null || true
+for _ in $(seq 1 30); do
+  grep -q "Secure boot enabled" "$WORKDIR/console1.sse" && break
+  sleep 1
+done
+console_stop
 grep -q "Secure boot enabled" "$WORKDIR/console1.sse" || fail "sb1's kernel didn't say Secure Boot is enabled: $(tail -c 2000 "$WORKDIR/console1.sse")"
 echo "Part 1 OK: sb1 created with Secure Boot - OVMF's Secure Boot build unlocked, SMM, its own store in the pool holding the Controller's variables; its kernel and its node say Secure Boot is on"
 
@@ -147,8 +169,7 @@ echo "Part 2 OK: Secure Boot off - stateless plain firmware, the store gone - an
 M2="$(create plain janus-kvm-unsigned.qcow2 "$USUM" false)"
 [ "$(settle "$M2")" = ready ] || fail "plain didn't get ready: $(api "$API/api/machines/$M2")"
 node_says "$M2" off
-console_of "$M2" 200 >"$WORKDIR/console2.sse" &
-CONSOLE_PID=$!
+console_follow "$M2" "$WORKDIR/console2.sse"
 started=$(date +%s)
 code="$(patch_sb "$M2" true)"
 [ "$code" = 202 ] || fail "turning Secure Boot on for the unsigned image: $code $(cat "$WORKDIR/patch.out") - a build that isn't a release passes with -secure-boot-certs"
@@ -159,7 +180,7 @@ grep -q "turned off again, the node is back" <<<"$(json "d.get('error','')" <"$W
 node_says "$M2" off
 took=$(($(date +%s) - started))
 [ "$took" -ge 300 ] || fail "turned off again after ${took} s, before the node had its 5 minutes"
-wait "$CONSOLE_PID" 2>/dev/null || true
+console_stop
 grep -q "Access Denied" "$WORKDIR/console2.sse" || fail "plain's firmware didn't refuse its image on its console: $(tail -c 3000 "$WORKDIR/console2.sse")"
 echo "Part 3 OK: the unsigned image refused by the firmware (Access Denied), Secure Boot turned off again after ${took} s, the node back, the change failed saying so"
 

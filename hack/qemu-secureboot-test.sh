@@ -89,6 +89,7 @@ VERITY="$ROOTFS_DIR/rootfs.verity"
 # how Proxmox VE runs it, and the Controller's libvirt machines (kexec
 # fails on the locked flash under Debian 13's OVMF).
 boot() {
+  # shellcheck disable=SC2054 # one QEMU argument, its commas its own
   local esp="$1" log="$2" lock=(-global driver=cfi.pflash01,property=secure,value=on)
   [ "${3:-}" = unlocked ] && lock=()
   cp "$WORKDIR/vars.fd" "$WORKDIR/vars-boot.fd"
