@@ -1860,6 +1860,38 @@ A Janus node ignores an ACPI shutdown: one without the qemu-guest-agent
 extension waits for `SHUTDOWN_TIMEOUT`, then is killed - measured and
 noted, not counted against the release.
 
+### AI assistant on the lab
+
+Since v2026.12.10-4 (#823 to #848): the Controller's AI assistant, off
+until an admin turns it on, is tried on the lab's real fleet with three
+models - a fake one that shows what leaves, Claude through MCP, and a
+local model when one answers on the LAN - and every proposal is decided
+by the tester, from the page's own API, as the account that asked.
+
+| Step | How | Measured |
+|---|---|---|
+| Off after the update | `GET /api/ai/settings` and `/api/ai/status`, `POST /api/mcp` with a session and with an ordinary admin token, the page light and dark | off, no connector; 403 twice; no Assistant button; the admin's tabs on one row at 1280 px; the Controller's memory |
+| A fake model | a small OpenAI-compatible server on the build box that answers by rule (a greeting, a long answer, a tool call named by a keyword) and logs each request; set up **from the *AI* tab** in headless Chromium | *Test*, the confirmation of what leaves, the button without a reload, the first-use notice |
+| The panel | both palettes, light and dark, wide and narrow: ↑ ↑ ↓ Escape, a scroll up during a long answer then *Follow the answer*, a second tab, axe | each behaviour, no console error |
+| What leaves | a temporary haproxy.cfg with a `userlist` password, a `stats auth` and a credential header, read by the assistant; then aliases on | the throwaway passwords nowhere in the fake model's log, the stored conversation or the answer; with aliases, no address and no node name sent, the real ones shown on the page |
+| Users' own connectors | an operator's *Test* and save to the listed private address, to another port of that host (a second fake model listening), to the metadata address, to loopback, to a node | the listed one answers; the others refused, nothing saved, the second fake model never reached; the connector invisible to other accounts, the admin included |
+| Claude through MCP | an admin, an operator and a reader account, a token *For MCP clients* each; `claude -p` with `janusctl mcp` as its only MCP server and only its tools allowed; **eight questions at most**, follow-ups in the same session; the stream kept (tools, inputs, answer, cost) | health of the fleet; the slowest backend during a load run, against `haproxy stats`; who holds the VIP and announces the anycast address; a drain under load then back to ready; a 20 s TLS capture while the build box sends HTTPS with server names, its pcap downloaded and read by hand; a connectivity test to a backend with a site's name and ALPN; a kernel parameter on trial confirmed, a second one undone, the original put back; "update every node" (no proposal) |
+| A configuration changed behind a proposal | a haproxy.cfg proposal left waiting, the node's configuration changed with janusctl, then approved; a clean one approved; back through the history | "changed since the proposal: not applied"; applied; the starting configuration byte for byte |
+| Rights | the MCP tools called directly (JSON-RPC through `janusctl mcp`, no model) with each token | a reader has no `propose_*`; an operator's drain and test pass, its capture and kernel parameter are refused; another account can't decide a proposal; the pcap is its author's only |
+| Audit | `GET /api/audit` | each read of a node "via mcp" with the account, the token's ID, the node and the tool; refusals, decisions and capture downloads |
+| A local model | a shared connector to it (*Reasoning effort* as the guide says for the model), its address listed; the demo's questions through the Controller's conversations, a waiting server-state, test or capture proposal approved as they come | tools, errors, answer, tokens and time per question |
+| The Controller's resources | `docker stats` of its container every 10 s | memory and CPU before, during the conversations, five minutes after; the image's size against the release's |
+
+Afterwards the assistant is put back as the update left it - off, no
+connector, MCP and users' connectors off, no private address -, the
+tokens revoked, the temporary accounts deleted, the fake model stopped,
+the MCP client's configuration files and the temporary janusctl context
+deleted, and the nodes' haproxy.cfg and kernel parameters back to their
+starting values. The pages walk (`rocheck`) gains the *AI* tab and the
+panel open over a Controller page and a node page - the panel's open
+state follows the tab from page to page: open it only when the button
+says it is closed.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
@@ -2276,3 +2308,18 @@ ran:
   probed; `tbench NAME`: the TLS series; `brestore`: a downloaded
   backup restored on a throwaway Controller with no way out; `health96`,
   `xsnap` (v2026.12.08).
+- `tools/stub.py LISTEN PORT LOG`: the fake model; `brun SCRIPT.mjs`:
+  a script in the browser image; `ai-setup.mjs`, `ai-panel.mjs`,
+  `aioff.mjs`: the *AI* tab, the panel's behaviours, the page with the
+  assistant off; `aiq TEXT`: a question through the Controller's
+  conversations; `aiset`: the assistant's settings read, changed and
+  written back whole (a write replaces every connector); `mcptok`,
+  `mcpcall ACCOUNT TOOL ARGS`: an MCP token, one tool called through
+  `janusctl mcp` without a model; `mcpq NAME ACCOUNT QUESTION
+  [SESSION]`: a question to `claude -p` with the Controller's tools
+  only; `props`, `autodecide ACCOUNT REGEX SECS`: an account's
+  proposals listed and decided - the expected one only, decided in
+  advance for the next question -; `pcapsni.py`: a pcap's server names,
+  ALPN and handshake times read by hand; `tlstraffic`, `srvwatch`: the
+  HTTPS clients and a backend's servers watched during a question;
+  `tools/measure99.py`: the local model's questions (v2026.12.10-4).
