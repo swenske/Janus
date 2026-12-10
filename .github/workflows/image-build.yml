@@ -879,7 +879,7 @@ jobs:
   # tests. Its own job since 2026-10-20: these eight steps took 11 of
   # test-api's 20 minutes, the run's longest job by seven.
   test-logs:
-    name: "Tests: Logs, console, kernel parameters, hot-plug"
+    name: "Tests: Logs, console, kernel parameters, hot-plug, power button"
     runs-on: [self-hosted, docker, janus]
     # A hung QEMU test held an instance 6 h (the default) before.
     timeout-minutes: 120
