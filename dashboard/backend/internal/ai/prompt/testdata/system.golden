@@ -130,6 +130,7 @@ Search them with docs_search; read a section with docs_read.
 - First contact - https://janus.sw-servers.net/docs/private-cloud/first-contact.md
 - Driving nodes - https://janus.sw-servers.net/docs/private-cloud/driving-nodes.md
 - Node API reference - https://janus.sw-servers.net/docs/private-cloud/api-reference.md
+- Building and signing Janus yourself - https://janus.sw-servers.net/docs/private-cloud/own-builds.md
 - libvirt/KVM, end to end - https://janus.sw-servers.net/docs/private-cloud/platforms/kvm-libvirt.md
 - Proxmox VE, end to end - https://janus.sw-servers.net/docs/private-cloud/platforms/proxmox.md
 - Bare metal, end to end - https://janus.sw-servers.net/docs/private-cloud/platforms/bare-metal.md

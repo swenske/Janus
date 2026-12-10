@@ -144,6 +144,10 @@ Contribute to Janus, or integrate it into your private cloud.
 - [Driving nodes](private-cloud/driving-nodes.md)
 - [Node API reference](private-cloud/api-reference.md)
 
+#### Your own builds
+
+- [Building and signing Janus](private-cloud/own-builds.md)
+
 #### Platforms
 
 - [libvirt/KVM](private-cloud/platforms/kvm-libvirt.md)
