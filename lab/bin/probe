@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# probe URL SECONDS LOG [INTERVAL] - runs on a client (lab/bin/measure
+# copies it there): starts a request every INTERVAL (default 0.05 s)
+# without waiting for the previous ones, 1 s timeout each, and appends
+# "start-epoch code served-by backend" per request to LOG ("-" when
+# there's no answer). Timestamps are request starts, so an outage is
+# measured to INTERVAL, not to the timeout. served-by is the X-Served-By
+# header the lab's haproxy.cfg sets (lab/setup/haproxy.cfg), backend the
+# first word of the body (the backend's name).
+url=$1 end=$(($(date +%s) + $2)) log=$3 iv=${4:-0.05}
+: >"$log"
+while [ "$(date +%s)" -lt "$end" ]; do
+  (
+    t=$(date +%s.%N | cut -c1-14)
+    out=$(curl -s -m 1 -w '\n@@ %{http_code} %header{x-served-by}' "$url")
+    meta=${out##*@@ } body=${out%%$'\n'*}
+    code=${meta%% *} by=${meta#* } backend=${body%% *}
+    [ "$code" = 200 ] || backend=
+    echo "$t $code ${by:--} ${backend:--}" >>"$log"
+  ) &
+  sleep "$iv"
+done
+wait

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# reload-loop NODE CFG N INTERVAL - N HAProxy reloads of NODE, one every
+# INTERVAL seconds (a cadence, not a sleep after each): CFG plus a comment
+# that changes each time, applied with janusctl haproxy apply-config
+# (MODE=reload: janusctl haproxy reload, the same configuration). One line
+# each: start time, reload number, the call's duration, its last line.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -eq 4 ] || usage
+node=$1 cfg=$2 n=$3 iv=$4 t=$(mktemp)
+trap 'rm -f "$t"' EXIT
+t0=$(date +%s.%N)
+for i in $(seq "$n"); do
+  {
+    cat "$cfg"
+    echo "# reload $i $(date +%s%N)"
+  } >"$t"
+  a=$(date +%s.%N) s=$(ts)
+  if [ "${MODE:-apply}" = reload ]; then
+    r=$(jx "$node" haproxy reload 2>&1 | tail -1)
+  else
+    r=$(jx "$node" haproxy apply-config "$t" 2>&1 | tail -1)
+  fi
+  echo "$s reload $i on $node $(elapsed "$a")s $r"
+  w=$(awk -v t0="$t0" -v i="$i" -v iv="$iv" -v now="$(date +%s.%N)" 'BEGIN { w = t0 + i * iv - now; print (w > 0 ? w : 0) }')
+  sleep "$w"
+done

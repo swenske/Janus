@@ -52,6 +52,8 @@ container](../../local-dev/README.md).
   the arm64 images on real boards (suspended, waiting for testers).
 - [CI runners](../ci-runners.md) - the self-hosted runners that build
   and boot-test the images.
+- [A test lab](lab.md) - the lab every pre-release goes through, and
+  the scripts that measure it, to build on your own network.
 - [Following upstreams](../upstreams.md) - how every upstream is
   pinned, checked and watched for vulnerabilities.
 

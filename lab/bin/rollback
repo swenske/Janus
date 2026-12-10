@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# rollback NAME NODE BEFORE [N] - N (default 2) rollbacks of NODE to its
+# other slot (janusctl lifecycle rollback, ROLLBACK_ARGS added: e.g.
+# -allow-settings-loss), each timed from the call to janusd answering
+# again (gone first; lib.sh's away); after each, its version and slot,
+# and its network configuration, network status and haproxy.cfg compared
+# with the snapshot BEFORE (lab/bin/snapshot): a rollback and its return
+# must leave the node configured as it was; fails otherwise. Writes
+# NAME.txt.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 3 ] || usage
+name=$1 node=$2 before=$3 count=${4:-2}
+norm() { grep -v '^time:'; }
+bad=0
+{
+  for i in $(seq "$count"); do
+    echo "# rollback $i ($(date -u +%T) UTC) from: $(jx "$node" version 2>/dev/null | grep -E '^(Node|Active slot):' | tr '\n' ' ')"
+    t0=$(date +%s.%N)
+    read -ra extra <<<"${ROLLBACK_ARGS:-}"
+    read -r tc gone back < <(away "$node" "$t0" timeout 60 "$JANUSCTL" -context "$LAB_CONTEXT" -n "$node" lifecycle rollback "${extra[@]}")
+    echo "  API back $back s after the call (the call returned after $tc s, the API gone after $gone s)"
+    jx "$node" version 2>/dev/null | grep -E '^(Node|Active slot|Other slot):' | sed 's/^/  /'
+    if jx "$node" network get 2>/dev/null | cmp -s - "$before/$node-net.json"; then echo "  network configuration == $before"; else echo "  network configuration DIFFERS from $before"; bad=1; fi
+    if diff <(jx "$node" network status 2>/dev/null | norm) <(norm <"$before/$node-status.txt") >"$name-$i-status.diff"; then
+      echo "  network status == $before (but its time)"
+    else
+      echo "  network status DIFFERS:"
+      bad=1
+      sed 's/^/    /' "$name-$i-status.diff"
+    fi
+    if jx "$node" haproxy get-config 2>/dev/null | cmp -s - "$before/$node.cfg"; then echo "  haproxy.cfg == $before"; else echo "  haproxy.cfg DIFFERS"; bad=1; fi
+  done
+  exit $bad
+} 2>&1 | tee "$name.txt"
+exit "${PIPESTATUS[0]}"

@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+# probe-summary LOG - requests sorted by start time; each outage runs
+# from the start of its first failed request to the start of the next
+# request that succeeded (resolution: the probe's interval). Then who
+# served: each change of node in time, or with many (anycast over ECMP)
+# how many requests each node served.
+import sys
+rows = sorted((l.split() for l in open(sys.argv[1]) if l.strip()), key=lambda r: float(r[0]))
+ok = lambda r: len(r) >= 3 and r[1] == "200"
+print(f"{len(rows)} requests, {sum(not ok(r) for r in rows)} failed")
+out, n = None, 0
+for r in rows:
+    t = float(r[0])
+    if not ok(r):
+        if out is None: out, n = t, 0
+        n += 1
+    elif out is not None:
+        print(f"  outage {out:.2f} -> {t:.2f}: {t - out:.2f}s ({n} failed)"); out = None
+if out is not None: print(f"  outage from {out:.2f}, still ongoing at the end ({n} failed)")
+seq, last = [], None
+for r in rows:
+    if ok(r) and r[2] != last: seq.append((float(r[0]), r[2])); last = r[2]
+if len(seq) <= 12:
+    print("  served by: " + " -> ".join(f"{n}@{t:.1f}" for t, n in seq))
+else:
+    # Several nodes at once (anycast over ECMP): how many each served.
+    counts = {}
+    for r in rows:
+        if ok(r): counts[r[2]] = counts.get(r[2], 0) + 1
+    print(f"  served by, {len(seq) - 1} changes: " + ", ".join(f"{n} {c}" for n, c in sorted(counts.items())))

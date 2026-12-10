@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# controller-update NAME VERSION [prerelease] - the lab Controller updates
+# itself through its updater (POST /api/controller/update), while
+# LAB_PROBER asks its /api/version every 0.1 s, from 3 s before the call to
+# 60 s after: how long the Controller was away. Writes NAME-call.txt and
+# NAME-probe.log ("epoch code seconds").
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 2 ] || usage
+name=$1 version=$2 pre=false
+[ "${3:-}" = prerelease ] && pre=true
+P=$LAB_PROBER
+# shellcheck disable=SC2016 # run by the client's shell, expanded there
+rx "$P" 'end=$(( $(date +%s) + 63 )); while [ "$(date +%s)" -lt "$end" ]; do ( t=$(date +%s.%N | cut -c1-14); r=$(curl -sk -m 1 -o /dev/null -w "%{http_code} %{time_total}" '"$LAB_CONTROLLER"'/api/version); echo "$t $r" ) & sleep 0.1; done; wait' >"$name-probe.log" 2>/dev/null &
+probe=$!
+sleep 3
+{
+  echo "call $(date +%s.%N | cut -c1-14)"
+  api POST /api/controller/update "{\"version\":\"$version\",\"prerelease\":$pre}"
+} >"$name-call.txt"
+cat "$name-call.txt"
+wait $probe
+sort -n "$name-probe.log" -o "$name-probe.log"
+absences "$name-probe.log"

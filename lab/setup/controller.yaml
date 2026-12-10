@@ -1,0 +1,17 @@
+#cloud-config
+# The lab Controller's machine (lab/bin/new-debian): Docker with Compose;
+# then the Controller from examples/compose/compose.yaml in
+# /opt/janus-controller (dashboard/README.md).
+users:
+  - name: debian
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    ssh_authorized_keys: ["ssh-ed25519 AAAA... you@example.net"]
+write_files:
+  # Host networking only: no docker0, whose 172.17.0.0/16 would land in the
+  # Controller's certificate too.
+  - path: /etc/docker/daemon.json
+    content: |
+      {"bridge": "none", "log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}
+package_update: true
+packages: [docker.io, docker-compose]

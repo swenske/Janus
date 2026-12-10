@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# snapshot DIR [NODE...] - what each node runs and how it is set up, as its
+# API tells it, into DIR/NODE-*: version and slots, network configuration
+# and status, VRRP and BGP configurations, haproxy.cfg, the kernel's
+# command line, routes and links as the node sees them. Take one before a
+# change and one after, then lab/bin/compare. NODE: LAB_NODES by default.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 1 ] || usage
+d=$1
+shift
+mkdir -p "$d"
+nodes=("$@")
+[ ${#nodes[@]} -gt 0 ] || read -ra nodes <<<"$LAB_NODES"
+for n in "${nodes[@]}"; do
+  jx "$n" version >"$d/$n-version.txt" 2>&1
+  jx "$n" network get >"$d/$n-net.json" 2>&1
+  jx "$n" network status >"$d/$n-status.txt" 2>&1
+  jx "$n" network vrrp get >"$d/$n-keepalived.conf" 2>&1
+  jx "$n" network bgp get >"$d/$n-bird.conf" 2>&1
+  jx "$n" haproxy get-config >"$d/$n.cfg" 2>&1
+  jx "$n" system cat /proc/cmdline >"$d/$n-cmdline.txt" 2>&1
+  jx "$n" system cat /proc/net/route >"$d/$n-route.txt" 2>&1
+  jx "$n" system ls /sys/class/net >"$d/$n-links.txt" 2>&1
+  echo "$n: $(grep -E '^(Node|Active slot):' "$d/$n-version.txt" | tr '\n' ' ')"
+done

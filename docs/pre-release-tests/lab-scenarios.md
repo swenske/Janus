@@ -1895,8 +1895,10 @@ says it is closed.
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
-carry its addressing. One directory per campaign, with a README of what
-ran:
+carry its addressing. The ones most campaigns use are in this repository
+too, reading every address from an inventory file: `lab/`, see [A test
+lab](../contributing/lab.md). One directory per campaign, with a README
+of what ran:
 
 - `under-load`, `runder-load`: a command under probes, with `wrk` on the
   VIP - the load client or the runners;

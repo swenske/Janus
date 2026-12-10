@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# new-debian HYPERVISOR NAME VCPUS MEM_MB DISK_GB USER_DATA NETWORK[=ADDRESS/PREFIX[@GATEWAY]]...
+# A Debian 13 virtual machine on a libvirt host, from the genericcloud image
+# (DEBIAN_IMAGE on that host), set up by cloud-init: USER_DATA is a
+# #cloud-config (lab/setup/backend.yaml for a backend, controller.yaml for
+# the lab Controller - put your SSH key in it). A NETWORK without an
+# address takes DHCP; DNS = the gateway.
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 7 ] || usage
+h=$1 name=$2 vcpus=$3 mem=$4 disk=$5 user_data=$6
+shift 6
+images=${LIBVIRT_IMAGES:-/var/lib/libvirt/images}
+base=${DEBIAN_IMAGE:-$images/base/debian-13-genericcloud-amd64.qcow2}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp "$user_data" "$work/user-data"
+printf 'instance-id: %s-%s\nlocal-hostname: %s\n' "$name" "$(date +%s)" "$name" >"$work/meta-data"
+nets=()
+{
+  echo "version: 2"
+  echo "ethernets:"
+  i=0
+  for spec in "$@"; do
+    net=${spec%%=*} addr=
+    [ "$net" != "$spec" ] && addr=${spec#*=}
+    mac=$(printf '%s/%s' "$name" "$i" | sha256sum | sed -E 's/^(..)(..)(..).*/52:54:00:\1:\2:\3/')
+    nets+=(--network "network=$net,mac=$mac,model=virtio")
+    echo "  nic$i:"
+    echo "    match: {macaddress: \"$mac\"}"
+    if [ -z "$addr" ]; then
+      echo "    dhcp4: true"
+    else
+      echo "    addresses: [${addr%@*}]"
+      if [ "$addr" != "${addr%@*}" ]; then
+        echo "    routes: [{to: default, via: ${addr#*@}}]"
+        echo "    nameservers: {addresses: [${addr#*@}]}"
+      fi
+    fi
+    i=$((i + 1))
+  done
+} >"$work/network-config"
+# xorriso prints its banner on stderr even with -quiet: shown on a failure only.
+xorriso -as mkisofs -quiet -o "$work/seed.iso" -V cidata -J -r "$work/user-data" "$work/meta-data" "$work/network-config" 2>"$work/xorriso.log" ||
+  { cat "$work/xorriso.log" >&2; exit 1; }
+hv "$h" "cat > /tmp/$name-seed.iso" <"$work/seed.iso"
+# The Debian 13 cloud image reboot-loops after GRUB without a VGA device.
+hv "$h" bash -s -- "$name" "$vcpus" "$mem" "$disk" "$base" "$images" "${nets[@]}" <<'EOF'
+set -euo pipefail
+name=$1 vcpus=$2 mem=$3 disk=$4 base=$5 images=$6
+shift 6
+if sudo -n virsh dominfo "$name" >/dev/null 2>&1; then echo "$name already exists" >&2; exit 1; fi
+sudo -n install -m 0644 "/tmp/$name-seed.iso" "$images/$name-seed.iso"
+rm -f "/tmp/$name-seed.iso"
+sudo -n qemu-img create -q -f qcow2 -F qcow2 -b "$base" "$images/$name.qcow2" "${disk}G"
+if ! out=$(sudo -n virt-install --name "$name" --vcpus "$vcpus" --memory "$mem" --osinfo debian13 --import \
+  --disk "$images/$name.qcow2" --disk "$images/$name-seed.iso,device=cdrom" "$@" \
+  --graphics none --video vga --serial pty,log.file="/var/log/libvirt/qemu/$name-serial.log",log.append=on \
+  --autostart --noautoconsole 2>&1 >/dev/null); then
+  echo "$out" >&2
+  exit 1
+fi
+# Its only warning: 1 GiB is below what it advises for the OS type.
+[ -z "$out" ] || grep -v "less than the recommended" <<<"$out" >&2 || true
+echo "$name created"
+EOF

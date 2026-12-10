@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# reloads NAME CFG [N] [INTERVAL] - N seamless reloads of LAB_MASTER's
+# HAProxy (default 40, every 3 s; lab/bin/reload-loop) under a load of new
+# connections (wrk -t4 -c32, Connection: close, from LAB_BENCH_CLIENT on the
+# VIP) and the probes of lab/bin/measure. Every wrk error counts: connect,
+# read, write, timeout, non-2xx. Then the node's haproxy.started events -
+# each says whether the listeners were handed over (-x) - and its HAProxy
+# processes: one left; then CFG applied again as it is. CFG: the node's
+# haproxy.cfg (snapshot's NODE.cfg).
+# Writes NAME-wrk.txt, NAME.log[.N], NAME-run.txt, NAME-events.txt,
+# NAME-summary.txt.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -ge 2 ] || usage
+name=$1 cfg=$(realpath "$2") n=${3:-40} iv=${4:-3} node=$LAB_MASTER C=$LAB_BENCH_CLIENT
+[ -r "$cfg" ] || die "$cfg: no such file"
+ridle "$C" || exit 1
+secs=$((n * iv + 15))
+lastev() { timeout 8 "$JANUSCTL" -context "$LAB_CONTEXT" -n "$node" system events 2>/dev/null | tail -1 | cut -f1; }
+ev0=$(lastev)
+rx "$C" "wrk ${WRK_ARGS:--t4 -c32} -d$((secs + 2))s --latency -H 'Connection: close' '$LAB_VIP_URL'" >"$name-wrk.txt" 2>&1 &
+load=$!
+{
+  ts
+  "$LAB_KIT/bin/measure" "$name.log" "$secs" "$(targets)" "'$LAB_KIT/bin/reload-loop' '$node' '$cfg' $n $iv"
+  ts
+} >"$name-run.txt" 2>&1
+wait $load
+timeout 8 "$JANUSCTL" -context "$LAB_CONTEXT" -n "$node" system events ${ev0:+-since "$ev0"} >"$name-events.txt" 2>/dev/null
+jx "$node" system ps >"$name-ps.txt" 2>&1
+{
+  echo "# $name: $n reloads of $node every ${iv}s ($(basename "$cfg")), new connections"
+  echo "reloads: $(grep -c ' reload [0-9]* on ' "$name-run.txt")"
+  grep -E 'requests, [0-9]+ failed|outage' "$name-run.txt"
+  echo "wrk: $(grep -E 'requests in' "$name-wrk.txt") | $(grep -E 'Requests/sec' "$name-wrk.txt") | $(grep -E 'Socket errors|Non-2xx' "$name-wrk.txt" | tr '\n' ' ')"
+  echo "haproxy.started: $(grep -c haproxy.started "$name-events.txt"), handed over: $(grep haproxy.started "$name-events.txt" | grep -c '"handover":true')"
+  echo "HAProxy processes now: $(grep -c 'sbin/haproxy' "$name-ps.txt")"
+} | tee "$name-summary.txt"
+# CFG as it was, without the last reload's comment.
+jx "$node" haproxy apply-config "$cfg" >/dev/null 2>&1 || echo "$node: CFG not applied back" >&2

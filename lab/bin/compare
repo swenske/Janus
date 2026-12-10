@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# compare A B NODE - NODE's two snapshots (lab/bin/snapshot A, then B):
+# its configurations (network, VRRP, BGP, haproxy.cfg) must be the same
+# bytes, its network status the same but the time line, its routes the
+# same. Prints one line per item and fails when one differs.
+set -uo pipefail
+# shellcheck source=SCRIPTDIR/../lib.sh
+source "$(dirname "$0")/../lib.sh"
+[ $# -eq 3 ] || usage
+A=$1 B=$2 n=$3 bad=0
+norm() { grep -v '^time:' "$1"; }
+for f in net.json keepalived.conf bird.conf; do
+  if cmp -s "$A/$n-$f" "$B/$n-$f"; then echo "  $f identical"; else
+    echo "  $f DIFFERS"
+    diff "$A/$n-$f" "$B/$n-$f" | head -20
+    bad=1
+  fi
+done
+if cmp -s "$A/$n.cfg" "$B/$n.cfg"; then echo "  haproxy.cfg identical"; else
+  echo "  haproxy.cfg DIFFERS"
+  bad=1
+fi
+if diff <(norm "$A/$n-status.txt") <(norm "$B/$n-status.txt") >/dev/null; then echo "  network status identical (but its time)"; else
+  echo "  network status DIFFERS"
+  diff <(norm "$A/$n-status.txt") <(norm "$B/$n-status.txt")
+  bad=1
+fi
+if diff <(awk '{print $1, $2, $3, $8}' "$A/$n-route.txt") <(awk '{print $1, $2, $3, $8}' "$B/$n-route.txt") >/dev/null; then
+  echo "  routes identical"
+else
+  echo "  routes DIFFER"
+  bad=1
+fi
+echo "  links: $(awk 'NR > 1 { print $NF }' "$B/$n-links.txt" | tr '\n' ' ')"
+grep -E '^(Node|Active slot|Kernel track)' "$B/$n-version.txt" | sed 's/^/  /'
+exit $bad
