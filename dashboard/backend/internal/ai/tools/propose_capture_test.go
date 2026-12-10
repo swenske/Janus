@@ -183,6 +183,12 @@ func TestProposeCaptureAsksWhatWasLeftOut(t *testing.T) {
 		`{"node":"edge-2","interface":"eth0","seconds":0,"filter":"","content":"packets","reason":"r"}`:                     "seconds is 1 to 60, not 0",
 		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"","content":"tls","reason":"r"}`:                         `content is "application" or "packets"`,
 		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"","content":"packets","max_packets":50000,"reason":"r"}`: "max_packets is 1 to 20000",
+		// Filters the node's compiler refuses: back before the card.
+		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"tcp port https","content":"packets","reason":"r"}`:               "service names aren't supported",
+		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"host api.example.com","content":"packets","reason":"r"}`:         "host names aren't resolved",
+		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"tcp[13] & 2 != 0","content":"packets","reason":"r"}`:             "the node takes only this part of tcpdump's syntax",
+		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"vlan 20 and tcp port 443","content":"packets","reason":"r"}`:     `unsupported filter keyword "vlan"`,
+		`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"(tcp port 80 or tcp port 443","content":"packets","reason":"r"}`: `missing ")"`,
 	} {
 		_, err := tool.Run(context.Background(), d, json.RawMessage(in))
 		if !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), want) {
@@ -195,6 +201,11 @@ func TestProposeCaptureAsksWhatWasLeftOut(t *testing.T) {
 	// Given, what the user asked is what the card says: no packet limit
 	// below the maximum unless asked.
 	_, err := tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","interface":"eth0","seconds":30,"filter":"tcp port 443","content":"application","reason":"SNI over 30 s"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The whole subset passes.
+	_, err = tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","interface":"eth0","seconds":5,"filter":"(tcp port 80 or tcp portrange 8000-8999) and not src net 10.0.0.0/8 or icmp6 or arp","content":"packets","reason":"r"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
