@@ -2,6 +2,7 @@ package pcapsum
 
 import (
 	"encoding/binary"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -203,6 +204,62 @@ func TestHTTP(t *testing.T) {
 		if strings.Contains(out, never) {
 			t.Errorf("a credential shows: %q", never)
 		}
+	}
+}
+
+// TestCounts: in ModeHTTP the server names, requests and questions are
+// counted over the whole capture - past the packets listed - and each
+// conversation names its server.
+func TestCounts(t *testing.T) {
+	c := newCapture()
+	for i := range MaxLines + 100 {
+		at := time.Duration(i) * time.Millisecond
+		port := uint16(40000 + i)
+		switch i % 5 {
+		case 0:
+			c.add(at, ipv4(6, "192.0.2.10", "198.51.100.6", tcp(port, 443, 1, 0, 0x18, 512, string(clientHello("api.example", "h2")))))
+		case 1:
+			c.add(at, ipv4(6, "192.0.2.10", "198.51.100.6", tcp(port, 443, 1, 0, 0x18, 512, string(clientHello("www.example")))))
+		case 2:
+			c.add(at, ipv4(6, "192.0.2.10", "198.51.100.6", tcp(port, 80, 1, 0, 0x18, 512, "GET /items?id="+fmt.Sprint(i)+" HTTP/1.1\r\nHost: shop.example\r\n\r\n")))
+		case 3:
+			c.add(at, ipv4(6, "198.51.100.6", "192.0.2.10", tcp(80, port, 1, 1, 0x18, 512, "HTTP/1.1 404 Not Found\r\n\r\n")))
+		default:
+			c.add(at, ipv4(17, "192.0.2.10", "192.0.2.53", udp(port, 53, dnsQuery(uint16(i), "shop.example", false))))
+		}
+	}
+	// A late name, after every listed packet.
+	c.add(time.Second, ipv4(6, "192.0.2.11", "198.51.100.6", tcp(50000, 443, 1, 0, 0x18, 512, string(clientHello("late.example")))))
+	s := &Summary{Mode: ModeHTTP}
+	if _, err := s.Write(c.b); err != nil {
+		t.Fatal(err)
+	}
+	out := s.Text()
+	for _, want := range []string{
+		"TLS server names (201 ClientHellos):\n  api.example (ALPN h2): 100\n  www.example: 100\n  late.example: 1\n",
+		"HTTP requests (100):\n  GET shop.example /items: 100\n",
+		"HTTP responses by status:\n  404: 100\n",
+		"DNS questions (100):\n  A shop.example.: 100\n",
+		"TCP 192.0.2.10:40000 <> 198.51.100.6:443: 1 packets (1 >, 0 <), 135 bytes, +0.000 to +0.000 s, SNI api.example, SYN 0",
+		"(the first 400 of 501)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out[:min(len(out), 3000)])
+		}
+	}
+	// Headers mode counts none of it.
+	h := &Summary{}
+	_, _ = h.Write(c.b)
+	if out := h.Text(); strings.Contains(out, "TLS server names") || strings.Contains(out, "SNI") || strings.Contains(out, "shop.example") {
+		t.Errorf("headers mode shows names:\n%s", out[:min(len(out), 2000)])
+	}
+	// MaxNames keys at most, the rest in "(others)".
+	m := map[string]int{}
+	for i := range MaxNames + 10 {
+		count(&m, fmt.Sprint(i))
+	}
+	if len(m) != MaxNames+1 || m["(others)"] != 10 {
+		t.Errorf("count: %d keys, others %d", len(m), m["(others)"])
 	}
 }
 

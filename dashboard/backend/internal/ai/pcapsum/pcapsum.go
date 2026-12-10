@@ -4,8 +4,9 @@
 // them. Headers only by default: addresses, ports, TCP flags, lengths,
 // never a payload. ModeHTTP adds what the application layer says in
 // clear: an HTTP/1 request or status line and its headers (credential
-// headers masked), a TLS ClientHello's server name and ALPN. Pure: no
-// I/O, fed as the stream comes.
+// headers masked), a TLS ClientHello's server name and ALPN, a DNS
+// question - each counted over the whole capture too, past the lines
+// listed. Pure: no I/O, fed as the stream comes.
 package pcapsum
 
 import (
@@ -31,10 +32,12 @@ const (
 )
 
 // MaxLines is the most packets a summary lists one by one; MaxFlows the
-// most conversations it lists.
+// most conversations it lists; MaxNames the most server names, HTTP
+// requests or DNS questions it counts.
 const (
 	MaxLines = 400
 	MaxFlows = 30
+	MaxNames = 50
 )
 
 // Masked replaces a credential header's value.
@@ -67,6 +70,13 @@ type Summary struct {
 	flows       map[flowKey]*flow
 	other       map[string]int // non-IP, by kind
 	err         error
+
+	// ModeHTTP's counts over the whole capture.
+	hellos, requests, questions int
+	sni                         map[string]int // "name (ALPN a,b)"
+	http                        map[string]int // "METHOD host path"
+	status                      map[string]int // "200"
+	dns                         map[string]int // "A name"
 }
 
 // ErrFormat: not a libpcap stream.
@@ -146,6 +156,19 @@ type flow struct {
 	endA, endB             uint32 // the furthest byte each side sent
 	seenA, seenB           bool
 	httpRequests, httpResp int
+	sni                    string // its first ClientHello's server name
+}
+
+// count adds one to m[k], keeping at most MaxNames keys: past them, a
+// new key counts in "(others)".
+func count(m *map[string]int, k string) {
+	if *m == nil {
+		*m = map[string]int{}
+	}
+	if _, ok := (*m)[k]; !ok && len(*m) >= MaxNames {
+		k = "(others)"
+	}
+	(*m)[k]++
 }
 
 func (s *Summary) packet(ts time.Time, data []byte, orig int) {
@@ -287,7 +310,12 @@ func (s *Summary) transport(ts time.Time, proto byte, src, dst netip.Addr, p []b
 		_ = f
 		line := fmt.Sprintf("UDP %s > %s len=%d", a, b, max(length-8, 0))
 		if s.Mode == ModeHTTP && (sp == 53 || dp == 53) {
-			line += dnsLine(p[8:])
+			d := dnsLine(p[8:])
+			if q, ok := strings.CutPrefix(d, " DNS query "); ok {
+				s.questions++
+				count(&s.dns, q)
+			}
+			line += d
 		}
 		return line
 	case 1:
@@ -468,15 +496,62 @@ func (s *Summary) tcp(ts time.Time, src, dst netip.Addr, p []byte, length, orig 
 		if h := httpLines(payload); h != "" {
 			if bytes.HasPrefix(payload, []byte("HTTP/")) {
 				f.httpResp++
+				if code, ok := statusCode(payload); ok {
+					count(&s.status, code)
+				}
 			} else {
 				f.httpRequests++
+				s.requests++
+				count(&s.http, requestKey(payload))
 			}
 			line += h
-		} else if t := tlsHello(payload); t != "" {
-			line += "\n    " + t
+		} else if sni, alpn, ok := readHello(payload); ok {
+			s.hellos++
+			if f.sni == "" {
+				f.sni = sni
+			}
+			k := sni
+			if k == "" {
+				k = "(no server name)"
+			}
+			if len(alpn) > 0 {
+				k += " (ALPN " + strings.Join(alpn, ",") + ")"
+			}
+			count(&s.sni, k)
+			line += "\n    " + helloLine(sni, alpn)
 		}
 	}
 	return line
+}
+
+// statusCode is an HTTP/1 response's status code.
+func statusCode(p []byte) (string, bool) {
+	l, _, _ := bytes.Cut(p, []byte("\r\n"))
+	f := strings.Fields(string(l))
+	if len(f) < 2 || len(f[1]) != 3 {
+		return "", false
+	}
+	return printable([]byte(f[1])), true
+}
+
+// requestKey is an HTTP/1 request's method, Host and path - its query
+// left out, so requests to one resource count together.
+func requestKey(p []byte) string {
+	head, _, _ := bytes.Cut(p, []byte("\r\n\r\n"))
+	lines := strings.Split(string(head), "\r\n")
+	f := strings.Fields(lines[0])
+	if len(f) < 2 {
+		return printable([]byte(lines[0]))
+	}
+	path, _, _ := strings.Cut(f[1], "?")
+	host := "(no Host)"
+	for _, l := range lines[1:] {
+		if name, v, ok := strings.Cut(l, ":"); ok && strings.EqualFold(strings.TrimSpace(name), "host") {
+			host = strings.TrimSpace(v)
+			break
+		}
+	}
+	return printable([]byte(f[0])) + " " + printable([]byte(host)) + " " + printable([]byte(path))
 }
 
 var methods = [][]byte{[]byte("GET "), []byte("POST "), []byte("PUT "), []byte("DELETE "), []byte("HEAD "), []byte("OPTIONS "), []byte("PATCH "), []byte("CONNECT "), []byte("TRACE ")}
@@ -517,15 +592,27 @@ func httpLines(p []byte) string {
 	return b.String()
 }
 
-// tlsHello is a TLS ClientHello's server name and ALPN - "" when p
-// isn't one.
-func tlsHello(p []byte) string {
+// helloLine is a TLS ClientHello's line: its server name and ALPN.
+func helloLine(sni string, alpn []string) string {
+	out := "TLS ClientHello"
+	if sni != "" {
+		out += " SNI " + sni
+	}
+	if len(alpn) > 0 {
+		out += " ALPN " + strings.Join(alpn, ",")
+	}
+	return out
+}
+
+// readHello reads a TLS ClientHello's server name and ALPN; ok is
+// false when p isn't one (a ClientHello cut short has neither).
+func readHello(p []byte) (sni string, alpn []string, ok bool) {
 	if len(p) < 9 || p[0] != 22 || p[1] != 3 || p[5] != 1 {
-		return ""
+		return "", nil, false
 	}
 	h := p[9:] // client_version(2) random(32) ...
 	if len(h) < 34 {
-		return "TLS ClientHello"
+		return "", nil, true
 	}
 	h = h[34:]
 	skip := func(n int) bool {
@@ -536,23 +623,21 @@ func tlsHello(p []byte) string {
 		return true
 	}
 	if len(h) < 1 || !skip(1+int(h[0])) { // session id
-		return "TLS ClientHello"
+		return "", nil, true
 	}
 	if len(h) < 2 || !skip(2+int(be16(h, 0))) { // cipher suites
-		return "TLS ClientHello"
+		return "", nil, true
 	}
 	if len(h) < 1 || !skip(1+int(h[0])) { // compression
-		return "TLS ClientHello"
+		return "", nil, true
 	}
 	if len(h) < 2 {
-		return "TLS ClientHello"
+		return "", nil, true
 	}
 	ext := h[2:]
 	if n := int(be16(h, 0)); n < len(ext) {
 		ext = ext[:n]
 	}
-	var sni string
-	var alpn []string
 	for len(ext) >= 4 {
 		t, l := be16(ext, 0), int(be16(ext, 2))
 		if len(ext) < 4+l {
@@ -573,14 +658,7 @@ func tlsHello(p []byte) string {
 		}
 		ext = ext[4+l:]
 	}
-	out := "TLS ClientHello"
-	if sni != "" {
-		out += " SNI " + sni
-	}
-	if len(alpn) > 0 {
-		out += " ALPN " + strings.Join(alpn, ",")
-	}
-	return out
+	return sni, alpn, true
 }
 
 func printable(b []byte) string {
@@ -673,6 +751,9 @@ func (s *Summary) Text() string {
 			fmt.Fprintf(&b, "  %s %s <> %s: %d packets (%d >, %d <), %s, +%.3f to +%.3f s", f.key.proto, f.key.a, f.key.b,
 				f.ab+f.ba, f.ab, f.ba, size(f.bytes), f.first.Sub(s.first).Seconds(), f.last.Sub(s.first).Seconds())
 			if f.key.proto == "TCP" {
+				if f.sni != "" {
+					fmt.Fprintf(&b, ", SNI %s", f.sni)
+				}
 				fmt.Fprintf(&b, ", SYN %d, SYN-ACK %d, FIN %d, RST %d", f.syn, f.synack, f.fin, f.rst)
 				if f.retransmits > 0 {
 					fmt.Fprintf(&b, ", retransmissions %d", f.retransmits)
@@ -695,6 +776,12 @@ func (s *Summary) Text() string {
 		sort.Strings(kinds)
 		fmt.Fprintf(&b, "\nOther packets: %s\n", strings.Join(kinds, ", "))
 	}
+	if s.Mode == ModeHTTP {
+		counted(&b, fmt.Sprintf("TLS server names (%d ClientHellos)", s.hellos), s.sni)
+		counted(&b, fmt.Sprintf("HTTP requests (%d)", s.requests), s.http)
+		counted(&b, "HTTP responses by status", s.status)
+		counted(&b, fmt.Sprintf("DNS questions (%d)", s.questions), s.dns)
+	}
 	fmt.Fprintf(&b, "\nPackets")
 	if s.Packets > len(s.lines) {
 		fmt.Fprintf(&b, " (the first %d of %d)", len(s.lines), s.Packets)
@@ -704,6 +791,28 @@ func (s *Summary) Text() string {
 		b.WriteString(l + "\n")
 	}
 	return b.String()
+}
+
+// counted lists m under title, most frequent first - nothing when m is
+// empty.
+func counted(b *strings.Builder, title string, m map[string]int) {
+	if len(m) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if m[keys[i]] != m[keys[j]] {
+			return m[keys[i]] > m[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+	fmt.Fprintf(b, "\n%s:\n", title)
+	for _, k := range keys {
+		fmt.Fprintf(b, "  %s: %d\n", k, m[k])
+	}
 }
 
 func size(n int64) string {

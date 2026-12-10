@@ -105,12 +105,12 @@ func (demo) Stream(ctx context.Context, r Request, on func(Event)) (Answer, erro
 			"node": m[3], "edits": []map[string]string{{"old": m[1], "new": m[2]}}, "reason": "You asked for it (test connector)."})}}}
 	case len(last.Results) == 0 && demoCapture.MatchString(last.Text) && offered("propose_capture"):
 		m := demoCapture.FindStringSubmatch(last.Text)
-		content := "headers"
+		content := "packets"
 		if m[3] != "" {
-			content = "http"
+			content = "application"
 		}
 		s.Steps = []Step{{Text: "I'll propose a capture.\n\n", Calls: []Call{CallOf("demo-p", "propose_capture", map[string]any{
-			"node": m[2], "interface": m[1], "seconds": 3, "max_packets": 200, "content": content, "reason": "You asked for it (test connector)."})}}}
+			"node": m[2], "interface": m[1], "seconds": 3, "filter": "", "max_packets": 200, "content": content, "reason": "You asked for it (test connector)."})}}}
 	case len(last.Results) == 0:
 		s.Steps = []Step{{Text: "Let me look at the fleet first.\n\n", Calls: []Call{CallOf("demo-1", "fleet_nodes", map[string]any{})}}}
 	default:
