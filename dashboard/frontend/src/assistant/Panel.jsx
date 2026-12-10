@@ -6,7 +6,7 @@ import Mine from './Mine.jsx'
 import ProposalCard from './Proposal.jsx'
 import Waiting from './Waiting.jsx'
 import { withProposal } from './proposal.js'
-import { clampWidth, KEYS, pageOf, secretsIn, shared, tokens, toolTarget } from './state.js'
+import { clampWidth, KEYS, pageOf, questionsOf, recall, secretsIn, shared, tokens, toolTarget } from './state.js'
 import './assistant.css'
 
 const GUIDE = 'https://janus.sw-servers.net/docs/guide/ai-assistant.md'
@@ -373,7 +373,7 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
         )}
       </div>
 
-      {!needsNotice && !showMine && (conv || connectors.length > 0) && <Composer running={running} onAsk={ask} onStop={stop} status={status} />}
+      {!needsNotice && !showMine && (conv || connectors.length > 0) && <Composer running={running} onAsk={ask} onStop={stop} status={status} asked={questionsOf(conv?.entries)} />}
     </aside>
   )
 }
@@ -544,16 +544,49 @@ function ToolEntry({ e }) {
   )
 }
 
-function Composer({ running, onAsk, onStop, status }) {
+// sentHere is what this tab asked, in memory only: recalled in another
+// conversation too.
+const sentHere = []
+
+function Composer({ running, onAsk, onStop, status, asked: inConv }) {
   const [text, setText] = useState('')
+  const [nav, setNav] = useState(null)
   const [withPage, setWithPage] = useState(true)
   const page = pageOf(window.location)
   const warn = secretsIn(text)
   const left = status.daily_tokens ? Math.max(0, status.daily_tokens - (status.used_today || 0)) : null
+  // The questions ↑ recalls: this tab's, then the conversation's.
+  const asked = [...sentHere.filter((q) => !inConv.includes(q)), ...inConv]
   const send = async () => {
     const t = text.trim()
     if (!t || running) return
-    if (await onAsk(t, withPage ? page : '')) setText('')
+    if (await onAsk(t, withPage ? page : '')) {
+      setText('')
+      setNav(null)
+      if (sentHere[sentHere.length - 1] !== t) sentHere.push(t)
+      if (sentHere.length > 50) sentHere.shift()
+    }
+  }
+  // ↑ in an empty box, at its very start, or on a question it recalled
+  // unchanged; ↓ only on a recalled one; Escape puts the draft back.
+  const arrows = (e) => {
+    if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent?.isComposing) return
+    const recalled = nav !== null && text === asked[nav.i]
+    if (e.key === 'Escape' && nav !== null) {
+      e.preventDefault()
+      setText(nav.draft)
+      setNav(null)
+      return
+    }
+    const ta = e.currentTarget
+    const up = e.key === 'ArrowUp' && (text === '' || recalled || (ta.selectionStart === 0 && ta.selectionEnd === 0))
+    const down = e.key === 'ArrowDown' && recalled
+    if (!up && !down) return
+    const r = recall(asked, recalled ? nav : null, text, up ? 'up' : 'down')
+    if (!r) return
+    e.preventDefault()
+    setNav(r.nav)
+    setText(r.text)
   }
   return (
     <div className="ai-composer">
@@ -566,13 +599,18 @@ function Composer({ running, onAsk, onStop, status }) {
       <textarea
         rows={3}
         value={text}
-        placeholder="Ask about your nodes…"
-        onChange={(e) => setText(e.target.value)}
+        placeholder={asked.length ? 'Ask about your nodes… (↑ your previous questions)' : 'Ask about your nodes…'}
+        onChange={(e) => {
+          setText(e.target.value)
+          setNav(null)
+        }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
             e.preventDefault()
             send()
+            return
           }
+          arrows(e)
         }}
         aria-label="Your question"
       />

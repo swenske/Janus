@@ -93,3 +93,30 @@ export function tokens(n) {
   if (n < 1e6) return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`
   return `${(n / 1e6).toFixed(1)}M`
 }
+
+// questionsOf is what the user asked in a conversation, oldest first, a
+// question repeated at once kept once.
+export function questionsOf(entries) {
+  const out = []
+  for (const e of entries || []) {
+    if (e.kind === 'user' && e.text && out[out.length - 1] !== e.text) out.push(e.text)
+  }
+  return out
+}
+
+// recall moves through the questions already asked (oldest first), as a
+// shell's history does: 'up' an older one, 'down' a newer one, then back
+// to what was being written. nav is null while not recalling, else
+// { i, draft }. It returns the next { nav, text }, or null when the key
+// should do what it does in a text box.
+export function recall(asked, nav, text, dir) {
+  if (!asked.length) return null
+  if (dir === 'up') {
+    if (!nav) return { nav: { i: asked.length - 1, draft: text }, text: asked[asked.length - 1] }
+    const i = Math.max(0, nav.i - 1)
+    return { nav: { ...nav, i }, text: asked[i] }
+  }
+  if (!nav) return null
+  if (nav.i + 1 >= asked.length) return { nav: null, text: nav.draft }
+  return { nav: { ...nav, i: nav.i + 1 }, text: asked[nav.i + 1] }
+}
