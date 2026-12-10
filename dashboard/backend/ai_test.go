@@ -12,7 +12,9 @@ import (
 	"testing"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
+	"github.com/swenske/Janus/dashboard/backend/internal/auth"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
+	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
 
 // aiSealer binds the purpose, like the master key.
@@ -233,5 +235,23 @@ func TestAIProposalDecisions(t *testing.T) {
 	p = open()
 	if code, _ := a.req(t, "POST", "/api/ai/proposals/"+p.ID+"/reject", "Bearer "+tok.Token, nil); code != http.StatusForbidden && code != http.StatusUnauthorized {
 		t.Errorf("a token decided: %d", code)
+	}
+}
+
+// A node the assistant names wrong: the error gives the names to use.
+func TestAIUnknownNodeNamesThem(t *testing.T) {
+	a := newAIApp(t)
+	for _, name := range []string{"edge-2", "edge-1"} {
+		if err := a.store.Add(&store.Node{Name: name, Address: "127.0.0.1:1", Fleet: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := &aiEnv{a: a.app, p: principal{User: "admin", Role: auth.Admin, Base: auth.Admin}}
+	_, _, err := e.Node("bfe...")
+	if err == nil || !strings.Contains(err.Error(), `no node "bfe..." among those you see - give a node's name: edge-1, edge-2`) {
+		t.Fatalf("%v", err)
+	}
+	if _, _, err := e.Change("1b7c7510e.."); err == nil || !strings.Contains(err.Error(), "edge-1, edge-2") {
+		t.Fatalf("%v", err)
 	}
 }

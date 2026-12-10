@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -556,7 +557,7 @@ func (e *aiEnv) Node(nameOrID string) (*store.Node, nodeproxy.User, error) {
 	p := e.principal()
 	n := e.a.aiFindNode(p, nameOrID)
 	if n == nil {
-		return nil, nodeproxy.User{}, fmt.Errorf("no node %q among those you see (fleet_nodes lists them)", nameOrID)
+		return nil, nodeproxy.User{}, e.unknownNode(p, nameOrID)
 	}
 	u, err := e.a.nodeUserFor(p, n, false)
 	return n, u, err
@@ -566,13 +567,31 @@ func (e *aiEnv) Change(nameOrID string) (*store.Node, nodeproxy.User, error) {
 	p := e.principal()
 	n := e.a.aiFindNode(p, nameOrID)
 	if n == nil {
-		return nil, nodeproxy.User{}, fmt.Errorf("no node %q among those you see (fleet_nodes lists them)", nameOrID)
+		return nil, nodeproxy.User{}, e.unknownNode(p, nameOrID)
 	}
 	u, err := e.a.nodeUserFor(p, n, true)
 	if err != nil {
 		return nil, nodeproxy.User{}, fmt.Errorf("the user may not change %s: %w", n.Name, err)
 	}
 	return n, u, nil
+}
+
+// unknownNode says so with the names to use: a small model copying a
+// node's 16-digit ID cut it short ("bfe...") and tried again with
+// another bad one.
+func (e *aiEnv) unknownNode(p principal, nameOrID string) error {
+	var names []string
+	for _, n := range e.a.visibleNodes(p) {
+		names = append(names, n.Name)
+	}
+	sort.Strings(names)
+	if len(names) > 40 {
+		names = append(names[:40], fmt.Sprintf("and %d more (fleet_nodes lists them)", len(names)-40))
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("no node %q among those you see: you see none", nameOrID)
+	}
+	return fmt.Errorf("no node %q among those you see - give a node's name: %s", nameOrID, strings.Join(names, ", "))
 }
 
 func (e *aiEnv) Docs() *knowledge.Index { return e.a.ai.docs }

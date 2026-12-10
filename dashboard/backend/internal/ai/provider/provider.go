@@ -35,6 +35,8 @@ type Config struct {
 	APIKey  string
 	Model   string
 	// Effort is Claude's (low, medium, high, xhigh, max); "" = medium.
+	// An OpenAI-compatible connector sends it as reasoning_effort, xhigh
+	// and max as high; "" sends none - the server's default.
 	Effort string
 	// Fallbacks lets Claude's API serve a refused request with another
 	// model (server-side fallback).

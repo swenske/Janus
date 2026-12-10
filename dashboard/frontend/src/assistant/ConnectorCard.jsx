@@ -77,6 +77,16 @@ export default function ConnectorCard({ c, set, onRemove, onTest, test: t, hasKe
                 </select>
               </Field>
             )}
+            {c.kind === 'openai' && (
+              <Field label="Reasoning effort" hint="For a model that reasons (gpt-oss, o-series...): sent as reasoning_effort; one that doesn't may refuse it">
+                <select value={c.effort || ''} onChange={(e) => set({ effort: e.target.value })}>
+                  <option value="">the server's (default)</option>
+                  {['low', 'medium', 'high'].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </Field>
+            )}
           </div>
           {!personal && (
             <div className="row ai-fields">

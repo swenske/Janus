@@ -63,7 +63,7 @@ then save. Turning it on asks you to confirm what leaves and where.
 | Provider | What to give |
 | --- | --- |
 | Anthropic (Claude) | An API key from the [Claude Console](https://console.anthropic.com) - a Claude Pro or Max subscription has none: it works through [MCP](#mcp-clients) instead. Default model `claude-opus-5-5`, effort *medium*. |
-| OpenAI-compatible | The API URL (`https://api.openai.com/v1`, `https://api.mistral.ai/v1`, `https://openrouter.ai/api/v1`, a local server) and a key when it needs one. |
+| OpenAI-compatible | The API URL (`https://api.openai.com/v1`, `https://api.mistral.ai/v1`, `https://openrouter.ai/api/v1`, a local server) and a key when it needs one. *Reasoning effort*, for a model that reasons (gpt-oss, OpenAI's o-series...), is sent as `reasoning_effort`; left at the server's default, nothing is sent - a model that doesn't reason may refuse it. |
 | Google Gemini | An API key from Google AI Studio. |
 
 - **Test** asks the provider for its models: the key, the URL and the
@@ -104,10 +104,16 @@ Model     qwen3:32b
 
 Plain http is accepted only to a loopback, private or ULA address. Pick
 a model that calls tools well (gpt-oss-20b, Qwen3, Mistral Small); give
-it a context of 32k tokens or more (`OLLAMA_CONTEXT_LENGTH=32768`) - its
-instructions and tools alone are about 9k, the documentation and the
-tools' answers come on top. *A short prompt* leaves the documentation's
-table of contents out of its instructions.
+it a context of 32k tokens or more (`OLLAMA_CONTEXT_LENGTH=32768`), 64k
+if it fits - its instructions and tools alone are about 9k, the
+documentation and the tools' answers come on top. *A short prompt*
+leaves the documentation's table of contents out of its instructions.
+
+For gpt-oss, set *Reasoning effort* to *medium*: it reads more before
+it answers - every node's backends, the checks' results behind a server
+that's down - and still answers in under a minute. *High* reads more
+again, at several minutes for a question that needs many reads; the
+server's default answers in seconds, from fewer reads.
 
 LM Studio listens on `localhost` only by default: turn on *Serve on
 Local Network* in its server settings - and if the address it shows

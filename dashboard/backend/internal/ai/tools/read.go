@@ -45,7 +45,7 @@ func nodeRead(name, desc, method string, fn func(context.Context, *grpc.ClientCo
 func init() {
 	register(&Tool{
 		Name:        "fleet_nodes",
-		Description: "List the nodes you may see: ID, name, labels, whether each trusts the fleet. Start here to find a node's name.",
+		Description: "List the nodes you may see: name, ID, labels, whether each trusts the fleet. Start here; give the other tools a node's name.",
 		Effect:      Read,
 		Schema:      schema(""),
 		run: func(_ context.Context, env Env, in json.RawMessage) (string, error) {
@@ -107,11 +107,6 @@ func init() {
 		pb.HAProxyService_ShowInfo_FullMethodName,
 		func(ctx context.Context, cc *grpc.ClientConn) (proto.Message, error) {
 			return hap(cc).ShowInfo(ctx, empty)
-		})
-	nodeRead("haproxy_stats", "HAProxy's `show stat` on a node: every frontend, backend and server's counters (sessions, rates, errors, response codes, check status). Large.",
-		pb.HAProxyService_Stats_FullMethodName,
-		func(ctx context.Context, cc *grpc.ClientConn) (proto.Message, error) {
-			return hap(cc).Stats(ctx, empty)
 		})
 	nodeRead("haproxy_backends", "A node's backends and their servers: state (UP, DOWN, MAINT, DRAIN), weight, check result.",
 		pb.HAProxyService_BackendList_FullMethodName,

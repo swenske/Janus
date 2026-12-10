@@ -277,3 +277,32 @@ func (b blocking) Stream(ctx context.Context, _ provider.Request, _ func(provide
 	}
 }
 func (blocking) Models(context.Context) ([]string, error) { return nil, nil }
+
+// A server's own failure mid-answer is asked once more, once a turn; a
+// refusal (4xx) never.
+func TestServerFailureAskedOnceMore(t *testing.T) {
+	broke := &provider.Error{Message: `{"code":500,"message":"The model produced output that does not match the expected format"}`}
+	call := provider.Call{ID: "c", Name: "fleet_nodes", Input: json.RawMessage(`{}`)}
+	a, script, conv := setup(t, false,
+		provider.Step{Err: broke},
+		provider.Step{Calls: []provider.Call{call}},
+		provider.Step{Err: broke}, // the turn's second: it fails
+	)
+	r, _ := a.Ask(conv.ID, turn("hi"))
+	evs := wait(t, r)
+	if last := evs[len(evs)-1]; last.Type != "failure" || len(script.Got) != 3 {
+		t.Fatalf("%d calls, last %+v", len(script.Got), last)
+	}
+
+	a, script, conv = setup(t, false, provider.Step{Err: &provider.Error{Status: 429, Message: "rate limited"}}, provider.Step{Text: "no"})
+	r, _ = a.Ask(conv.ID, turn("hi"))
+	if evs := wait(t, r); evs[len(evs)-1].Type != "failure" || len(script.Got) != 1 {
+		t.Fatalf("a 429 asked again: %d calls", len(script.Got))
+	}
+
+	a, script, conv = setup(t, false, provider.Step{Err: &provider.Error{Status: 503, Message: "busy"}}, provider.Step{Text: "fine"})
+	r, _ = a.Ask(conv.ID, turn("hi"))
+	if evs := wait(t, r); evs[len(evs)-1].Type != "done" || len(script.Got) != 2 {
+		t.Fatalf("a 503: %d calls, %+v", len(script.Got), evs[len(evs)-1])
+	}
+}

@@ -199,6 +199,7 @@ func runProbe(ctx context.Context, node string, do func(context.Context, func(co
 	defer cancel()
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s test to %s from %s:", req.GetKind(), req.GetTarget(), node)
+	nameFailed := false
 	err := do(ctx, func(ctx context.Context, cc *grpc.ClientConn) error {
 		stream, err := sys(cc).Probe(ctx, req)
 		if err != nil {
@@ -215,6 +216,9 @@ func runProbe(ctx context.Context, node string, do func(context.Context, func(co
 			if b.Len() < probeResultMax {
 				b.WriteString("\n" + probeLine(e))
 			}
+			if e.GetStage() == "dns" && !e.GetOk() {
+				nameFailed = true
+			}
 		}
 	})
 	if err != nil {
@@ -223,6 +227,12 @@ func runProbe(ctx context.Context, node string, do func(context.Context, func(co
 	out := b.String()
 	if len(out) > probeResultMax {
 		out = out[:probeResultMax] + "\n…"
+	}
+	// A site's name the node can't resolve, tested to see whether one of
+	// its servers answers for it: the test to propose is connect_to.
+	if nameFailed && req.GetConnectTo() == "" && (req.GetKind() == "http" || req.GetKind() == "tls") {
+		out += "\nThe node can't resolve this name. To test whether a given server answers for this site, propose the test " +
+			"again with connect_to = the server's host:port: the SNI and Host stay the site's name."
 	}
 	return out, nil
 }

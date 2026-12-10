@@ -71,8 +71,9 @@ func (t *Tool) Offered(changes, online bool) bool {
 
 // NodeInfo is a node the user sees, as the fleet tool lists it.
 type NodeInfo struct {
-	ID      string            `json:"id"`
+	// The name first: what the other tools are best given.
 	Name    string            `json:"name"`
+	ID      string            `json:"id"`
 	Labels  map[string]string `json:"labels,omitempty"`
 	InFleet bool              `json:"trusts_fleet"`
 	Machine bool              `json:"controller_machine,omitempty"`

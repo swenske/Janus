@@ -116,6 +116,9 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 	if len(tools) > 0 {
 		body["tools"] = tools
 	}
+	if e := reasoningEffort(o.c.Effort); e != "" {
+		body["reasoning_effort"] = e
+	}
 	resp, err := post(ctx, o.c.HTTP, o.c.BaseURL+"/chat/completions", o.headers(), body)
 	if err != nil {
 		return Answer{}, err
@@ -232,6 +235,19 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		ans.Stop = StopRefusal
 	}
 	return ans, nil
+}
+
+// reasoningEffort is the reasoning_effort an OpenAI-compatible server
+// takes for a connector's effort: low, medium and high as they are, the
+// levels above high as high (the ones the servers all know); "" none.
+func reasoningEffort(e string) string {
+	switch e {
+	case "low", "medium", "high":
+		return e
+	case "xhigh", "max":
+		return "high"
+	}
+	return ""
 }
 
 // appendArgs adds a fragment of a call's arguments: a JSON string
