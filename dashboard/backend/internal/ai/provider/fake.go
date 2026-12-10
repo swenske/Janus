@@ -111,6 +111,12 @@ func (demo) Stream(ctx context.Context, r Request, on func(Event)) (Answer, erro
 		}
 		s.Steps = []Step{{Text: "I'll propose a capture.\n\n", Calls: []Call{CallOf("demo-p", "propose_capture", map[string]any{
 			"node": m[2], "interface": m[1], "seconds": 3, "filter": "", "max_packets": 200, "content": content, "reason": "You asked for it (test connector)."})}}}
+	case len(last.Results) == 0 && demoFetch.MatchString(last.Text) && offered("propose_probe"):
+		m := demoFetch.FindStringSubmatch(last.Text)
+		s.Steps = []Step{{Text: "I'll propose a test.\n\n", Calls: []Call{CallOf("demo-p", "propose_probe", map[string]any{
+			"node": m[2], "kind": "http", "target": m[1], "alpn": []string{"http/1.1"},
+			"headers": []map[string]string{{"name": "Host", "value": m[3]}, {"name": "User-Agent", "value": "janus-test-connector"}},
+			"reason":  "You asked for it (test connector)."})}}}
 	case len(last.Results) == 0:
 		s.Steps = []Step{{Text: "Let me look at the fleet first.\n\n", Calls: []Call{CallOf("demo-1", "fleet_nodes", map[string]any{})}}}
 	default:
@@ -135,6 +141,7 @@ var (
 	demoDrain   = regexp.MustCompile(`(?i)\bdrain (\S+)/(\S+) on (\S+?)[.?!]?$`)
 	demoReplace = regexp.MustCompile(`(?i)\breplace "([^"]+)" with "([^"]*)" on (\S+?)[.?!]?$`)
 	demoCapture = regexp.MustCompile(`(?i)\bcapture (\S+) on (\S+?)( with http)?[.?!]?$`)
+	demoFetch   = regexp.MustCompile(`(?i)\bfetch (\S+) from (\S+?) as (\S+?)[.?!]?$`)
 )
 
 func (demo) Models(context.Context) ([]string, error) { return []string{"test"}, nil }

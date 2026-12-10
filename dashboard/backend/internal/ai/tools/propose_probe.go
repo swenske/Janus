@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
 	"google.golang.org/grpc"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/redact"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
 )
@@ -31,12 +33,39 @@ var probeSends = map[string]string{
 // probeResultMax bounds what the assistant and the card get back.
 const probeResultMax = 6000
 
+// probeHeadersShown are the response headers the assistant reads - a
+// list, so that a cookie or a token a server sends back never reaches it.
+var probeHeadersShown = map[string]bool{
+	"content-type": true, "content-length": true, "content-encoding": true, "server": true, "location": true, "via": true,
+	"cache-control": true, "age": true, "expires": true, "etag": true, "last-modified": true, "vary": true, "x-cache": true,
+	"x-served-by": true, "alt-svc": true, "retry-after": true, "www-authenticate": true, "strict-transport-security": true,
+	"access-control-allow-origin": true,
+}
+
+// credentialHeader says a request header carries a credential - the
+// user's to send, never the assistant's.
+func credentialHeader(name string) bool {
+	n := strings.ToLower(name)
+	for _, w := range []string{"auth", "cookie", "token", "secret", "password", "passwd", "key", "session", "csrf", "xsrf", "signature"} {
+		if strings.Contains(n, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// headerName: an HTTP token.
+var headerName = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_|~-]{1,64}$`)
+
 func init() {
 	register(&Tool{
 		Name: "propose_probe",
 		Description: "Propose a connectivity test from a node, as Tools › Connectivity test runs it - DNS, TCP, TLS (the certificate chain, verified), HTTP, ping or traceroute. " +
 			"It sends traffic from the node, so the user approves it first; you then get its result. It changes nothing on the node, and lasts a minute at most. " +
-			"Operators and admins with the network domain.",
+			"Operators and admins with the network domain. Its options: source = a VIP or anycast address to send from; connect_to = a backend's " +
+			"address to reach with the site's own SNI and Host (does that server answer for the site?); alpn = which protocol the server agrees to; " +
+			"headers = Host, User-Agent and the like, never a credential; ping with dont_fragment and a size = an MTU test. It can't verify against a " +
+			"CA of the user's: the user can, from Tools › Connectivity test.",
 		Effect: Action, RPCs: []string{pb.SystemService_Probe_FullMethodName},
 		Schema: schema(nodeProp+`,"kind":{"type":"string","enum":["dns","tcp","tls","http","ping","traceroute"]},`+
 			`"target":{"type":"string","description":"dns: a name; tcp: host:port; tls: host[:port], 443 by default; http: a URL; ping, traceroute: a host."},`+
@@ -45,7 +74,12 @@ func init() {
 			`"dns_server":{"type":"string","description":"dns: host[:port] to ask; the node's resolvers when empty."},`+
 			`"connect_to":{"type":"string","description":"tls, http: host[:port] to connect to instead of resolving the target - the SNI and Host stay the target's."},`+
 			`"sni":{"type":"string","description":"tls, http: the target's host when empty."},`+
+			`"alpn":{"type":"array","maxItems":4,"items":{"type":"string","minLength":1,"maxLength":32},"description":"tls, http: the protocols to offer, in order (h2, http/1.1); h2 and http/1.1 for http by default."},`+
 			`"method":{"type":"string","enum":["GET","HEAD","OPTIONS"]},`+
+			`"headers":{"type":"array","maxItems":16,"items":{"type":"object","additionalProperties":false,"required":["name","value"],`+
+			`"properties":{"name":{"type":"string"},"value":{"type":"string","maxLength":512}}},`+
+			`"description":"http: request headers - Host for a name the URL doesn't carry, User-Agent, Accept, X-Forwarded-For... Never a credential (Authorization, Cookie, a token or key): those are the user's to send."},`+
+			`"interval_ms":{"type":"integer","minimum":200,"maximum":10000,"description":"ping: between two echo requests, 1000 by default."},`+
 			`"count":{"type":"integer","minimum":1,"maximum":20,"description":"ping: 4 by default."},`+
 			`"size":{"type":"integer","minimum":0,"maximum":9216,"description":"ping, traceroute: payload bytes, 56 by default."},`+
 			`"dont_fragment":{"type":"boolean","description":"ping, traceroute: the DF bit - an MTU test."},`+
@@ -59,6 +93,9 @@ func init() {
 				DNSServer                  string `json:"dns_server"`
 				ConnectTo                  string `json:"connect_to"`
 				SNI, Method                string
+				ALPN                       []string `json:"alpn"`
+				Headers                    []struct{ Name, Value string }
+				IntervalMS                 uint32 `json:"interval_ms"`
 				Count, Size                uint32
 				DontFragment               bool   `json:"dont_fragment"`
 				MaxHops                    uint32 `json:"max_hops"`
@@ -76,6 +113,23 @@ func init() {
 			if u, err := url.Parse(a.Target); err == nil && u.User != nil {
 				return "", fmt.Errorf("%w: no credentials in the target", ErrInput)
 			}
+			var headers []*pb.ProbeHeader
+			for _, h := range a.Headers {
+				switch {
+				case !headerName.MatchString(h.Name):
+					return "", fmt.Errorf("%w: header %q: not a header name", ErrInput, h.Name)
+				case credentialHeader(h.Name):
+					return "", fmt.Errorf("%w: header %s carries a credential - never yours to send: tell the user to test it from Tools › Connectivity test", ErrInput, h.Name)
+				case strings.ContainsAny(h.Value, "\r\n") || strings.Contains(h.Value, "redacted") || strings.Contains(h.Value, redact.Mark):
+					return "", fmt.Errorf("%w: header %s: a value on one line, never a masked secret", ErrInput, h.Name)
+				}
+				headers = append(headers, &pb.ProbeHeader{Name: h.Name, Value: h.Value})
+			}
+			for _, p := range a.ALPN {
+				if strings.TrimSpace(p) == "" || strings.ContainsAny(p, "\r\n,") {
+					return "", fmt.Errorf("%w: alpn: protocol names such as h2 and http/1.1", ErrInput)
+				}
+			}
 			pr, err := proposer(env)
 			if err != nil {
 				return "", err
@@ -89,22 +143,26 @@ func init() {
 			}
 			req := &pb.ProbeRequest{
 				Kind: a.Kind, Target: a.Target, Source: a.Source, RecordType: a.RecordType, DnsServer: a.DNSServer,
-				ConnectTo: a.ConnectTo, Sni: a.SNI, Method: a.Method, Count: a.Count, Size: a.Size,
-				DontFragment: a.DontFragment, MaxHops: a.MaxHops, TimeoutMs: a.TimeoutMS,
+				ConnectTo: a.ConnectTo, Sni: a.SNI, Alpn: a.ALPN, Method: a.Method, Headers: headers, Count: a.Count,
+				IntervalMs: a.IntervalMS, Size: a.Size, DontFragment: a.DontFragment, MaxHops: a.MaxHops, TimeoutMs: a.TimeoutMS,
 			}
 			var change strings.Builder
 			for _, f := range [][2]string{
 				{"kind", a.Kind}, {"target", a.Target}, {"source", a.Source}, {"record type", a.RecordType},
-				{"DNS server", a.DNSServer}, {"connect to", a.ConnectTo}, {"SNI", a.SNI}, {"method", a.Method},
+				{"DNS server", a.DNSServer}, {"connect to", a.ConnectTo}, {"SNI", a.SNI}, {"ALPN", strings.Join(a.ALPN, ", ")},
+				{"method", a.Method},
 			} {
 				if f[1] != "" {
 					fmt.Fprintf(&change, "%s: %s\n", f[0], f[1])
 				}
 			}
+			for _, h := range headers {
+				fmt.Fprintf(&change, "header: %s: %s\n", h.GetName(), h.GetValue())
+			}
 			for _, f := range []struct {
 				name string
 				v    uint32
-			}{{"count", a.Count}, {"size", a.Size}, {"max hops", a.MaxHops}, {"timeout (ms)", a.TimeoutMS}} {
+			}{{"count", a.Count}, {"interval (ms)", a.IntervalMS}, {"size", a.Size}, {"max hops", a.MaxHops}, {"timeout (ms)", a.TimeoutMS}} {
 				if f.v != 0 {
 					fmt.Fprintf(&change, "%s: %d\n", f.name, f.v)
 				}
@@ -201,13 +259,21 @@ func probeLine(e *pb.ProbeEvent) string {
 			if len(c.GetDnsNames()) > 0 {
 				d += ", names " + strings.Join(c.GetDnsNames(), " ")
 			}
+			if len(c.GetIps()) > 0 {
+				d += ", IPs " + strings.Join(c.GetIps(), " ")
+			}
+			if c.GetSha256() != "" {
+				d += ", SHA-256 " + c.GetSha256()
+			}
 		}
 	case e.GetHttp() != nil:
 		x := e.GetHttp()
 		d = fmt.Sprintf("%d %s %s, first byte %.1f ms, %d bytes", x.GetStatus(), x.GetStatusText(), x.GetProto(), x.GetTtfbMs(), x.GetBodyBytes())
+		if x.GetBodyTruncated() {
+			d += " read (the body is longer: read up to 1 MiB)"
+		}
 		for _, h := range x.GetHeaders() {
-			switch strings.ToLower(h.GetName()) {
-			case "content-type", "server", "location", "via", "cache-control", "content-encoding", "strict-transport-security":
+			if probeHeadersShown[strings.ToLower(h.GetName())] {
 				d += fmt.Sprintf("; %s: %s", h.GetName(), h.GetValue())
 			}
 		}

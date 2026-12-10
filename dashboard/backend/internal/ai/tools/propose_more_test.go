@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/redact"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
@@ -175,10 +177,16 @@ type probeNode struct {
 func (f *probeNode) Probe(r *pb.ProbeRequest, s pb.SystemService_ProbeServer) error {
 	f.got = r
 	_ = s.Send(&pb.ProbeEvent{Stage: "dns", Ok: true, ElapsedMs: 1.5, Detail: &pb.ProbeEvent_Dns{Dns: &pb.ProbeDNS{Name: "api.example.com", Type: "A", Server: "10.0.0.53:53", Records: []string{"192.0.2.10"}}}})
+	_ = s.Send(&pb.ProbeEvent{Stage: "tls", Ok: true, ElapsedMs: 3, Detail: &pb.ProbeEvent_Tls{Tls: &pb.ProbeTLS{
+		ServerName: "api.example.com", Version: "TLS 1.3", Cipher: "TLS_AES_128_GCM_SHA256", Alpn: "http/1.1", Verified: true,
+		Chain: []*pb.ProbeCert{{Subject: "CN=api.example.com", Issuer: "CN=R11", DnsNames: []string{"api.example.com"}, Ips: []string{"192.0.2.10"}, Sha256: "ab12cd"}},
+	}}})
 	_ = s.Send(&pb.ProbeEvent{Stage: "http", Ok: true, ElapsedMs: 20, Detail: &pb.ProbeEvent_Http{Http: &pb.ProbeHTTP{
 		Status: 503, StatusText: "Service Unavailable", Proto: "HTTP/1.1",
-		Headers:     []*pb.ProbeHeader{{Name: "Set-Cookie", Value: "sid=abc"}, {Name: "Server", Value: "haproxy"}},
-		BodyPreview: "<html>no server\navailable</html>",
+		Headers:       []*pb.ProbeHeader{{Name: "Set-Cookie", Value: "sid=abc"}, {Name: "Server", Value: "haproxy"}, {Name: "Retry-After", Value: "30"}, {Name: "X-Session-Token", Value: "tok"}},
+		BodyPreview:   "<html>no server\navailable</html>",
+		BodyBytes:     1 << 20,
+		BodyTruncated: true,
 	}}})
 	return s.Send(&pb.ProbeEvent{Stage: "done", Message: "HTTP 503"})
 }
@@ -210,16 +218,55 @@ func TestProposeProbe(t *testing.T) {
 	if err != nil || f.got.GetTarget() != "https://api.example.com/health" || f.got.GetKind() != "http" {
 		t.Fatalf("approved: %q %v %v", out, err, f.got)
 	}
-	for _, want := range []string{"http test to https://api.example.com/health from edge-2", "dns ok 1.5 ms: A api.example.com @10.0.0.53:53: 192.0.2.10", "503 Service Unavailable HTTP/1.1", "Server: haproxy", "done failed 0.0 ms: HTTP 503"} {
+	for _, want := range []string{"http test to https://api.example.com/health from edge-2", "dns ok 1.5 ms: A api.example.com @10.0.0.53:53: 192.0.2.10",
+		"503 Service Unavailable HTTP/1.1", "Server: haproxy", "Retry-After: 30", "the body is longer", "IPs 192.0.2.10, SHA-256 ab12cd",
+		"done failed 0.0 ms: HTTP 503"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "sid=abc") {
-		t.Errorf("a cookie in:\n%s", out)
+	if strings.Contains(out, "sid=abc") || strings.Contains(out, "tok") {
+		t.Errorf("a cookie or a token in:\n%s", out)
 	}
 	card := d.seen[len(d.seen)-1]
 	if card.Kind != "probe" || !strings.Contains(card.Notes[0], "an HTTP request") || !strings.Contains(card.Change, "target: https://api.example.com/health") {
 		t.Fatalf("card: %+v", card)
+	}
+
+	// The options: ALPN, headers, the ping's interval - on the card, sent
+	// as given; a credential never.
+	_, err = tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","kind":"http","target":"https://192.0.2.10/","alpn":["h2"],`+
+		`"headers":[{"name":"Host","value":"shop.example"},{"name":"User-Agent","value":"janus-check"}],"reason":"which site answers?"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.got; len(got.GetAlpn()) != 1 || got.GetAlpn()[0] != "h2" || len(got.GetHeaders()) != 2 || got.GetHeaders()[0].GetValue() != "shop.example" {
+		t.Fatalf("sent: %v", got)
+	}
+	card = d.seen[len(d.seen)-1]
+	for _, want := range []string{"ALPN: h2\n", "header: Host: shop.example\n", "header: User-Agent: janus-check\n"} {
+		if !strings.Contains(card.Change, want) {
+			t.Errorf("no %q on the card:\n%s", want, card.Change)
+		}
+	}
+	if _, err := tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","kind":"ping","target":"192.0.2.10","count":5,"interval_ms":250,"reason":"loss?"}`)); err != nil || f.got.GetIntervalMs() != 250 {
+		t.Fatalf("ping interval: %v %v", err, f.got)
+	}
+	if !strings.Contains(d.seen[len(d.seen)-1].Change, "interval (ms): 250\n") {
+		t.Errorf("card: %s", d.seen[len(d.seen)-1].Change)
+	}
+	before := len(d.seen)
+	for _, h := range []string{
+		`{"name":"Authorization","value":"Bearer x"}`, `{"name":"Cookie","value":"a=b"}`, `{"name":"X-Api-Key","value":"k"}`,
+		`{"name":"X-Auth-Token","value":"t"}`, `{"name":"Host","value":"a\r\nX: y"}`, `{"name":"X-Thing","value":"<redacted>"}`,
+		`{"name":"X-Thing","value":"` + redact.Mark + `"}`, `{"name":"Bad Name","value":"v"}`,
+	} {
+		_, err := tool.Run(context.Background(), d, json.RawMessage(`{"node":"edge-2","kind":"http","target":"https://192.0.2.10/","headers":[`+h+`],"reason":"r"}`))
+		if !errors.Is(err, ErrInput) {
+			t.Errorf("%s: %v", h, err)
+		}
+	}
+	if len(d.seen) != before {
+		t.Fatal("a card for a refused header")
 	}
 }
