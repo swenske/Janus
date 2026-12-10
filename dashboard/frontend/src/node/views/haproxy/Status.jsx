@@ -63,6 +63,7 @@ export default function Status() {
         <ErrorBox error={stats.error} />
         <DataTable
           rows={shown}
+          label="Proxies"
           columns={[
             { key: 'proxy', label: 'Proxy', render: (r) => <strong>{r.proxy}</strong> },
             { key: 'name', label: 'Name', render: (r) => <span className="mono">{r.name}</span> },

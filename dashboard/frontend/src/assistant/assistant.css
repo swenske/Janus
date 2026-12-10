@@ -21,6 +21,10 @@ body.ai-pushed { padding-right: var(--ai-width, 440px); }
 .ai-list-item.active { background: var(--accent-soft); }
 .ai-list-item > button.grow { display: flex; gap: 0.5rem; text-align: left; }
 .ai-body { flex: 1; overflow-y: auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.6rem; }
+/* A region the keyboard scrolls (arrows, Page Up/Down): its outline only
+   when reached by the keyboard, not on a click inside. */
+.ai-body:focus { outline: none; }
+.ai-body:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; }
 .ai-msg { border-radius: var(--radius); padding: 0.5rem 0.7rem; max-width: 100%; overflow-wrap: anywhere; }
 .ai-msg.user { align-self: flex-end; background: var(--accent-soft); color: var(--text); max-width: 88%; }
 .ai-msg.assistant { background: var(--bg); border: 1px solid var(--border); }

@@ -78,10 +78,14 @@ Runs on this machine: no node is contacted.
 The Controller's AI assistant tools for an MCP client (Claude Desktop): stdio to its /api/mcp, JANUS_TOKEN a token made for MCP.
 
 ```text
-janusctl mcp
+janusctl mcp [-context NAME]
 ```
 
 Runs on this machine: no node is contacted.
+
+| Flag | |
+|---|---|
+| `-context NAME` | the Controller's context (default: the current one) |
 
 ## Node
 

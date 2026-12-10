@@ -24,16 +24,15 @@ import (
 // hand: the reproducible .deb carries no MCP library.
 // docs/guide/ai-assistant.md "MCP clients".
 func runMCP(ctxFlag string, args []string) {
-	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
-	parseAnywhere(fs, args)
-	if fs.NArg() > 0 {
-		log.Fatalf("mcp takes no argument (got %q)", fs.Args())
+	name, err := mcpContext(ctxFlag, args)
+	if err != nil {
+		log.Fatal(err)
 	}
 	cfg, err := loadConfig()
 	if err != nil {
 		log.Fatal(err)
 	}
-	_, ctx := currentContext(cfg, ctxFlag)
+	_, ctx := currentContext(cfg, name)
 	if ctx == nil || ctx.Controller == "" {
 		log.Fatal("mcp: no Controller context - janusctl login -controller HOST first (-context NAME)")
 	}
@@ -52,6 +51,23 @@ func runMCP(ctxFlag string, args []string) {
 	if err := b.run(os.Stdin); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// mcpContext is the context janusctl mcp uses: its own -context, as an
+// MCP client's configuration gives it (`"args": ["mcp", "-context",
+// "prod"]`), else the global one before the command, else the current
+// one.
+func mcpContext(global string, args []string) (string, error) {
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	name := fs.String("context", "", "the Controller's context (default: the current one)")
+	parseAnywhere(fs, args)
+	if fs.NArg() > 0 {
+		return "", fmt.Errorf("mcp takes no argument (got %q)", fs.Args())
+	}
+	if *name != "" {
+		return *name, nil
+	}
+	return global, nil
 }
 
 // mcpBridge relays JSON-RPC messages between a line-delimited stream and

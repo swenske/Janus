@@ -1,13 +1,18 @@
 import { ArrowDown, ArrowUp, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { useOverflows } from '../../shared/overflows.js'
 
 // DataTable: sortable columns, optional text filter across every column.
 // columns: [{key, label, get?(row), render?(row), num?, width?, className?}]
 // With maxHeight the table scrolls in its own box, which then takes the
-// keyboard's focus (arrows scroll it) - a region named label.
+// keyboard's focus (arrows scroll it) - a region named label; so does a
+// table wider than its box (a narrow window, the assistant's panel
+// open beside the page), while it is.
 export default function DataTable({ columns, rows, filterable = true, initialSort, empty = 'Nothing to show', maxHeight, toolbar, label }) {
   const [sort, setSort] = useState(initialSort || { key: null, dir: 1 })
   const [q, setQ] = useState('')
+  const wrap = useRef(null)
+  const focusable = useOverflows(wrap) || !!maxHeight
 
   const shown = useMemo(() => {
     const value = (col, row) => (col.get ? col.get(row) : row[col.key])
@@ -47,7 +52,7 @@ export default function DataTable({ columns, rows, filterable = true, initialSor
           {toolbar}
         </div>
       )}
-      <div className="table-wrap" style={maxHeight ? { maxHeight } : undefined} {...(maxHeight ? { tabIndex: 0, role: 'region', 'aria-label': label || 'Table' } : {})}>
+      <div ref={wrap} className="table-wrap" style={maxHeight ? { maxHeight } : undefined} {...(focusable ? { tabIndex: 0, role: 'region', 'aria-label': label || 'Table' } : {})}>
         <table>
           <thead>
             <tr>
