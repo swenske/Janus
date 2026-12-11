@@ -254,9 +254,13 @@ ACPI power button they press powers it off the way the `Shutdown` API
 call does - HAProxy soft-stopped, the extensions' services stopped,
 its event log and log cursors saved, the disks synced - in a second or
 two (the guest agent does the same when the image has the
-`qemu-guest-agent` extension). Nodes before v2026.12.11 ignored the
-power button without that extension: `libvirt-guests` waited for its
-`SHUTDOWN_TIMEOUT` (300 s by default) and the machine was then killed.
+`qemu-guest-agent` extension). The event log then says why the node
+went down: `system.shutdown` with `"by": "power button"`, or
+`"guest agent"` - and `system.reboot` for the agent's reboot (nodes
+before v2026.12.12 logged nothing for the agent's). Nodes before
+v2026.12.11 ignored the power button without that extension:
+`libvirt-guests` waited for its `SHUTDOWN_TIMEOUT` (300 s by default)
+and the machine was then killed.
 
 ```sh
 # Its earlier name, from a docs/hypervisors.md that named no account.

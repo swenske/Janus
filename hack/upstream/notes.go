@@ -196,12 +196,14 @@ func linkedModules() (map[[2]string][]string, error) {
 
 // goModuleUpdates lists the Go modules compiled into Janus's programs whose
 // version changed between the refs - and the Go toolchain, for the standard
-// library - with what osv.dev knows the change fixed.
+// library - with what osv.dev knows the change fixed: one record for each
+// target that links the code (goRecords).
 func goModuleUpdates(e *env, read func(ref, path string) ([]byte, error), from, to string) ([]updateRecord, error) {
 	linked, err := linkedModules()
 	if err != nil {
 		return nil, err
 	}
+	update := func(name, a, b string) (*updateRecord, error) { return osvUpdate(e, "Go", name, a, b) }
 	var out []updateRecord
 	seen := map[string]bool{}
 	for _, dir := range []string{".", "terraform-provider-janus"} {
@@ -217,32 +219,84 @@ func goModuleUpdates(e *env, read func(ref, path string) ([]byte, error), from, 
 		if err != nil {
 			return nil, err
 		}
-		oldReq, newReq := goRequires(oldMod), goRequires(newMod)
-		for _, mod := range sortedKeys(newReq) {
-			a, b := oldReq[mod], newReq[mod]
-			targets := linked[[2]string{mod, b}]
-			if a == "" || a == b || len(targets) == 0 || seen[mod+b] {
-				continue
-			}
-			seen[mod+b] = true
-			u, err := osvUpdate(e, "Go", mod, a, b)
-			if err != nil {
-				return nil, err
-			}
-			u.Title, u.Target = mod+" (Go module)", goTarget(targets)
-			out = append(out, *u)
+		recs, err := goRecords(dir, goRequires(oldMod), goRequires(newMod), linked, seen, update)
+		if err != nil {
+			return nil, err
 		}
-		if a, b := oldReq["toolchain"], newReq["toolchain"]; a != "" && a != b && !seen["stdlib"+b] {
-			seen["stdlib"+b] = true
-			u, err := osvUpdate(e, "Go", "stdlib", strings.TrimPrefix(a, "go"), strings.TrimPrefix(b, "go"))
+		out = append(out, recs...)
+	}
+	return out, nil
+}
+
+// goRecords are the updates of one go.mod (the module in dir), from its
+// old requirements to its new ones: a record per target that links the
+// code - each target linkedModules found a module in, and for the
+// toolchain every target with a program built from dir, since each of
+// them links the standard library (#865: the Go toolchain's fixes were
+// the nodes' alone, a module's went to one target only, and the
+// Controller's own 🔒 badge never saw either). update tells what a
+// version change fixed; seen keeps a record already made from another
+// go.mod out.
+func goRecords(dir string, oldReq, newReq map[string]string, linked map[[2]string][]string, seen map[string]bool, update func(name, from, to string) (*updateRecord, error)) ([]updateRecord, error) {
+	var out []updateRecord
+	add := func(u *updateRecord, title string, targets []string) {
+		for _, t := range goTargets(targets) {
+			if key := u.Name + " " + u.To + " " + t; !seen[key] {
+				seen[key] = true
+				r := *u
+				r.Title, r.Target = title, t
+				out = append(out, r)
+			}
+		}
+	}
+	for _, mod := range sortedKeys(newReq) {
+		a, b := oldReq[mod], newReq[mod]
+		targets := linked[[2]string{mod, b}]
+		if mod == "toolchain" || a == "" || a == b || len(targets) == 0 || allSeen(seen, mod+" "+b, targets) {
+			continue
+		}
+		u, err := update(mod, a, b)
+		if err != nil {
+			return nil, err
+		}
+		u.Name = mod
+		add(u, mod+" (Go module)", targets)
+	}
+	if a, b := oldReq["toolchain"], newReq["toolchain"]; a != "" && a != b {
+		a, b = strings.TrimPrefix(a, "go"), strings.TrimPrefix(b, "go")
+		targets := programTargets(dir)
+		if !allSeen(seen, "go "+b, targets) {
+			u, err := update("stdlib", a, b)
 			if err != nil {
 				return nil, err
 			}
-			u.Name, u.Title, u.Target = "go", "Go toolchain (standard library)", "node"
-			out = append(out, *u)
+			u.Name = "go"
+			add(u, "Go toolchain (standard library)", targets)
 		}
 	}
 	return out, nil
+}
+
+// allSeen reports whether every target already has key's record.
+func allSeen(seen map[string]bool, key string, targets []string) bool {
+	for _, t := range targets {
+		if !seen[key+" "+t] {
+			return false
+		}
+	}
+	return true
+}
+
+// programTargets are the targets of the programs built from the module in
+// dir (goPrograms).
+func programTargets(dir string) []string {
+	var out []string
+	for _, p := range goPrograms {
+		if p.dir == dir && !slices.Contains(out, p.target) {
+			out = append(out, p.target)
+		}
+	}
+	return out
 }
 
 // goRequires reads a go.mod's required module versions, and its
@@ -270,15 +324,16 @@ func goRequires(mod []byte) map[string]string {
 	return req
 }
 
-// goTarget is where a module's fixes matter most: a node, else the
-// Controller, else the clients (janusctl, the Terraform provider).
-func goTarget(targets []string) string {
-	for _, t := range []string{"node", "controller"} {
+// goTargets puts targets in the records' order: the nodes, the
+// Controller, the clients (janusctl, the Terraform provider).
+func goTargets(targets []string) []string {
+	var out []string
+	for _, t := range []string{"node", "controller", "client"} {
 		if slices.Contains(targets, t) {
-			return t
+			out = append(out, t)
 		}
 	}
-	return "client"
+	return out
 }
 
 // osvUpdate is one package's update, with the osv.dev records that

@@ -216,7 +216,11 @@ included, nothing is pushed or posted.
    what the release fixes - Janus's own code (below), upstreams, Go
    modules linked into Janus's programs, the Go toolchain, the
    Controller's npm packages - with each fix's severity and whether it
-   reaches nodes or the Controller. The Go
+   reaches nodes, the Controller or the clients: a Go change has a
+   record for each that links the code - the toolchain's standard
+   library for nodes, the Controller and janusctl, a module for each
+   program it is linked into - so that each badge sees its own, while
+   the draft notes and the advisory name the change once. The Go
    binaries the new extensions carry are also compared with the previous
    release's (govulncheck on both): a binary rebuilt with a newer Go fixes
    things without any version changing - node_exporter, built here. A

@@ -11,7 +11,8 @@
 #   - the QEMU guest agent answers over its virtio-serial channel (ping,
 #     OS info, interfaces, filesystem freeze/thaw), refuses the commands
 #     that would run programs or touch files, and powers the node off
-#     cleanly (janusd stops HAProxy and the extensions first);
+#     cleanly (janusd stops HAProxy and the extensions first), reboots
+#     it the same way, and the event log says so each time (#866);
 #   - Upgrade refuses a bundle built from another schematic (here the
 #     default one: it would drop the extensions), and accepts one built
 #     from the same schematic - after which the node still runs both;
@@ -312,12 +313,28 @@ ctl system node-exporter -port 9100 -collectors default >/dev/null || fail "back
 wait_metrics
 echo "  ok: after the upgrade, the extensions still run, node_exporter as it was set"
 
-# --- clean power-off requested by the hypervisor ----------------------
-deadline=$((SECONDS + 30))
-until qga guest-ping >/dev/null 2>&1; do
-  [ "$SECONDS" -lt "$deadline" ] || fail "the guest agent never answered after the upgrade"
-  sleep 1
-done
+# --- clean reboot and power-off requested by the hypervisor -----------
+wait_agent() {
+  local deadline=$((SECONDS + 30))
+  until qga guest-ping >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "the guest agent never answered $1"
+    sleep 1
+  done
+}
+# The event log says why the node went down, whichever way the
+# hypervisor asked (#866): a guest agent's reboot first, read back
+# through the API once the node is up again.
+wait_agent "after the upgrade"
+qga guest-shutdown '{"mode": "reboot"}' >/dev/null
+wait_boot 3
+wait_api
+tail="$(awk "/$MARKER/{n++} n>=2" "$LOG")"
+check "init got the reboot request" 'init: reboot requested' "$tail"
+check "janusd was told why" 'janusd: SIGTERM - init was asked for a reboot \(the guest agent\)' "$tail"
+evs="$(timeout 5 "$CTL_BIN" -endpoint "127.0.0.1:${P_GRPC}" -ca "$WORKDIR/ca.crt" -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" system events || true)"
+check "the event log keeps the guest agent's reboot" $'\tsystem\.reboot\t\{"by":"guest agent"\}' "$evs"
+
+wait_agent "after its reboot"
 qga guest-shutdown >/dev/null
 deadline=$((SECONDS + 40))
 while kill -0 "$QEMU_PID" 2>/dev/null; do
@@ -325,10 +342,22 @@ while kill -0 "$QEMU_PID" 2>/dev/null; do
   sleep 1
 done
 QEMU_PID=""
-tail="$(awk "/$MARKER/{n++} n>=2" "$LOG")"
+tail="$(awk "/$MARKER/{n++} n>=3" "$LOG")"
 check "init got the power-off request" 'init: power-off requested' "$tail"
 check "janusd stopped HAProxy and the extensions first" 'extensions: stopped prometheus-node-exporter' "$tail"
 check "the kernel powered down" 'reboot: Power down' "$tail"
+# The shutdown hook saved the event log on STATE, the reason first.
+STATE_READ_TIMEOUT=0 state_read "$DISK" "$WORKDIR" events/events.jsonl || fail "no event log on STATE"
+python3 - "$WORKDIR/events.jsonl" <<'PYEOF' || fail "the saved events: $(tail -5 "$WORKDIR/events.jsonl")"
+import json, sys
+evs = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+types = [e.get("type") for e in evs]
+shut = [i for i, e in enumerate(evs) if e.get("type") == "system.shutdown" and (e.get("payload") or e.get("data") or {}).get("by") == "guest agent"]
+assert shut, "no system.shutdown by the guest agent: %s" % types[-8:]
+after = types[shut[-1]:]
+assert "haproxy.exited" in after, "no haproxy.exited after it: %s" % after
+print("  ok: the events saved: " + ", ".join(after))
+PYEOF
 
 if grep -q "avc:.*denied" "$LOG"; then
   grep "avc:.*denied" "$LOG" >&2

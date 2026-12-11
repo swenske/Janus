@@ -180,12 +180,12 @@ func writeNotesDraft(w io.Writer, d *securityDoc) {
 	fmt.Fprintln(w, "## 🔒 Security")
 	fmt.Fprintln(w)
 	any := false
-	for _, u := range d.Updates {
+	for _, sh := range shownUpdates(d.Updates) {
+		u, where := sh.u, sh.where
 		if len(u.Fixes) == 0 && len(u.Skipped) == 0 && u.FixedBugs == 0 {
 			continue
 		}
 		any = true
-		where := whereText(u)
 		if u.FirstParty {
 			fmt.Fprintf(w, "- **%s itself** (%s), its own code:\n", u.Title, where)
 			for _, v := range u.Fixes {
@@ -218,6 +218,60 @@ func writeNotesDraft(w io.Writer, d *securityDoc) {
 	if !any {
 		fmt.Fprintln(w, "No known vulnerability fixed since "+d.Previous+".")
 	}
+}
+
+// shown is an update as the notes and the advisory show it: the same
+// version change of a component made for several targets once, saying
+// who it reaches.
+type shown struct {
+	u     updateRecord
+	where string
+}
+
+// shownUpdates merges the records of one change made for several targets
+// - the Go toolchain for the nodes, the Controller and janusctl, a Go
+// module linked into several programs (goRecords) - into one, in the
+// order of their first record: the 🔒 section names the version once.
+func shownUpdates(us []updateRecord) []shown {
+	var out []shown
+	var whos [][]string
+	at := map[string]int{}
+	for _, u := range us {
+		key := ""
+		if !u.FirstParty && u.Component == "" && u.Extension == "" {
+			key = u.Name + " " + u.From + " " + u.To
+		}
+		if i, ok := at[key]; ok && key != "" {
+			if who := whereText(u); !slices.Contains(whos[i], who) {
+				whos[i] = append(whos[i], who)
+			}
+			continue
+		}
+		at[key] = len(out)
+		out = append(out, shown{u: u})
+		whos = append(whos, []string{whereText(u)})
+	}
+	for i := range out {
+		out[i].where = joinWhere(whos[i])
+	}
+	return out
+}
+
+// joinWhere lists whos: "nodes and the Controller", "nodes, the
+// Controller, janusctl and the Terraform provider".
+func joinWhere(whos []string) string {
+	var b strings.Builder
+	for i, w := range whos {
+		switch {
+		case i == 0:
+		case i == len(whos)-1 && !strings.Contains(w, " and "):
+			b.WriteString(" and ")
+		default:
+			b.WriteString(", ")
+		}
+		b.WriteString(w)
+	}
+	return b.String()
 }
 
 // whereText says who an update reaches: "nodes", "nodes with the bird

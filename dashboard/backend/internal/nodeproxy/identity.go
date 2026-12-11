@@ -228,13 +228,7 @@ func dialOptionsWith(node *store.Node, fleet bool, cert *tls.Certificate) ([]grp
 	}
 	return []grpc.DialOption{
 		grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
-		grpc.WithChainUnaryInterceptor(func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-			ctx, err := actingFor(ctx, method)
-			if err != nil {
-				return err
-			}
-			return invoker(ctx, method, req, reply, cc, opts...)
-		}),
+		grpc.WithChainUnaryInterceptor(unaryToNode),
 		grpc.WithChainStreamInterceptor(func(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
 			ctx, err := actingFor(ctx, method)
 			if err != nil {
@@ -243,6 +237,39 @@ func dialOptionsWith(node *store.Node, fleet bool, cert *tls.Certificate) ([]grp
 			return streamer(ctx, desc, cc, method, opts...)
 		}),
 	}, nil
+}
+
+// unaryToNode is every unary call to a node: made for its user
+// (actingFor), and a read tried once more when the node's connection
+// broke under it (readOnceMore).
+func unaryToNode(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+	ctx, err := actingFor(ctx, method)
+	if err != nil {
+		return err
+	}
+	return readOnceMore(ctx, method, req, reply, cc, invoker, opts...)
+}
+
+// readOnceMore calls a read again, once, when its first try failed with
+// Unavailable: the shared connection to a node that went down without
+// closing it - a power-off, a power cut, a hypervisor's reset: no FIN -
+// looks fine until the first bytes sent on it come back as a reset from
+// the node that started again, so the first call after the node is back
+// failed ("read: connection reset by peer", a 502 on the node's page)
+// while the next one, on the connection grpc opened again, worked
+// (#867; #438 was the same after a reboot, onceMore for the calls nothing
+// retries). The second try waits for that new connection (the channel
+// connects again; a call without WaitForReady waits while it does, and
+// fails at once if the node doesn't answer). Only reads, which a node
+// may serve twice: a change whose answer was lost may have been made - a
+// reset doesn't say whether the node got the call before it went down -
+// and is never sent again; a refused certificate stands.
+func readOnceMore(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+	err := invoker(ctx, method, req, reply, cc, opts...)
+	if status.Code(err) != codes.Unavailable || RefusedCertificate(err) || ctx.Err() != nil || rbac.EffectOf(method) != rbac.EffectRead {
+		return err
+	}
+	return invoker(ctx, method, req, reply, cc, opts...)
 }
 
 // Reconnect drops node's shared connection: the next call dials again -
