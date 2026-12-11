@@ -605,7 +605,20 @@ func main() {
 	signal.Notify(stopSignals, syscall.SIGTERM)
 	go func() {
 		<-stopSignals
-		log.Printf("janusd: SIGTERM - stopping HAProxy and extension services")
+		// A power action asked of init (/sbin/shutdown, from the QEMU
+		// guest agent) says so in the event log, published before the
+		// shutdown hooks save it - as the power button and the
+		// Shutdown/Reboot calls do (#866).
+		action, err := shutdown.ReadRequest()
+		if err != nil {
+			log.Printf("janusd: SIGTERM: %v", err)
+		}
+		if action != "" {
+			log.Printf("janusd: SIGTERM - init was asked for a %s (the guest agent) - stopping HAProxy and extension services", action)
+			events.Publish(shutdown.RequestEvent(action))
+		} else {
+			log.Printf("janusd: SIGTERM - stopping HAProxy and extension services")
+		}
 		// Each step timed, as for a reboot janusd makes itself
 		// (internal/api/powerdown.go).
 		ms := func(d time.Duration) time.Duration { return d.Round(time.Millisecond) }

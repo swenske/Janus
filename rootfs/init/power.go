@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/swenske/Janus/internal/consoledrain"
+	"github.com/swenske/Janus/internal/shutdown"
 )
 
 // janusdStopTimeout bounds how long a requested power-off or reboot waits
@@ -18,22 +19,28 @@ const janusdStopTimeout = 20 * time.Second
 
 // handlePowerSignals turns the signals /sbin/shutdown sends PID 1 (busybox
 // init's conventions: SIGUSR2 power-off, SIGUSR1 halt, SIGTERM reboot)
-// into a clean power action: supervision stops, janusd gets SIGTERM and
-// stops HAProxy and the extension services, then the machine goes down.
+// into a clean power action: supervision stops, janusd is told what was
+// asked (shutdown.WriteRequest), gets SIGTERM and stops HAProxy and the
+// extension services, then the machine goes down.
 // done is closed when the supervisor has returned (janusd exited).
 func handlePowerSignals(sv *Supervisor, done <-chan struct{}) {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGTERM, syscall.SIGUSR1, syscall.SIGUSR2)
 	go func() {
 		sig := <-ch
-		cmd, what := syscall.LINUX_REBOOT_CMD_POWER_OFF, "power-off"
+		cmd, what := syscall.LINUX_REBOOT_CMD_POWER_OFF, shutdown.ActionPowerOff
 		switch sig {
 		case syscall.SIGTERM:
-			cmd, what = syscall.LINUX_REBOOT_CMD_RESTART, "reboot"
+			cmd, what = syscall.LINUX_REBOOT_CMD_RESTART, shutdown.ActionReboot
 		case syscall.SIGUSR1:
-			cmd, what = syscall.LINUX_REBOOT_CMD_HALT, "halt"
+			cmd, what = syscall.LINUX_REBOOT_CMD_HALT, shutdown.ActionHalt
 		}
 		fmt.Printf("init: %s requested (%v) - stopping janusd\n", what, sig)
+		// What was asked, for janusd's event log: it only gets a
+		// SIGTERM (#866).
+		if err := shutdown.WriteRequest(what); err != nil {
+			fmt.Printf("init: %v - janusd won't log why it stops\n", err)
+		}
 		sv.Stop(syscall.SIGTERM)
 		select {
 		case <-done:
