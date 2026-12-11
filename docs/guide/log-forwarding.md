@@ -308,8 +308,12 @@ What it says:
 - **HAProxy drops lines itself** rather than wait: when its stdout is
   full (janusd behind), and when two of its threads write to its
   stdout at once - it gives up after a few tries: about 1 % of the
-  lines at 50 000 requests/s on a recent CPU, 8 % on that Xeon. Its
-  own `log` to a UDP server shares no pipe: none dropped. `janusctl
+  lines at 50 000 requests/s on a recent CPU, 8 % on that Xeon.
+  janusd gives that stdout a 1 MiB pipe, not the kernel's 64 KiB:
+  about 7 000 lines of 150 bytes wait there while janusd is held back
+  a moment, against 440 - the memory is taken only while they wait. It
+  does nothing for two threads writing at once. HAProxy's own `log` to
+  a UDP server shares no pipe: none dropped. `janusctl
   haproxy show-info` says how many it dropped (`Dropped logs`), and the
   metrics too (`janus_haproxy_dropped_logs_total`). A `ring` costs
   HAProxy the least - a copy in memory - but writes over its oldest

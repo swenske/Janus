@@ -155,6 +155,7 @@ type Manager struct {
 	updated  chan struct{}
 
 	counters Counters
+	pipeWarn sync.Once // output.go
 }
 
 // Counters are what the Manager has done since janusd started, for the
@@ -447,8 +448,12 @@ func (m *Manager) startLocked(wait bool) error {
 	if m.Output != nil {
 		out = append(out, m.Output)
 	}
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(out...), io.MultiWriter(out...)
-	if err := cmd.Start(); err != nil {
+	// One pipe for stdout and stderr, bigger than os/exec's (output.go).
+	copied, err := m.startOutput(io.MultiWriter(out...), func(w *os.File) error {
+		cmd.Stdout, cmd.Stderr = w, w
+		return cmd.Start()
+	})
+	if err != nil {
 		return fmt.Errorf("start haproxy: %w", err)
 	}
 	oomadj.Started(cmd, oomadj.HAProxy)
@@ -462,6 +467,11 @@ func (m *Manager) startLocked(wait bool) error {
 	p := &process{cmd: cmd, started: time.Now(), done: make(chan struct{}), output: output, handedOver: handover, listen: listen, peer: peer}
 	go func() {
 		p.err = cmd.Wait()
+		// Everything it printed is copied before its exit is told: a
+		// refused start's reason is in p.output.
+		if err := <-copied; p.err == nil && err != nil {
+			p.err = err
+		}
 		close(p.done) // before taking mu: Stop holds it while waiting on done
 		m.mu.Lock()
 		reason := "exited on its own"
