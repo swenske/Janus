@@ -162,7 +162,8 @@ for **Renew the issuing CA** and **Reach them with the recovery kit**,
 `POST /api/fleet/renew|rescue`; `fleetAlert.js` - a notice from 180
 days before the issuing CA ends, danger in the last 30, and from 60 a
 badge in the header for admins, beside the backups') and provisioning. A node the Controller created on a hypervisor shows its
-virtual machine on its card (state, reset/force-off/start, console) and
+virtual machine on its card (state, shut down/reset/force-off/start,
+console) and
 **Destroy** instead of Remove; a pending registration from a machine it
 created (an image too old to present its registration token) says so,
 and approving it links the node to the machine. A cluster's members
@@ -470,7 +471,9 @@ sign-out, which comes back to the page).
 refused - buttons, forms, tabs - rather than showing them disabled. The
 backend refuses anyway (`gate` in `auth_handlers.go`, one role for reads
 and one for changes per route; `TestRoutesNeedTheirRole`). Reader:
-reads. Operator: + `PowerButtons` (start/reset/force-off, console).
+reads. Operator: + `PowerButtons` (start/shut down/reset/force-off,
+console; a shut down machine followed until off -
+`useMachineActions().stopping`).
 Admin: the rest. An account's grants (`me.grants`) count where a node is:
 `nodeCan(me, labels, role, domain)` (`me.jsx`, the Controller's
 `access.go` mirrored) - `PowerButtons` takes the node's effective labels

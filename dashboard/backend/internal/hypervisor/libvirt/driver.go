@@ -623,6 +623,14 @@ func (d *Driver) Power(ctx context.Context, ref hypervisor.MachineRef, action hy
 			err = l.DomainDestroy(dom)
 		case hypervisor.PowerReset:
 			err = l.DomainReset(dom, 0)
+		case hypervisor.PowerShutdown:
+			// libvirt's own choice, virsh shutdown's: the guest agent when
+			// it answers (the channel is always there), else the ACPI
+			// power button.
+			err = l.DomainShutdownFlags(dom, golibvirt.DomainShutdownDefault)
+			if isCode(err, golibvirt.ErrAccessDenied) {
+				return fmt.Errorf("%w - the host's preparation is from before Shut down (it needs libvirt's domain init-control): run its polkit step again (Show host preparation)", err)
+			}
 		default:
 			return fmt.Errorf("unknown power action %q", action)
 		}

@@ -358,3 +358,81 @@ func TestMachineUpdateSizeAppliesSettings(t *testing.T) {
 		t.Errorf("history:\n%s", eventsOf(got))
 	}
 }
+
+func powerMachine(t *testing.T, a *app, id, action string) (int, string) {
+	t.Helper()
+	rec := call(t, a.handleMachinePower, "POST", "/api/machines/"+id+"/power", "POST /api/machines/{id}/power", map[string]string{"action": action})
+	return rec.Code, rec.Body.String()
+}
+
+// A machine's Shut down (#868): the hypervisor's clean shutdown, which
+// the node answers; a cluster member in service is refused - drained
+// first, as for its settings' restart -, while Force off stays the last
+// resort it always was.
+func TestMachinePowerShutdown(t *testing.T) {
+	a, fake, m, _ := settingsMachine(t)
+	lastPower := func() hypervisor.PowerAction {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		if len(fake.powered) == 0 {
+			return ""
+		}
+		return fake.powered[len(fake.powered)-1]
+	}
+	if code, body := powerMachine(t, a, m.ID, "shutdown"); code != http.StatusNoContent {
+		t.Fatalf("shutdown: %d %s", code, body)
+	}
+	if got := lastPower(); got != hypervisor.PowerShutdown {
+		t.Fatalf("the driver was asked %q", got)
+	}
+	if got, _ := a.machines.Get(m.ID); !strings.Contains(eventsOf(got), "power: shutdown") {
+		t.Errorf("history without the shutdown:\n%s", eventsOf(got))
+	}
+	if code, body := powerMachine(t, a, m.ID, "sleep"); code != http.StatusBadRequest || !strings.Contains(body, "start, shutdown, force-off or reset") {
+		t.Errorf("an unknown action: %d %s", code, body)
+	}
+
+	// A member of a cluster, in service.
+	st, err := clusters.Open(a.dataDir, testSealer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.clusters = newClusterEngine(a, st)
+	cf := &clusterFake{nodes: map[string]*fakeMember{"lb1": {}}, fail: map[string]error{}, unreach: map[[2]string]bool{}, byAddr: map[string]string{}, notAfter: time.Now().Add(time.Hour)}
+	a.clusters.Nodes = cf
+	t.Cleanup(a.clusters.wait)
+	c, err := st.Create("edge", 10057, []string{"haproxy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Update(c.ID, func(c *clusters.Cluster) error {
+		c.Members = append(c.Members, clusters.Member{NodeID: m.NodeID, Name: "lb1", Address: "10.0.0.5"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	fake.powered = nil
+	fake.mu.Unlock()
+	code, body := powerMachine(t, a, m.ID, "shutdown")
+	if code != http.StatusConflict || !strings.Contains(body, "a member of cluster edge in service: drain it first") || !strings.Contains(body, "shut it down, then undrain it") {
+		t.Fatalf("undrained member: %d %s", code, body)
+	}
+	if got := lastPower(); got != "" {
+		t.Fatalf("a member in service was asked to %s", got)
+	}
+	// Force off isn't held back: the node may not answer at all.
+	if code, body := powerMachine(t, a, m.ID, "force-off"); code != http.StatusNoContent {
+		t.Fatalf("force-off of a member: %d %s", code, body)
+	}
+	// Drained on the node: shut down.
+	cf.mu.Lock()
+	cf.nodes["lb1"].drained = true
+	cf.mu.Unlock()
+	if code, body := powerMachine(t, a, m.ID, "shutdown"); code != http.StatusNoContent {
+		t.Fatalf("drained member: %d %s", code, body)
+	}
+	if got := lastPower(); got != hypervisor.PowerShutdown {
+		t.Errorf("the drained member: the driver was asked %q", got)
+	}
+}

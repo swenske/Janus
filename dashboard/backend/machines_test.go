@@ -164,7 +164,7 @@ func (f *fakeDriver) Power(_ context.Context, _ hypervisor.MachineRef, action hy
 		switch action {
 		case hypervisor.PowerStart, hypervisor.PowerReset:
 			f.hw.Power = hypervisor.PowerRunning
-		case hypervisor.PowerForceOff:
+		case hypervisor.PowerForceOff, hypervisor.PowerShutdown:
 			f.hw.Power = hypervisor.PowerOff
 		}
 	}

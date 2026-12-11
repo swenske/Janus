@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/audit"
@@ -247,12 +248,21 @@ func (a *app) handleMachinePower(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Action.Valid() {
-		writeError(w, http.StatusBadRequest, "action: start, force-off or reset")
+		writeError(w, http.StatusBadRequest, "action: start, shutdown, force-off or reset")
 		return
 	}
 	if m.Ref == nil || m.Ref.UUID == "" || m.Phase == machines.PhaseDestroying {
 		writeError(w, http.StatusConflict, "the machine has no virtual machine to act on")
 		return
+	}
+	// A clean shutdown takes a cluster member out of service: drained
+	// first, as for its settings' restart (#868). Force off and reset
+	// stay the hypervisor's last resort for a node that doesn't answer.
+	if req.Action == hypervisor.PowerShutdown {
+		if msg := a.undrainedMember(r.Context(), m); msg != "" {
+			writeError(w, http.StatusConflict, strings.Replace(msg, "apply its settings", "shut it down", 1))
+			return
+		}
 	}
 	h, ok := a.hypervisors.Get(m.Spec.HypervisorID)
 	if !ok {

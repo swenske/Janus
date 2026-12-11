@@ -28,6 +28,8 @@ type efiPVE struct {
 	uploads  []string
 	posts    []url.Values
 	nextDisk int
+	// shutdowns are the status/shutdown calls' parameters.
+	shutdowns []url.Values
 }
 
 func (f *efiPVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +91,10 @@ func (f *efiPVE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			delete(f.cfg, k)
 		}
 		data = "UPID:pve1:config"
+	case r.Method == http.MethodPost && p == "/nodes/pve1/qemu/101/status/shutdown":
+		_ = r.ParseForm()
+		f.shutdowns = append(f.shutdowns, r.PostForm)
+		data = "UPID:pve1:shutdown"
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/nodes/pve1/tasks/"):
 		data = map[string]any{"status": "stopped", "exitstatus": "OK"}
 	default:

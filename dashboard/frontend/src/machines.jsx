@@ -2,11 +2,12 @@
 // page and the node cards (a node that is a Controller machine shows its
 // VM's power and phase): in their own module so the nodes page, the
 // first one painted, doesn't carry the Hypervisors page with them.
-import { Code, Cpu, Loader2, Lock, LockOpen, Play, PowerOff, RotateCcw, ShieldCheck, ShieldOff, SquareTerminal, Wrench } from 'lucide-react'
+import { useState } from 'react'
+import { Code, Cpu, Loader2, Lock, LockOpen, Play, Power, PowerOff, RotateCcw, ShieldCheck, ShieldOff, SquareTerminal, Wrench } from 'lucide-react'
 import { call, postJSON } from './call.js'
 import { CPU_MODEL_DOCS, cpuGap } from './machineCpu.js'
 import { nodeCan, useAct, useMe, useReadOnly } from './me.jsx'
-import { Badge, stateTone, useAction, useConfirm } from './shared/ui.jsx'
+import { Badge, stateTone, useAction, useConfirm, useToast } from './shared/ui.jsx'
 
 const PHASE_LABEL = {
   pending: 'starting',
@@ -68,22 +69,54 @@ export function PowerBadge({ power }) {
   )
 }
 
+// A shut down machine is followed until its VM is off: its hypervisor's
+// status asked every FOLLOW_EVERY ms, FOLLOW_TRIES times at most.
+const FOLLOW_EVERY = 2500
+const FOLLOW_TRIES = 48
+
 // useMachineActions: power, console, retry and destroy - shared by the
-// machine cards and the node cards of machines.
+// machine cards and the node cards of machines. stopping holds the
+// machines shut down and not off yet.
 export function useMachineActions({ onChanged, onConsole }) {
   const confirm = useConfirm()
+  const toast = useToast()
   const [busy, run] = useAction()
+  const [stopping, setStopping] = useState({})
+  const follow = async (m) => {
+    setStopping((s) => ({ ...s, [m.id]: true }))
+    let off = false
+    for (let i = 0; i < FOLLOW_TRIES && !off; i++) {
+      await new Promise((resolve) => setTimeout(resolve, FOLLOW_EVERY))
+      try {
+        const st = await call(`/api/hypervisors/${m.spec.hypervisor_id}/status`, { background: true })
+        off = st?.machines?.[m.id]?.power === 'off'
+      } catch {
+        // asked again at the next turn
+      }
+    }
+    setStopping(({ [m.id]: _, ...rest }) => rest)
+    onChanged()
+    if (!off) toast(`${m.spec.name} hasn’t stopped after ${(FOLLOW_EVERY * FOLLOW_TRIES) / 1000} s: Force off stops it at once`, 'warn')
+  }
   const power = async (m, action) => {
     const what = {
+      shutdown: [
+        'Shut down',
+        'The node stops the way its own Shutdown call does - HAProxy drained, its extensions stopped, its event log saved, its disks synced -, then the virtual machine powers off. A node from before v2026.12.11 without the qemu-guest-agent extension doesn’t answer: Force off it then.',
+      ],
       reset: ['Reset', 'The virtual machine restarts at once, like pressing its reset button: whatever it was serving is cut off until it is back.'],
-      'force-off': ['Force off', 'The virtual machine stops at once, like pulling its plug. For a clean stop, use Power on the node’s own page.'],
+      'force-off': ['Force off', 'The virtual machine stops at once, like pulling its plug: nothing is saved or drained. For a clean stop, use Shut down.'],
     }[action]
     if (what) {
       const ok = await confirm({ title: `${what[0]} ${m.spec.name}?`, body: <p>{what[1]}</p>, action: what[0], danger: true })
       if (!ok) return
     }
-    await run(() => postJSON(`/api/machines/${m.id}/power`, { action }), `${m.spec.name}: ${action}`)
+    const asked = await run(async () => {
+      await postJSON(`/api/machines/${m.id}/power`, { action })
+      return true
+    }, `${m.spec.name}: ${action === 'shutdown' ? 'shutting down' : action}`)
     onChanged()
+    if (asked && action === 'shutdown') follow(m)
   }
   const destroy = async (m) => {
     const ok = await confirm({
@@ -142,7 +175,7 @@ export function useMachineActions({ onChanged, onConsole }) {
     await run(() => postJSON(`/api/machines/${m.id}/apply-settings`), `${m.spec.name}: applying its settings`)
     onChanged()
   }
-  return { busy, power, destroy, retry, release, applySettings, console: onConsole }
+  return { busy, stopping, power, destroy, retry, release, applySettings, console: onConsole }
 }
 
 const SETTING_LABEL = { cpu: 'CPU model', 'guest-agent': 'QEMU guest agent' }
@@ -245,6 +278,7 @@ export function PowerButtons({ machine, vm, actions, labels }) {
   const readOnly = useReadOnly()
   if (!machine.vm_uuid || machine.phase === 'destroying' || !nodeCan(me, labels, 'operator', 'machines')) return null
   const off = vm?.power === 'off'
+  const stopping = !off && actions.stopping?.[machine.id]
   return (
     <>
       {readOnly ? null : off ? (
@@ -253,6 +287,14 @@ export function PowerButtons({ machine, vm, actions, labels }) {
         </button>
       ) : (
         <>
+          <button
+            className="small ghost"
+            onClick={() => actions.power(machine, 'shutdown')}
+            disabled={actions.busy || stopping}
+            title={stopping ? 'Shutting down…' : 'Shut the node down cleanly (hypervisor)'}
+          >
+            {stopping ? <Loader2 size={14} className="spin" /> : <Power size={14} />}
+          </button>
           <button className="small ghost" onClick={() => actions.power(machine, 'reset')} disabled={actions.busy} title="Reset the virtual machine (hypervisor)">
             <RotateCcw size={14} />
           </button>
