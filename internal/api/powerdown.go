@@ -90,18 +90,20 @@ func powerDown(who string, h *haproxy.Manager, cmd int) {
 // Shutdown, a cloud's stop (#828). No caller waits for an answer: no
 // grace. what says which button, for the log.
 func PowerButton(h *haproxy.Manager, what string) {
-	if goingDown.Load() {
+	// Claimed before anything is said: two presses a moment apart each
+	// run here, and only one may announce the shutdown.
+	if !goingDown.CompareAndSwap(false, true) {
 		log.Printf("power button: %s pressed - already going down", what)
 		return
 	}
 	log.Printf("power button: %s pressed - shutting down", what)
 	events.Publish("system.shutdown", map[string]string{"by": "power button"})
-	takeDown("power button", h, syscall.LINUX_REBOOT_CMD_POWER_OFF)
+	goDown("power button", h, syscall.LINUX_REBOOT_CMD_POWER_OFF)
 }
 
-// goingDown is set by the first takeDown: a second one - a power button
-// pressed again, or during a Shutdown the API asked for - would stop
-// HAProxy and run the shutdown hooks twice.
+// goingDown is set by the first takeDown or PowerButton: a second one -
+// a power button pressed again, or during a Shutdown the API asked for -
+// would stop HAProxy and run the shutdown hooks twice.
 var goingDown atomic.Bool
 
 // takeDown is powerDown's work, at once. A second call while the first
@@ -111,6 +113,14 @@ func takeDown(who string, h *haproxy.Manager, cmd int) {
 		log.Printf("%s: the node is already going down", who)
 		return
 	}
+	goDown(who, h, cmd)
+}
+
+// goDown takes the machine down once its caller has set goingDown; a
+// variable for the tests.
+var goDown = bringDown
+
+func bringDown(who string, h *haproxy.Manager, cmd int) {
 	t := newStepTimer(time.Now)
 	if h != nil {
 		if err := h.Stop(5 * time.Second); err != nil {

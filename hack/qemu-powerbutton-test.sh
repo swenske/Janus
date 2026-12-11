@@ -24,7 +24,6 @@ TIMEOUT="${QEMU_POWERBUTTON_TIMEOUT:-120}"
 OFF_WITHIN="${QEMU_POWERBUTTON_OFF_WITHIN:-30}"
 P_HTTP="${QEMU_POWERBUTTON_HTTP_PORT:-$((18481 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_GRPC="${QEMU_POWERBUTTON_GRPC_PORT:-$((18482 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
-QMP_PY="$(dirname "$0")/qmp.py"
 
 OVMF_CODE="${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}"
 OVMF_VARS_TEMPLATE="${OVMF_VARS_TEMPLATE:-/usr/share/OVMF/OVMF_VARS_4M.fd}"
@@ -62,7 +61,6 @@ qemu-system-x86_64 -machine q35 -accel kvm -accel tcg -m 1G \
   </dev/null &
 QEMU_PID=$!
 
-qmp() { python3 "$QMP_PY" "$QMP" "$@"; }
 ctl() { "$CTL_BIN" -endpoint "127.0.0.1:${P_GRPC}" -ca "$WORKDIR/ca.crt" -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" "$@"; }
 
 deadline=$((SECONDS + TIMEOUT))
@@ -90,16 +88,50 @@ code="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${P_HTTP}/
 echo "  ok: an enforcing node without qemu-guest-agent, node_exporter running, the power button watched"
 
 # The press, twice: the hypervisor's shutdown. The second lands while the
-# node goes down.
+# node goes down: on the same QMP connection, as soon as janusd logs the
+# first (the console polled every 10 ms) - the node is off a few hundred
+# milliseconds after the press, and a poll every 0.2 s plus a new
+# connection came too late (v2026.12.11-2's first build).
 t0=$SECONDS
 ns0="$(date +%s%N)"
-qmp system_powerdown >/dev/null || fail "QMP system_powerdown refused"
-deadline=$((SECONDS + 10))
-until grep -aq "power button: LNXPWRBN:00 pressed - shutting down" "$LOG"; do
-  [ "$SECONDS" -lt "$deadline" ] || fail "janusd didn't see the press"
-  sleep 0.2
-done
-qmp system_powerdown >/dev/null 2>&1 || true
+presses="$(python3 - "$QMP" "$LOG" 2>&1 <<'PYEOF'
+import json, socket, sys, time
+sock = socket.socket(socket.AF_UNIX)
+sock.settimeout(10)
+sock.connect(sys.argv[1])
+f = sock.makefile("rw")
+f.readline()  # the greeting
+
+def call(execute):
+    f.write(json.dumps({"execute": execute}) + "\n")
+    f.flush()
+    while True:
+        reply = json.loads(f.readline())
+        if "event" not in reply:
+            return reply
+
+def logged(what):
+    with open(sys.argv[2], "rb") as console:
+        return what in console.read()
+
+call("qmp_capabilities")
+reply = call("system_powerdown")
+if "error" in reply:
+    sys.exit("QMP system_powerdown refused: " + json.dumps(reply["error"]))
+seen = b"power button: LNXPWRBN:00 pressed - shutting down"
+deadline = time.monotonic() + 10
+while not logged(seen):
+    if time.monotonic() > deadline:
+        sys.exit("janusd didn't see the press")
+    time.sleep(0.01)
+try:
+    reply = call("system_powerdown")
+except (OSError, ValueError) as e:
+    sys.exit("the second press came too late, QEMU gone: %s" % e)
+if "error" in reply:
+    sys.exit("the second system_powerdown refused: " + json.dumps(reply["error"]))
+PYEOF
+)" || fail "${presses:-the presses failed}"
 deadline=$((t0 + OFF_WITHIN))
 while kill -0 "$QEMU_PID" 2>/dev/null; do
   [ "$SECONDS" -lt "$deadline" ] || fail "the node didn't power off within ${OFF_WITHIN} s of the press"
