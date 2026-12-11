@@ -19,6 +19,8 @@ import (
 type consoleHub struct {
 	mu      sync.Mutex
 	streams map[string]*consoleStream
+	// running counts the streams' goroutines (wait).
+	running sync.WaitGroup
 }
 
 type consoleStream struct {
@@ -61,10 +63,15 @@ func (h *consoleHub) subscribe(id string, open func(ctx context.Context, w io.Wr
 	// Started once its first reader is in: what the console prints
 	// first would otherwise go to nobody.
 	if !ok {
-		go h.run(ctx, s, open)
+		h.running.Go(func() { h.run(ctx, s, open) })
 	}
 	return sub
 }
+
+// wait returns once every stream's goroutine is done - a test's, before
+// it puts back what open uses (newDriver): a stream started for a
+// reader that left at once still opens its console (#873's CI).
+func (h *consoleHub) wait() { h.running.Wait() }
 
 func (h *consoleHub) run(ctx context.Context, s *consoleStream, open func(ctx context.Context, w io.Writer) error) {
 	codes := newCodeRedactor(fanout{s})
