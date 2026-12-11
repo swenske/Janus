@@ -71,8 +71,11 @@ async function settle(page) {
   await page.waitForTimeout(1200)
 }
 
-async function axe(page, where) {
-  const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+// axe on the page, or on what selector picks (include).
+async function axe(page, where, include) {
+  const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa'])
+  if (include) builder.include(include)
+  const res = await builder.analyze()
   for (const v of res.violations) {
     if (v.impact === 'serious' || v.impact === 'critical') problems.push(`${where}: axe ${v.impact} ${v.id} - ${v.nodes.map((n) => n.target.join(' ')).slice(0, 4).join(', ')}`)
   }
@@ -125,6 +128,14 @@ for (const palette of PALETTES) {
     await settle(page)
     await axe(page, `${palette}/${mode} nodes-list`)
     await page.screenshot({ path: `${OUT}/${palette}-${mode}-nodes-list.png` })
+    // The pressed Cards/List button under the pointer: a plain button's
+    // hover laid --surface-3 behind its --accent-ink, under 4.5:1 in
+    // Nord's dark mode (#869). Past the hover's transition.
+    at = 'nodes-list, the pressed button hovered'
+    await page.hover('.segmented > button.active')
+    await page.waitForTimeout(300)
+    await axe(page, `${palette}/${mode} ${at}`, '.segmented')
+    await page.mouse.move(0, 0)
     await page.evaluate(() => localStorage.removeItem('janus-nodes-view'))
     // The picker, open.
     at = 'picker'
