@@ -68,12 +68,12 @@ func advisory(d *securityDoc, releaseURL string) map[string]any {
 	var titles []string
 	var body strings.Builder
 	fmt.Fprintf(&body, "Janus %s updates components that had known vulnerabilities in %s. Update to %s: %s\n\n", d.Version, d.Previous, d.Version, releaseURL)
-	for _, u := range d.Updates {
+	for _, sh := range shownUpdates(d.Updates) {
+		u, where := sh.u, sh.where
 		if len(u.Fixes) == 0 || u.FirstParty {
 			continue
 		}
 		titles = append(titles, strings.TrimSuffix(u.Title, " (Go module)"))
-		where := whereText(u)
 		fmt.Fprintf(&body, "### %s %s → %s (%s)\n\n", u.Title, u.From, u.To, where)
 		for _, v := range u.Fixes {
 			fmt.Fprintln(&body, "- "+vulnLine(v))
