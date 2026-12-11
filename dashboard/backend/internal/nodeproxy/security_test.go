@@ -33,6 +33,8 @@ func TestSecurityUpdate(t *testing.T) {
 			_, _ = io.WriteString(w, `{"version":"sec-v4","updates":[
 				{"name":"haproxy","target":"node","fixes":[{"id":"a","severity":"high"},{"id":"b","severity":"low"}]},
 				{"name":"golang.org/x/net","target":"controller","fixes":[{"id":"c","severity":"medium"}]},
+				{"name":"go","target":"node","fixes":[{"id":"g","severity":"high"}]},
+				{"name":"go","target":"controller","fixes":[{"id":"g","severity":"high"}]},
 				{"name":"jansson","target":"node"}]}`)
 		case "/v2.json":
 			reads.Add(1)
@@ -65,7 +67,8 @@ func TestSecurityUpdate(t *testing.T) {
 		{"sec-v2", "node", ne, "critical", "sec-v4"},
 		{"sec-v3", "node", ne, "high", "sec-v4"},
 		{"sec-v4", "node", ne, "", ""},
-		{"sec-v1", "controller", nil, "medium", "sec-v4"},
+		// The Go toolchain's fix, in a record of each target (#865).
+		{"sec-v1", "controller", nil, "high", "sec-v4"},
 		{"sec-v3", "client", nil, "", ""},
 		{"v2026.10.03-4-3-gabcdef", "node", nil, "", ""}, // a development build
 	} {
