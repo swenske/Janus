@@ -1892,6 +1892,40 @@ panel open over a Controller page and a node page - the panel's open
 state follows the tab from page to page: open it only when the button
 says it is closed.
 
+### Power button under load
+
+Since v2026.12.11-2 (#858): a node powered off by its hypervisor's
+button, with probes on the VIP and the anycast address every 50 ms from
+the build box, the router's BGP and BFD sessions read every 0.2 s, the
+domain's state polled every 100 ms on its host, the machine's serial
+console and the node page through the Controller polled every second.
+
+| Step | How | Measured |
+|---|---|---|
+| The VRRP backup | `virsh shutdown` with libvirt's default mode, then `--mode acpi` (a node with the QEMU agent is otherwise shut down through the agent, not the button) | time to `shut off`; the node's steps on its console (HAProxy's drain, extensions, hooks, sync); the `system.shutdown {"by":"power button"}` event after `virsh start`; BGP closed by a *Cease* or left to the hold timer; probes lost |
+| A second press | two `--mode acpi` 0.3 s apart | the second only logged ("already going down"), one event |
+| The VRRP master | `--mode acpi` | when the VIP moved and came back, against HAProxy stopped 10 s on the same node; the node master again |
+| A node without the agent | default `virsh shutdown` | time to `shut off` without keepalived or BIRD to drain |
+| From the Controller | the stop the Machines page offers, then *Start* | what it does (ACPI or a destroy), time to off, the node page answering again |
+
+After each `virsh start`: the node talks to the Controller by itself,
+VRRP and BGP as before.
+
+### Secure Boot from the Controller (libvirt)
+
+Since v2026.12.11-2 (#855): a machine of the Controller on a lab host,
+both slots on signed releases, the host's OVMF with its `secboot` build.
+
+| Step | How | Measured |
+|---|---|---|
+| A refusal | a PATCH turning it on together with an update to a version from before signed images that doesn't exist (nothing to install, should the check be missing) | 409 before anything stops, the machine untouched; the slot-based refusal is left to `controller-secureboot-test` in CI |
+| Turn on | the *Edit* dialog in headless Chromium (offered in *Editing* only); probes every 0.2 s on the node's ports; the machine's console and journal | the dialog's note and confirmation; PATCH to "updated"; the outage; `janusctl version`, the kernel's "Secure boot enabled", SELinux, AVC, CIS; the host's domain XML (loader, SMM, the variable store a volume of the Janus pool), read only; the store read by `hack/ovmfvars -check` |
+| Reboots | `rtime`, three kexec and three firmware, with Secure Boot on then off | each boot's time, "Secure boot enabled" after kexec, oops, AVC |
+| Turn off | the same dialog | PATCH to "updated", the outage, the volume deleted, the domain XML |
+| The pages | `rocheck` with the *Edit* dialog and the *Create node* form open, both palettes, light and dark | problems, console errors, axe |
+
+The machine ends with Secure Boot off.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
@@ -2325,3 +2359,13 @@ of what ran:
   ALPN and handshake times read by hand; `tlstraffic`, `srvwatch`: the
   HTTPS clients and a backend's servers watched during a question;
   `tools/measure99.py`: the local model's questions (v2026.12.10-4).
+- `pbtn NAME NODE` (`VMODE=acpi`, `NODE=`): a node's power button
+  pressed on its host under probes, with the router, the domain's state,
+  the console and `ctlwatch NODE SECS OUT` (the node page through the
+  Controller every second); `mconsole MACHINE SECS OUT`: a machine's
+  console through the Controller, each chunk stamped; `mpower`: the
+  Machines page's stop and start; `sbedit NAME`: Secure Boot changed
+  from the *Edit* dialog with `sbwatch` (the machine's journal, probes);
+  `logab`, `fcerr`, `tlsab`: the access-log, `fc_err` and TLS A/B series
+  on the Let's Encrypt machine; `gocheck`: `go version -m` on the
+  release's binaries (v2026.12.11-2).
