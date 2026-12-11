@@ -308,7 +308,13 @@ vm_power() { api "$API/api/hypervisors/$HV/status" | json "(d.get('machines') or
 console_has() {
   python3 - "$1" "$2" <<'PYEOF'
 import json, sys
-out = "".join(json.loads(l[6:]) for l in open(sys.argv[1]) if l.startswith("data: "))
+out = ""
+for l in open(sys.argv[1]):
+    if l.startswith("data: "):
+        try:
+            out += json.loads(l[6:])
+        except ValueError:
+            pass  # the console's end, said in words (event: failure)
 sys.exit(0 if sys.argv[2] in out else 1)
 PYEOF
 }
