@@ -91,7 +91,10 @@ const PAIRS = [
   // A .notice: the text on a status's tint, over the page or a card.
   ['--text', ['--info-soft@--bg', '--warn-soft@--bg', '--danger-soft@--bg', '--info-soft@--surface', '--warn-soft@--surface', '--danger-soft@--surface'], 4.5],
   ['--muted', ['--bg', '--surface', '--surface-2', '--card-bg@--bg'], 4.5],
-  ['--accent-ink', ['--bg', '--surface', '--card-bg@--bg', '--accent-soft@--surface', '--accent-soft@--bg'], 4.5],
+  // --surface-2: a pressed ghost button under the pointer (the assistant's
+  // launcher, the node page's rail pin). Not --surface-3, a plain button's
+  // hover: a pressed one keeps its tint there (test below).
+  ['--accent-ink', ['--bg', '--surface', '--surface-2', '--card-bg@--bg', '--accent-soft@--surface', '--accent-soft@--bg'], 4.5],
   // A link in a .notice, on its status's tint (a cluster's lock on a
   // node page: axe found 4.5:1 less a hair in Kanagawa's light mode).
   ['--accent-ink', ['--info-soft@--bg', '--warn-soft@--bg', '--danger-soft@--bg', '--info-soft@--surface', '--warn-soft@--surface', '--danger-soft@--surface'], 4.5],
@@ -137,6 +140,19 @@ test('status pills lay their tint over --surface', () => {
   for (const s of ['ok', 'warn', 'danger', 'info', 'accent']) {
     assert.equal(css[`.badge.${s}`]?.background, `linear-gradient(var(--${s}-soft), var(--${s}-soft)) var(--surface)`, `.badge.${s}`)
   }
+})
+
+// A pressed button (button.active: Cards/List, a chart's range) under the
+// pointer: a plain button's hover lays --surface-3 behind its --accent-ink,
+// under 4.5:1 in Nord's, Flexoki's and Catppuccin's dark modes (#869) - it
+// keeps its tint, and no other sheet styles it again.
+test('a pressed button keeps its tint under the pointer', () => {
+  const css = blocks(read('./controller.css'))
+  assert.equal(css['button.active']?.color, 'var(--accent-ink)')
+  assert.equal(css['button.active']?.background, 'var(--accent-soft)')
+  assert.equal(css['button.active:hover:not(:disabled)']?.background, 'var(--accent-soft)')
+  const node = blocks(read('../node/node.css'))
+  assert.equal(node['button.active'], undefined, 'node.css styles button.active again')
 })
 
 test('theme.css is the janus palette, its two dark blocks alike', () => {

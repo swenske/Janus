@@ -223,6 +223,10 @@ button.danger.solid { background: var(--danger-solid); border-color: var(--dange
 
 /* A choice among a few buttons, joined (the node list's Cards/List). */
 button.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent-ink); }
+/* Under the pointer it keeps its tint, its border darkens: a plain
+   button's hover (--surface-3) behind --accent-ink fell under 4.5:1 in
+   Nord's, Flexoki's and Catppuccin's dark modes (#869). */
+button.active:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-ink); }
 .segmented { display: inline-flex; }
 .segmented > button { border-radius: 0; }
 .segmented > button + button { margin-left: -1px; }
