@@ -758,11 +758,38 @@ func (d *Driver) Power(ctx context.Context, ref hypervisor.MachineRef, action hy
 	if err != nil {
 		return err
 	}
+	if action == hypervisor.PowerShutdown {
+		return d.shutdown(ctx, vmid)
+	}
 	op := map[hypervisor.PowerAction]string{hypervisor.PowerStart: "start", hypervisor.PowerForceOff: "stop", hypervisor.PowerReset: "reset"}[action]
 	if op == "" {
 		return fmt.Errorf("unknown power action %q", action)
 	}
 	return d.api.task(ctx, http.MethodPost, d.nodePath("/qemu/%d/status/%s", vmid, op), nil)
+}
+
+// shutdownTimeout is how long Proxmox VE's shutdown task waits for the
+// machine to stop before it gives up - leaving it running (no
+// forceStop): Force off is the Controller's choice to make.
+const shutdownTimeout = 180
+
+// shutdown asks the machine to shut down - Proxmox VE's own Shutdown:
+// through the guest agent when the VM's option is on, else the ACPI
+// power button - and returns once its task started, not once the
+// machine is off. A stopped machine is already where it was asked to
+// be.
+func (d *Driver) shutdown(ctx context.Context, vmid int) error {
+	var st struct {
+		Status string `json:"status"`
+	}
+	if err := d.api.do(ctx, http.MethodGet, d.nodePath("/qemu/%d/status/current", vmid), nil, &st); err != nil {
+		return err
+	}
+	if st.Status == "stopped" {
+		return nil
+	}
+	var upid string
+	return d.api.do(ctx, http.MethodPost, d.nodePath("/qemu/%d/status/shutdown", vmid), url.Values{"timeout": {strconv.Itoa(shutdownTimeout)}}, &upid)
 }
 
 // CheckHardware says why a Proxmox VE machine can't be made of hw - its

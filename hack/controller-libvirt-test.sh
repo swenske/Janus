@@ -301,6 +301,74 @@ EOF
 echo "Part 4 OK: the console streamed the reboot (no private key, no broken character), the node came back from a hypervisor reset"
 
 # =========================================================================
+# 4-bis. A clean Shut down (#868), then Start: the first relayed read
+# after that power cycle answers (#867).
+# =========================================================================
+vm_power() { api "$API/api/hypervisors/$HV/status" | json "(d.get('machines') or {}).get('$MID', {}).get('power', '')"; }
+console_has() {
+  python3 - "$1" "$2" <<'PYEOF'
+import json, sys
+out = ""
+for l in open(sys.argv[1]):
+    if l.startswith("data: "):
+        try:
+            out += json.loads(l[6:])
+        except ValueError:
+            pass  # the console's end, said in words (event: failure)
+sys.exit(0 if sys.argv[2] in out else 1)
+PYEOF
+}
+code="$(api -o /dev/null -w '%{http_code}' "$API/nodes/$NODE/api/system/overview")"
+[ "$code" = 200 ] || fail "the node's page before its shut down: $code"
+timeout 60 curl -skN -b "$JAR" "$API/api/machines/$MID/console" >"$WORKDIR/console-shutdown.sse" 2>/dev/null &
+CONSOLE_PID=$!
+sleep 2
+t0=$SECONDS
+code="$(api -o "$WORKDIR/shutdown.out" -w '%{http_code}' -X POST "$API/api/machines/$MID/power" -H 'Content-Type: application/json' -d '{"action":"shutdown"}')"
+[ "$code" = 204 ] || fail "shutdown returned $code: $(cat "$WORKDIR/shutdown.out")"
+for _ in $(seq 1 60); do
+  [ "$(vm_power)" = off ] && break
+  sleep 1
+done
+[ "$(vm_power)" = off ] || fail "the machine wasn't off 60 s after its shut down: $(vm_power)"
+took=$((SECONDS - t0))
+kill "$CONSOLE_PID" 2>/dev/null || true
+wait "$CONSOLE_PID" 2>/dev/null || true
+# The power button (no guest agent in this image) or the agent: either
+# way the node's own clean path, timed.
+if ! console_has "$WORKDIR/console-shutdown.sse" "power button: powering off now - " && ! console_has "$WORKDIR/console-shutdown.sse" "janusd: stopped - haproxy"; then
+  fail "the node's clean shut down isn't on its console"
+fi
+# A second Shut down of a machine that is off: already where it was asked.
+code="$(api -o /dev/null -w '%{http_code}' -X POST "$API/api/machines/$MID/power" -H 'Content-Type: application/json' -d '{"action":"shutdown"}')"
+[ "$code" = 204 ] || fail "shutting down a machine that is off returned $code"
+history="$(api "$API/api/machines/$MID" | json "'\\n'.join(str(e) for e in d.get('events') or [])")"
+grep -q "power: shutdown" <<<"$history" || fail "the machine's history doesn't say it was shut down: $history"
+
+# Start it: janusd waited for on its console - never through the
+# Controller's connection to the node, which the first relayed read must
+# meet as the power cycle left it.
+code="$(api -o /dev/null -w '%{http_code}' -X POST "$API/api/machines/$MID/power" -H 'Content-Type: application/json' -d '{"action":"start"}')"
+[ "$code" = 204 ] || fail "start returned $code"
+timeout 120 curl -skN -b "$JAR" "$API/api/machines/$MID/console" >"$WORKDIR/console-start.sse" 2>/dev/null &
+CONSOLE_PID=$!
+listening=""
+for _ in $(seq 1 120); do
+  if console_has "$WORKDIR/console-start.sse" "listening on :9505"; then
+    listening=1
+    break
+  fi
+  sleep 1
+done
+kill "$CONSOLE_PID" 2>/dev/null || true
+wait "$CONSOLE_PID" 2>/dev/null || true
+[ -n "$listening" ] || fail "janusd never listened after the start"
+sleep 2
+code="$(api -o "$WORKDIR/overview.out" -w '%{http_code}' "$API/nodes/$NODE/api/system/overview")"
+[ "$code" = 200 ] || fail "the first relayed read after the power cycle answered $code: $(head -c 300 "$WORKDIR/overview.out")"
+echo "Part 4-bis OK: Shut down powered the machine off cleanly in ${took} s (the node's own path, on its console), a second one did nothing, Start brought it back, and the first relayed read after that power cycle answered 200"
+
+# =========================================================================
 # 3b. A node that can't register says why - and registers once it can.
 # =========================================================================
 set_controller_address() {

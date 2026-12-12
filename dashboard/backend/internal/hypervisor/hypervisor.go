@@ -295,21 +295,28 @@ func (d Drift) String() string {
 	return d.Setting + " " + d.Have + " → " + d.Want
 }
 
-// PowerAction is what Power does - the hypervisor-level actions, for
-// when the node itself doesn't answer. A clean reboot or shutdown goes
-// through the node's own API.
+// PowerAction is what Power does - the hypervisor-level actions. Force
+// off and reset are for when the node itself doesn't answer; shutdown is
+// the hypervisor's clean one, which a node answers (#868).
 type PowerAction string
 
 const (
 	PowerStart    PowerAction = "start"
 	PowerForceOff PowerAction = "force-off"
 	PowerReset    PowerAction = "reset"
+	// PowerShutdown asks the machine to shut down - through its guest
+	// agent when it has one that answers, else its ACPI power button - and
+	// returns once asked, not once off: the node stops the way its
+	// Shutdown call does (HAProxy drained, extension services stopped,
+	// its event log saved, the disks synced). Nodes since v2026.12.11
+	// answer the power button; earlier ones only through the agent.
+	PowerShutdown PowerAction = "shutdown"
 )
 
 // Valid reports whether a is one of the actions Power knows.
 func (a PowerAction) Valid() bool {
 	switch a {
-	case PowerStart, PowerForceOff, PowerReset:
+	case PowerStart, PowerForceOff, PowerReset, PowerShutdown:
 		return true
 	}
 	return false

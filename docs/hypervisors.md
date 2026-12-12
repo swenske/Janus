@@ -244,6 +244,11 @@ running machines instead of shutting them down. A drop-in makes
 the preparation didn't write it: run this step again on a host
 prepared before.
 
+A machine's **Shut down** (v2026.12.12) needs libvirt's `init-control`
+on its domain, which the rule gives from that version: on a host
+prepared before, run this step again, or the Controller's shut down is
+refused with `access denied` - its other actions keep working.
+
 A node answers `libvirt-guests`' shutdown, and `virsh shutdown`'s: the
 ACPI power button they press powers it off the way the `Shutdown` API
 call does - HAProxy soft-stopped, the extensions' services stopped,
@@ -275,7 +280,7 @@ cat > /etc/polkit-1/rules.d/50-janus-ctl.rules <<'JANUS'
 
     var ALLOWED = {
         "connect": ["getattr", "read", "search-domains", "search-networks", "search-storage-pools"],
-        "domain": ["getattr", "read", "write", "save", "delete", "start", "stop", "reset", "open-device"],
+        "domain": ["getattr", "read", "write", "save", "delete", "start", "stop", "reset", "init-control", "open-device"],
         "storage-pool": ["getattr", "read", "refresh", "search-storage-vols"],
         "storage-vol": ["getattr", "read", "create", "delete", "data-read", "data-write"],
         "network": ["getattr", "read"],
@@ -789,9 +794,22 @@ and keeps waiting for nodes that hadn't registered yet.
 
 On the machine's card, and on its node's card:
 
+- **Shut down**: the hypervisor's clean shutdown - libvirt's (`virsh
+  shutdown`'s: the guest agent when it answers, else the ACPI power
+  button), Proxmox VE's **Shutdown** -, which a node answers the way its
+  own `Shutdown` call goes: HAProxy drained, the extensions' services
+  stopped, its event log saved, the disks synced, then the machine
+  powers off. The card follows it until it's off, and says so when it
+  isn't after two minutes: a node from before v2026.12.11 without the
+  `qemu-guest-agent` extension doesn't answer the power button - Force
+  off it then. A member of a cluster in service is refused: drain it on
+  its cluster's page first, undrain it once it's back. On a libvirt
+  host prepared before v2026.12.12, run the
+  [polkit step](#5-polkit-libvirt-enforces-the-boundary) again first:
+  libvirt refuses it otherwise (`init-control`).
 - **Reset**, **Force off**, **Start**: the hypervisor's own actions, for
-  a node that doesn't answer. A clean reboot or shutdown is on the
-  node's own page (Power), through its API.
+  a node that doesn't answer - nothing is drained or saved. A clean
+  reboot is on the node's own page (Power), through its API.
 - **Console**: the serial console, read-only (a node has no shell),
   from the moment it's opened. It closes when the machine stops or
   starts again, and the page opens it again on the machine as it then
@@ -991,7 +1009,7 @@ the one a Terraform provider needs, for the planned one:
 | `GET`, `POST /api/machines` | list; create (`{name, hypervisor_id, vcpus, memory_mib, version, extensions, haproxy, kernel, image: {url, sha256}, nics: [{network, name, mac, mode, addresses, gateway}], dns, ntp, update_reboot_mode, secure_boot}`) - `update_reboot_mode`: how the node reboots into an update of its version or image, `kexec` (straight into the new kernel, without the firmware) or `firmware`, the default (left out of the answers); `secure_boot`: `true` starts it with [Secure Boot](guide/secure-boot.md#from-the-controller) on - a `version` from before v2026.10.31 is refused |
 | `GET`, `DELETE /api/machines/{id}` | one (`?refresh=true`: read from its node and hypervisor first): `phase` is `pending`, `preparing-image`, `creating`, `waiting-registration`, `ready`, `updating`, `failed` or `destroying`; `hardware_drift` (`[{setting, have, want}]`): its hypervisor settings that aren't today's; `secure_boot`: `on`, `off` or `none` (not a UEFI boot) as its node says - left out for a node too old to say ([Secure Boot](guide/secure-boot.md)); `cpu` (`{missing: [{id, name, hidden}], host_checked}`): the [instruction sets Janus uses](guide/cpu-features.md#what-janus-looks-for) its node lacks, `hidden` when its host's processor has them - its CPU model doesn't pass them on (`host_checked`: the host's processor was compared, a Proxmox VE host) - left out for a node too old to say; destroy (`?forget=true`: records only) |
 | `PATCH /api/machines/{id}` | change it in place (`{vcpus, memory_mib, version, extensions, haproxy, kernel, nics, dns, ntp, managed_by, locked, update_reboot_mode, secure_boot}`, those given; `nics` is the whole new set, by MAC; `update_reboot_mode` alone only changes the record, given with a version that update already reboots its way; `secure_boot` turns [Secure Boot](guide/secure-boot.md#from-the-controller) on or off with a restart, turned off again when the node doesn't come back with it - `409` with why for a node whose A/B slots don't both hold signed images or a cluster member that isn't drained; only the record when its node already has it so). A locked machine refuses its pages (`423`) except `{"locked": false}` |
-| `POST /api/machines/{id}/power` | `{action: "start" \| "force-off" \| "reset"}` |
+| `POST /api/machines/{id}/power` | `{action: "start" \| "shutdown" \| "force-off" \| "reset"}` - `shutdown` is asked, not waited for: 204 once the hypervisor has it, the machine's `power` turns `off` once the node is down; 409 for a cluster member in service |
 | `POST /api/machines/{id}/retry` | a failed creation, again |
 | `POST /api/machines/{id}/apply-settings` | gives it the hypervisor settings in its `hardware_drift`: a clean shutdown, then a start (`202`, phase `updating`); `200` when there's nothing to apply, `409` for a cluster member that isn't drained, or for a CPU model its host's processor can't run |
 | `GET /api/machines/{id}/console` | Server-Sent Events, one JSON string per chunk; `failure` when it closes |

@@ -625,6 +625,39 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
   await page.goto(`${CONTROLLER}/#/hypervisors`)
   await settle(page)
   await page.screenshot({ path: `${OUT}/hypervisors-cards.png`, fullPage: true })
+  // A machine's Shut down (#868): asked after a confirmation (axe on
+  // it), the card follows the machine until its hypervisor says it's
+  // off - then Start.
+  {
+    let asked = null
+    machine.vm_uuid = '0c6f5d3e-9a41-4f8e-b2a7-6d1c0e9f4a21' // its power buttons need a virtual machine
+    await page.route('**/api/machines/m1/power', (r) => {
+      asked = r.request().postDataJSON()
+      status.machines.m1.power = 'off'
+      return r.fulfill({ status: 204, body: '' })
+    })
+    await page.reload()
+    await settle(page)
+    const card = page.locator('section.node-card', { has: page.locator('.node-card-name', { hasText: 'edge-par-9' }) })
+    await card.getByTitle('Shut the node down cleanly (hypervisor)').click({ timeout: 10000 })
+    const dialog = page.locator('[role="dialog"]')
+    await dialog.waitFor({ timeout: 10000 })
+    const said = (await dialog.textContent()).replace(/\s+/g, ' ')
+    await axe(page, 'shut down confirmation')
+    await page.screenshot({ path: `${OUT}/machine-shutdown-confirm.png` })
+    await dialog.getByRole('button', { name: 'Shut down' }).click()
+    const started = await card
+      .getByRole('button', { name: /Start/ })
+      .waitFor({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false)
+    await page.screenshot({ path: `${OUT}/machine-shutdown-off.png` })
+    if (asked?.action !== 'shutdown' || !said.includes('HAProxy drained') || !started)
+      problems.push(`machine shut down: asked ${JSON.stringify(asked)}, dialog ${JSON.stringify(said.slice(0, 120))}, Start shown ${started}`)
+    status.machines.m1.power = 'running'
+    delete machine.vm_uuid
+    await page.unroute('**/api/machines/m1/power')
+  }
   for (const label of ['Show the hypervisors as', 'Show the machines as']) await page.getByRole('group', { name: label }).getByRole('button', { name: 'List' }).click()
   await page.reload()
   await settle(page)

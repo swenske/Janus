@@ -217,7 +217,7 @@ cat > /etc/polkit-1/rules.d/50-{{.User}}.rules <<'JANUS'
 
     var ALLOWED = {
         "connect": ["getattr", "read", "search-domains", "search-networks", "search-storage-pools"],
-        "domain": ["getattr", "read", "write", "save", "delete", "start", "stop", "reset", "open-device"],
+        "domain": ["getattr", "read", "write", "save", "delete", "start", "stop", "reset", "init-control", "open-device"],
         "storage-pool": ["getattr", "read", "refresh", "search-storage-vols"],
         "storage-vol": ["getattr", "read", "create", "delete", "data-read", "data-write"],
         "network": ["getattr", "read"],
