@@ -121,9 +121,14 @@ own: `--card-bg` (a card's background, translucent in Abysse;
 `--flow-tcp`/`--flow-log`/`--flow-api`. `palettes.test.js` holds each
 block to WCAG AA: text and muted text 4.5:1 on the page and its
 surfaces, `--accent-ink` and the status colours 4.5:1 on the page and
-on their `-soft` tints (composited), a danger button's text, the
-accent 3:1, chart colours 3:1 on a card, a flow badge's text 4.5:1 -
-and theme.css to the Janus blocks.
+on their `-soft` tints (composited), `--accent-ink` on `--surface-2`
+too (a pressed ghost button under the pointer), a danger button's text,
+the accent 3:1, chart colours 3:1 on a card, a flow badge's text 4.5:1 -
+and theme.css to the Janus blocks. Not `--accent-ink` on `--surface-3`,
+a plain button's hover: a pressed button (`button.active`, the
+Cards/List switch) keeps its tint under the pointer, its border
+darkening instead - over `--surface-3` it fell under 4.5:1 in three
+dark modes (#869); the test keeps that rule.
 
 **Gauges** (`Gauge.jsx`, `GaugeStat`): how full something is, a half
 circle of 28 segments lit from the left in a chart colour, amber past
@@ -1456,7 +1461,8 @@ in the Controller's log, and so does `make controller-sso-test`.
    `hack/ui-preview.sh reload` after a change (the binaries built again,
    the Controller and nodes restarted, their state kept; `reload ui`:
    the Controller alone, after a frontend build), `check` to walk its
-   pages in every palette and mode (`hack/ui-preview/check.mjs`: axe,
+   pages in every palette and mode (`hack/ui-preview/check.mjs`: axe -
+   the pressed Cards/List button under the pointer too -,
    no error, the appearance, motion and the sidebar - its screenshots
    in `build/ui-preview/check`), `down` to remove it.
 4. Anything the `local-dev` container can't show (dmesg, A/B slots,

@@ -70,3 +70,39 @@ func TestConsoleHubHidesSecrets(t *testing.T) {
 		t.Fatalf("the hub relayed:\n got %q\nwant %q", got, want)
 	}
 }
+
+// TestConsoleHubWait: a stream whose reader left at once still runs its
+// open - which reads newDriver -, and wait returns only once it is done:
+// a test's cleanup put newDriver back while such a stream opened its
+// console (a data race in #873's CI).
+func TestConsoleHubWait(t *testing.T) {
+	var h consoleHub
+	release := make(chan struct{})
+	var opened, closed sync.WaitGroup
+	opened.Add(1)
+	done := false
+	var mu sync.Mutex
+	sub := h.subscribe("m1", func(ctx context.Context, _ io.Writer) error {
+		opened.Done()
+		<-release
+		<-ctx.Done()
+		mu.Lock()
+		done = true
+		mu.Unlock()
+		return nil
+	}, io.Discard)
+	opened.Wait()
+	h.unsubscribe(sub)
+	closed.Add(1)
+	go func() {
+		defer closed.Done()
+		h.wait()
+		mu.Lock()
+		defer mu.Unlock()
+		if !done {
+			t.Error("wait returned while the stream's open still ran")
+		}
+	}()
+	close(release)
+	closed.Wait()
+}

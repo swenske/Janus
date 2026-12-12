@@ -285,8 +285,9 @@ func newTestApp(t *testing.T) (*app, *fakeDriver) {
 	prevNodes := nodes
 	nodes = answeringNodes{}
 	t.Cleanup(func() { nodes = prevNodes })
-	t.Cleanup(a.runner.waitJobs)     // jobs, console readers and the wait for an
-	t.Cleanup(a.runner.stopWatching) // admitted node use newDriver and nodes: done with them first
+	t.Cleanup(a.consoles.wait)       // jobs, console readers and their streams, and
+	t.Cleanup(a.runner.waitJobs)     // the wait for an admitted node use newDriver
+	t.Cleanup(a.runner.stopWatching) // and nodes: done with them first, in this order
 	return a, fake
 }
 
