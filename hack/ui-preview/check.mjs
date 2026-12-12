@@ -630,6 +630,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
   // off - then Start.
   {
     let asked = null
+    machine.vm_uuid = '0c6f5d3e-9a41-4f8e-b2a7-6d1c0e9f4a21' // its power buttons need a virtual machine
     await page.route('**/api/machines/m1/power', (r) => {
       asked = r.request().postDataJSON()
       status.machines.m1.power = 'off'
@@ -654,6 +655,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) {
     if (asked?.action !== 'shutdown' || !said.includes('HAProxy drained') || !started)
       problems.push(`machine shut down: asked ${JSON.stringify(asked)}, dialog ${JSON.stringify(said.slice(0, 120))}, Start shown ${started}`)
     status.machines.m1.power = 'running'
+    delete machine.vm_uuid
     await page.unroute('**/api/machines/m1/power')
   }
   for (const label of ['Show the hypervisors as', 'Show the machines as']) await page.getByRole('group', { name: label }).getByRole('button', { name: 'List' }).click()
