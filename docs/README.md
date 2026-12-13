@@ -128,6 +128,7 @@ Contribute to Janus, or integrate it into your private cloud.
 - [First boot](private-cloud/first-boot.md)
 - [Automated deployment](private-cloud/automation.md)
 - [Terraform / OpenTofu](terraform.md)
+- [Controller API](private-cloud/controller-api.md)
 
 #### Running
 
