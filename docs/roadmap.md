@@ -44,6 +44,10 @@ it.
   client, `janusctl tui` and a [Claude Code plugin](guide/claude-code.md).
 - **[Contracts for a custom orchestrator](private-cloud/own-orchestrator.md)**,
   for a private cloud that drives nodes without the Controller.
+- **[A compatibility promise](private-cloud/compatibility.md)** for the
+  beta: the node API `v1beta1`, the Controller's public routes,
+  `user-data`, the bundle, metrics and logs change only after a
+  deprecation announced two stable releases before.
 
 ### Still planned
 
@@ -60,8 +64,6 @@ it.
   update was ever proven there. What Janus supports - and the beta will
   cover - is amd64 virtual machines on KVM/libvirt and Proxmox VE
   ([what Janus supports](private-cloud/README.md#what-janus-supports)).
-- **An API compatibility promise**: the API is `v1alpha1`, and a release
-  may still change it ([stability](private-cloud/own-orchestrator.md#stability)).
 - Smaller follow-ups: replacing a node straight from another one, changing
   a node's address from the Controller, SSO back-channel logout,
   authenticated time (NTS).

@@ -142,7 +142,7 @@ A member keeps, on STATE under `cluster/`:
 - `tls-ticket-keys`: HAProxy's TLS ticket key ring (section 4).
 
 The primitives are a new `ClusterService` in
-`api/proto/janus/v1alpha1/cluster.proto`, each RPC with its own leading
+`api/proto/janus/v1beta1/cluster.proto`, each RPC with its own leading
 comment and a `requiredRoles` entry like every other one:
 
 ```proto
