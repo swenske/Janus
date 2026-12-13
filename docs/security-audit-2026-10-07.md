@@ -32,11 +32,17 @@ et #11 (capacités de `janusd_t` mesurées puis listées). **#1 reste
 ouvert par décision** (2026-10-07) : les noyaux x86 restent sans
 mitigations CPU ; le point est documenté ici pour qu'il soit revu.
 
+Décision sur #1 le 2026-12-13
+([#498](https://github.com/swenske/Janus/issues/498)) : les mitigations
+restent **coupées**, après mesure de leur coût au labo. Le pourquoi, qui
+est exposé et ce que doit faire un opérateur sont dans
+[architecture.md](architecture.md#cpu-mitigations).
+
 ## Tableau de synthèse
 
 | # | Gravité | Statut | Thème | Emplacement | Titre |
 |---|---------|--------|-------|-------------|-------|
-| 1 | Élevée | Ouvert | Durcissement noyau | `kernel/configs/janus_{stable,longterm}_defconfig` | Noyau x86 compilé sans aucune mitigation CPU (`CPU_MITIGATIONS`) |
+| 1 | Élevée | Accepté (décision 2026-12-13) | Durcissement noyau | `kernel/configs/janus_{stable,longterm}_defconfig` | Noyau x86 compilé sans aucune mitigation CPU (`CPU_MITIGATIONS`) |
 | 2 | Moyenne | Corrigé | CI | `.github/workflows/claude-review.yml`, `claude-issue-triage.yml` | Workflows Claude déclenchables par n'importe quel commentaire |
 | 3 | Moyenne | Corrigé | Durcissement HTTP | `dashboard/backend/main.go` | Aucun en-tête de sécurité HTTP sur le Controller |
 | 4 | Moyenne | Corrigé | Exposition réseau | `dashboard/backend/main.go`, `register.go` | Serveurs HTTP sans délais ni version TLS minimale explicite |
@@ -78,6 +84,21 @@ mitigations CPU ; le point est documenté ici pour qu'il soit revu.
   grep -E 'CONFIG_(CPU_MITIGATIONS|MITIGATION_PAGE_TABLE_ISOLATION|MITIGATION_RETPOLINE|MITIGATION_SPECTRE_V2|MITIGATION_MDS)=' build/kernel/*/.config
   go test ./hack/kconfig && make qemu-hardening-test
   ```
+
+- **Décision** (2026-12-13, [#498](https://github.com/swenske/Janus/issues/498)) :
+  **non corrigé, accepté**. Le coût a été mesuré au labo sur
+  v2026.11.04-2, seul le noyau changeant
+  ([les chiffres](pre-release-tests/v2026.11.04-2.md#cpu-mitigations-498)) :
+  keep-alive −10,6 %, une connexion par requête −1,5 %, un handshake TLS
+  par requête −3,9 %, sur un Haswell. Aucun code non fiable ne tourne sur
+  un nœud (ni shell, ni SSH, ni programme lancé par l'API) : ces failles
+  ne sont pas une entrée, seulement un moyen d'aller plus loin pour un
+  code déjà exécuté sur le nœud (un HAProxy compromis). L'isolation entre
+  machines virtuelles relève de l'hyperviseur, pas des mitigations du
+  noyau invité. Le risque restant et ce que doit faire un opérateur :
+  [architecture.md, « CPU mitigations »](architecture.md#cpu-mitigations).
+  La gravité « Élevée » de la revue n'est pas réévaluée ; le statut dit
+  que le risque est accepté en connaissance de cause.
 
 - **Dans la même passe** : `CONFIG_VMAP_STACK` (stable:1000,
   longterm:980) est désactivé alors que KSPP le demande ;
@@ -622,6 +643,7 @@ mitigations CPU ; le point est documenté ici pour qu'il soit revu.
 
 1. #1 : réactiver `CPU_MITIGATIONS` sur les deux pistes x86, puis une
    passe image-build complète (boot, hardening, perfs à mesurer).
+   Mesuré, puis écarté le 2026-12-13 (#498) : voir la décision au #1.
 2. #6 : contraindre la section `global` avant tout `haproxy -c`. Fait.
 3. #2, #7, #8 : les trois corrections de workflows, sans effet fonctionnel.
    Fait.
