@@ -121,6 +121,7 @@ Search them with docs_search; read a section with docs_read.
 - First boot - https://janus.sw-servers.net/docs/private-cloud/first-boot.md
 - Automated deployment - https://janus.sw-servers.net/docs/private-cloud/automation.md
 - Terraform: Janus nodes as code - https://janus.sw-servers.net/docs/terraform.md
+- Controller API - https://janus.sw-servers.net/docs/private-cloud/controller-api.md
 - Networking - https://janus.sw-servers.net/docs/private-cloud/networking.md
 - Observability - https://janus.sw-servers.net/docs/private-cloud/observability.md
 - Lifecycle - https://janus.sw-servers.net/docs/private-cloud/lifecycle.md
