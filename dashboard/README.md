@@ -628,8 +628,8 @@ type, one to poll with), `GET /api/cli/device/{code}` and `POST
 certificate for the key itself, and the nodes); `POST
 /api/cli/certificate` (an API token or a session: `{csr_pem}` → the
 certificate and the issuing CA, its role and end); `GET
-/api/cli/inventory`; `GET/POST/DELETE /api/auth/ssh-keys` (your own,
-from a session).
+/api/cli/inventory`; `GET`/`POST /api/auth/ssh-keys` and `DELETE
+/api/auth/ssh-keys/{fingerprint}` (your own, from a session).
 
 ### Backups
 

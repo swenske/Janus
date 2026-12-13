@@ -138,6 +138,7 @@ topics:
               - { file: docs/private-cloud/first-boot.md, label: First boot }
               - { file: docs/private-cloud/automation.md, label: Automated deployment }
               - { file: docs/terraform.md, label: Terraform / OpenTofu }
+              - { file: docs/private-cloud/controller-api.md, label: Controller API }
           - label: Running
             pages:
               - { file: docs/private-cloud/networking.md, label: Networking }

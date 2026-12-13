@@ -50,6 +50,9 @@ Everything the Controller's pages do is an HTTP API, behind an API
 token for a program: the **Tokens** tab, sent as `Authorization:
 Bearer`. A token acts as its account, with its role or a lower one, and
 can be narrowed to some nodes' labels and domains.
+The routes a program may rely on from one release to the next are
+listed in the [Controller API](controller-api.md); the others serve the
+Controller's own pages and may change with them.
 
 ```sh
 export JANUS=https://controller.example.net:8080 JANUS_TOKEN=janus_...
