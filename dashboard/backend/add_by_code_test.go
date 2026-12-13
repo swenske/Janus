@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/api"
 	"github.com/swenske/Janus/internal/pairing"
 	"github.com/swenske/Janus/internal/pki"
@@ -45,7 +45,7 @@ func pairingWindow(t *testing.T) (string, pairing.Code, *pki.Fleet, *pki.CA) {
 		t.Fatal(err)
 	}
 	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(pairing.ServerTLS(leaf))), grpc.UnaryInterceptor(api.PairingInterceptor))
-	janusv1alpha1.RegisterPairingServiceServer(srv, &api.Pairing{Window: pairing.NewWindow(code.SecretBytes(), 0), Access: &api.Access{Fleet: fleet, Local: pki.NewLocal(ca)}})
+	janusv1beta1.RegisterPairingServiceServer(srv, &api.Pairing{Window: pairing.NewWindow(code.SecretBytes(), 0), Access: &api.Access{Fleet: fleet, Local: pki.NewLocal(ca)}})
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	return lis.Addr().String(), code, fleet, ca
@@ -123,7 +123,7 @@ func TestPairingAddress(t *testing.T) {
 	withFleet(t, a)
 	var dialed string
 	prev := pairNode
-	pairNode = func(_ context.Context, addr, _ string, _, _ []byte, _ ...grpc.DialOption) (*janusv1alpha1.PairResponse, *x509.Certificate, error) {
+	pairNode = func(_ context.Context, addr, _ string, _, _ []byte, _ ...grpc.DialOption) (*janusv1beta1.PairResponse, *x509.Certificate, error) {
 		dialed = addr
 		return nil, nil, status.Error(codes.Unavailable, `connection error: desc = "transport: Error while dialing: dial tcp: connect: connection refused"`)
 	}

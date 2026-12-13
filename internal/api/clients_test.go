@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -45,7 +45,7 @@ func TestClientList(t *testing.T) {
 		grpc.UnaryInterceptor(UnaryAuthInterceptor),
 		grpc.StreamInterceptor(StreamAuthInterceptor),
 	)
-	janusv1alpha1.RegisterSystemServiceServer(srv, &System{BuildVersion: "test", Clients: clients})
+	janusv1beta1.RegisterSystemServiceServer(srv, &System{BuildVersion: "test", Clients: clients})
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestClientList(t *testing.T) {
 	defer srv.Stop()
 
 	conns := map[string]*grpc.ClientConn{}
-	dial := func(name string, roles ...string) janusv1alpha1.SystemServiceClient {
+	dial := func(name string, roles ...string) janusv1beta1.SystemServiceClient {
 		t.Helper()
 		certPEM, keyPEM, err := ca.Issue(pki.IssueOptions{CommonName: name, Roles: roles, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
 		if err != nil {
@@ -70,7 +70,7 @@ func TestClientList(t *testing.T) {
 		}
 		t.Cleanup(func() { conn.Close() })
 		conns[name] = conn
-		return janusv1alpha1.NewSystemServiceClient(conn)
+		return janusv1beta1.NewSystemServiceClient(conn)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -86,7 +86,7 @@ func TestClientList(t *testing.T) {
 	}
 	streamCtx, streamCancel := context.WithCancel(as("carol", "os:reader"))
 	defer streamCancel()
-	if _, err := ctl.Events(streamCtx, &janusv1alpha1.EventsRequest{}); err != nil {
+	if _, err := ctl.Events(streamCtx, &janusv1beta1.EventsRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	// An admin certificate named as the Controller's service credential,
@@ -108,7 +108,7 @@ func TestClientList(t *testing.T) {
 	}
 
 	// The stream reaches the server a moment after it's opened.
-	waitFor := func(what string, ok func(*janusv1alpha1.ClientListResponse) bool, c janusv1alpha1.SystemServiceClient, cctx context.Context) *janusv1alpha1.ClientListResponse {
+	waitFor := func(what string, ok func(*janusv1beta1.ClientListResponse) bool, c janusv1beta1.SystemServiceClient, cctx context.Context) *janusv1beta1.ClientListResponse {
 		t.Helper()
 		for i := 0; ; i++ {
 			resp, err := c.ClientList(cctx, &emptypb.Empty{})
@@ -124,7 +124,7 @@ func TestClientList(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	controllerOf := func(r *janusv1alpha1.ClientListResponse) *janusv1alpha1.ClientConnection {
+	controllerOf := func(r *janusv1beta1.ClientListResponse) *janusv1beta1.ClientConnection {
 		for _, c := range r.GetConnections() {
 			if c.GetController() {
 				return c
@@ -132,7 +132,7 @@ func TestClientList(t *testing.T) {
 		}
 		return nil
 	}
-	resp := waitFor("the Controller's stream", func(r *janusv1alpha1.ClientListResponse) bool {
+	resp := waitFor("the Controller's stream", func(r *janusv1beta1.ClientListResponse) bool {
 		c := controllerOf(r)
 		return c != nil && c.GetOpenStreams() == 1 && len(r.GetConnections()) == 5
 	}, root, ctx)
@@ -140,7 +140,7 @@ func TestClientList(t *testing.T) {
 	if n := len(resp.GetConnections()); n != 5 {
 		t.Fatalf("%d connections, want 5: %v", n, resp)
 	}
-	byName := map[string]*janusv1alpha1.ClientConnection{}
+	byName := map[string]*janusv1beta1.ClientConnection{}
 	for _, c := range resp.GetConnections() {
 		byName[c.GetName()] = c
 		if c.GetInterface() != "lo" || c.GetLocalAddress() != lis.Addr().String() || c.GetRemoteAddress() == "" || c.GetOpenedUnixNs() == 0 {
@@ -204,12 +204,12 @@ func TestClientList(t *testing.T) {
 
 	// The stream ended, then a connection closed: counted, gone.
 	streamCancel()
-	waitFor("carol's stream ended", func(r *janusv1alpha1.ClientListResponse) bool {
+	waitFor("carol's stream ended", func(r *janusv1beta1.ClientListResponse) bool {
 		c := controllerOf(r)
 		return c != nil && c.GetOpenStreams() == 0 && c.GetUsers()[0].GetOpenStreams() == 0
 	}, root, ctx)
 	conns["gone"].Close()
-	waitFor("a connection closed", func(r *janusv1alpha1.ClientListResponse) bool {
+	waitFor("a connection closed", func(r *janusv1beta1.ClientListResponse) bool {
 		for _, c := range r.GetConnections() {
 			if c.GetName() == "gone" {
 				return false

@@ -14,7 +14,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/schematic"
 	"github.com/swenske/Janus/internal/settingscompat"
 
@@ -54,23 +54,23 @@ type nodeAPI interface {
 	Shutdown(ctx context.Context, node *store.Node) error
 	// ApplyNetwork: cfg on trial, confirmed within window where the node
 	// answers then - the store following it.
-	ApplyNetwork(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1alpha1.NetworkConfig, window time.Duration) error
-	Upgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error)
+	ApplyNetwork(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1beta1.NetworkConfig, window time.Duration) error
+	Upgrade(ctx context.Context, node *store.Node, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error)
 	// RelayUpgrade: the same bundle downloaded by the Controller and
 	// pushed to the node, for a node that can't download it.
-	RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error)
+	RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error)
 	Info(ctx context.Context, node *store.Node) (*nodeproxy.NodeInfo, error)
-	Network(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkConfig, error)
-	NetworkStatus(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkStatusResponse, error)
+	Network(ctx context.Context, node *store.Node) (*janusv1beta1.NetworkConfig, error)
+	NetworkStatus(ctx context.Context, node *store.Node) (*janusv1beta1.NetworkStatusResponse, error)
 	ResolveBundle(ctx context.Context, version string, sc *schematic.Schematic) (*nodeproxy.Bundle, string, error)
 	// Load and HAProxyConfig are what auto-scaling reads (autoscale.go);
 	// the Sysctl calls how it makes the kernel parameters follow
 	// (autoscale_sysctl.go).
 	Load(ctx context.Context, node *store.Node) (*nodeproxy.Load, error)
 	HAProxyConfig(ctx context.Context, node *store.Node) ([]byte, error)
-	SysctlList(ctx context.Context, node *store.Node) (*janusv1alpha1.SysctlListResponse, error)
-	SysctlHistory(ctx context.Context, node *store.Node, limit uint32) ([]*janusv1alpha1.SysctlHistoryEntry, error)
-	SysctlApply(ctx context.Context, node *store.Node, req *janusv1alpha1.SysctlApplyRequest) (*janusv1alpha1.SysctlApplyResponse, error)
+	SysctlList(ctx context.Context, node *store.Node) (*janusv1beta1.SysctlListResponse, error)
+	SysctlHistory(ctx context.Context, node *store.Node, limit uint32) ([]*janusv1beta1.SysctlHistoryEntry, error)
+	SysctlApply(ctx context.Context, node *store.Node, req *janusv1beta1.SysctlApplyRequest) (*janusv1beta1.SysctlApplyResponse, error)
 	SysctlConfirm(ctx context.Context, node *store.Node) error
 }
 
@@ -80,15 +80,15 @@ func (realNodeAPI) Shutdown(ctx context.Context, node *store.Node) error {
 	return nodeproxy.Shutdown(ctx, node)
 }
 
-func (realNodeAPI) ApplyNetwork(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1alpha1.NetworkConfig, window time.Duration) error {
+func (realNodeAPI) ApplyNetwork(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1beta1.NetworkConfig, window time.Duration) error {
 	return nodeproxy.ApplyNetworkWithin(ctx, node, st, cfg, window)
 }
 
-func (realNodeAPI) Upgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (realNodeAPI) Upgrade(ctx context.Context, node *store.Node, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	return nodeproxy.Upgrade(ctx, node, source, mode)
 }
 
-func (realNodeAPI) RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (realNodeAPI) RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	return nodeproxy.RelayUpgrade(ctx, node, source, mode)
 }
 
@@ -96,11 +96,11 @@ func (realNodeAPI) Info(ctx context.Context, node *store.Node) (*nodeproxy.NodeI
 	return nodeproxy.GetNodeInfo(ctx, node)
 }
 
-func (realNodeAPI) Network(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkConfig, error) {
+func (realNodeAPI) Network(ctx context.Context, node *store.Node) (*janusv1beta1.NetworkConfig, error) {
 	return nodeproxy.NetworkConfig(ctx, node)
 }
 
-func (realNodeAPI) NetworkStatus(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkStatusResponse, error) {
+func (realNodeAPI) NetworkStatus(ctx context.Context, node *store.Node) (*janusv1beta1.NetworkStatusResponse, error) {
 	return nodeproxy.NetworkStatus(ctx, node)
 }
 
@@ -431,14 +431,14 @@ func controlMAC(ctx context.Context, node *store.Node) (string, error) {
 // and the DNS and NTP servers. The interfaces in removed go, with the
 // VLANs on them; everything else - VLANs, MTUs, metrics, search domains,
 // the hostname - is the node's, kept.
-func mergeNetwork(cur *janusv1alpha1.NetworkConfig, spec machines.Spec, removed, skip []string) *janusv1alpha1.NetworkConfig {
-	out := &janusv1alpha1.NetworkConfig{Hostname: spec.Name}
+func mergeNetwork(cur *janusv1beta1.NetworkConfig, spec machines.Spec, removed, skip []string) *janusv1beta1.NetworkConfig {
+	out := &janusv1beta1.NetworkConfig{Hostname: spec.Name}
 	if cur != nil {
-		out = proto.Clone(cur).(*janusv1alpha1.NetworkConfig)
+		out = proto.Clone(cur).(*janusv1beta1.NetworkConfig)
 	}
 	gone := map[string]bool{}
 	renamed := map[string]string{}
-	var kept []*janusv1alpha1.NetworkInterface
+	var kept []*janusv1beta1.NetworkInterface
 	for _, iface := range out.GetInterfaces() {
 		if mac := strings.ToLower(iface.GetMac()); mac != "" && slices.Contains(removed, mac) {
 			gone[iface.GetName()] = true
@@ -446,7 +446,7 @@ func mergeNetwork(cur *janusv1alpha1.NetworkConfig, spec machines.Spec, removed,
 		}
 		kept = append(kept, iface)
 	}
-	var final []*janusv1alpha1.NetworkInterface
+	var final []*janusv1beta1.NetworkInterface
 	for _, iface := range kept {
 		if v := iface.GetVlan(); v != nil && gone[v.GetParent()] {
 			continue
@@ -458,7 +458,7 @@ func mergeNetwork(cur *janusv1alpha1.NetworkConfig, spec machines.Spec, removed,
 		if slices.Contains(skip, mac) {
 			continue
 		}
-		var target *janusv1alpha1.NetworkInterface
+		var target *janusv1beta1.NetworkInterface
 		for _, iface := range final {
 			if strings.EqualFold(iface.GetMac(), mac) {
 				target = iface
@@ -466,7 +466,7 @@ func mergeNetwork(cur *janusv1alpha1.NetworkConfig, spec machines.Spec, removed,
 			}
 		}
 		if target == nil {
-			target = &janusv1alpha1.NetworkInterface{Mac: mac}
+			target = &janusv1beta1.NetworkInterface{Mac: mac}
 			final = append(final, target)
 		} else if target.GetName() != n.Name {
 			renamed[target.GetName()] = n.Name
@@ -487,38 +487,38 @@ func mergeNetwork(cur *janusv1alpha1.NetworkConfig, spec machines.Spec, removed,
 	out.Interfaces = final
 	if len(spec.DNS) > 0 || out.GetDns() != nil {
 		if out.Dns == nil {
-			out.Dns = &janusv1alpha1.NetworkDNS{}
+			out.Dns = &janusv1beta1.NetworkDNS{}
 		}
 		out.Dns.Servers = append([]string(nil), spec.DNS...)
 	}
 	if len(spec.NTP) > 0 || out.GetNtp() != nil {
 		if out.Ntp == nil {
-			out.Ntp = &janusv1alpha1.NetworkNTP{}
+			out.Ntp = &janusv1beta1.NetworkNTP{}
 		}
 		out.Ntp.Servers = append([]string(nil), spec.NTP...)
 	}
 	return out
 }
 
-func addressingMode(mode string) janusv1alpha1.AddressingMode {
+func addressingMode(mode string) janusv1beta1.AddressingMode {
 	switch mode {
 	case "static":
-		return janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC
+		return janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC
 	case "none":
-		return janusv1alpha1.AddressingMode_ADDRESSING_MODE_NONE
+		return janusv1beta1.AddressingMode_ADDRESSING_MODE_NONE
 	case "disabled":
-		return janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED
+		return janusv1beta1.AddressingMode_ADDRESSING_MODE_DISABLED
 	}
-	return janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP
+	return janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP
 }
 
-func modeName(m janusv1alpha1.AddressingMode) string {
+func modeName(m janusv1beta1.AddressingMode) string {
 	switch m {
-	case janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC:
+	case janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC:
 		return "static"
-	case janusv1alpha1.AddressingMode_ADDRESSING_MODE_NONE:
+	case janusv1beta1.AddressingMode_ADDRESSING_MODE_NONE:
 		return "none"
-	case janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED:
+	case janusv1beta1.AddressingMode_ADDRESSING_MODE_DISABLED:
 		return "disabled"
 	}
 	return "dhcp"
@@ -865,10 +865,10 @@ func (r *machineRunner) updateSteps(ctx context.Context, id string, p *updatePla
 		r.logEvent(id, "updating the node to Janus %s, schematic %.8s", b.Version, b.Schematic)
 		uctx, cancel := context.WithTimeout(ctx, upgradeTimeout)
 		defer cancel()
-		src := &janusv1alpha1.ImageSource{Reference: b.BaseURL, Sha256: b.SHA256, AllowSchematicChange: b.Schematic != m.Schematic}
-		mode := janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT
+		src := &janusv1beta1.ImageSource{Reference: b.BaseURL, Sha256: b.SHA256, AllowSchematicChange: b.Schematic != m.Schematic}
+		mode := janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT
 		if p.next.UpdateRebootMode == "kexec" {
-			mode = janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC
+			mode = janusv1beta1.RebootMode_REBOOT_MODE_KEXEC
 		}
 		how, err := upgradeNode(uctx, node, src, mode, func(format string, args ...any) { r.logEvent(id, format, args...) })
 		if err != nil {
@@ -909,7 +909,7 @@ func (r *machineRunner) updateSteps(ctx context.Context, id string, p *updatePla
 // image factory - the Controller downloads it and pushes it to the node
 // (#782), as a node page's Update does when asked ("The Controller
 // pushes it"). say tells the machine's or the cluster's history.
-func upgradeNode(ctx context.Context, node *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode, say func(format string, args ...any)) (string, error) {
+func upgradeNode(ctx context.Context, node *store.Node, src *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode, say func(format string, args ...any)) (string, error) {
 	how, err := nodes.Upgrade(ctx, node, src, mode)
 	why, cant := nodeproxy.CantFetch(err)
 	if !cant {

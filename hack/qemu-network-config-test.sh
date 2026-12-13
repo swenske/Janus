@@ -210,8 +210,8 @@ check_not "no SIT fallback device (the kernel has no IPV6_SIT)" '^  sit0 ' "$st"
 # update - the dummy among them. grpcurl from its pinned image.
 docker build -q -t janus-grpcurl "$HERE/grpcurl" >/dev/null
 version="$(docker run --rm --user "$(id -u):$(id -g)" --network host -v "$WORKDIR:$WORKDIR:ro" -v "$HERE/../api/proto:/proto:ro" janus-grpcurl \
-  -insecure -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" -import-path /proto -proto janus/v1alpha1/system.proto \
-  "127.0.0.1:$P_GRPC" janus.v1alpha1.SystemService/Version)" || fail "Version through grpcurl: $version"
+  -insecure -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" -import-path /proto -proto janus/v1beta1/system.proto \
+  "127.0.0.1:$P_GRPC" janus.v1beta1.SystemService/Version)" || fail "Version through grpcurl: $version"
 check "settings_used names the dummy" '"network:interfaces\.dummy"' "$version"
 check "settings_used names the static addressing" '"network:interfaces\.mode=ADDRESSING_MODE_STATIC"' "$version"
 check "DNS from the lease" '^dns: 10\.0\.2\.3' "$st"

@@ -12,7 +12,8 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -64,7 +65,7 @@ func recordCall(ctx context.Context, fullMethod string, c Caller, denied bool, e
 	if p, ok := peer.FromContext(ctx); ok && p.Addr != nil {
 		e.Peer = p.Addr.String()
 	}
-	AuditLog.Publish(strings.TrimPrefix(fullMethod, "/janus.v1alpha1."), e)
+	AuditLog.Publish(apicompat.Short(fullMethod), e)
 }
 
 // presentedCaller is who a refused call says it is: its certificate's
@@ -94,7 +95,7 @@ func presentedCaller(ctx context.Context) Caller {
 
 // Audit streams the audit: what it holds after since_id, then new
 // entries as they come.
-func (s *System) Audit(req *janusv1alpha1.EventsRequest, stream janusv1alpha1.SystemService_AuditServer) error {
+func (s *System) Audit(req *janusv1beta1.EventsRequest, stream janusv1beta1.SystemService_AuditServer) error {
 	if AuditLog == nil {
 		return status.Error(codes.Unavailable, "this janusd keeps no audit")
 	}

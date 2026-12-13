@@ -5,7 +5,7 @@
 //
 // requiredRoles (rbac.Required) is fail-closed by design: a method with no entry defaults
 // to admin-only rather than being silently open. Every RPC in
-// api/proto/janus/v1alpha1 is listed below deliberately, so a new RPC
+// api/proto/janus/v1beta1 is listed below deliberately, so a new RPC
 // that forgets to be added here is caught immediately (it'll be
 // admin-only until someone decides otherwise, never accidentally
 // reader-accessible).
@@ -39,6 +39,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/pki"
 	"github.com/swenske/Janus/internal/rbac"
 )
@@ -132,36 +133,39 @@ func CallerFrom(ctx context.Context) (Caller, bool) {
 // UnaryAuthInterceptor enforces requiredRoles for unary RPCs - and keeps
 // the call in the audit (AuditLog).
 func UnaryAuthInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-	caller, err := authorize(ctx, info.FullMethod)
+	method := apicompat.Canonical(info.FullMethod) // v1alpha1 calls under their v1beta1 name
+	caller, err := authorize(ctx, method)
 	if err == nil {
-		err = checkClusterLock(info.FullMethod, req, caller)
+		err = checkClusterLock(method, req, caller)
 	}
 	if err != nil {
-		recordCall(ctx, info.FullMethod, caller, true, err, 0)
+		recordCall(ctx, method, caller, true, err, 0)
 		return nil, err
 	}
-	audit(caller, info.FullMethod)
+	audit(caller, method)
 	start := time.Now()
 	resp, err := handler(context.WithValue(ctx, callerKey{}, caller), req)
-	recordCall(ctx, info.FullMethod, caller, false, err, time.Since(start))
+	recordCall(ctx, method, caller, false, err, time.Since(start))
 	return resp, err
 }
 
 // StreamAuthInterceptor enforces requiredRoles for streaming RPCs - and
 // keeps the call in the audit once it's done.
 func StreamAuthInterceptor(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-	caller, err := authorize(ss.Context(), info.FullMethod)
+	// A stream called under its v1alpha1 name reports that name.
+	method := apicompat.Canonical(info.FullMethod)
+	caller, err := authorize(ss.Context(), method)
 	if err == nil {
-		err = checkClusterLock(info.FullMethod, nil, caller)
+		err = checkClusterLock(method, nil, caller)
 	}
 	if err != nil {
-		recordCall(ss.Context(), info.FullMethod, caller, true, err, 0)
+		recordCall(ss.Context(), method, caller, true, err, 0)
 		return err
 	}
-	audit(caller, info.FullMethod)
+	audit(caller, method)
 	start := time.Now()
 	err = handler(srv, callerStream{ss, context.WithValue(ss.Context(), callerKey{}, caller)})
-	recordCall(ss.Context(), info.FullMethod, caller, false, err, time.Since(start))
+	recordCall(ss.Context(), method, caller, false, err, time.Since(start))
 	return err
 }
 
@@ -177,7 +181,7 @@ func audit(c Caller, fullMethod string) {
 	if slices.Contains(rolesFor(fullMethod), pki.RoleReader) {
 		return
 	}
-	log.Printf("api: %s: %s", strings.TrimPrefix(fullMethod, "/janus.v1alpha1."), c)
+	log.Printf("api: %s: %s", apicompat.Short(fullMethod), c)
 }
 
 func rolesFor(fullMethod string) []string {

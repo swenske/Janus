@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 func runAccess(conn *grpc.ClientConn, args []string) {
@@ -27,10 +27,10 @@ func runAccess(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewAccessServiceClient(conn)
+	client := janusv1beta1.NewAccessServiceClient(conn)
 	c, cancel := ctx()
 	defer cancel()
-	var st *janusv1alpha1.TrustState
+	var st *janusv1beta1.TrustState
 	var err error
 	switch args[0] {
 	case "trust":
@@ -44,7 +44,7 @@ func runAccess(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl access trust-set [-root FILE] BUNDLE")
 			os.Exit(2)
 		}
-		req := &janusv1alpha1.TrustSetRequest{}
+		req := &janusv1beta1.TrustSetRequest{}
 		if *root != "" {
 			req.RootCert = readOrDie(*root)
 		}
@@ -77,7 +77,7 @@ func readOrDie(path string) []byte {
 	return data
 }
 
-func printTrust(st *janusv1alpha1.TrustState) {
+func printTrust(st *janusv1beta1.TrustState) {
 	if len(st.GetRootCert()) == 0 {
 		fmt.Println("Fleet:   none - only the node's own CA lets in")
 		return
@@ -107,7 +107,7 @@ func printTrust(st *janusv1alpha1.TrustState) {
 
 // rotateCA replaces the node's own CA; the new admin certificate's key is
 // made here and never leaves this machine.
-func rotateCA(c context.Context, client janusv1alpha1.AccessServiceClient, args []string) {
+func rotateCA(c context.Context, client janusv1beta1.AccessServiceClient, args []string) {
 	fs := flag.NewFlagSet("access rotate-ca", flag.ExitOnError)
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
@@ -130,7 +130,7 @@ func rotateCA(c context.Context, client janusv1alpha1.AccessServiceClient, args 
 	if err != nil {
 		log.Fatal(err)
 	}
-	resp, err := client.LocalCARotate(c, &janusv1alpha1.LocalCARotateRequest{AdminPublicKey: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})})
+	resp, err := client.LocalCARotate(c, &janusv1beta1.LocalCARotateRequest{AdminPublicKey: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})})
 	check("LocalCARotate", err)
 	for name, data := range map[string][]byte{
 		"ca.crt":    resp.GetCaCert(),

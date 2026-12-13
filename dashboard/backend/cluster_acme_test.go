@@ -14,7 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/acmeorder"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/clusters"
 )
@@ -26,10 +26,10 @@ import (
 func acmeCluster(t *testing.T) (*app, *clusterFake, *clusters.Cluster) {
 	t.Helper()
 	a, f, nodes := clusterApp(t, "lb-1", "lb-2", "lb-3")
-	running := janusv1alpha1.ModuleState_MODULE_STATE_RUNNING
+	running := janusv1beta1.ModuleState_MODULE_STATE_RUNNING
 	f.mu.Lock()
 	for i, n := range []string{"lb-1", "lb-2", "lb-3"} {
-		f.nodes[n].acme = &janusv1alpha1.ACMEStatusResponse{State: running, AccountThumbprint: "thumb-" + string(rune('1'+i))}
+		f.nodes[n].acme = &janusv1beta1.ACMEStatusResponse{State: running, AccountThumbprint: "thumb-" + string(rune('1'+i))}
 	}
 	f.nodes["lb-1"].acme.Configured = true
 	f.nodes["lb-1"].acmeCfg = acmeTestConfig("tok-1", "pw-1")
@@ -42,15 +42,15 @@ func acmeCluster(t *testing.T) (*app, *clusterFake, *clusters.Cluster) {
 	return a, f, c
 }
 
-func acmeTestConfig(token, password string) *janusv1alpha1.ACMEConfig {
-	return &janusv1alpha1.ACMEConfig{
-		Account: &janusv1alpha1.ACMEAccount{Directory: "letsencrypt-staging", Email: "ops@example.com", AcceptTerms: true},
-		Certificates: []*janusv1alpha1.ACMECertificate{
+func acmeTestConfig(token, password string) *janusv1beta1.ACMEConfig {
+	return &janusv1beta1.ACMEConfig{
+		Account: &janusv1beta1.ACMEAccount{Directory: "letsencrypt-staging", Email: "ops@example.com", AcceptTerms: true},
+		Certificates: []*janusv1beta1.ACMECertificate{
 			{Name: "site", Domains: []string{"example.com"}},
 			{Name: "wild", Domains: []string{"*.example.com"}, Challenge: "dns-01", DnsProvider: "gandi"},
 		},
-		DnsProviders: []*janusv1alpha1.ACMEDNSProvider{{Name: "gandi", Type: "gandiv5", Settings: map[string]string{"GANDIV5_PERSONAL_ACCESS_TOKEN": token}}},
-		Path:         &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://proxy.example.net:3128", ProxyUsername: "acme", ProxyPassword: password},
+		DnsProviders: []*janusv1beta1.ACMEDNSProvider{{Name: "gandi", Type: "gandiv5", Settings: map[string]string{"GANDIV5_PERSONAL_ACCESS_TOKEN": token}}},
+		Path:         &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://proxy.example.net:3128", ProxyUsername: "acme", ProxyPassword: password},
 	}
 }
 
@@ -102,7 +102,7 @@ func TestClusterLetsEncryptManaged(t *testing.T) {
 			t.Errorf("%s: the version, then the secrets pulled, no reload - got %v", name, calls)
 		}
 		fm := f.node(clusters.Member{Name: name})
-		if p := fm.acmeCfg.GetPath(); p.GetMode() != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY || p.GetProxyPassword() != "pw-2" {
+		if p := fm.acmeCfg.GetPath(); p.GetMode() != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY || p.GetProxyPassword() != "pw-2" {
 			t.Errorf("%s's path: %v", name, p)
 		}
 		if tok := fm.acmeCfg.GetDnsProviders()[0].GetSettings()["GANDIV5_PERSONAL_ACCESS_TOKEN"]; tok != "tok-2" {
@@ -152,7 +152,7 @@ func TestClusterLetsEncryptManaged(t *testing.T) {
 		t.Errorf("lb-3's drift: %v", d)
 	}
 	f.mu.Lock()
-	f.nodes["lb-3"].acmeCfg = proto.Clone(f.nodes["lb-2"].acmeCfg).(*janusv1alpha1.ACMEConfig)
+	f.nodes["lb-3"].acmeCfg = proto.Clone(f.nodes["lb-2"].acmeCfg).(*janusv1beta1.ACMEConfig)
 	f.mu.Unlock()
 
 	// lb-2 orders now: told so, it orders through the same proxy, with
@@ -167,13 +167,13 @@ func TestClusterLetsEncryptManaged(t *testing.T) {
 	if s := f.node(clusters.Member{Name: "lb-2"}).set; s.GetAcmeOrderer() != "lb-2" {
 		t.Errorf("lb-2 not told it orders: %q", s.GetAcmeOrderer())
 	}
-	if p := f.node(clusters.Member{Name: "lb-2"}).acmeCfg.GetPath(); p.GetMode() != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY || p.GetProxyPassword() != "pw-2" {
+	if p := f.node(clusters.Member{Name: "lb-2"}).acmeCfg.GetPath(); p.GetMode() != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY || p.GetProxyPassword() != "pw-2" {
 		t.Errorf("the new orderer's path: %v", p)
 	}
 	// A renewal on it: the others pull the certificates - not the
 	// configuration, the version's.
 	f.mu.Lock()
-	f.nodes["lb-2"].acme.Certificates = []*janusv1alpha1.ACMECertificateStatus{{Name: "site", State: "valid", Serial: "09"}}
+	f.nodes["lb-2"].acme.Certificates = []*janusv1beta1.ACMECertificateStatus{{Name: "site", State: "valid", Serial: "09"}}
 	f.mu.Unlock()
 	mark = f.mark()
 	if err := a.clusters.SyncACME(ctx, c, "cluster"); err != nil {
@@ -233,7 +233,7 @@ func TestClusterLetsEncryptCertificateGone(t *testing.T) {
 	// One whose orderer lacks a provider's secret: refused before any
 	// member is touched.
 	cfg = acmeTestConfig("", "")
-	cfg.DnsProviders = append(cfg.DnsProviders, &janusv1alpha1.ACMEDNSProvider{Name: "ovh", Type: "ovh", Settings: map[string]string{"OVH_APPLICATION_KEY": ""}})
+	cfg.DnsProviders = append(cfg.DnsProviders, &janusv1beta1.ACMEDNSProvider{Name: "ovh", Type: "ovh", Settings: map[string]string{"OVH_APPLICATION_KEY": ""}})
 	canonical, _ = acme.Canonical(cfg)
 	bad, err := a.clusters.Store.NewVersion(c.ID, "admin", "", map[string][]byte{"haproxy.cfg": []byte("global\n"), clusters.ACMEFile: canonical})
 	if err != nil {
@@ -275,7 +275,7 @@ func TestClusterLetsEncryptRoutes(t *testing.T) {
 	}
 	// A provider the orderer has no secret for: refused, nothing changed.
 	bad := acmeTestConfig("", "")
-	bad.DnsProviders = append(bad.DnsProviders, &janusv1alpha1.ACMEDNSProvider{Name: "ovh", Type: "ovh", Settings: map[string]string{"OVH_APPLICATION_KEY": ""}})
+	bad.DnsProviders = append(bad.DnsProviders, &janusv1beta1.ACMEDNSProvider{Name: "ovh", Type: "ovh", Settings: map[string]string{"OVH_APPLICATION_KEY": ""}})
 	badJSON, _ := acme.Marshal(bad)
 	rec = call(t, a.handleClusterACMESet, "PUT", path, "PUT /api/clusters/{id}/letsencrypt", map[string]any{"config": json.RawMessage(badJSON)})
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "OVH_APPLICATION_KEY is empty") {
@@ -331,7 +331,7 @@ func TestClusterLetsEncryptDriftedBack(t *testing.T) {
 	if !slices.Contains(f.callsOf("lb-2", mark), "ACMEApply proxy site wild") {
 		t.Errorf("lb-2 didn't take it back: %v", f.callsOf("lb-2", mark))
 	}
-	if p := f.node(clusters.Member{Name: "lb-2"}).acmeCfg.GetPath(); p.GetMode() != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY || p.GetProxyPassword() != "pw-1" {
+	if p := f.node(clusters.Member{Name: "lb-2"}).acmeCfg.GetPath(); p.GetMode() != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY || p.GetProxyPassword() != "pw-1" {
 		t.Errorf("lb-2's path: %v", p)
 	}
 }
@@ -522,10 +522,10 @@ func TestClusterLetsEncryptAccountKey(t *testing.T) {
 // them is answered. The same with the Controller ordering: its account.
 func TestClusterLetsEncryptFirstOrder(t *testing.T) {
 	a, f, nodes := clusterApp(t, "lb-1", "lb-2", "lb-3")
-	running := janusv1alpha1.ModuleState_MODULE_STATE_RUNNING
+	running := janusv1beta1.ModuleState_MODULE_STATE_RUNNING
 	f.mu.Lock()
 	for i, n := range []string{"lb-1", "lb-2", "lb-3"} {
-		f.nodes[n].acme = &janusv1alpha1.ACMEStatusResponse{State: running, AccountThumbprint: "thumb-" + string(rune('1'+i))}
+		f.nodes[n].acme = &janusv1beta1.ACMEStatusResponse{State: running, AccountThumbprint: "thumb-" + string(rune('1'+i))}
 	}
 	f.mu.Unlock()
 	c := newCluster(t, a, nodes, "lb-1", "lb-2", "lb-3")
@@ -556,7 +556,7 @@ func TestClusterLetsEncryptFirstOrder(t *testing.T) {
 
 	// Ordered by the Controller: its account, before lb-1 has it.
 	ordered := acmeTestConfig("tok", "")
-	ordered.Path = &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: "ctl-thumb-569"}
+	ordered.Path = &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: "ctl-thumb-569"}
 	if _, err := a.clusters.ConfigureACME(ctx, c.ID, ordered, clusters.ACMEOptions{}, "admin"); err != nil {
 		t.Fatal(err)
 	}

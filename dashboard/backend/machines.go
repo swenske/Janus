@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/cidata"
@@ -706,29 +706,29 @@ func randomMAC() (string, error) {
 
 // networkConfig is the node's network configuration (its NoCloud
 // user-data's): its hostname, and each NIC matched by its MAC.
-func networkConfig(spec machines.Spec) (*janusv1alpha1.NetworkConfig, error) {
-	cfg := &janusv1alpha1.NetworkConfig{Hostname: spec.Name}
+func networkConfig(spec machines.Spec) (*janusv1beta1.NetworkConfig, error) {
+	cfg := &janusv1beta1.NetworkConfig{Hostname: spec.Name}
 	for _, n := range spec.NICs {
-		iface := &janusv1alpha1.NetworkInterface{Name: n.Name, Mac: n.MAC, Addresses: n.Addresses, Gateway: n.Gateway}
+		iface := &janusv1beta1.NetworkInterface{Name: n.Name, Mac: n.MAC, Addresses: n.Addresses, Gateway: n.Gateway}
 		switch n.Mode {
 		case "dhcp", "":
-			iface.Mode = janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP
+			iface.Mode = janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP
 		case "static":
-			iface.Mode = janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC
+			iface.Mode = janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC
 		case "none":
-			iface.Mode = janusv1alpha1.AddressingMode_ADDRESSING_MODE_NONE
+			iface.Mode = janusv1beta1.AddressingMode_ADDRESSING_MODE_NONE
 		case "disabled":
-			iface.Mode = janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED
+			iface.Mode = janusv1beta1.AddressingMode_ADDRESSING_MODE_DISABLED
 		default:
 			return nil, fmt.Errorf("interface %s: mode %q (want static, dhcp, none or disabled)", n.Name, n.Mode)
 		}
 		cfg.Interfaces = append(cfg.Interfaces, iface)
 	}
 	if len(spec.DNS) > 0 {
-		cfg.Dns = &janusv1alpha1.NetworkDNS{Servers: spec.DNS}
+		cfg.Dns = &janusv1beta1.NetworkDNS{Servers: spec.DNS}
 	}
 	if len(spec.NTP) > 0 {
-		cfg.Ntp = &janusv1alpha1.NetworkNTP{Servers: spec.NTP}
+		cfg.Ntp = &janusv1beta1.NetworkNTP{Servers: spec.NTP}
 	}
 	if err := netconfig.Validate(cfg); err != nil {
 		return nil, err

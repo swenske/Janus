@@ -20,7 +20,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/auth"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/acme/acmewire"
 )
@@ -157,7 +157,7 @@ func (a *app) orderFor(ctx context.Context, n *store.Node, set acmeorder.Setting
 		node.State, node.Error = "error", err.Error()
 		return node, false
 	}
-	c := janusv1alpha1.NewHAProxyServiceClient(conn)
+	c := janusv1beta1.NewHAProxyServiceClient(conn)
 	call := func() (context.Context, context.CancelFunc) {
 		cctx, cancel := context.WithTimeout(ctx, acmeNodeTimeout)
 		return nodeproxy.WithUser(cctx, nodeproxy.ACMEOrderingUser), cancel
@@ -169,7 +169,7 @@ func (a *app) orderFor(ctx context.Context, n *store.Node, set acmeorder.Setting
 		node.State, node.Error = "error", status.Convert(err).Message()
 		return node, false
 	}
-	if st.GetPathMode() != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED || st.GetOrderedBy() != "" {
+	if st.GetPathMode() != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED || st.GetOrderedBy() != "" {
 		return node, false // not ordered by the Controller; or a cluster member another member's certificates are pulled to
 	}
 	node.Directory = st.GetDirectory()
@@ -216,7 +216,7 @@ func (a *app) orderFor(ctx context.Context, n *store.Node, set acmeorder.Setting
 	return node, true
 }
 
-func certificateNamed(cfg *janusv1alpha1.ACMEConfig, name string) *janusv1alpha1.ACMECertificate {
+func certificateNamed(cfg *janusv1beta1.ACMEConfig, name string) *janusv1beta1.ACMECertificate {
 	for _, c := range cfg.GetCertificates() {
 		if c.Name == name {
 			return c
@@ -227,15 +227,15 @@ func certificateNamed(cfg *janusv1alpha1.ACMEConfig, name string) *janusv1alpha1
 
 // orderOne orders one certificate for node n: its request, the order,
 // the chain installed - or why not, told to the node too.
-func (a *app) orderOne(ctx context.Context, n *store.Node, c janusv1alpha1.HAProxyServiceClient, call func() (context.Context, context.CancelFunc),
-	cfg *janusv1alpha1.ACMEConfig, cert *janusv1alpha1.ACMECertificate, set acmeorder.Settings, o acmeorder.Order) acmeorder.Order {
+func (a *app) orderOne(ctx context.Context, n *store.Node, c janusv1beta1.HAProxyServiceClient, call func() (context.Context, context.CancelFunc),
+	cfg *janusv1beta1.ACMEConfig, cert *janusv1beta1.ACMECertificate, set acmeorder.Settings, o acmeorder.Order) acmeorder.Order {
 	now := time.Now()
 	where := fmt.Sprintf("node %s, certificate %s", n.Name, cert.Name)
 	fail := func(msg string) acmeorder.Order {
 		o.Failed(msg, now)
 		log.Printf("lets encrypt: %s: %s - next attempt %s", where, msg, o.NextAttempt.Format(time.RFC3339))
 		cctx, cancel := call()
-		_, err := c.ACMEInstallCertificate(cctx, &janusv1alpha1.ACMEInstallCertificateRequest{Name: cert.Name, Error: msg, NextAttemptUnix: o.NextAttempt.Unix()})
+		_, err := c.ACMEInstallCertificate(cctx, &janusv1beta1.ACMEInstallCertificateRequest{Name: cert.Name, Error: msg, NextAttemptUnix: o.NextAttempt.Unix()})
 		cancel()
 		if err != nil {
 			log.Printf("lets encrypt: %s: tell the node: %v", where, status.Convert(err).Message())
@@ -253,7 +253,7 @@ func (a *app) orderOne(ctx context.Context, n *store.Node, c janusv1alpha1.HAPro
 		return fail(err.Error())
 	}
 	cctx, cancel := call()
-	csr, err := c.ACMECertificateRequest(cctx, &janusv1alpha1.ACMECertificateRequestRequest{Name: cert.Name})
+	csr, err := c.ACMECertificateRequest(cctx, &janusv1beta1.ACMECertificateRequestRequest{Name: cert.Name})
 	cancel()
 	if err != nil {
 		return fail("the node's request: " + status.Convert(err).Message())
@@ -279,7 +279,7 @@ func (a *app) orderOne(ctx context.Context, n *store.Node, c janusv1alpha1.HAPro
 		return fail(err.Error())
 	}
 	cctx, cancel = call()
-	st, err := c.ACMEInstallCertificate(cctx, &janusv1alpha1.ACMEInstallCertificateRequest{Name: cert.Name, ChainPem: res.Certificate})
+	st, err := c.ACMEInstallCertificate(cctx, &janusv1beta1.ACMEInstallCertificateRequest{Name: cert.Name, ChainPem: res.Certificate})
 	cancel()
 	if err != nil {
 		return fail("the node refused what the CA issued: " + status.Convert(err).Message())

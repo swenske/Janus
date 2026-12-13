@@ -22,7 +22,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/cluster"
 	"github.com/swenske/Janus/internal/consolelimit"
 	"github.com/swenske/Janus/internal/exporter"
@@ -54,9 +54,9 @@ type Document struct {
 
 // Documents are the settings documents a node keeps.
 var Documents = []Document{
-	{Name: "network", Path: "network/config.json", Proto: &janusv1alpha1.NetworkConfig{}},
-	{Name: "letsencrypt", Path: "config/letsencrypt.json", Proto: &janusv1alpha1.ACMEConfig{}},
-	{Name: "acme-path", Path: "config/acme/path.json", Proto: &janusv1alpha1.ACMEPath{}},
+	{Name: "network", Path: "network/config.json", Proto: &janusv1beta1.NetworkConfig{}},
+	{Name: "letsencrypt", Path: "config/letsencrypt.json", Proto: &janusv1beta1.ACMEConfig{}},
+	{Name: "acme-path", Path: "config/acme/path.json", Proto: &janusv1beta1.ACMEPath{}},
 	{Name: "metrics", Path: "config/metrics.json", Go: reflect.TypeFor[exporter.Config]()},
 	{Name: "node-exporter", Path: "config/node-exporter.json", Go: reflect.TypeFor[nodeexporter.Config]()},
 	{Name: "console", Path: "config/console.json", Go: reflect.TypeFor[consolelimit.Config]()},

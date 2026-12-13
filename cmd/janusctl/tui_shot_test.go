@@ -15,7 +15,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxyflow"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/pki"
@@ -138,29 +138,29 @@ func shotSamplesFor(t *testing.T, haproxy string) []*sample {
 		hapUp += 2
 		out = append(out, &sample{
 			at:   shotClock.Add(time.Duration(k-shotSamples+1) * 2 * time.Second),
-			sys:  &janusv1alpha1.SystemStatResponse{BootTimeUnix: boot, CpuTotalTicks: ticks, CpuIdleTicks: idle, ContextSwitches: 1000 * ticks, ProcessesCreated: 2817},
-			mem:  &janusv1alpha1.MemoryResponse{TotalBytes: 4 << 30, AvailableBytes: (4 << 30) - (1180 << 20) - uint64(conns)*24<<10, CachedBytes: 912 << 20},
-			load: &janusv1alpha1.LoadAvgResponse{Load1: math.Round(cores*cpu*90) / 100, Load5: 1.24, Load15: 1.17},
-			net: &janusv1alpha1.NetworkDeviceStatsResponse{Devices: []*janusv1alpha1.NetworkDeviceStat{
+			sys:  &janusv1beta1.SystemStatResponse{BootTimeUnix: boot, CpuTotalTicks: ticks, CpuIdleTicks: idle, ContextSwitches: 1000 * ticks, ProcessesCreated: 2817},
+			mem:  &janusv1beta1.MemoryResponse{TotalBytes: 4 << 30, AvailableBytes: (4 << 30) - (1180 << 20) - uint64(conns)*24<<10, CachedBytes: 912 << 20},
+			load: &janusv1beta1.LoadAvgResponse{Load1: math.Round(cores*cpu*90) / 100, Load5: 1.24, Load15: 1.17},
+			net: &janusv1beta1.NetworkDeviceStatsResponse{Devices: []*janusv1beta1.NetworkDeviceStat{
 				{Name: "lo", RxBytes: 88_120_331, TxBytes: 88_120_331}, {Name: "eth0", RxBytes: rx, TxBytes: tx}}},
-			svc: &janusv1alpha1.StatsResponse{Processes: []*janusv1alpha1.ProcessStat{
+			svc: &janusv1beta1.StatsResponse{Processes: []*janusv1beta1.ProcessStat{
 				{Id: "janusd", CpuSeconds: janusd, MemoryBytes: 52 << 20}, {Id: "haproxy", CpuSeconds: haproxyCPU, MemoryBytes: 214 << 20},
 				{Id: "keepalived", CpuSeconds: keepalived, MemoryBytes: 9 << 20}, {Id: "prometheus-node-exporter", CpuSeconds: exporter, MemoryBytes: 27 << 20}}},
-			info: &janusv1alpha1.ShowInfoResponse{Version: haproxy, UptimeSeconds: hapUp, CurrentConnections: conns, MaxConnections: 32741,
+			info: &janusv1beta1.ShowInfoResponse{Version: haproxy, UptimeSeconds: hapUp, CurrentConnections: conns, MaxConnections: 32741,
 				CumulativeConnections: sessions, CumulativeRequests: reqs, ConnectionRate: uint32(sessRate), SessionRate: uint32(sessRate),
 				IdlePercent: uint32(math.Round(100 - cpu*100*0.84))},
 			errs: map[string]string{},
 		})
 		if k >= shotSamples-2 {
 			s := out[len(out)-1]
-			s.procs = &janusv1alpha1.ProcessesResponse{Processes: []*janusv1alpha1.ProcessInfo{
+			s.procs = &janusv1beta1.ProcessesResponse{Processes: []*janusv1beta1.ProcessInfo{
 				{Pid: 1, Command: "/sbin/init", MemoryBytes: 6 << 20, CpuSeconds: 4.1},
 				{Pid: 214, Command: "/sbin/janusd -addr :9505 -manage-host", MemoryBytes: 52 << 20, CpuSeconds: janusd},
 				{Pid: 297, Command: "/usr/local/sbin/keepalived --dont-fork --log-console --log-detail --no-syslog --use-file=/run/janus/keepalived/keepalived.conf", MemoryBytes: 5 << 20, CpuSeconds: keepalived / 3},
 				{Pid: 301, Command: "/usr/local/sbin/keepalived --dont-fork --log-console --log-detail --no-syslog --use-file=/run/janus/keepalived/keepalived.conf", MemoryBytes: 4 << 20, CpuSeconds: keepalived * 2 / 3},
 				{Pid: 305, Command: "/usr/local/sbin/node_exporter --web.listen-address=:9100 --collector.disable-defaults --collector.cpu", MemoryBytes: 27 << 20, CpuSeconds: exporter},
 				{Pid: 2214, Command: "/usr/local/sbin/haproxy -f /etc/haproxy/haproxy.cfg -sf 1187", MemoryBytes: 214 << 20, CpuSeconds: haproxyCPU}}}
-			s.services = &janusv1alpha1.ServiceListResponse{Services: []*janusv1alpha1.ServiceInfo{
+			s.services = &janusv1beta1.ServiceListResponse{Services: []*janusv1beta1.ServiceInfo{
 				{Id: "janusd", State: "running", Health: "healthy"}, {Id: "haproxy", State: "running", Health: "healthy"},
 				{Id: "keepalived", State: "running", Health: "healthy", Extension: "keepalived"},
 				{Id: "prometheus-node-exporter", State: "running", Health: "healthy", Extension: "prometheus-node-exporter"}}}
@@ -189,16 +189,16 @@ func shotSampler(t *testing.T, a *app) *sampler {
 	s.prev, s.cur, s.rounds = samples[len(samples)-2], samples[len(samples)-1], len(samples)
 	s.slow = slowInfo{
 		at:       shotClock,
-		version:  &janusv1alpha1.VersionResponse{Version: shotVersion, ActiveSlot: "A", Arch: "amd64", SchematicId: sc.ID()},
+		version:  &janusv1beta1.VersionResponse{Version: shotVersion, ActiveSlot: "A", Arch: "amd64", SchematicId: sc.ID()},
 		hostname: "edge-par-1",
-		cpu:      &janusv1alpha1.CPUInfoResponse{Cores: 4, Sockets: 1},
-		network: &janusv1alpha1.NetworkStatusResponse{Managed: true, Time: &janusv1alpha1.TimeStatus{Synchronized: true}, Interfaces: []*janusv1alpha1.NetworkInterfaceStatus{
+		cpu:      &janusv1beta1.CPUInfoResponse{Cores: 4, Sockets: 1},
+		network: &janusv1beta1.NetworkStatusResponse{Managed: true, Time: &janusv1beta1.TimeStatus{Synchronized: true}, Interfaces: []*janusv1beta1.NetworkInterfaceStatus{
 			{Name: "lo", Kind: "loopback", Up: true, Carrier: true}, {Name: "eth0", Kind: "physical", Up: true, Carrier: true, Addresses: []string{"10.0.10.21/24", "10.0.10.20/24"}}}},
-		vrrp: &janusv1alpha1.VRRPStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_RUNNING, Instances: []*janusv1alpha1.VRRPInstance{
+		vrrp: &janusv1beta1.VRRPStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_RUNNING, Instances: []*janusv1beta1.VRRPInstance{
 			{Name: "VI_1", Role: "MASTER", Interface: "eth0", VirtualRouterId: 51, Priority: 150, EffectivePriority: 150, VirtualIps: []string{"10.0.10.20/24"}}}},
-		bgp:      &janusv1alpha1.BGPStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED},
-		consul:   &janusv1alpha1.ConsulStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED},
-		firewall: &janusv1alpha1.FirewallListResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_RUNNING},
+		bgp:      &janusv1beta1.BGPStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED},
+		consul:   &janusv1beta1.ConsulStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED},
+		firewall: &janusv1beta1.FirewallListResponse{State: janusv1beta1.ModuleState_MODULE_STATE_RUNNING},
 		errs:     map[string]string{},
 	}
 	return s
@@ -234,7 +234,7 @@ func TestScreenshotFrame(t *testing.T) {
 			t.Fatal(err)
 		}
 		if e.typ != "" {
-			n.events.add(eventLine(&janusv1alpha1.Event{UnixTimeNs: at.UnixNano(), Type: e.typ, Payload: []byte(e.json)}))
+			n.events.add(eventLine(&janusv1beta1.Event{UnixTimeNs: at.UnixNano(), Type: e.typ, Payload: []byte(e.json)}))
 		}
 		if e.log != "" {
 			n.logs.add(tailLine{at: at, text: e.log, tone: logTone(e.log)})
@@ -274,7 +274,7 @@ func shotFlow(t *testing.T, a *app, n *nodeScreen) *termui.Frame {
 	n.s.last.logs = []logRow{{name: "siem", kind: "syslog", state: "ok", via: "eth0", knowsBytes: true, msgRate: 2140, byteRate: 548_000,
 		sends: "syslog over TCP · RFC 5424", to: "10.0.10.9:601"}}
 	n.s.last.apis = []apiRow{{controller: true, via: "eth0", userCount: 2, callRate: 6.2, inRate: 1900, outRate: 23_400,
-		conns: []*janusv1alpha1.ClientConnection{{Id: 1, Controller: true, Name: "janus-controller", Roles: []string{"janus:controller"}, Fleet: true, Interface: "eth0"}}}}
+		conns: []*janusv1beta1.ClientConnection{{Id: 1, Controller: true, Name: "janus-controller", Roles: []string{"janus:controller"}, Fleet: true, Interface: "eth0"}}}}
 	top := haproxyflow.Parse(string(cfg))
 	n.flow = newFlowView(n)
 	n.flow.cfg = flowConfig{top: &top, gen: 1}

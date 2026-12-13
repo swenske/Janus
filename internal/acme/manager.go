@@ -36,7 +36,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme/acmewire"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/haproxy"
@@ -123,7 +123,7 @@ type Manager struct {
 	kick   chan struct{}
 
 	mu         sync.Mutex
-	cfg        *janusv1alpha1.ACMEConfig // saved; nil: none
+	cfg        *janusv1beta1.ACMEConfig // saved; nil: none
 	key        crypto.Signer
 	thumb      string
 	st         *state
@@ -499,7 +499,7 @@ func (m *Manager) saveState() error {
 }
 
 // Config is the saved configuration without its secrets; nil if none.
-func (m *Manager) Config() *janusv1alpha1.ACMEConfig {
+func (m *Manager) Config() *janusv1beta1.ACMEConfig {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cfg == nil {
@@ -513,11 +513,11 @@ func (m *Manager) Config() *janusv1alpha1.ACMEConfig {
 // new certificates, the removed ones' files deleted - refused while
 // haproxy.cfg still uses one. Certificates to obtain are then obtained in
 // the background.
-func (m *Manager) Apply(cfg *janusv1alpha1.ACMEConfig, accountKey string, validateOnly bool) ([]string, error) {
+func (m *Manager) Apply(cfg *janusv1beta1.ACMEConfig, accountKey string, validateOnly bool) ([]string, error) {
 	if !m.Available() {
 		return nil, errors.New("the letsencrypt extension isn't in this image")
 	}
-	cfg = proto.Clone(cfg).(*janusv1alpha1.ACMEConfig)
+	cfg = proto.Clone(cfg).(*janusv1beta1.ACMEConfig)
 	normalize(cfg)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -541,7 +541,7 @@ func (m *Manager) Apply(cfg *janusv1alpha1.ACMEConfig, accountKey string, valida
 	var removed []string
 	if m.cfg != nil {
 		for _, c := range m.cfg.Certificates {
-			if !slices.ContainsFunc(cfg.Certificates, func(n *janusv1alpha1.ACMECertificate) bool { return n.Name == c.Name }) {
+			if !slices.ContainsFunc(cfg.Certificates, func(n *janusv1beta1.ACMECertificate) bool { return n.Name == c.Name }) {
 				removed = append(removed, c.Name)
 			}
 		}
@@ -565,7 +565,7 @@ func (m *Manager) Apply(cfg *janusv1alpha1.ACMEConfig, accountKey string, valida
 		m.publishAnswerLocked()
 		m.logger.Printf("account key replaced: thumbprint %s", thumb)
 	}
-	saved := proto.Clone(cfg).(*janusv1alpha1.ACMEConfig)
+	saved := proto.Clone(cfg).(*janusv1beta1.ACMEConfig)
 	saved.Path = nil // path.json: an older janusd refuses it in letsencrypt.json
 	data, err := Marshal(saved)
 	if err != nil {
@@ -760,7 +760,7 @@ func (m *Manager) Run(stop <-chan struct{}) {
 
 // due is why a certificate must be obtained now ("" if it needn't), and
 // when it will be due otherwise.
-func (m *Manager) due(c *janusv1alpha1.ACMECertificate, cs *certState, dir string, now time.Time) (string, time.Time) {
+func (m *Manager) due(c *janusv1beta1.ACMECertificate, cs *certState, dir string, now time.Time) (string, time.Time) {
 	data, err := os.ReadFile(certPath(c.Name))
 	if err != nil {
 		return "no certificate yet", time.Time{}
@@ -810,7 +810,7 @@ func (m *Manager) pass() time.Time {
 		m.mu.Unlock()
 		return next // another cluster member does (Follow)
 	}
-	cfg := proto.Clone(m.cfg).(*janusv1alpha1.ACMEConfig)
+	cfg := proto.Clone(m.cfg).(*janusv1beta1.ACMEConfig)
 	dir := ResolveDirectory(cfg.Account.Directory)
 	thumb := m.thumb
 	acct := m.st.Accounts[m.accountKey(dir, thumb)]
@@ -869,7 +869,7 @@ func (m *Manager) pass() time.Time {
 }
 
 // checkAccount finds or registers the account, for the status.
-func (m *Manager) checkAccount(cfg *janusv1alpha1.ACMEConfig, dir, thumb string) {
+func (m *Manager) checkAccount(cfg *janusv1beta1.ACMEConfig, dir, thumb string) {
 	res, err := m.run(m.request(acmewire.ActionAccount, cfg, dir), queryTimeout)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -894,7 +894,7 @@ func (m *Manager) checkAccount(cfg *janusv1alpha1.ACMEConfig, dir, thumb string)
 
 // checkRenewalInfo asks the CA when the certificate should be renewed,
 // once a day or as the CA says; it returns when to ask again.
-func (m *Manager) checkRenewalInfo(cfg *janusv1alpha1.ACMEConfig, c *janusv1alpha1.ACMECertificate, dir, thumb string, now time.Time) time.Time {
+func (m *Manager) checkRenewalInfo(cfg *janusv1beta1.ACMEConfig, c *janusv1beta1.ACMECertificate, dir, thumb string, now time.Time) time.Time {
 	m.mu.Lock()
 	cs := m.certState(c.Name)
 	if cs.Directory != dir || now.Before(cs.ARICheck) {
@@ -955,7 +955,7 @@ func (m *Manager) checkRenewalInfo(cfg *janusv1alpha1.ACMEConfig, c *janusv1alph
 
 // obtain gets a certificate from the CA, writes it and puts it into
 // HAProxy.
-func (m *Manager) obtain(cfg *janusv1alpha1.ACMEConfig, c *janusv1alpha1.ACMECertificate, dir, thumb, reason string) {
+func (m *Manager) obtain(cfg *janusv1beta1.ACMEConfig, c *janusv1beta1.ACMECertificate, dir, thumb, reason string) {
 	req := m.request(acmewire.ActionIssue, cfg, dir)
 	req.Domains, req.KeyType, req.Challenge, req.Profile = c.Domains, c.KeyType, c.Challenge, c.Profile
 	if c.Challenge == acmewire.ChallengeDNS01 {
@@ -1064,7 +1064,7 @@ func (m *Manager) deploy(name string, data []byte, created time.Time) {
 }
 
 // request is a request with the account's part filled in.
-func (m *Manager) request(action string, cfg *janusv1alpha1.ACMEConfig, dir string) *acmewire.Request {
+func (m *Manager) request(action string, cfg *janusv1beta1.ACMEConfig, dir string) *acmewire.Request {
 	m.mu.Lock()
 	keyPEM, _ := os.ReadFile(filepath.Join(Dir, keyFile))
 	m.mu.Unlock()
@@ -1085,9 +1085,9 @@ const checkTimeout = 45 * time.Second
 // nil, its saved password where it leaves it empty - from directory (the
 // saved one when empty, with directoryCA or the saved CA), and says how it
 // went. Nothing changes.
-func (m *Manager) CheckPath(path *janusv1alpha1.ACMEPath, directory, directoryCA string) *janusv1alpha1.ACMECheckPathResponse {
+func (m *Manager) CheckPath(path *janusv1beta1.ACMEPath, directory, directoryCA string) *janusv1beta1.ACMECheckPathResponse {
 	if !m.Available() {
-		return &janusv1alpha1.ACMECheckPathResponse{Error: "the letsencrypt extension isn't in this image"}
+		return &janusv1beta1.ACMECheckPathResponse{Error: "the letsencrypt extension isn't in this image"}
 	}
 	m.mu.Lock()
 	saved := m.cfg.GetPath()
@@ -1101,7 +1101,7 @@ func (m *Manager) CheckPath(path *janusv1alpha1.ACMEPath, directory, directoryCA
 		directory, directoryCA = m.cfg.GetAccount().GetDirectory(), m.cfg.GetAccount().GetDirectoryCa()
 	}
 	m.mu.Unlock()
-	out := &janusv1alpha1.ACMECheckPathResponse{Directory: ResolveDirectory(directory), Via: via(path)}
+	out := &janusv1beta1.ACMECheckPathResponse{Directory: ResolveDirectory(directory), Via: via(path)}
 	if isOrdered(path) {
 		out.Error = "the node doesn't reach the CA: the Controller orders its certificates - its Let's Encrypt tab says how that goes"
 		return out

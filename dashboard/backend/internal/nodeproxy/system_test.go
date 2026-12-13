@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 	pkcs12 "software.sslmate.com/src/go-pkcs12"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -105,9 +105,9 @@ func TestGRPCHTTPStatus(t *testing.T) {
 
 func TestSummarizeCPUs(t *testing.T) {
 	// A hybrid chip: four big cores at 2.4 GHz, four little ones.
-	r := &janusv1alpha1.CPUInfoResponse{Cores: 8, Sockets: 1}
+	r := &janusv1beta1.CPUInfoResponse{Cores: 8, Sockets: 1}
 	for i := range 8 {
-		c := &janusv1alpha1.CPUInfo{Processor: uint32(i), ModelName: "ARM Cortex-A76", Mhz: 2400}
+		c := &janusv1beta1.CPUInfo{Processor: uint32(i), ModelName: "ARM Cortex-A76", Mhz: 2400}
 		if i >= 4 {
 			c.ModelName, c.Mhz = "ARM Cortex-A55", 1800
 		}
@@ -121,7 +121,7 @@ func TestSummarizeCPUs(t *testing.T) {
 
 	// An older node: no topology, a CPU without a name, no flags - so
 	// nothing said of its instruction sets, rather than all missing.
-	got = summarizeCPUs(&janusv1alpha1.CPUInfoResponse{Cpus: []*janusv1alpha1.CPUInfo{{Processor: 0}}}, "amd64")
+	got = summarizeCPUs(&janusv1beta1.CPUInfoResponse{Cpus: []*janusv1beta1.CPUInfo{{Processor: 0}}}, "amd64")
 	if got.Count != 1 || got.Cores != 0 || len(got.Models) != 1 || got.Models[0].Name != "unknown" || got.Features != nil || got.Virtual {
 		t.Errorf("summarizeCPUs(old node) = %+v", got)
 	}
@@ -133,7 +133,7 @@ func TestSummarizeCPUs(t *testing.T) {
 	// A Proxmox VE machine with its x86-64-v2-AES model: AES-NI without
 	// PCLMULQDQ, a virtual machine.
 	v2AES := strings.Fields("fpu sse sse2 pni cx16 hypervisor lahf_lm ssse3 sse4_1 sse4_2 popcnt aes")
-	got = summarizeCPUs(&janusv1alpha1.CPUInfoResponse{Cpus: []*janusv1alpha1.CPUInfo{{Processor: 0, ModelName: "QEMU Virtual CPU version 2.5+"}}, Flags: v2AES}, "amd64")
+	got = summarizeCPUs(&janusv1beta1.CPUInfoResponse{Cpus: []*janusv1beta1.CPUInfo{{Processor: 0, ModelName: "QEMU Virtual CPU version 2.5+"}}, Flags: v2AES}, "amd64")
 	if !got.Virtual || len(got.Features) != len(cpufeatures.Catalog("amd64")) || cpufeatures.Present(got.Features, cpufeatures.AESGCM) {
 		t.Errorf("summarizeCPUs(x86-64-v2-AES) = %+v", got)
 	}

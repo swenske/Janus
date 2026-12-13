@@ -10,7 +10,7 @@ import (
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 	"github.com/swenske/Janus/dashboard/backend/internal/telemetry"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 	"github.com/swenske/Janus/internal/schematic"
 )
@@ -28,7 +28,7 @@ func TelemetryNode(ctx context.Context, node *store.Node) (*telemetry.Node, erro
 		return nil, err
 	}
 	ctx = WithUser(ctx, TelemetryUser)
-	c := janusv1alpha1.NewSystemServiceClient(conn)
+	c := janusv1beta1.NewSystemServiceClient(conn)
 	v, err := c.Version(ctx, &emptypb.Empty{})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())

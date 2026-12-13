@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/pcapfilter"
 )
@@ -36,7 +36,7 @@ const (
 // AF_PACKET socket bound to one interface, the request's filter
 // compiled to classic BPF here and attached in the kernel, and the
 // result streamed back as a standard pcap file.
-func (s *System) PacketCapture(req *janusv1alpha1.PacketCaptureRequest, stream janusv1alpha1.SystemService_PacketCaptureServer) error {
+func (s *System) PacketCapture(req *janusv1beta1.PacketCaptureRequest, stream janusv1beta1.SystemService_PacketCaptureServer) error {
 	if req.GetInterface() == "" {
 		return status.Error(codes.InvalidArgument, "interface is required")
 	}
@@ -86,7 +86,7 @@ func (s *System) PacketCapture(req *janusv1alpha1.PacketCaptureRequest, stream j
 		if len(buf) == 0 {
 			return nil
 		}
-		err := stream.Send(&janusv1alpha1.Data{Bytes: buf})
+		err := stream.Send(&janusv1beta1.Data{Bytes: buf})
 		buf = make([]byte, 0, pcapFlushBytes+int(snapLen)+16)
 		lastFlush = time.Now()
 		return err

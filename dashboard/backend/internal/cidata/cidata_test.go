@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/nocloud"
 )
 
@@ -16,11 +16,11 @@ func TestBuildReadsBackWithNoCloud(t *testing.T) {
 		ControllerAddress: "10.200.10.10:8443",
 		ControllerCACert:  "-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----\n",
 		RegistrationToken: "0123456789abcdef",
-		Network: &janusv1alpha1.NetworkConfig{
+		Network: &janusv1beta1.NetworkConfig{
 			Hostname: "lab-janus-03",
-			Interfaces: []*janusv1alpha1.NetworkInterface{{
+			Interfaces: []*janusv1beta1.NetworkInterface{{
 				Name: "mgmt", Mac: "52:54:00:c8:0a:17",
-				Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.200.10.23/24"},
+				Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.200.10.23/24"},
 			}},
 		},
 	}
@@ -49,7 +49,7 @@ func TestBuildReadsBackWithNoCloud(t *testing.T) {
 }
 
 func TestBuildRefusesAnInvalidNetwork(t *testing.T) {
-	_, err := Build(t.TempDir(), UserData{ControllerAddress: "c:8443", ControllerCACert: "pem", Network: &janusv1alpha1.NetworkConfig{Hostname: "not a hostname"}})
+	_, err := Build(t.TempDir(), UserData{ControllerAddress: "c:8443", ControllerCACert: "pem", Network: &janusv1beta1.NetworkConfig{Hostname: "not a hostname"}})
 	if err == nil {
 		t.Fatal("Build accepted an invalid network")
 	}

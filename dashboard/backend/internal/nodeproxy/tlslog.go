@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // The TLS versions and ciphers of HAProxy's clients, for Metrics: no
@@ -133,8 +133,8 @@ func ranked(m map[string]int) []NamedCount {
 }
 
 // readTLSLog reads HAProxy's last lines on the node and counts them.
-func readTLSLog(ctx context.Context, c janusv1alpha1.SystemServiceClient) (TLSLog, error) {
-	stream, err := c.Logs(ctx, &janusv1alpha1.LogsRequest{Id: "haproxy", TailLines: tlsLogLines})
+func readTLSLog(ctx context.Context, c janusv1beta1.SystemServiceClient) (TLSLog, error) {
+	stream, err := c.Logs(ctx, &janusv1beta1.LogsRequest{Id: "haproxy", TailLines: tlsLogLines})
 	if err != nil {
 		return TLSLog{}, err
 	}

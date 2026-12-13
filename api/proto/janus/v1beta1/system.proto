@@ -1,0 +1,1399 @@
+syntax = "proto3";
+
+package janus.v1beta1;
+
+import "google/protobuf/empty.proto";
+import "janus/v1beta1/common.proto";
+
+option go_package = "github.com/swenske/Janus/gen/janus/v1beta1;janusv1beta1";
+
+// SystemService is the reduced, non-Kubernetes equivalent of Talos's
+// MachineService: the machine's power, observability, managed-service
+// control, and the handful of read-only file/network RPCs that replace an
+// interactive shell. See docs/api-routes.md for the full design
+// rationale. Every method is implemented but ApplyConfiguration,
+// MetaWrite and MetaDelete, which return codes.Unimplemented.
+service SystemService {
+  // Version reports what the node runs: Janus's version, its kernel, the
+  // A/B slot it booted from and its image schematic.
+  rpc Version(google.protobuf.Empty) returns (VersionResponse);
+  // Hostname reports the node's hostname.
+  rpc Hostname(google.protobuf.Empty) returns (HostnameResponse);
+
+  // Reboot restarts the machine, after a soft stop of HAProxy:
+  // connections in flight get a chance to finish. Through the firmware
+  // unless mode is KEXEC (see RebootMode).
+  rpc Reboot(RebootRequest) returns (RebootResponse);
+  // Shutdown powers the machine off, after the same soft stop of HAProxy.
+  rpc Shutdown(google.protobuf.Empty) returns (ShutdownResponse);
+  // Restart restarts the janusd control-plane process in place,
+  // without rebooting the machine or interrupting HAProxy itself.
+  rpc Restart(google.protobuf.Empty) returns (RestartResponse);
+  // Reset wipes the requested partitions (state/ephemeral) and reboots -
+  // the equivalent of returning the node to its just-installed state.
+  rpc Reset(ResetRequest) returns (ResetResponse);
+
+  // ApplyConfiguration is not implemented - it answers Unimplemented: a
+  // node has no declarative machine configuration, each area has its
+  // own calls (HAProxyService, NetworkService...).
+  rpc ApplyConfiguration(ApplyConfigurationRequest) returns (stream ApplyConfigurationResponse);
+
+  // Events streams the machine's internal event log (config applied,
+  // service state changes, upgrades, reboots, etc.): its last thousand
+  // events, kept on STATE across reboots and updates, then new ones as
+  // they come.
+  rpc Events(EventsRequest) returns (stream Event);
+  // Dmesg streams the kernel ring buffer - or, with boot, a previous
+  // boot's kernel messages from the LOGS partition.
+  rpc Dmesg(DmesgRequest) returns (stream Data);
+  // Logs streams a managed service's log output - or, with boot, what it
+  // printed during a previous boot, from the LOGS partition.
+  rpc Logs(LogsRequest) returns (stream Data);
+  // LogBoots lists the boots whose logs the node keeps on its LOGS
+  // partition, newest first: what Logs and Dmesg take as boot.
+  rpc LogBoots(google.protobuf.Empty) returns (LogBootsResponse);
+  // Audit streams the node's audit - every call that changed something,
+  // once done, and every call refused: the method as the type, who (the
+  // user a Controller acted for), from where, how it ended and how long
+  // it took as the JSON payload. Its last 2000 entries are kept on STATE
+  // across reboots and updates; since_id resumes, then new ones follow.
+  rpc Audit(EventsRequest) returns (stream Event);
+
+  // Stats sums the CPU time and memory of each managed service's
+  // processes - janusd, haproxy (a reload briefly leaves an old haproxy
+  // process finishing its connections next to the new one).
+  rpc Stats(google.protobuf.Empty) returns (StatsResponse);
+  // SystemStat reports the machine's counters since boot: boot time,
+  // context switches, processes created, CPU ticks (/proc/stat).
+  rpc SystemStat(google.protobuf.Empty) returns (SystemStatResponse);
+  // Memory reports the machine's total, available and cached memory, and
+  // the processes the kernel killed for lack of it since boot.
+  rpc Memory(google.protobuf.Empty) returns (MemoryResponse);
+  // CPUInfo describes the machine's CPUs: model, frequency, sockets and
+  // cores, and the instruction sets the processor offers.
+  rpc CPUInfo(google.protobuf.Empty) returns (CPUInfoResponse);
+  // LoadAvg reports the load averages over 1, 5 and 15 minutes.
+  rpc LoadAvg(google.protobuf.Empty) returns (LoadAvgResponse);
+  // DiskStats reports each disk's I/O counters.
+  rpc DiskStats(google.protobuf.Empty) returns (DiskStatsResponse);
+  // DiskUsage reports each requested path's total size (apparent size of
+  // every regular file under it, not crossing into /proc, /sys or /dev);
+  // with recursive, also one entry per directory beneath it.
+  rpc DiskUsage(DiskUsageRequest) returns (stream DiskUsageInfo);
+  // NetworkDeviceStats reports each network interface's traffic and
+  // error counters.
+  rpc NetworkDeviceStats(google.protobuf.Empty) returns (NetworkDeviceStatsResponse);
+  // Netstat lists the machine's TCP and UDP sockets: listening ones and
+  // connections - each TCP connection with the bytes it received and
+  // sent so far, whose difference between two calls is its throughput.
+  rpc Netstat(google.protobuf.Empty) returns (NetstatResponse);
+  // ClientList lists the connections to this API open now: whose each
+  // is - its certificate; a Controller's names the users its calls are
+  // for -, the interface it comes by, its calls and bytes. The users a
+  // Controller acts for, and the other clients' names and addresses,
+  // come back to an admin only.
+  rpc ClientList(google.protobuf.Empty) returns (ClientListResponse);
+  // Mounts lists the mounted filesystems with their size and free space.
+  rpc Mounts(google.protobuf.Empty) returns (MountsResponse);
+  // Processes lists the machine's processes.
+  rpc Processes(google.protobuf.Empty) returns (ProcessesResponse);
+
+  // ServiceList reports the managed services: janusd itself, haproxy,
+  // and the services of the image's optional extensions.
+  rpc ServiceList(google.protobuf.Empty) returns (ServiceListResponse);
+  // ServiceStart starts a managed service. NotFound for a service the
+  // image doesn't have; FailedPrecondition for an extension's service its
+  // settings disable.
+  rpc ServiceStart(ServiceRequest) returns (ServiceResponse);
+  // ServiceStop stops a managed service - haproxy after a soft stop;
+  // never janusd (FailedPrecondition: Restart restarts it).
+  rpc ServiceStop(ServiceRequest) returns (ServiceResponse);
+  // ServiceRestart restarts a managed service.
+  rpc ServiceRestart(ServiceRequest) returns (ServiceResponse);
+
+  // List, Read, Copy, PacketCapture and Probe are the deliberate, narrow
+  // replacements for an interactive shell: read-only or a bounded test,
+  // scoped, never arbitrary command execution. None of them serves the
+  // node's secrets.
+
+  // List walks a directory, never into /proc, /sys or /dev.
+  rpc List(ListRequest) returns (stream FileInfo);
+  // Read streams a file's content - never a device's.
+  rpc Read(ReadRequest) returns (stream Data);
+  // Copy streams a file or a directory as a tar archive - never from
+  // /proc or /sys.
+  rpc Copy(CopyRequest) returns (stream Data);
+  // PacketCapture streams a live capture as a pcap file (classic
+  // libpcap format, microsecond timestamps), split across Data
+  // messages - concatenate them to get a file tcpdump/Wireshark read
+  // directly. Runs for duration_seconds, or until the client cancels.
+  rpc PacketCapture(PacketCaptureRequest) returns (stream Data);
+  // Probe tests the network from the node - a DNS lookup, a TCP
+  // connection, a TLS handshake, an HTTP request, ICMP echo requests, a
+  // traceroute - from its routes, resolver and addresses, and streams
+  // each step timed, then a "done". Bounded: 60 s, 20 echo requests, one
+  // HTTP request without a body, 4 probes at once per node.
+  rpc Probe(ProbeRequest) returns (stream ProbeEvent);
+
+  // MetaWrite is not implemented - it answers Unimplemented: a node has
+  // no META partition for small key/value entries.
+  rpc MetaWrite(MetaWriteRequest) returns (google.protobuf.Empty);
+  // MetaDelete is not implemented - it answers Unimplemented, like
+  // MetaWrite.
+  rpc MetaDelete(MetaDeleteRequest) returns (google.protobuf.Empty);
+
+  // GenerateClientConfiguration issues a client certificate signed by
+  // this node's CA (see internal/pki), for the given roles, named after
+  // who it's for and valid one year or less. Issued through the API, it
+  // carries neither the node's identity away nor its fleet's reset -
+  // only a certificate from the console does (a rescue certificate) -
+  // and its name never starts with rescue: or kit:.
+  rpc GenerateClientConfiguration(GenerateClientConfigurationRequest) returns (GenerateClientConfigurationResponse);
+
+  // CertificateRequest makes a new private key on the node for the given
+  // purpose and returns a signing request for it (PEM). The key never
+  // leaves the node: the caller signs the request and brings the
+  // certificate back - ClusterService.ClusterSet for a cluster member,
+  // StateImportFrom for a state transfer. A new request replaces the
+  // pending key of the same purpose.
+  rpc CertificateRequest(CertificateRequestRequest) returns (CertificateRequestResponse);
+
+  // StateExport streams what a replacement needs to serve as this node
+  // (docs/guide/replacing-a-node.md): a tar, its MANIFEST.json first,
+  // then the files under their STATE paths - HAProxy's configuration and
+  // its history, files, uploaded and ACME certificates, the TLS ticket
+  // key ring, the modules' configurations, the network configuration,
+  // the Controller registration, the fleet trust; with include_identity,
+  // the node's CA and keys too - only for a certificate the fleet's root
+  // itself signed or this node's own CA issued at its console (a rescue
+  // certificate), not an issuing CA's nor one the node issued through
+  // its API. Private keys travel in it: refused through the Controller,
+  // so they never pass through one. Besides an admin, a node this one
+  // granted it (StateExportGrant) pulls it, once.
+  rpc StateExport(StateExportRequest) returns (stream Data);
+
+  // StateImport takes a StateExport stream onto this node: the first
+  // message carries the options, the others the stream. The node must be
+  // unused - no HAProxy configuration applied, no certificate or file
+  // uploaded: Reset it first otherwise. What arrives is checked against
+  // its manifest and staged on STATE; janusd puts it in place at its next
+  // start, before anything reads it - the node reboots for that, unless
+  // no_reboot. Refused through the Controller, like StateExport.
+  rpc StateImport(stream StateImportChunk) returns (StateImportResponse);
+
+  // StateExportGrant lets another node pull this node's state itself
+  // (StateImportFrom), so the export never sits on the operator's
+  // machine: this node signs the new node's request
+  // (CertificateRequest STATE_TRANSFER) with its own CA - a certificate
+  // valid ten minutes, for one StateExport, with the identity only when
+  // granted - by a certificate StateExport would give the identity to -,
+  // and nothing else. The grant lives in janusd's memory: a restart ends
+  // it. Refused through the Controller with the identity.
+  rpc StateExportGrant(StateExportGrantRequest) returns (StateExportGrantResponse);
+
+  // StateImportFrom has this node pull another node's state itself and
+  // take it as StateImport does: it dials address with the key it made
+  // for the purpose (CertificateRequest STATE_TRANSFER) and the
+  // certificate the other node granted (StateExportGrant), checks the
+  // other node by its CA, then stages the state and reboots. The node
+  // must be unused. Refused through the Controller.
+  rpc StateImportFrom(StateImportFromRequest) returns (StateImportResponse);
+
+  // The node's Prometheus exporter (docs/metrics.md): Janus's own
+  // metrics - certificate expiry, boot slot, HAProxy as janusd runs it,
+  // extension services, time sync, SELinux - over plain HTTP, on by
+  // default on port 10056, on the node's main interface (the one its
+  // IPv4 default route leaves by) unless another address is set.
+
+  // MetricsConfigGet reports the exporter's settings.
+  rpc MetricsConfigGet(google.protobuf.Empty) returns (MetricsConfigResponse);
+  // MetricsConfigSet changes the exporter's settings, at once and for
+  // good; a port that can't be bound is refused and the exporter stays
+  // as it was.
+  rpc MetricsConfigSet(MetricsConfig) returns (MetricsConfigResponse);
+
+  // The services' share of the console: what the node's console gets of
+  // HAProxy's and the extensions' output - a few lines a second, 2 KiB/s
+  // with a 64 KiB burst by default, the rest left out and said so. An
+  // emulated serial port costs CPU for every byte: a node that logs every
+  // request may want less, down to 0 (janusd's own log stays; every line
+  // is still kept - Logs, the LOGS partition, the log targets).
+
+  // ConsoleBudgetGet reports the budget in force, the default, and how
+  // many lines were left out since janusd started.
+  rpc ConsoleBudgetGet(google.protobuf.Empty) returns (ConsoleBudgetResponse);
+  // ConsoleBudgetSet changes it at once and for good (STATE
+  // config/console.json), or puts the default back.
+  rpc ConsoleBudgetSet(ConsoleBudget) returns (ConsoleBudgetResponse);
+
+  // The log shipper (docs/guide/log-forwarding.md): the node's logs -
+  // janusd's, HAProxy's own messages and access logs, the extensions',
+  // the kernel's, the event log, the audit - sent to syslog servers and
+  // Elasticsearch clusters. What the node keeps on disk (the LOGS
+  // partition, the event log) each target takes behind a cursor: what
+  // it couldn't take while down goes once it's back.
+
+  // LogForwardingGet returns where the logs go - never a secret: an API
+  // key, a password or a client key come back empty, LogTargetStatus
+  // says which are set - and how each target is doing.
+  rpc LogForwardingGet(google.protobuf.Empty) returns (LogForwardingResponse);
+  // LogForwardingSet replaces the configuration, at once and for good
+  // (STATE). A target left without a secret keeps the one saved under
+  // its name; a new target starts with what's logged from now on.
+  rpc LogForwardingSet(LogForwardingConfig) returns (LogForwardingResponse);
+  // LogForwardingTest sends one record to a target now - the target as
+  // given, a secret it lacks taken from the saved target of its name -
+  // and says what happened.
+  rpc LogForwardingTest(LogTarget) returns (LogForwardingTestResponse);
+
+  // The prometheus-node-exporter extension's settings (docs/metrics.md):
+  // whether node_exporter runs, the address and port it listens on (the
+  // main interface by default, as the Janus exporter), and its
+  // collectors, from a fixed list. FailedPrecondition when the image
+  // doesn't have the extension.
+
+  // NodeExporterConfigGet reports node_exporter's settings.
+  rpc NodeExporterConfigGet(google.protobuf.Empty) returns (NodeExporterConfigResponse);
+  // NodeExporterConfigSet changes node_exporter's settings: it restarts
+  // with them, and they're kept.
+  rpc NodeExporterConfigSet(NodeExporterConfig) returns (NodeExporterConfigResponse);
+
+  // The node's kernel parameters (docs/guide/kernel-tuning.md): a
+  // whitelist of the ones HAProxy depends on, which an operator may
+  // change - on trial, kept once confirmed, back to Janus's defaults on
+  // request - and the CIS benchmark's, which no call changes. Changes
+  // answer FailedPrecondition unless janusd runs a Janus node.
+
+  // SysctlList reports every parameter the node shows - its value,
+  // Janus's default, the saved one, its bounds, what it does to HAProxy,
+  // its risks and a value suggested for this node -, the CIS benchmark's
+  // controls, what's on trial, and what the node observed for its
+  // suggestions.
+  rpc SysctlList(google.protobuf.Empty) returns (SysctlListResponse);
+  // SysctlApply checks changes against the whitelist, each parameter's
+  // bounds and the node's state, and applies them on trial: unless
+  // SysctlConfirm comes within the timeout, the values from before the
+  // trial come back by themselves. A trial already running grows by
+  // these changes. With validate_only, it only checks them.
+  rpc SysctlApply(SysctlApplyRequest) returns (SysctlApplyResponse);
+  // SysctlConfirm saves the values on trial, which every boot then
+  // applies. It must come over a connection opened after the latest
+  // SysctlApply - proof that the node still takes new connections.
+  rpc SysctlConfirm(google.protobuf.Empty) returns (SysctlTrialResponse);
+  // SysctlCancel puts the values from before the trial back at once.
+  rpc SysctlCancel(google.protobuf.Empty) returns (SysctlTrialResponse);
+  // SysctlHistory returns the changes made to the parameters, newest
+  // first: who, when, and each value before and after.
+  rpc SysctlHistory(SysctlHistoryRequest) returns (SysctlHistoryResponse);
+}
+
+// Kernel parameters (internal/sysctl).
+
+enum SysctlClass {
+  SYSCTL_CLASS_UNSPECIFIED = 0;
+  SYSCTL_CLASS_EDITABLE = 1; // the whitelist
+  SYSCTL_CLASS_READ_ONLY = 2; // shown for diagnosis (why says why)
+  SYSCTL_CLASS_FORBIDDEN = 3; // never changed, for Janus's own security
+}
+
+enum SysctlKind {
+  SYSCTL_KIND_UNSPECIFIED = 0;
+  SYSCTL_KIND_INT = 1;
+  SYSCTL_KIND_ENUM = 2; // one of allowed
+  SYSCTL_KIND_PAIR = 3; // "low high"
+  SYSCTL_KIND_TRIPLE = 4; // "minimum default maximum"
+  SYSCTL_KIND_PORTS = 5; // "8080,9100-9110", empty for none
+  SYSCTL_KIND_TEXT = 6;
+}
+
+// When a change reaches what the parameter governs.
+enum SysctlApplies {
+  SYSCTL_APPLIES_UNSPECIFIED = 0;
+  SYSCTL_APPLIES_IMMEDIATELY = 1;
+  SYSCTL_APPLIES_NEW_CONNECTIONS = 2;
+  SYSCTL_APPLIES_HAPROXY_RELOAD = 3; // HAProxy reads it when it opens its listeners
+}
+
+message SysctlBound {
+  int64 min = 1;
+  int64 max = 2;
+}
+
+message SysctlSource {
+  string title = 1;
+  string url = 2;
+}
+
+message SysctlParameter {
+  string name = 1; // "net.core.somaxconn"
+  SysctlClass class = 2;
+  SysctlKind kind = 3;
+  string unit = 4;
+  string value = 5; // live, normalized: numbers separated by one space
+  string missing = 6; // why there's no value - the kernel hasn't the file
+  string default_value = 7; // Janus's default (editable only)
+  bool default_dynamic = 8; // the default is the kernel's own value at boot
+  bool saved = 9; // a value is saved - saved_value, which may be empty (no reserved port)
+  string saved_value = 10;
+  bool on_trial = 11;
+  repeated SysctlBound bounds = 12; // one per number of the value
+  repeated int64 allowed = 13; // SYSCTL_KIND_ENUM
+  uint32 max_items = 14; // SYSCTL_KIND_PORTS
+  SysctlApplies applies = 15;
+  string requires = 16; // what it only matters with: "nftables"
+  string summary = 17;
+  string effect = 18; // on HAProxy
+  string risk = 19;
+  string why = 20; // read-only and forbidden: why it can't change
+  string kernel_default = 21;
+  string haproxy_value = 22; // HAProxy's recommendation, empty when none
+  repeated SysctlSource sources = 23;
+  repeated string warnings = 24; // about the live value
+  // A value suggested for this node, from its memory and what it
+  // observed, and why - never applied by itself; unset: none.
+  SysctlRecommendation recommendation = 25;
+}
+
+message SysctlMeasurement {
+  string name = 1;
+  string value = 2;
+  string window = 3; // empty for a fact about the machine
+}
+
+message SysctlRecommendation {
+  string value = 1;
+  string rule_id = 2;
+  string rule = 3; // in words: tiers or formula
+  repeated SysctlMeasurement measured = 4;
+  repeated SysctlSource sources = 5;
+}
+
+message SysctlCISControl {
+  repeated string ids = 1; // the benchmark's: "3.3.1.18"
+  uint32 level = 2; // server profile level, 1 or 2
+  string key = 3;
+  string value = 4; // on the node
+  repeated string want = 5; // compliant values
+  bool compliant = 6;
+  repeated string problems = 7;
+  string interfaces = 8; // "ipv4", "ipv6": checked on every interface too
+}
+
+message SysctlCIS {
+  string benchmark = 1;
+  string profile = 2;
+  uint32 compliant = 3; // controls
+  repeated SysctlCISControl controls = 4;
+}
+
+message SysctlActor {
+  string name = 1; // a certificate's name; "boot", "timeout"
+  repeated string roles = 2;
+  string via = 3; // the Controller acting for name
+}
+
+message SysctlChange {
+  string name = 1;
+  string old_value = 2;
+  string new_value = 3;
+  bool to_default = 4; // back to Janus's default
+}
+
+message SysctlTrial {
+  int64 started_unix = 1; // the latest apply
+  int64 revert_at_unix = 2;
+  repeated SysctlChange changes = 3; // old_value: before the trial
+  SysctlActor actor = 4; // who applied last
+  bool haproxy_reloaded = 5;
+}
+
+message SysctlListResponse {
+  bool managed = 1; // false: janusd doesn't run a Janus node - nothing changes
+  repeated SysctlParameter parameters = 2;
+  SysctlCIS cis = 3;
+  SysctlTrial trial = 4; // unset: nothing on trial
+  SysctlObservation observation = 5; // unset: nothing observes - not a Janus node
+}
+
+// A signal the node observes: a kernel counter summed by hour, or a gauge
+// maxed by hour.
+message SysctlSignal {
+  string id = 1; // "accept_overflows"
+  string title = 2;
+  string measure = 3; // what's read, and where
+  string seen = 4; // when an hour counts
+  uint32 hours = 5; // the different hours it was seen in, over the window
+  uint64 total = 6; // a counter's increase over the window
+  string peak = 7; // its highest, in words; empty: nothing yet
+  int64 last_seen_unix = 8; // the last hour it was seen in; 0: never
+}
+
+message SysctlObservation {
+  int64 since_unix = 1; // the oldest hour kept
+  uint32 window_hours = 2; // a signal counts over the last window_hours
+  uint32 min_hours = 3; // in this many different hours at least
+  repeated SysctlSignal signals = 4;
+}
+
+message SysctlChangeRequest {
+  string name = 1;
+  string value = 2;
+  bool to_default = 3; // back to Janus's default, value ignored
+}
+
+message SysctlApplyRequest {
+  repeated SysctlChangeRequest changes = 1;
+  bool reset_all = 2; // every editable parameter back to its default
+  uint32 confirm_timeout_seconds = 3; // 60 to 3600; 0: 600
+  // Reload HAProxy, if it runs, when a parameter it reads at its
+  // listeners' opening changes - and again when the trial is undone.
+  bool reload_haproxy = 4;
+  bool validate_only = 5;
+}
+
+message SysctlFieldError {
+  string name = 1; // empty: the request as a whole
+  string message = 2;
+}
+
+message SysctlApplyResponse {
+  bool accepted = 1;
+  repeated SysctlFieldError errors = 2;
+  repeated SysctlChange changes = 3; // what changed - with validate_only, what would
+  SysctlTrial trial = 4;
+}
+
+message SysctlTrialResponse {
+  SysctlTrial trial = 1; // the trial confirmed or cancelled
+}
+
+message SysctlHistoryRequest {
+  uint32 limit = 1; // 0: 100
+}
+
+message SysctlHistoryEntry {
+  int64 time_unix = 1;
+  SysctlActor actor = 2;
+  string action = 3; // trial, confirm, cancel, revert, boot-refused
+  repeated SysctlChange changes = 4;
+  string detail = 5;
+}
+
+message SysctlHistoryResponse {
+  repeated SysctlHistoryEntry entries = 1;
+}
+
+message MetricsConfig {
+  bool enabled = 1;
+  uint32 port = 2; // 0 = the default, 10056
+  // To listen on: "auto" (the default) for the main interface's
+  // addresses - followed as the network changes -, empty for every
+  // address, else one IP.
+  string address = 3;
+}
+
+message NodeExporterConfig {
+  bool enabled = 1;
+  // To listen on: "auto" (the default) for the main interface's
+  // addresses, empty for every address, else one IP.
+  string address = 2;
+  uint32 port = 3; // 0 = the default, 9100
+  repeated string collectors = 4; // empty = the default ones
+}
+
+message NodeExporterCollector {
+  string name = 1;
+  string description = 2;
+  bool default = 3; // runs unless the settings say otherwise
+}
+
+message NodeExporterConfigResponse {
+  NodeExporterConfig config = 1; // collectors always listed
+  bool is_default = 2; // nothing was ever set
+  repeated NodeExporterCollector available_collectors = 3;
+  string state = 4; // the service's: "running", "disabled", "restarting"...
+  string error = 5; // its last error, when it isn't running as set
+  // The addresses it listens on, "auto"'s resolved; none for every
+  // address (or when it doesn't run).
+  repeated string effective_addresses = 6;
+}
+
+message ConsoleBudget {
+  uint32 rate_bytes_per_second = 1; // 0 = nothing of the services' output on the console
+  uint32 burst_bytes = 2; // at most this much at once; below the rate, raised to it
+  bool use_default = 3; // on Set: the default again, the two above ignored
+}
+
+message ConsoleBudgetResponse {
+  ConsoleBudget config = 1; // in force
+  bool is_default = 2; // nothing was ever set
+  ConsoleBudget default = 3; // janusd's own
+  uint64 lines_left_out_total = 4; // of every service, since janusd started
+}
+
+message MetricsConfigResponse {
+  MetricsConfig config = 1;
+  bool is_default = 2; // nothing was ever set
+  bool listening = 3;
+  string error = 4; // why the exporter isn't listening as configured, if it isn't
+  // The addresses it listens on now, "auto"'s resolved; none for every
+  // address (or when it isn't listening).
+  repeated string effective_addresses = 5;
+}
+
+message VersionResponse {
+  string version = 1;
+  string git_commit = 2;
+  string build_date = 3;
+  string go_version = 4;
+  string kernel_version = 5;
+  // "A" or "B" - empty if this boot isn't from a recognized A/B slot
+  // (e.g. an initramfs-only test boot, see internal/bootslot).
+  string active_slot = 6;
+  // The image schematic this node booted (see docs/image-factory.md): the
+  // ID from its signed kernel command line - the default schematic's for
+  // an image without optional extensions - and the extensions the image
+  // carries.
+  string schematic_id = 7;
+  repeated ExtensionInfo extensions = 8;
+  // The node's CPU architecture, as Go names it ("amd64", "arm64") - which
+  // release bundles fit it.
+  string arch = 9;
+  // The image's schematic in canonical JSON (schematic_id is its SHA-256):
+  // the extensions, HAProxy branch and kernel track it picks - unset ones
+  // follow each release's default. From the image's own
+  // /usr/lib/janus/image.json; empty for an image that doesn't say.
+  string schematic = 10;
+  // The HAProxy the image is built with: its LTS branch and version.
+  ImageComponent haproxy = 11;
+  // The kernel track the image is built with, and that track's version in
+  // the image (kernel_version is the running kernel's).
+  ImageComponent kernel = 12;
+  // The other A/B slot: what an update writes, what Rollback boots - the
+  // image its data partition holds, as its own image.json says (not
+  // checked against dm-verity until it boots). Unset when this boot
+  // isn't from an A/B slot.
+  SlotImage inactive_slot = 13;
+  // What the firmware does with UEFI Secure Boot, read from its
+  // variables (docs/guide/secure-boot.md).
+  SecureBoot secure_boot = 14;
+  // The size of each A/B slot's data partition, in bytes: the largest
+  // root filesystem an update can write. 64 MiB on disks made before
+  // 128 MiB slots - a disk keeps its slots for good. 0 when this boot
+  // isn't from an A/B slot, or from a node that doesn't say.
+  uint64 slot_bytes = 15;
+  // The settings this node's janusd reads, as "document:key" -
+  // "network:interfaces.dummy", "network:interfaces.mode=ADDRESSING_MODE_STATIC"
+  // (internal/settingscompat): what a client may set on it. Empty from a
+  // node before this field - its version then tells, from
+  // settingscompat's history.
+  repeated string settings = 16;
+  // The settings this node's stored documents use, as "document:key"
+  // like settings: what a release must know for the node to boot it
+  // with them - what Rollback and Upgrade check. A client checks a
+  // release against it before asking for an update: the Controller
+  // refuses a machine's or a cluster's update to a release that would
+  // lose one. Empty from a node before this field, or one that uses
+  // none.
+  repeated string settings_used = 17;
+}
+
+// SecureBoot: whether a node's firmware enforces UEFI Secure Boot - with
+// it on, the firmware boots only what its db allows, the Janus release
+// certificate's signature on both slots' UKIs.
+enum SecureBoot {
+  SECURE_BOOT_UNSPECIFIED = 0; // a node from before this field, or variables it couldn't read
+  SECURE_BOOT_NO_UEFI = 1; // not a UEFI boot (a container, a BIOS boot)
+  SECURE_BOOT_OFF = 2; // a UEFI boot that enforces nothing
+  SECURE_BOOT_ON = 3;
+}
+
+// The image an A/B slot holds.
+message SlotImage {
+  // "A" or "B".
+  string slot = 1;
+  // The Janus release ("v2026.10.13-2"), a local build's git description,
+  // or empty when the image doesn't say.
+  string version = 2;
+  string schematic_id = 3;
+  ImageComponent haproxy = 4;
+  ImageComponent kernel = 5;
+  // Why the image can't be told: built before image.json
+  // (v2026.10.06-3), being written by an update, unreadable.
+  string error = 6;
+}
+
+// A HAProxy branch or kernel track an image is built with.
+message ImageComponent {
+  // The HAProxy branch ("3.2") or kernel track ("stable"); empty when the
+  // image doesn't say.
+  string variant = 1;
+  // Its version in the image: "3.2.25", "7.2.9".
+  string version = 2;
+  // The image's schematic names this variant; false: the image got its
+  // release's default, and moves with it from release to release.
+  bool pinned = 3;
+  // The variant is its release's default.
+  bool release_default = 4;
+}
+
+// An optional extension built into the node's image.
+message ExtensionInfo {
+  string name = 1;
+  string version = 2;
+  string description = 3;
+}
+
+message HostnameResponse {
+  string hostname = 1;
+}
+
+// RebootMode is how a node reboots. DEFAULT and POWERCYCLE go through
+// the firmware (POST, the UEFI boot manager): the same full reboot.
+// KEXEC loads the active slot's kernel from the ESP and jumps into it
+// without the firmware - seconds instead of the minute a server's POST
+// takes - under the firmware's own rule: with Secure Boot enabled, only
+// a UKI signed by a Janus release certificate; refused otherwise
+// (FailedPrecondition), nothing rebooted. Opt-in: a driver or a device
+// left in an odd state by the running kernel is kexec's known risk,
+// which a firmware reboot never has.
+enum RebootMode {
+  REBOOT_MODE_DEFAULT = 0;
+  REBOOT_MODE_POWERCYCLE = 1;
+  REBOOT_MODE_KEXEC = 2;
+}
+
+message RebootRequest {
+  RebootMode mode = 1;
+}
+
+message RebootResponse {}
+
+message ShutdownResponse {}
+
+message RestartResponse {}
+
+message ResetRequest {
+  bool wipe_state = 1;
+  bool wipe_ephemeral = 2;
+}
+
+message ResetResponse {}
+
+message ApplyConfigurationRequest {
+  bytes config_yaml = 1;
+
+  enum Mode {
+    MODE_AUTO = 0;      // reboot only if the change requires it
+    MODE_NO_REBOOT = 1; // apply live, fail if a reboot would be required
+    MODE_REBOOT = 2;    // always reboot after applying
+    MODE_TRY = 3;       // apply, auto-rollback if the node isn't healthy within timeout
+  }
+  Mode mode = 2;
+  // Only used with MODE_TRY.
+  uint32 try_timeout_seconds = 3;
+}
+
+message ApplyConfigurationResponse {
+  string message = 1;
+  bool reboot_required = 2;
+}
+
+message EventsRequest {
+  // Only the events after this ID. IDs go on across reboots; one ahead
+  // of the log (a reset node's) gets the events from now on.
+  uint64 since_id = 1;
+}
+
+message Event {
+  uint64 id = 1;
+  int64 unix_time_ns = 2;
+  string type = 3;
+  bytes payload = 4;
+}
+
+message DmesgRequest {
+  bool follow = 1;
+  // 0: this boot, from the kernel. -1: the boot before it, -2 the one
+  // before that... (LogBoot.offset), from the LOGS partition - follow
+  // is for this boot only.
+  int32 boot = 2;
+}
+
+message LogsRequest {
+  // A managed service id (see ServiceInfo.id): "haproxy", "bird",
+  // "keepalived", "janusd".
+  string id = 1;
+  bool follow = 2;
+  int32 tail_lines = 3;
+  // 0: this boot, from memory. -1: the boot before it, -2 the one
+  // before that... (LogBoot.offset), from the LOGS partition - follow
+  // is for this boot only. A previous boot keeps HAProxy's own messages
+  // ([NOTICE], [WARNING], [ALERT]), not its access logs.
+  int32 boot = 4;
+}
+
+message LogBootsResponse {
+  // Whether the node has a LOGS partition. Without one - a node
+  // installed before it existed - only this boot's logs are kept, in
+  // memory.
+  bool available = 1;
+  // The partition, e.g. "/dev/vda7", and its size.
+  string device = 2;
+  uint64 size_bytes = 3;
+  // Newest first; this boot's is there once its first records are
+  // written (a few seconds after janusd starts).
+  repeated LogBoot boots = 4;
+  // Records written to and dropped from the partition since janusd
+  // started (dropped: the disk too slow for what's printed).
+  uint64 records_written = 5;
+  uint64 records_dropped = 6;
+}
+
+message LogBoot {
+  // What LogsRequest.boot and DmesgRequest.boot take: 0 for this boot,
+  // -1 for the one before...
+  int32 offset = 1;
+  // The partition's own count of boots.
+  uint32 number = 2;
+  // The kernel's boot_id of that boot.
+  string boot_id = 3;
+  // When its first records were written.
+  int64 started_unix_ns = 4;
+  // How much of the partition it takes, in MiB.
+  uint32 mebibytes = 5;
+}
+
+message StatsResponse {
+  repeated ProcessStat processes = 1;
+}
+
+message ProcessStat {
+  string id = 1;
+  // Average over the processes' lifetime, like ps(1).
+  double cpu_percent = 2;
+  uint64 memory_bytes = 3;
+  // Cumulative CPU time - the current rate is the difference between two
+  // samples.
+  double cpu_seconds = 4;
+}
+
+message SystemStatResponse {
+  uint64 boot_time_unix = 1;
+  uint64 context_switches = 2;
+  uint64 processes_created = 3;
+  // Cumulative CPU time across all CPUs, in USER_HZ ticks (/proc/stat's
+  // "cpu" line) - utilization is 1 - d(idle)/d(total) between samples.
+  uint64 cpu_total_ticks = 4;
+  // Idle plus iowait ticks.
+  uint64 cpu_idle_ticks = 5;
+  // Steal ticks, included in cpu_total_ticks: the time the hypervisor ran
+  // something else while a vCPU had work - a host short of CPU. Zero on a
+  // node before v2026.10.14-2, and on bare metal.
+  uint64 cpu_steal_ticks = 6;
+}
+
+message MemoryResponse {
+  uint64 total_bytes = 1;
+  uint64 available_bytes = 2;
+  uint64 cached_bytes = 3;
+  // Processes the kernel killed for lack of memory since boot
+  // (/proc/vmstat's oom_kill).
+  uint64 oom_kills = 4;
+}
+
+message CPUInfoResponse {
+  repeated CPUInfo cpus = 1;
+  // Physical packages and physical cores behind the logical CPUs above,
+  // from sysfs topology; 0 = the kernel doesn't say.
+  uint32 sockets = 2;
+  uint32 cores = 3;
+  // The instruction sets the processor offers, as /proc/cpuinfo names
+  // them - its "flags" on x86 ("aes", "pclmulqdq", "avx2"...), its
+  // "Features" on arm64 ("aes", "pmull", "sha2"...) - for the first CPU:
+  // the kernel lists the same on every one. Empty from a node before
+  // this field.
+  repeated string flags = 4;
+}
+
+message CPUInfo {
+  uint32 processor = 1;
+  // /proc/cpuinfo's "model name", or on arm64 (which has none) the core
+  // named from its implementer and part numbers, e.g. "ARM Cortex-A72".
+  string model_name = 2;
+  // Current frequency where /proc/cpuinfo has one (x86), else cpufreq's
+  // maximum; 0 = unknown.
+  double mhz = 3;
+}
+
+message LoadAvgResponse {
+  double load1 = 1;
+  double load5 = 2;
+  double load15 = 3;
+}
+
+message DiskStatsResponse {
+  repeated DiskStat disks = 1;
+}
+
+message DiskStat {
+  string device_name = 1;
+  uint64 read_completed = 2;
+  uint64 write_completed = 3;
+}
+
+message DiskUsageRequest {
+  repeated string paths = 1;
+  bool recursive = 2;
+}
+
+message DiskUsageInfo {
+  string path = 1;
+  int64 size_bytes = 2;
+  bool is_dir = 3;
+}
+
+message NetworkDeviceStatsResponse {
+  repeated NetworkDeviceStat devices = 1;
+}
+
+message NetworkDeviceStat {
+  string name = 1;
+  uint64 rx_bytes = 2;
+  uint64 tx_bytes = 3;
+  uint64 rx_errors = 4;
+  uint64 tx_errors = 5;
+}
+
+message NetstatResponse {
+  repeated Connection connections = 1;
+}
+
+message Connection {
+  string local_address = 1;
+  string remote_address = 2;
+  string state = 3;
+  string protocol = 4;
+  // A TCP connection's bytes received, and sent that the peer
+  // acknowledged, since it opened (the kernel's tcp_info) - a rate is
+  // their difference between two calls. Unset when unknown: a UDP
+  // socket, a listener, a connection in TIME_WAIT or being set up, a
+  // node older than them.
+  optional uint64 rx_bytes = 5;
+  optional uint64 tx_bytes = 6;
+}
+
+message MountsResponse {
+  repeated MountStat mounts = 1;
+}
+
+message MountStat {
+  string filesystem = 1;
+  string mounted_on = 2;
+  uint64 size_bytes = 3;
+  uint64 available_bytes = 4;
+  bool read_only = 5;
+}
+
+message ProcessesResponse {
+  repeated ProcessInfo processes = 1;
+}
+
+message ProcessInfo {
+  int32 pid = 1;
+  string command = 2;
+  // Average over the process's lifetime, like ps(1).
+  double cpu_percent = 3;
+  uint64 memory_bytes = 4;
+  // Cumulative CPU time, like ProcessStat.cpu_seconds - the current rate
+  // is the difference between two samples. 0 from a node older than this
+  // field.
+  double cpu_seconds = 5;
+}
+
+message ServiceInfo {
+  string id = 1;
+  string state = 2;  // e.g. "running", "stopped", "failed"
+  string health = 3; // e.g. "healthy", "unhealthy", "unknown"
+  // The optional extension providing this service; empty for janusd and
+  // haproxy.
+  string extension = 4;
+  string description = 5;
+}
+
+message ServiceListResponse {
+  repeated ServiceInfo services = 1;
+}
+
+message ServiceRequest {
+  string id = 1;
+}
+
+message ServiceResponse {
+  ServiceInfo service = 1;
+}
+
+message ListRequest {
+  string root = 1;
+  bool recursive = 2;
+}
+
+message FileInfo {
+  string name = 1;
+  string relative_name = 2;
+  int64 size = 3;
+  uint32 mode = 4;
+  bool is_dir = 5;
+  string error = 6;
+}
+
+message ReadRequest {
+  string path = 1;
+}
+
+message CopyRequest {
+  // Root path to stream as a tar archive.
+  string root_path = 1;
+}
+
+message PacketCaptureRequest {
+  // Network interface to capture on (e.g. "eth0", "lo"). Required.
+  string interface = 1;
+  // tcpdump-style filter expression (e.g. "tcp port 443 and not host
+  // 10.0.0.1"), compiled to classic BPF on the node and attached in the
+  // kernel, so non-matching packets never leave it. Empty captures
+  // everything.
+  string bpf_filter = 2;
+  bool promiscuous = 3;
+  // Bytes kept per packet; 0 means 65535.
+  uint32 snap_len = 4;
+  // Stop after this many seconds, flushing every captured packet before
+  // the stream ends normally. 0 means run until the client cancels (the
+  // last ~200ms of packets may then be lost with the cancellation).
+  uint32 duration_seconds = 5;
+  // By default the node leaves out the TCP connection carrying this very
+  // capture (both directions, exact endpoints) - on the interface that
+  // carries it, it would otherwise be most of what gets captured. Set
+  // this to capture it anyway.
+  bool include_own_stream = 6;
+}
+
+message MetaWriteRequest {
+  uint32 key = 1;
+  bytes value = 2;
+}
+
+message MetaDeleteRequest {
+  uint32 key = 1;
+}
+
+message GenerateClientConfigurationRequest {
+  // Role names to embed in the issued client certificate, validated
+  // against internal/pki's role set (e.g. "os:admin", "os:reader").
+  repeated string roles = 1;
+  // The certificate's common name: who or what it's for ("alice-laptop",
+  // "monitoring"). Up to 64 letters, digits, spaces and ._@:+-, starting
+  // with a letter or digit. Empty: "client".
+  string name = 2;
+  // How long it's valid, in seconds: 0 is the most, one year; at least
+  // 60.
+  uint32 ttl_seconds = 3;
+}
+
+message GenerateClientConfigurationResponse {
+  bytes ca = 1;
+  bytes crt = 2;
+  bytes key = 3;
+}
+
+// CertificatePurpose is what a key CertificateRequest makes is for -
+// where the node keeps it pending, and which RPC takes its certificate.
+enum CertificatePurpose {
+  CERTIFICATE_PURPOSE_UNSPECIFIED = 0;
+  // The node's certificate as a member of a cluster (docs/cluster.md):
+  // ClusterService.ClusterSet installs it.
+  CERTIFICATE_PURPOSE_CLUSTER_MEMBER = 1;
+  // The key a new node pulls another node's state with
+  // (StateImportFrom): kept in janusd's memory only, used once; the
+  // other node signs the request (StateExportGrant). Refused on a node in
+  // use, and through the Controller.
+  CERTIFICATE_PURPOSE_STATE_TRANSFER = 2;
+}
+
+message CertificateRequestRequest {
+  CertificatePurpose purpose = 1;
+}
+
+message CertificateRequestResponse {
+  // The signing request, PEM: an ECDSA P-256 key, the node's hostname as
+  // its common name - the signer decides the rest.
+  bytes csr = 1;
+}
+
+message StateExportRequest {
+  // The node's CA and its keys (server, admin), the Controller
+  // registration marker, the Consul node ID: a replacement that imports
+  // them is this node to its clients - same CA, same credentials.
+  bool include_identity = 1;
+}
+
+message StateImportOptions {
+  // Take the exported node's identity: the export must carry it. This
+  // node's own CA, and the credentials it issued, stop working at the
+  // next start. Otherwise this node keeps its own.
+  bool reuse_identity = 1;
+  // Put the exported network configuration in place too. Otherwise it
+  // comes back in the response (held_network_config), for when this node
+  // takes the other's addresses over.
+  bool apply_network = 2;
+  // Don't reboot: the import waits for janusd's next start.
+  bool no_reboot = 3;
+}
+
+message StateImportChunk {
+  // The first message only.
+  StateImportOptions options = 1;
+  bytes data = 2;
+}
+
+message StateExportGrantRequest {
+  // The new node's signing request (CertificateRequest STATE_TRANSFER),
+  // PEM.
+  bytes csr = 1;
+  // The export may carry this node's identity (its CA and keys).
+  bool include_identity = 2;
+}
+
+message StateExportGrantResponse {
+  // The certificate, PEM: for StateImportFrom.
+  bytes certificate = 1;
+  // This node's CA, PEM: what the new node checks it by.
+  bytes ca = 2;
+  int64 expires_unix = 3;
+}
+
+message StateImportFromRequest {
+  // Where this node reaches the other node's API (host:port; port 9505
+  // when left out).
+  string address = 1;
+  // The other node's CA (StateExportGrantResponse.ca), PEM.
+  bytes ca = 2;
+  // The certificate it granted (StateExportGrantResponse.certificate).
+  bytes certificate = 3;
+  // As StateImport's; reuse_identity needs a grant with the identity.
+  StateImportOptions options = 4;
+}
+
+message StateImportResponse {
+  // The exported node, as its manifest says.
+  string source_hostname = 1;
+  string source_version = 2;
+  string source_schematic = 3;
+  // Files staged, by STATE path.
+  repeated string files = 4;
+  // Files of the export left out, and why.
+  repeated string skipped = 5;
+  // The exported network configuration, when not applied.
+  bytes held_network_config = 6;
+  bool identity_reused = 7;
+  bool rebooting = 8;
+  // What may not work as it did: another image's schematic, say.
+  repeated string warnings = 9;
+}
+
+message LogForwardingConfig {
+  repeated LogTarget targets = 1;
+  // Added to every record (Elasticsearch's labels.*): env=prod...
+  map<string, string> labels = 2;
+  // "never" (the default): HAProxy's access logs wait in memory only,
+  // dropped when a target can't keep up. "always": kept on the LOGS
+  // partition too, each target then takes them at least once - every
+  // request written to the disk.
+  string access_logs_on_disk = 3;
+  // The Controller that set this configuration (a fleet profile); empty
+  // when set by hand.
+  string managed_by = 4;
+}
+
+message LogTarget {
+  // What it has taken is kept under its name: lowercase letters, digits,
+  // ".", "_", "-".
+  string name = 1;
+  // janusd, haproxy (its own messages), access (its access logs),
+  // extensions, kernel, events, audit. Empty: all but access.
+  repeated string sources = 2;
+  bool disabled = 3;
+  // One of the two.
+  SyslogTarget syslog = 4;
+  ElasticsearchTarget elasticsearch = 5;
+  // How the server is trusted: the system's store by default.
+  TLSTrust tls = 6;
+}
+
+message SyslogTarget {
+  // host[:port] - 514 by default, 6514 with tls.
+  string address = 1;
+  // "udp" (the default), "tcp" or "tls".
+  string transport = 2;
+  // "rfc5424" (the default) or "rfc3164" (BSD).
+  string format = 3;
+  // Over tcp and tls: "octet-counting" (RFC 6587, the default with
+  // rfc5424) or "lf" (the default with rfc3164).
+  string framing = 4;
+  // The services' facility: local0 (the default) to local7, daemon,
+  // user, auth. The kernel's messages are kern, the audit authpriv.
+  string facility = 5;
+}
+
+message ElasticsearchTarget {
+  // e.g. https://elastic.example:9200
+  string url = 1;
+  // Of the data streams logs-janus.<source>-<namespace>: "default" by
+  // default.
+  string namespace = 2;
+  // Secret: an API key - encoded, as Kibana shows it, or "id:key".
+  string api_key = 3;
+  // Or a user and its password (secret).
+  string username = 4;
+  string password = 5;
+  // Compress what's sent.
+  bool gzip = 6;
+}
+
+message TLSTrust {
+  // A CA (PEM) - or the SHA-256 fingerprint of the server's certificate
+  // or of a CA in its chain (Elasticsearch prints its CA's at first
+  // start). Neither: the system's trust store.
+  string ca_pem = 1;
+  string fingerprint = 2;
+  // The name the server's certificate carries, when it isn't the
+  // address's host.
+  string server_name = 3;
+  // A client certificate and its key (secret), for a server that asks.
+  string client_cert_pem = 4;
+  string client_key_pem = 5;
+}
+
+message LogForwardingResponse {
+  LogForwardingConfig config = 1;
+  repeated LogTargetStatus targets = 2;
+}
+
+message LogTargetStatus {
+  string name = 1;
+  // "syslog" or "elasticsearch".
+  string kind = 2;
+  // "starting", "ok", "failing", "disabled".
+  string state = 3;
+  string last_error = 4;
+  int64 last_sent_unix_ns = 5;
+  int64 failing_since_unix_ns = 6;
+  // Records sent; dropped (a queue in memory full, or the LOGS
+  // partition wrote over them before they were sent - whatever their
+  // source); failed sends.
+  uint64 sent = 7;
+  uint64 dropped = 8;
+  uint64 errors = 9;
+  // Records waiting: in memory, and on the LOGS partition behind the
+  // target's place (whatever their source).
+  uint64 queued = 10;
+  // The secrets it has: "api_key", "password", "client_key".
+  repeated string secrets = 11;
+  // What the sent records took on the way, in bytes: syslog messages
+  // with their framing, Elasticsearch request bodies as sent (gzipped
+  // when the target says so).
+  uint64 bytes_sent = 12;
+  // The network interface its traffic leaves by: the kernel's route to
+  // remote_address, from local_address. Empty before its first
+  // connection, or when no route says.
+  string interface = 13;
+  // Its latest connection's addresses (host:port), kept once it's
+  // closed - empty before the first.
+  string local_address = 14;
+  string remote_address = 15;
+}
+
+message ClientListResponse {
+  repeated ClientConnection connections = 1;
+}
+
+// ClientConnection is one connection to the API.
+message ClientConnection {
+  // Its number, the same as long as it stays open.
+  uint64 id = 1;
+  // A Controller's: its certificate is the fleet's Controller's
+  // (janus:controller), or the service credential a Controller got when
+  // it added the node (named janus-controller).
+  bool controller = 2;
+  // The certificate's common name and roles (its Subject.Organization) -
+  // empty for a client other than the caller's or a Controller, but for
+  // an admin.
+  string name = 3;
+  repeated string roles = 4;
+  // The certificate is the fleet's (chained to its root), not one the
+  // node's own CA issued.
+  bool fleet = 5;
+  // host:port; remote_address empty like name.
+  string local_address = 6;
+  string remote_address = 7;
+  // The network interface it comes by: the kernel's route back to the
+  // client, from local_address. Empty when no route says.
+  string interface = 8;
+  int64 opened_unix_ns = 9;
+  // Calls made on it, the streaming ones still open, when the latest
+  // began or a stream ended.
+  uint64 calls = 10;
+  uint32 open_streams = 11;
+  int64 last_call_unix_ns = 12;
+  // The bytes it carried, TLS included.
+  uint64 bytes_received = 13;
+  uint64 bytes_sent = 14;
+  // The users a Controller's calls were for lately - a stream open, or
+  // a call in the last 2 minutes -, the latest first: for an admin (any
+  // other caller gets its own entry alone); user_count counts them all.
+  repeated ClientUser users = 15;
+  uint32 user_count = 16;
+  // The connection the ClientList call itself came by.
+  bool self = 17;
+}
+
+// ClientUser is a user a Controller acts for, as it names them.
+message ClientUser {
+  string name = 1;
+  // As the Controller said (janus-as-roles).
+  repeated string roles = 2;
+  uint64 calls = 3;
+  uint32 open_streams = 4;
+  int64 last_call_unix_ns = 5;
+  // The user the ClientList call is for.
+  bool self = 6;
+}
+
+message LogForwardingTestResponse {
+  bool ok = 1;
+  // What went wrong - or what the server said.
+  string detail = 2;
+}
+
+message ProbeRequest {
+  // kind: dns, tcp, tls, http, ping or traceroute.
+  string kind = 1;
+  // target: a name (dns), host:port (tcp; tls - port 443 by default), a
+  // URL (http), a host (ping, traceroute).
+  string target = 2;
+  // source: one of the node's addresses to send from - a VRRP VIP, an
+  // anycast address; the route's when empty.
+  string source = 3;
+  string record_type = 4; // dns: A, AAAA, CNAME, SRV, TXT, MX, NS, PTR; both families when empty
+  string dns_server = 5; // dns: host[:port] to ask; the node's resolv.conf when empty
+  // connect_to: tls, http - host[:port] to connect to instead of
+  // resolving the target's host, which still gives the SNI and the Host
+  // header (curl's --resolve).
+  string connect_to = 6;
+  string sni = 7; // tls, http: the target's host when empty
+  repeated string alpn = 8; // tls, http: h2 and http/1.1 by default for http
+  string ca_pem = 9; // tls, http: verify against this CA rather than the system's roots
+  string method = 10; // http: GET (default), HEAD, OPTIONS
+  repeated ProbeHeader headers = 11; // http: 16 at most; Host overrides the Host header
+  uint32 count = 12; // ping: echo requests, 4 by default, 20 at most
+  uint32 interval_ms = 13; // ping: between them, 1000 by default, 200 at least
+  uint32 size = 14; // ping, traceroute: payload bytes, 56 by default, 9216 at most
+  bool dont_fragment = 15; // ping, traceroute: the DF bit - an MTU test
+  uint32 max_hops = 16; // traceroute: 30 by default and at most
+  // timeout_ms: each step's - a connection, a reply, a hop: 5000, 2000
+  // for ping, 1000 for traceroute by default; 10000 at most.
+  uint32 timeout_ms = 17;
+}
+
+message ProbeHeader {
+  string name = 1;
+  string value = 2;
+}
+
+message ProbeEvent {
+  string stage = 1; // dns, connect, tls, http, reply, hop, done
+  bool ok = 2;
+  double elapsed_ms = 3; // the step took
+  string message = 4; // what happened: an error's text
+  oneof detail {
+    ProbeDNS dns = 5;
+    ProbeConnect connect = 6;
+    ProbeTLS tls = 7;
+    ProbeHTTP http = 8;
+    ProbeReply reply = 9;
+    ProbeHop hop = 10;
+    ProbeSummary summary = 11;
+  }
+}
+
+message ProbeDNS {
+  string name = 1;
+  string type = 2;
+  string server = 3;
+  repeated string records = 4;
+}
+
+message ProbeConnect {
+  string local = 1;
+  string remote = 2;
+}
+
+message ProbeTLS {
+  string server_name = 1;
+  string version = 2;
+  string cipher = 3;
+  string alpn = 4;
+  bool verified = 5;
+  string verify_error = 6;
+  repeated ProbeCert chain = 7;
+  string ocsp = 8; // the stapled response: good, revoked, unknown, unreadable; none: empty
+}
+
+message ProbeCert {
+  string subject = 1;
+  string issuer = 2;
+  repeated string dns_names = 3;
+  repeated string ips = 4;
+  int64 not_before_unix = 5;
+  int64 not_after_unix = 6;
+  string sha256 = 7;
+}
+
+message ProbeHTTP {
+  int32 status = 1;
+  string status_text = 2;
+  string proto = 3;
+  repeated ProbeHeader headers = 4;
+  int64 body_bytes = 5; // read, 1 MiB at most
+  bool body_truncated = 6; // more than that
+  string body_preview = 7; // its first KiB
+  double ttfb_ms = 8; // from the request sent to the first byte back
+}
+
+message ProbeReply {
+  int32 seq = 1;
+  string from = 2;
+  int32 ttl = 3;
+  int32 bytes = 4;
+  double rtt_ms = 5;
+  string kind = 6; // reply, timeout, unreachable, time-exceeded, too-big, unsent
+  int32 mtu = 7; // too-big: the MTU a router or the node's route said
+}
+
+message ProbeHop {
+  int32 ttl = 1;
+  string address = 2;
+  string name = 3;
+  repeated double rtts_ms = 4; // one per probe; -1: no answer
+  bool reached = 5;
+}
+
+message ProbeSummary {
+  int32 sent = 1;
+  int32 received = 2;
+  double min_ms = 3;
+  double avg_ms = 4;
+  double max_ms = 5;
+  bool reached = 6;
+  int32 hops = 7;
+}

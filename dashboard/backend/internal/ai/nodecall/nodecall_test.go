@@ -12,7 +12,7 @@ import (
 	"github.com/swenske/Janus/internal/pki"
 )
 
-const getConfig = "/janus.v1alpha1.HAProxyService/GetConfig"
+const getConfig = "/janus.v1beta1.HAProxyService/GetConfig"
 
 func TestRefusesACallWithoutAUser(t *testing.T) {
 	conn = func(*store.Node) (*grpc.ClientConn, error) {
@@ -40,7 +40,7 @@ func TestRefusesWhatTheUserMayNot(t *testing.T) {
 	}
 	t.Cleanup(func() { conn = nodeproxy.Conn })
 	reader := nodeproxy.User{Name: "bob", Perms: []nodeproxy.Perm{{Role: pki.RoleReader}}}
-	err := Do(context.Background(), &store.Node{}, reader, "/janus.v1alpha1.HAProxyService/ApplyConfig", nil)
+	err := Do(context.Background(), &store.Node{}, reader, "/janus.v1beta1.HAProxyService/ApplyConfig", nil)
 	var d DeniedError
 	if !errors.As(err, &d) {
 		t.Fatalf("reader applying a config: %v", err)

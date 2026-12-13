@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/consul"
 )
 
@@ -20,9 +20,9 @@ func (n *Network) consul() (*consul.Manager, error) {
 	return n.Consul, nil
 }
 
-func (n *Network) ConsulStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.ConsulStatusResponse, error) {
+func (n *Network) ConsulStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.ConsulStatusResponse, error) {
 	if n.Consul == nil || !n.Consul.Available() {
-		return &janusv1alpha1.ConsulStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED}, nil
+		return &janusv1beta1.ConsulStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED}, nil
 	}
 	_, isDefault, _, err := n.Consul.Saved()
 	if err != nil {
@@ -32,8 +32,8 @@ func (n *Network) ConsulStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1a
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	resp := &janusv1alpha1.ConsulStatusResponse{
-		State: janusv1alpha1.ModuleState_MODULE_STATE_STOPPED, Configured: !isDefault, FilesDir: consul.FilesDir(),
+	resp := &janusv1beta1.ConsulStatusResponse{
+		State: janusv1beta1.ModuleState_MODULE_STATE_STOPPED, Configured: !isDefault, FilesDir: consul.FilesDir(),
 		Managed: managed != nil,
 	}
 	if n.Services != nil {
@@ -44,7 +44,7 @@ func (n *Network) ConsulStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1a
 	if resp.ServiceState != "running" {
 		return resp, nil
 	}
-	resp.State = janusv1alpha1.ModuleState_MODULE_STATE_RUNNING
+	resp.State = janusv1beta1.ModuleState_MODULE_STATE_RUNNING
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	a, err := n.Consul.Agent(ctx)
@@ -55,14 +55,14 @@ func (n *Network) ConsulStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1a
 	resp.NodeName, resp.NodeId, resp.Datacenter, resp.Server, resp.Version, resp.Leader =
 		a.NodeName, a.NodeID, a.Datacenter, a.Server, a.Version, a.Leader
 	for _, m := range a.Members {
-		resp.Members = append(resp.Members, &janusv1alpha1.ConsulMember{
+		resp.Members = append(resp.Members, &janusv1beta1.ConsulMember{
 			Name: m.Name, Address: m.Address, Status: m.Status, Role: m.Role, Datacenter: m.Datacenter})
 	}
 	for _, s := range a.Services {
-		svc := &janusv1alpha1.ConsulService{Id: s.ID, Name: s.Name, Address: s.Address,
+		svc := &janusv1beta1.ConsulService{Id: s.ID, Name: s.Name, Address: s.Address,
 			Port: uint32(max(s.Port, 0)), Tags: s.Tags, Meta: s.Meta, Status: s.Status, Managed: s.Managed()} //nolint:gosec // G115: a port, 0-65535
 		for _, c := range s.Checks {
-			svc.Checks = append(svc.Checks, &janusv1alpha1.ConsulCheck{Id: c.ID, Name: c.Name, Status: c.Status, Output: c.Output})
+			svc.Checks = append(svc.Checks, &janusv1beta1.ConsulCheck{Id: c.ID, Name: c.Name, Status: c.Status, Output: c.Output})
 		}
 		resp.Services = append(resp.Services, svc)
 	}
@@ -72,22 +72,22 @@ func (n *Network) ConsulStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1a
 	return resp, nil
 }
 
-func managedToProto(m *consul.Managed) *janusv1alpha1.ConsulManaged {
+func managedToProto(m *consul.Managed) *janusv1beta1.ConsulManaged {
 	if m == nil {
-		return &janusv1alpha1.ConsulManaged{}
+		return &janusv1beta1.ConsulManaged{}
 	}
 	r := m.Redacted()
-	return &janusv1alpha1.ConsulManaged{
+	return &janusv1beta1.ConsulManaged{
 		ManagedBy: r.ManagedBy, Datacenter: r.Datacenter, NodeName: r.NodeName, RetryJoin: r.RetryJoin,
 		AdvertiseAddr: r.AdvertiseAddr, HasEncrypt: m.Encrypt != "", HasAgentToken: m.AgentToken != "",
 		CaPem: r.CAPEM, NodeMeta: r.NodeMeta,
-		Services: &janusv1alpha1.ConsulManagedServices{Janus: r.Services.Janus, Exporters: r.Services.Exporters,
+		Services: &janusv1beta1.ConsulManagedServices{Janus: r.Services.Janus, Exporters: r.Services.Exporters,
 			Frontends: r.Services.Frontends, Urls: r.Services.URLs},
 		Scope: r.Scope,
 	}
 }
 
-func managedFromProto(p *janusv1alpha1.ConsulManaged) *consul.Managed {
+func managedFromProto(p *janusv1beta1.ConsulManaged) *consul.Managed {
 	if p.GetManagedBy() == "" {
 		return nil
 	}
@@ -101,18 +101,18 @@ func managedFromProto(p *janusv1alpha1.ConsulManaged) *consul.Managed {
 	}
 }
 
-func (n *Network) ConsulManagedGet(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.ConsulManagedGetResponse, error) {
+func (n *Network) ConsulManagedGet(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ConsulManagedGetResponse, error) {
 	if n.Consul == nil || !n.Consul.Available() {
-		return &janusv1alpha1.ConsulManagedGetResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED, Managed: &janusv1alpha1.ConsulManaged{}}, nil
+		return &janusv1beta1.ConsulManagedGetResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED, Managed: &janusv1beta1.ConsulManaged{}}, nil
 	}
 	m, err := n.Consul.Managed()
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	resp := &janusv1alpha1.ConsulManagedGetResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_STOPPED, Managed: managedToProto(m)}
+	resp := &janusv1beta1.ConsulManagedGetResponse{State: janusv1beta1.ModuleState_MODULE_STATE_STOPPED, Managed: managedToProto(m)}
 	if n.Services != nil {
 		if st, err := n.Services.State(consul.ServiceID); err == nil && st.State == "running" {
-			resp.State = janusv1alpha1.ModuleState_MODULE_STATE_RUNNING
+			resp.State = janusv1beta1.ModuleState_MODULE_STATE_RUNNING
 		}
 	}
 	if m != nil {
@@ -129,7 +129,7 @@ func (n *Network) ConsulManagedGet(_ context.Context, _ *emptypb.Empty) (*janusv
 	return resp, nil
 }
 
-func (n *Network) ConsulManagedSet(ctx context.Context, req *janusv1alpha1.ConsulManaged) (*janusv1alpha1.ConsulManagedSetResponse, error) {
+func (n *Network) ConsulManagedSet(ctx context.Context, req *janusv1beta1.ConsulManaged) (*janusv1beta1.ConsulManagedSetResponse, error) {
 	m, err := n.consul()
 	if err != nil {
 		return nil, err
@@ -147,7 +147,7 @@ func (n *Network) ConsulManagedSet(ctx context.Context, req *janusv1alpha1.Consu
 	errs, restarted, err := m.SetManaged(next, req.GetHasEncrypt(), req.GetHasAgentToken())
 	if err != nil {
 		if len(errs) > 0 {
-			return &janusv1alpha1.ConsulManagedSetResponse{Errors: errs}, nil
+			return &janusv1beta1.ConsulManagedSetResponse{Errors: errs}, nil
 		}
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -157,10 +157,10 @@ func (n *Network) ConsulManagedSet(ctx context.Context, req *janusv1alpha1.Consu
 		log.Printf("consul: managed layer %s applied - the agent restarts", next.ManagedBy)
 	}
 	n.ConsulRegistrar.Poke()
-	return &janusv1alpha1.ConsulManagedSetResponse{Accepted: true, Restarted: restarted}, nil
+	return &janusv1beta1.ConsulManagedSetResponse{Accepted: true, Restarted: restarted}, nil
 }
 
-func (n *Network) ConsulGetConfig(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.ConsulGetConfigResponse, error) {
+func (n *Network) ConsulGetConfig(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ConsulGetConfigResponse, error) {
 	m, err := n.consul()
 	if err != nil {
 		return nil, err
@@ -169,10 +169,10 @@ func (n *Network) ConsulGetConfig(_ context.Context, _ *emptypb.Empty) (*janusv1
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &janusv1alpha1.ConsulGetConfigResponse{Config: []byte(cfg), IsDefault: isDefault, Files: files}, nil
+	return &janusv1beta1.ConsulGetConfigResponse{Config: []byte(cfg), IsDefault: isDefault, Files: files}, nil
 }
 
-func (n *Network) ConsulApplyConfig(_ context.Context, req *janusv1alpha1.ConsulApplyConfigRequest) (*janusv1alpha1.ConsulApplyConfigResponse, error) {
+func (n *Network) ConsulApplyConfig(_ context.Context, req *janusv1beta1.ConsulApplyConfigRequest) (*janusv1beta1.ConsulApplyConfigResponse, error) {
 	m, err := n.consul()
 	if err != nil {
 		return nil, err
@@ -180,14 +180,14 @@ func (n *Network) ConsulApplyConfig(_ context.Context, req *janusv1alpha1.Consul
 	cfg := string(req.GetConfig())
 	if req.GetValidateOnly() {
 		errs, err := m.Check(cfg, req.GetFiles())
-		return &janusv1alpha1.ConsulApplyConfigResponse{Accepted: err == nil, Errors: errs}, nil
+		return &janusv1beta1.ConsulApplyConfigResponse{Accepted: err == nil, Errors: errs}, nil
 	}
 	errs, err := m.Apply(cfg, req.GetFiles())
 	if err != nil {
 		if len(errs) > 0 {
-			return &janusv1alpha1.ConsulApplyConfigResponse{Errors: errs}, nil
+			return &janusv1beta1.ConsulApplyConfigResponse{Errors: errs}, nil
 		}
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &janusv1alpha1.ConsulApplyConfigResponse{Accepted: true}, nil
+	return &janusv1beta1.ConsulApplyConfigResponse{Accepted: true}, nil
 }

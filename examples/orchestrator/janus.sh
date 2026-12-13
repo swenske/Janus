@@ -8,7 +8,7 @@
 #   janus.sh 192.0.2.21:9505 SystemService/Version
 #
 # Environment:
-#   JANUS_PROTO       the directory holding janus/v1alpha1/*.proto (the
+#   JANUS_PROTO       the directory holding janus/v1beta1/*.proto (the
 #                     repository's api/proto, at the nodes' release)
 #   JANUS_NODE_CA     the node's CA (PEM) - first-contact.sh or the node's
 #                     registration gives it
@@ -26,8 +26,8 @@
 set -euo pipefail
 address=$1 method=$2
 args=(-import-path "$JANUS_PROTO")
-for p in "$JANUS_PROTO"/janus/v1alpha1/*.proto; do
-  args+=(-proto "janus/v1alpha1/${p##*/}")
+for p in "$JANUS_PROTO"/janus/v1beta1/*.proto; do
+  args+=(-proto "janus/v1beta1/${p##*/}")
 done
 args+=(-cacert "$JANUS_NODE_CA" -cert "$JANUS_CERT" -key "$JANUS_KEY" -format-error)
 [ -n "${JANUS_SERVERNAME:-}" ] && args+=(-servername "$JANUS_SERVERNAME")
@@ -39,4 +39,4 @@ if [ "${3:-}" = - ]; then
 elif [ $# -ge 3 ]; then
   args+=(-d "$3")
 fi
-exec ${GRPCURL:-grpcurl} "${args[@]}" "$address" "janus.v1alpha1.$method"
+exec ${GRPCURL:-grpcurl} "${args[@]}" "$address" "janus.v1beta1.$method"

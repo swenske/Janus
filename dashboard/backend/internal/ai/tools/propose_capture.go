@@ -16,7 +16,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/pcapsum"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
-	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	pb "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pcapfilter"
 )
 

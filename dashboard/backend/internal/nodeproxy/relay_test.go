@@ -20,7 +20,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -40,13 +40,13 @@ func TestRelayUpgradeRefusesNonAdmin(t *testing.T) {
 // fakeLifecycle plays the node: it keeps what's uploaded and records the
 // Upgrade it's asked for.
 type fakeLifecycle struct {
-	janusv1alpha1.UnimplementedLifecycleServiceServer
+	janusv1beta1.UnimplementedLifecycleServiceServer
 	mu       sync.Mutex
 	files    map[string][]byte
-	upgrades []*janusv1alpha1.UpgradeRequest
+	upgrades []*janusv1beta1.UpgradeRequest
 }
 
-func (f *fakeLifecycle) UploadReleaseFile(stream grpc.ClientStreamingServer[janusv1alpha1.UploadReleaseFileRequest, janusv1alpha1.UploadReleaseFileResponse]) error {
+func (f *fakeLifecycle) UploadReleaseFile(stream grpc.ClientStreamingServer[janusv1beta1.UploadReleaseFileRequest, janusv1beta1.UploadReleaseFileResponse]) error {
 	var name string
 	var data []byte
 	for {
@@ -65,23 +65,23 @@ func (f *fakeLifecycle) UploadReleaseFile(stream grpc.ClientStreamingServer[janu
 	f.mu.Lock()
 	f.files[name] = data
 	f.mu.Unlock()
-	return stream.SendAndClose(&janusv1alpha1.UploadReleaseFileResponse{StagingDir: "/etc/.state/upgrade-incoming", BytesWritten: uint64(len(data))})
+	return stream.SendAndClose(&janusv1beta1.UploadReleaseFileResponse{StagingDir: "/etc/.state/upgrade-incoming", BytesWritten: uint64(len(data))})
 }
 
-func (f *fakeLifecycle) Upgrade(req *janusv1alpha1.UpgradeRequest, stream grpc.ServerStreamingServer[janusv1alpha1.UpgradeResponse]) error {
+func (f *fakeLifecycle) Upgrade(req *janusv1beta1.UpgradeRequest, stream grpc.ServerStreamingServer[janusv1beta1.UpgradeResponse]) error {
 	f.mu.Lock()
 	f.upgrades = append(f.upgrades, req)
 	f.mu.Unlock()
-	_ = stream.Send(&janusv1alpha1.UpgradeResponse{Stage: "writing-data", Progress: 0.4, Message: "writing slot B"})
-	return stream.Send(&janusv1alpha1.UpgradeResponse{Stage: "rebooting", Progress: 1, Message: "rebooting into slot B"})
+	_ = stream.Send(&janusv1beta1.UpgradeResponse{Stage: "writing-data", Progress: 0.4, Message: "writing slot B"})
+	return stream.Send(&janusv1beta1.UpgradeResponse{Stage: "rebooting", Progress: 1, Message: "rebooting into slot B"})
 }
 
-func fakeNode(t *testing.T) (*fakeLifecycle, janusv1alpha1.LifecycleServiceClient) {
+func fakeNode(t *testing.T) (*fakeLifecycle, janusv1beta1.LifecycleServiceClient) {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
 	fake := &fakeLifecycle{files: map[string][]byte{}}
-	janusv1alpha1.RegisterLifecycleServiceServer(srv, fake)
+	janusv1beta1.RegisterLifecycleServiceServer(srv, fake)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	conn, err := grpc.NewClient("passthrough:///bufnet",
@@ -91,7 +91,7 @@ func fakeNode(t *testing.T) (*fakeLifecycle, janusv1alpha1.LifecycleServiceClien
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return fake, janusv1alpha1.NewLifecycleServiceClient(conn)
+	return fake, janusv1beta1.NewLifecycleServiceClient(conn)
 }
 
 // bundleServer serves a release bundle, the rootfs big enough to take
@@ -224,8 +224,8 @@ func TestRelayTo(t *testing.T) {
 	fake, client := fakeNode(t)
 	srv, files := bundleServer(t)
 	sum := sha256.Sum256(files["rootfs.squashfs"])
-	src := &janusv1alpha1.ImageSource{Reference: srv.URL + "/bundle", Sha256: hex.EncodeToString(sum[:]), AllowSchematicChange: true}
-	how, err := relayTo(context.Background(), client, srv.URL+"/bundle", src, janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC)
+	src := &janusv1beta1.ImageSource{Reference: srv.URL + "/bundle", Sha256: hex.EncodeToString(sum[:]), AllowSchematicChange: true}
+	how, err := relayTo(context.Background(), client, srv.URL+"/bundle", src, janusv1beta1.RebootMode_REBOOT_MODE_KEXEC)
 	if err != nil || how != "rebooting into slot B" {
 		t.Fatalf("%q, %v", how, err)
 	}
@@ -236,7 +236,7 @@ func TestRelayTo(t *testing.T) {
 	}
 	up := fake.upgrades[0]
 	if up.GetSource().GetReference() != "/etc/.state/upgrade-incoming" || up.GetSource().GetSha256() != src.Sha256 || !up.GetSource().GetAllowSchematicChange() ||
-		!up.GetWaitForHealth() || up.GetRebootMode() != janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC {
+		!up.GetWaitForHealth() || up.GetRebootMode() != janusv1beta1.RebootMode_REBOOT_MODE_KEXEC {
 		t.Fatalf("Upgrade request %+v", up)
 	}
 
@@ -250,7 +250,7 @@ func TestRelayTo(t *testing.T) {
 	if len(fake.upgrades) != 1 {
 		t.Errorf("%d upgrades", len(fake.upgrades))
 	}
-	if _, err := RelayUpgrade(context.Background(), &store.Node{ID: "n"}, &janusv1alpha1.ImageSource{Reference: "/etc/.state/upgrade-incoming"}, 0); err == nil || !strings.Contains(err.Error(), "isn't a bundle's http(s):// base URL") {
+	if _, err := RelayUpgrade(context.Background(), &store.Node{ID: "n"}, &janusv1beta1.ImageSource{Reference: "/etc/.state/upgrade-incoming"}, 0); err == nil || !strings.Contains(err.Error(), "isn't a bundle's http(s):// base URL") {
 		t.Errorf("a local reference: %v", err)
 	}
 }

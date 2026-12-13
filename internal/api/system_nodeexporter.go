@@ -8,18 +8,18 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/nodeexporter"
 )
 
-func (s *System) NodeExporterConfigGet(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.NodeExporterConfigResponse, error) {
+func (s *System) NodeExporterConfigGet(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.NodeExporterConfigResponse, error) {
 	if err := s.nodeExporterPresent(); err != nil {
 		return nil, err
 	}
 	return s.nodeExporterResponse(), nil
 }
 
-func (s *System) NodeExporterConfigSet(_ context.Context, req *janusv1alpha1.NodeExporterConfig) (*janusv1alpha1.NodeExporterConfigResponse, error) {
+func (s *System) NodeExporterConfigSet(_ context.Context, req *janusv1beta1.NodeExporterConfig) (*janusv1beta1.NodeExporterConfigResponse, error) {
 	defer servicesChanged()
 	if err := s.nodeExporterPresent(); err != nil {
 		return nil, err
@@ -50,14 +50,14 @@ func (s *System) nodeExporterPresent() error {
 	return nil
 }
 
-func (s *System) nodeExporterResponse() *janusv1alpha1.NodeExporterConfigResponse {
+func (s *System) nodeExporterResponse() *janusv1beta1.NodeExporterConfigResponse {
 	cfg, isDefault, err := nodeexporter.Load()
-	resp := &janusv1alpha1.NodeExporterConfigResponse{
-		Config:    &janusv1alpha1.NodeExporterConfig{Enabled: cfg.Enabled, Address: cfg.Address, Port: cfg.Port, Collectors: cfg.Collectors},
+	resp := &janusv1beta1.NodeExporterConfigResponse{
+		Config:    &janusv1beta1.NodeExporterConfig{Enabled: cfg.Enabled, Address: cfg.Address, Port: cfg.Port, Collectors: cfg.Collectors},
 		IsDefault: isDefault,
 	}
 	for _, c := range nodeexporter.Collectors {
-		resp.AvailableCollectors = append(resp.AvailableCollectors, &janusv1alpha1.NodeExporterCollector{Name: c.Name, Description: c.Description, Default: c.Default})
+		resp.AvailableCollectors = append(resp.AvailableCollectors, &janusv1beta1.NodeExporterCollector{Name: c.Name, Description: c.Description, Default: c.Default})
 	}
 	if st, stErr := s.Extensions.State(nodeexporter.ServiceID); stErr == nil {
 		resp.State = st.State

@@ -9,21 +9,21 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // The bird extension (BGP): its protocols and bird.conf, the same shape
 // as the VRRP routes.
 func registerBGPRoutes(mux *http.ServeMux, node *store.Node) {
 	empty := &emptypb.Empty{}
-	net := func(fn func(context.Context, janusv1alpha1.NetworkServiceClient) (any, error)) http.HandlerFunc {
+	net := func(fn func(context.Context, janusv1beta1.NetworkServiceClient) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewNetworkServiceClient(c))
+				return fn(ctx, janusv1beta1.NewNetworkServiceClient(c))
 			})
 		}
 	}
-	mux.HandleFunc("GET /api/network/bgp", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/bgp", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.BGPStatus(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -69,7 +69,7 @@ func registerBGPRoutes(mux *http.ServeMux, node *store.Node) {
 			"protocols":       protocols,
 		}, nil
 	}))
-	mux.HandleFunc("GET /api/network/bgp/config", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/bgp/config", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.BGPGetConfig(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -85,8 +85,8 @@ func registerBGPRoutes(mux *http.ServeMux, node *store.Node) {
 			if !decodeJSON(w, r, &req) {
 				return
 			}
-			net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
-				resp, err := c.BGPApplyConfig(ctx, &janusv1alpha1.BGPApplyConfigRequest{Config: []byte(req.Config), ValidateOnly: validate})
+			net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
+				resp, err := c.BGPApplyConfig(ctx, &janusv1beta1.BGPApplyConfigRequest{Config: []byte(req.Config), ValidateOnly: validate})
 				if err != nil {
 					return nil, err
 				}

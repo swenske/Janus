@@ -162,7 +162,7 @@ var Effect = map[string]string{
 	"PairingService/Rescue": EffectChange,
 }
 
-// EffectOf is fullMethod's effect ("/janus.v1alpha1.Service/Method" or
+// EffectOf is fullMethod's effect ("/janus.v1beta1.Service/Method" or
 // "Service/Method") - EffectChange for an RPC nobody classified.
 func EffectOf(fullMethod string) string {
 	if e, ok := Effect[trim(fullMethod)]; ok {

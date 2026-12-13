@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fileChunk is the Data message size for Read and Copy.
@@ -40,7 +40,7 @@ func skipVirtual(root, path string) bool {
 // List lists root's entries (every descendant with recursive), without
 // following symlinks. Per-entry errors are reported in FileInfo.error
 // instead of aborting the listing.
-func (s *System) List(req *janusv1alpha1.ListRequest, stream janusv1alpha1.SystemService_ListServer) error {
+func (s *System) List(req *janusv1beta1.ListRequest, stream janusv1beta1.SystemService_ListServer) error {
 	root, err := cleanAbs(req.GetRoot())
 	if err != nil {
 		return err
@@ -58,11 +58,11 @@ func (s *System) List(req *janusv1alpha1.ListRequest, stream janusv1alpha1.Syste
 		}
 		rel, _ := filepath.Rel(root, path)
 		if walkErr != nil {
-			return stream.Send(&janusv1alpha1.FileInfo{Name: path, RelativeName: rel, Error: walkErr.Error()})
+			return stream.Send(&janusv1beta1.FileInfo{Name: path, RelativeName: rel, Error: walkErr.Error()})
 		}
 		info, err := d.Info()
 		if err != nil {
-			return stream.Send(&janusv1alpha1.FileInfo{Name: path, RelativeName: rel, Error: err.Error()})
+			return stream.Send(&janusv1beta1.FileInfo{Name: path, RelativeName: rel, Error: err.Error()})
 		}
 		if err := stream.Send(fileInfo(path, rel, info)); err != nil {
 			return err
@@ -74,8 +74,8 @@ func (s *System) List(req *janusv1alpha1.ListRequest, stream janusv1alpha1.Syste
 	})
 }
 
-func fileInfo(path, rel string, info fs.FileInfo) *janusv1alpha1.FileInfo {
-	return &janusv1alpha1.FileInfo{
+func fileInfo(path, rel string, info fs.FileInfo) *janusv1beta1.FileInfo {
+	return &janusv1beta1.FileInfo{
 		Name:         path,
 		RelativeName: rel,
 		Size:         info.Size(),
@@ -90,7 +90,7 @@ func fileInfo(path, rel string, info fs.FileInfo) *janusv1alpha1.FileInfo {
 // are refused. The file is opened non-blocking and its type checked on
 // the open descriptor, so it can't be swapped for something else between
 // the check and the read. The node's secrets are refused (secretfiles.go).
-func (s *System) Read(req *janusv1alpha1.ReadRequest, stream janusv1alpha1.SystemService_ReadServer) error {
+func (s *System) Read(req *janusv1beta1.ReadRequest, stream janusv1beta1.SystemService_ReadServer) error {
 	path, err := cleanAbs(req.GetPath())
 	if err != nil {
 		return err
@@ -121,7 +121,7 @@ func (s *System) Read(req *janusv1alpha1.ReadRequest, stream janusv1alpha1.Syste
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
-			if sendErr := stream.Send(&janusv1alpha1.Data{Bytes: append([]byte(nil), buf[:n]...)}); sendErr != nil {
+			if sendErr := stream.Send(&janusv1beta1.Data{Bytes: append([]byte(nil), buf[:n]...)}); sendErr != nil {
 				return nil
 			}
 		}
@@ -148,7 +148,7 @@ func secretError(path string, err error) error {
 // FIFOs are left out, and so are the node's secrets (secretfiles.go).
 // /proc and /sys are refused - their files report a size of 0, which a
 // tar header can't carry correctly (use Read).
-func (s *System) Copy(req *janusv1alpha1.CopyRequest, stream janusv1alpha1.SystemService_CopyServer) error {
+func (s *System) Copy(req *janusv1beta1.CopyRequest, stream janusv1beta1.SystemService_CopyServer) error {
 	root, err := cleanAbs(req.GetRootPath())
 	if err != nil {
 		return err
@@ -182,7 +182,7 @@ func (s *System) Copy(req *janusv1alpha1.CopyRequest, stream janusv1alpha1.Syste
 		}
 	}
 
-	w := &dataWriter{send: func(b []byte) error { return stream.Send(&janusv1alpha1.Data{Bytes: b}) }}
+	w := &dataWriter{send: func(b []byte) error { return stream.Send(&janusv1beta1.Data{Bytes: b}) }}
 	tw := tar.NewWriter(w)
 	base := filepath.Dir(root)
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
@@ -277,7 +277,7 @@ func (w *dataWriter) flush() error {
 // DiskUsage reports each requested path's total size (apparent size of
 // every regular file under it, not crossing into /proc, /sys or /dev);
 // with recursive, also one entry per directory beneath it.
-func (s *System) DiskUsage(req *janusv1alpha1.DiskUsageRequest, stream janusv1alpha1.SystemService_DiskUsageServer) error {
+func (s *System) DiskUsage(req *janusv1beta1.DiskUsageRequest, stream janusv1beta1.SystemService_DiskUsageServer) error {
 	if len(req.GetPaths()) == 0 {
 		return status.Error(codes.InvalidArgument, "at least one path is required")
 	}
@@ -302,13 +302,13 @@ func (s *System) DiskUsage(req *janusv1alpha1.DiskUsageRequest, stream janusv1al
 // diskUsage walks root once, totalling each directory's size, and
 // returns root's total (or, with perDir, every directory's total,
 // deepest first, root last).
-func diskUsage(root string, perDir bool) ([]*janusv1alpha1.DiskUsageInfo, error) {
+func diskUsage(root string, perDir bool) ([]*janusv1beta1.DiskUsageInfo, error) {
 	info, err := os.Lstat(root)
 	if err != nil {
 		return nil, err
 	}
 	if !info.IsDir() {
-		return []*janusv1alpha1.DiskUsageInfo{{Path: root, SizeBytes: info.Size()}}, nil
+		return []*janusv1beta1.DiskUsageInfo{{Path: root, SizeBytes: info.Size()}}, nil
 	}
 	totals := map[string]int64{}
 	var order []string
@@ -338,12 +338,12 @@ func diskUsage(root string, perDir bool) ([]*janusv1alpha1.DiskUsageInfo, error)
 		}
 		return nil
 	})
-	var out []*janusv1alpha1.DiskUsageInfo
+	var out []*janusv1beta1.DiskUsageInfo
 	if perDir {
 		for i := len(order) - 1; i >= 0; i-- {
-			out = append(out, &janusv1alpha1.DiskUsageInfo{Path: order[i], SizeBytes: totals[order[i]], IsDir: true})
+			out = append(out, &janusv1beta1.DiskUsageInfo{Path: order[i], SizeBytes: totals[order[i]], IsDir: true})
 		}
 		return out, nil
 	}
-	return []*janusv1alpha1.DiskUsageInfo{{Path: root, SizeBytes: totals[root], IsDir: true}}, nil
+	return []*janusv1beta1.DiskUsageInfo{{Path: root, SizeBytes: totals[root], IsDir: true}}, nil
 }

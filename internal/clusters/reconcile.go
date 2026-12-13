@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 )
 
@@ -81,7 +81,7 @@ func (e *Engine) Reconcile(ctx context.Context, c *Cluster) (again bool) {
 // observe is member m as it is now, and what its node says of its
 // cluster - nil when it didn't answer, or isn't a member any more; prev,
 // as it was.
-func (e *Engine) observe(ctx context.Context, c *Cluster, m Member, prev MemberState) (MemberState, *janusv1alpha1.ClusterInfo) {
+func (e *Engine) observe(ctx context.Context, c *Cluster, m Member, prev MemberState) (MemberState, *janusv1beta1.ClusterInfo) {
 	ms := prev
 	ms.Checked, ms.Error, ms.Drift = time.Now().UTC(), "", nil
 	info, err := e.Nodes.ClusterGet(ctx, m)
@@ -150,7 +150,7 @@ func (e *Engine) observe(ctx context.Context, c *Cluster, m Member, prev MemberS
 // (its STATE keeps it since) -: drained again, at once, the balancer
 // never told otherwise. A drain that fails leaves the member in error,
 // tried again by the next check.
-func (e *Engine) keepDrained(ctx context.Context, c *Cluster, m Member, ms MemberState, info *janusv1alpha1.ClusterInfo) MemberState {
+func (e *Engine) keepDrained(ctx context.Context, c *Cluster, m Member, ms MemberState, info *janusv1beta1.ClusterInfo) MemberState {
 	if at := info.GetUndrainedUnix(); at > 0 {
 		e.Journal(c.ID, Actor, "undrain", m.Name, 0, "%s was undrained on the node itself (%s), not through the cluster: in service", m.Name, time.Unix(at, 0).UTC().Format(time.RFC3339))
 		return ms
@@ -258,7 +258,7 @@ func (e *Engine) RotateTickets(ctx context.Context, c *Cluster) error {
 		return err
 	}
 	e.Journal(c.ID, Actor, "tickets", m.Name, 0, "TLS ticket key ring rotated on %s", m.Name)
-	return e.Pull(ctx, c.ID, nil, []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS}, Actor)
+	return e.Pull(ctx, c.ID, nil, []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS}, Actor)
 }
 
 // RenewTickets replaces every key of the ring on the member the secrets
@@ -275,7 +275,7 @@ func (e *Engine) RenewTickets(ctx context.Context, c *Cluster, actor string) err
 	if err := e.Nodes.RotateTickets(ctx, *m, true); err != nil {
 		return fmt.Errorf("renew the TLS ticket key ring on %s: %w", m.Name, err)
 	}
-	if err := e.Pull(ctx, c.ID, nil, []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS}, actor); err != nil {
+	if err := e.Pull(ctx, c.ID, nil, []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS}, actor); err != nil {
 		return fmt.Errorf("the TLS ticket key ring renewed on %s, not pulled by every member: %w", m.Name, err)
 	}
 	if len(left) > 0 {

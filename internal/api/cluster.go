@@ -16,7 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/bgp"
 	"github.com/swenske/Janus/internal/cluster"
@@ -29,7 +29,7 @@ import (
 // Cluster is ClusterService: the node's membership of a cluster
 // (internal/cluster) and the peers section HAProxy runs with.
 type Cluster struct {
-	janusv1alpha1.UnimplementedClusterServiceServer
+	janusv1beta1.UnimplementedClusterServiceServer
 	Store *cluster.Store
 	// PeersFile is where the generated section goes, for HAProxy to read
 	// as a second -f; empty: HAProxy doesn't read one (janusd off a node).
@@ -53,7 +53,7 @@ type Cluster struct {
 
 // ClusterDrain takes the member out of service: unhealthy to keepalived
 // and BIRD until ClusterUndrain, HAProxy serving meanwhile.
-func (c *Cluster) ClusterDrain(req *janusv1alpha1.ClusterDrainRequest, stream janusv1alpha1.ClusterService_ClusterDrainServer) error {
+func (c *Cluster) ClusterDrain(req *janusv1beta1.ClusterDrainRequest, stream janusv1beta1.ClusterService_ClusterDrainServer) error {
 	caller, _ := CallerFrom(stream.Context())
 	timeout := time.Duration(req.GetTimeoutSeconds()) * time.Second
 	if timeout == 0 {
@@ -72,7 +72,7 @@ func (c *Cluster) ClusterDrain(req *janusv1alpha1.ClusterDrainRequest, stream ja
 		marked = "HAProxy marked unhealthy for keepalived and BIRD - " + keepErr.Error()
 	}
 	send := func(stage, msg string, vrrpOK, bgpOK, done bool) error {
-		return stream.Send(&janusv1alpha1.ClusterDrainProgress{Stage: stage, Message: msg, VrrpReleased: vrrpOK, BgpWithdrawn: bgpOK, Done: done})
+		return stream.Send(&janusv1beta1.ClusterDrainProgress{Stage: stage, Message: msg, VrrpReleased: vrrpOK, BgpWithdrawn: bgpOK, Done: done})
 	}
 	if err := send("marked", marked, false, false, false); err != nil {
 		return err
@@ -164,7 +164,7 @@ func (c *Cluster) bgpWithdrawn() (bool, string) {
 }
 
 // ClusterUndrain puts the member back in service.
-func (c *Cluster) ClusterUndrain(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.ClusterInfo, error) {
+func (c *Cluster) ClusterUndrain(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.ClusterInfo, error) {
 	caller, _ := CallerFrom(ctx)
 	changed, err := c.Store.Undrain()
 	if err != nil {
@@ -178,12 +178,12 @@ func (c *Cluster) ClusterUndrain(ctx context.Context, _ *emptypb.Empty) (*janusv
 }
 
 // ClusterGet is what the node knows of its cluster.
-func (c *Cluster) ClusterGet(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.ClusterInfo, error) {
+func (c *Cluster) ClusterGet(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.ClusterInfo, error) {
 	return c.info(), nil
 }
 
 // ClusterSet installs or updates the membership, and HAProxy with it.
-func (c *Cluster) ClusterSet(ctx context.Context, req *janusv1alpha1.ClusterSetRequest) (*janusv1alpha1.ClusterInfo, error) {
+func (c *Cluster) ClusterSet(ctx context.Context, req *janusv1beta1.ClusterSetRequest) (*janusv1beta1.ClusterInfo, error) {
 	caller, _ := CallerFrom(ctx)
 	m := cluster.Membership{ID: req.GetId(), Name: req.GetName(), Member: req.GetMemberName(), PeersPort: int(req.GetPeersPort()),
 		Managed: req.GetManaged(), ManagedBy: req.GetManagedBy(), Advisory: req.GetAdvisory(),
@@ -219,7 +219,7 @@ func (c *Cluster) ClusterSet(ctx context.Context, req *janusv1alpha1.ClusterSetR
 
 // ClusterRelease lets domains of this member be changed again by its own
 // users: the cluster reports the member as drifted until its next apply.
-func (c *Cluster) ClusterRelease(ctx context.Context, req *janusv1alpha1.ClusterReleaseRequest) (*janusv1alpha1.ClusterInfo, error) {
+func (c *Cluster) ClusterRelease(ctx context.Context, req *janusv1beta1.ClusterReleaseRequest) (*janusv1beta1.ClusterInfo, error) {
 	caller, _ := CallerFrom(ctx)
 	released, err := c.Store.Release(req.GetDomains())
 	if err != nil {
@@ -234,7 +234,7 @@ func (c *Cluster) ClusterRelease(ctx context.Context, req *janusv1alpha1.Cluster
 
 // ClusterLeave forgets the membership: HAProxy's peers section names the
 // node alone again.
-func (c *Cluster) ClusterLeave(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.ClusterInfo, error) {
+func (c *Cluster) ClusterLeave(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.ClusterInfo, error) {
 	caller, _ := CallerFrom(ctx)
 	m := c.Store.Membership()
 	if m == nil {
@@ -324,8 +324,8 @@ func joinLines(lines []string) string {
 }
 
 // ClusterStatus reads HAProxy's view of the peers.
-func (c *Cluster) ClusterStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.ClusterStatusResponse, error) {
-	resp := &janusv1alpha1.ClusterStatusResponse{Info: c.info(), NowUnix: time.Now().Unix()}
+func (c *Cluster) ClusterStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.ClusterStatusResponse, error) {
+	resp := &janusv1beta1.ClusterStatusResponse{Info: c.info(), NowUnix: time.Now().Unix()}
 	if c.HAProxy == nil || c.PeersFile == "" {
 		return resp, nil
 	}
@@ -335,10 +335,10 @@ func (c *Cluster) ClusterStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1
 	}
 	resp.TablesLearnt = section.Learnt
 	for _, p := range section.Peers {
-		pp := &janusv1alpha1.ClusterPeer{Name: p.Name, Address: p.Address, Local: p.Local, Up: p.Up(), LastStatus: p.LastStatus,
+		pp := &janusv1beta1.ClusterPeer{Name: p.Name, Address: p.Address, Local: p.Local, Up: p.Up(), LastStatus: p.LastStatus,
 			AppState: p.AppState, LearnState: p.LearnState, LastHandshake: p.LastHandshake, NewConnections: p.NewConnections, ProtocolErrors: p.ProtocolErrors}
 		for _, t := range p.Tables {
-			pp.Tables = append(pp.Tables, &janusv1alpha1.ClusterPeerTable{Name: t.Name, LastAcked: t.LastAcked, LastPushed: t.LastPushed, LastGet: t.LastGet,
+			pp.Tables = append(pp.Tables, &janusv1beta1.ClusterPeerTable{Name: t.Name, LastAcked: t.LastAcked, LastPushed: t.LastPushed, LastGet: t.LastGet,
 				TeachingOrigin: t.TeachingOrigin, LocalUpdate: t.TableLocalUpdate, Update: t.TableUpdate, Synced: !p.Local && t.Synced()})
 		}
 		resp.Peers = append(resp.Peers, pp)
@@ -347,8 +347,8 @@ func (c *Cluster) ClusterStatus(ctx context.Context, _ *emptypb.Empty) (*janusv1
 }
 
 // info is the membership as ClusterInfo.
-func (c *Cluster) info() *janusv1alpha1.ClusterInfo {
-	info := &janusv1alpha1.ClusterInfo{MemberName: c.Store.LocalPeer(), PeersPort: uint32(c.Store.BindPort()), PeersConfig: string(c.Store.PeersConfig()), TlsTicketKeys: c.ticketKeysState()}
+func (c *Cluster) info() *janusv1beta1.ClusterInfo {
+	info := &janusv1beta1.ClusterInfo{MemberName: c.Store.LocalPeer(), PeersPort: uint32(c.Store.BindPort()), PeersConfig: string(c.Store.PeersConfig()), TlsTicketKeys: c.ticketKeysState()}
 	// A node removed from its cluster stays drained, out of service on
 	// its own: it says so, member or not.
 	info.Drained = c.Store.Drained()
@@ -372,7 +372,7 @@ func (c *Cluster) info() *janusv1alpha1.ClusterInfo {
 	}
 	m := c.Store.Membership()
 	if m == nil {
-		info.Members = []*janusv1alpha1.ClusterMember{{Name: info.MemberName}}
+		info.Members = []*janusv1beta1.ClusterMember{{Name: info.MemberName}}
 		return info
 	}
 	info.Member, info.Id, info.Name, info.Managed, info.ManagedBy, info.UpdatedUnix = true, m.ID, m.Name, m.Managed, m.ManagedBy, m.Updated.Unix()
@@ -383,7 +383,7 @@ func (c *Cluster) info() *janusv1alpha1.ClusterInfo {
 		info.MemberCertNotAfterUnix = cert.NotAfter.Unix()
 	}
 	for _, mb := range m.Members {
-		info.Members = append(info.Members, &janusv1alpha1.ClusterMember{Name: mb.Name, Address: mb.Address, ApiAddress: mb.API})
+		info.Members = append(info.Members, &janusv1beta1.ClusterMember{Name: mb.Name, Address: mb.Address, ApiAddress: mb.API})
 	}
 	return info
 }

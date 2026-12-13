@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxy"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/autoscale"
@@ -422,15 +422,15 @@ func (realNodeAPI) HAProxyConfig(ctx context.Context, node *store.Node) ([]byte,
 	return nodeproxy.HAProxyConfig(ctx, node)
 }
 
-func (realNodeAPI) SysctlList(ctx context.Context, node *store.Node) (*janusv1alpha1.SysctlListResponse, error) {
+func (realNodeAPI) SysctlList(ctx context.Context, node *store.Node) (*janusv1beta1.SysctlListResponse, error) {
 	return nodeproxy.SysctlList(ctx, node)
 }
 
-func (realNodeAPI) SysctlHistory(ctx context.Context, node *store.Node, limit uint32) ([]*janusv1alpha1.SysctlHistoryEntry, error) {
+func (realNodeAPI) SysctlHistory(ctx context.Context, node *store.Node, limit uint32) ([]*janusv1beta1.SysctlHistoryEntry, error) {
 	return nodeproxy.SysctlHistory(ctx, node, limit)
 }
 
-func (realNodeAPI) SysctlApply(ctx context.Context, node *store.Node, req *janusv1alpha1.SysctlApplyRequest) (*janusv1alpha1.SysctlApplyResponse, error) {
+func (realNodeAPI) SysctlApply(ctx context.Context, node *store.Node, req *janusv1beta1.SysctlApplyRequest) (*janusv1beta1.SysctlApplyResponse, error) {
 	return nodeproxy.SysctlApply(ctx, node, req)
 }
 

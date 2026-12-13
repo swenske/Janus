@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/settingscompat"
 )
@@ -28,7 +28,7 @@ import (
 // Version: the settings it reads, else its release's history), "" when it
 // knows it all or can't be asked - the call that follows then says. gRPC
 // would drop such an option and the node apply the rest without it.
-func nodeMisses(sys janusv1alpha1.SystemServiceClient, doc string, m proto.Message) string {
+func nodeMisses(sys janusv1beta1.SystemServiceClient, doc string, m proto.Message) string {
 	c, cancel := ctx()
 	defer cancel()
 	v, err := sys.Version(c, &emptypb.Empty{})
@@ -52,7 +52,7 @@ func runNetwork(conn *grpc.ClientConn, endpoint string, redial redialer, args []
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewNetworkServiceClient(conn)
+	client := janusv1beta1.NewNetworkServiceClient(conn)
 	switch args[0] {
 	case "status":
 		c, cancel := ctx()
@@ -75,7 +75,7 @@ func runNetwork(conn *grpc.ClientConn, endpoint string, redial redialer, args []
 		os.Stdout.Write(data)
 		fmt.Println()
 	case "apply":
-		runNetworkApply(client, janusv1alpha1.NewSystemServiceClient(conn), endpoint, redial, args[1:])
+		runNetworkApply(client, janusv1beta1.NewSystemServiceClient(conn), endpoint, redial, args[1:])
 	case "confirm":
 		c, cancel := ctx()
 		defer cancel()
@@ -99,7 +99,7 @@ func runNetwork(conn *grpc.ClientConn, endpoint string, redial redialer, args []
 	}
 }
 
-func runNetworkApply(client janusv1alpha1.NetworkServiceClient, sys janusv1alpha1.SystemServiceClient, endpoint string, redial redialer, args []string) {
+func runNetworkApply(client janusv1beta1.NetworkServiceClient, sys janusv1beta1.SystemServiceClient, endpoint string, redial redialer, args []string) {
 	fs := flag.NewFlagSet("network apply", flag.ExitOnError)
 	timeout := fs.Duration("timeout", netconfig.DefaultConfirmTimeout, "how long the node waits for the confirmation before reverting (5s-5m)")
 	noConfirm := fs.Bool("no-confirm", false, "apply only - confirm yourself with `janusctl network confirm`, over an address the new configuration keeps, before the timeout")
@@ -125,7 +125,7 @@ func runNetworkApply(client janusv1alpha1.NetworkServiceClient, sys janusv1alpha
 	c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	started := time.Now()
-	stream, err := client.NetworkConfigApply(c, &janusv1alpha1.NetworkConfigApplyRequest{Config: cfg, ConfirmTimeoutSeconds: uint32(timeout.Seconds())})
+	stream, err := client.NetworkConfigApply(c, &janusv1beta1.NetworkConfigApplyRequest{Config: cfg, ConfirmTimeoutSeconds: uint32(timeout.Seconds())})
 	check("NetworkConfigApply", err)
 	var addrs []string
 	var revertAt time.Time
@@ -211,7 +211,7 @@ func confirmOver(endpoint string, redial redialer) (string, error) {
 	defer conn.Close()
 	c, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigConfirm(c, &emptypb.Empty{})
+	resp, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigConfirm(c, &emptypb.Empty{})
 	if err != nil {
 		return "", err // a status: FailedPrecondition is "nothing on trial"
 	}
@@ -222,31 +222,31 @@ func confirmOver(endpoint string, redial redialer) (string, error) {
 // Gb/s full duplex, negotiated". Empty when that says nothing: a virtio
 // NIC its hypervisor gave no speed (most nodes), a loopback or dummy
 // interface, a node before the fields.
-func linkText(i *janusv1alpha1.NetworkInterfaceStatus) string {
+func linkText(i *janusv1beta1.NetworkInterfaceStatus) string {
 	how := ""
 	switch i.GetNegotiation() {
-	case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED:
+	case janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED:
 		how = "negotiated"
-	case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FORCED:
+	case janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FORCED:
 		how = "forced"
-	case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED:
+	case janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FIXED:
 		how = "fixed (the device doesn't negotiate)"
 	}
 	if i.GetSpeedMbps() == 0 {
 		// No carrier: nothing agreed (yet) - say how it will be.
 		switch i.GetNegotiation() {
-		case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED:
+		case janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED:
 			return "speed unknown, auto-negotiation on"
-		case janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FORCED:
+		case janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FORCED:
 			return "speed unknown, forced"
 		}
 		return ""
 	}
 	s := linkSpeed(i.GetSpeedMbps())
 	switch i.GetDuplex() {
-	case janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL:
+	case janusv1beta1.LinkDuplex_LINK_DUPLEX_FULL:
 		s += " full duplex"
-	case janusv1alpha1.LinkDuplex_LINK_DUPLEX_HALF:
+	case janusv1beta1.LinkDuplex_LINK_DUPLEX_HALF:
 		s += " half duplex"
 	}
 	if how != "" {
@@ -263,7 +263,7 @@ func linkSpeed(mbps uint32) string {
 	return strconv.FormatUint(uint64(mbps), 10) + " Mb/s"
 }
 
-func printNetworkStatus(st *janusv1alpha1.NetworkStatusResponse) {
+func printNetworkStatus(st *janusv1beta1.NetworkStatusResponse) {
 	fmt.Printf("hostname: %s\n", st.GetHostname())
 	if !st.GetManaged() {
 		fmt.Println("(not managed by this janusd - observed only)")
@@ -344,7 +344,7 @@ func printNetworkStatus(st *janusv1alpha1.NetworkStatusResponse) {
 }
 
 // runNeighbors prints the node's neighbour table, as `ip neigh` would.
-func runNeighbors(client janusv1alpha1.NetworkServiceClient, args []string) {
+func runNeighbors(client janusv1beta1.NetworkServiceClient, args []string) {
 	fs := flag.NewFlagSet("network neighbors", flag.ExitOnError)
 	iface := fs.String("interface", "", "only this interface's")
 	parseAnywhere(fs, args)
@@ -354,12 +354,12 @@ func runNeighbors(client janusv1alpha1.NetworkServiceClient, args []string) {
 	}
 	c, cancel := ctx()
 	defer cancel()
-	resp, err := client.NeighborList(c, &janusv1alpha1.NeighborListRequest{Interface: *iface})
+	resp, err := client.NeighborList(c, &janusv1beta1.NeighborListRequest{Interface: *iface})
 	check("NeighborList", err)
 	printNeighbors(os.Stdout, resp.GetNeighbors())
 }
 
-func printNeighbors(out io.Writer, ns []*janusv1alpha1.Neighbor) {
+func printNeighbors(out io.Writer, ns []*janusv1beta1.Neighbor) {
 	if len(ns) == 0 {
 		fmt.Fprintln(out, "no neighbours")
 		return
@@ -385,10 +385,10 @@ func ago(ms uint64) string {
 	return (time.Duration(ms) * time.Millisecond).Round(time.Second).String() + " ago" //nolint:gosec // G115: ages the kernel counts in hundredths of a second fit
 }
 
-func runNetworkModules(client janusv1alpha1.NetworkServiceClient) {
+func runNetworkModules(client janusv1beta1.NetworkServiceClient) {
 	c, cancel := ctx()
 	defer cancel()
-	state := func(st janusv1alpha1.ModuleState, err error) string {
+	state := func(st janusv1beta1.ModuleState, err error) string {
 		if err != nil {
 			return status.Convert(err).Message()
 		}

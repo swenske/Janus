@@ -41,7 +41,7 @@ import (
 	diskpkg "github.com/diskfs/go-diskfs/disk"
 	"github.com/diskfs/go-diskfs/filesystem"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -136,7 +136,7 @@ func SeedController(diskPath, address string, caCertPEM, fleetRootPEM []byte, to
 // address on a network without DHCP. Refuses an invalid configuration,
 // and a disk already seeded with one (same go-diskfs reasons as
 // SeedController).
-func SeedNetwork(diskPath string, cfg *janusv1alpha1.NetworkConfig) error {
+func SeedNetwork(diskPath string, cfg *janusv1beta1.NetworkConfig) error {
 	if err := netconfig.Validate(cfg); err != nil {
 		return err
 	}

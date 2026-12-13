@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // A member another orders for holds the orderer's configuration and
@@ -112,10 +112,10 @@ func TestPulledConfigKeepsCertificatesInUse(t *testing.T) {
 // secret; the same for two configurations that differ by their secrets.
 func TestCanonical(t *testing.T) {
 	a := testConfig()
-	a.Path = &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: " http://proxy:3128 ", ProxyUsername: "acme", ProxyPassword: "pw"}
+	a.Path = &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: " http://proxy:3128 ", ProxyUsername: "acme", ProxyPassword: "pw"}
 	a.Account.EabKeyId, a.Account.EabHmacKey = "kid", "hmac"
 	b := testConfig()
-	b.Path = &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://proxy:3128", ProxyUsername: "acme"}
+	b.Path = &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://proxy:3128", ProxyUsername: "acme"}
 	b.Account.EabKeyId = "kid"
 	b.DnsProviders[0].Settings["GANDIV5_PERSONAL_ACCESS_TOKEN"] = ""
 	b.Certificates[0].Domains = []string{"example.com", "www.example.com"}

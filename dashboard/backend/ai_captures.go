@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/captures"
-	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	pb "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // handleAICapture downloads a packet capture the assistant ran (an

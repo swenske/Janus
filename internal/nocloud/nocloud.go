@@ -47,7 +47,7 @@ import (
 	diskfs "github.com/diskfs/go-diskfs"
 	"github.com/diskfs/go-diskfs/filesystem"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -77,7 +77,7 @@ type Config struct {
 	// The node's network configuration (internal/netconfig), as
 	// user-data's "network" object - the NetworkConfig message's JSON
 	// form, as `janusctl network get` prints it.
-	Network *janusv1alpha1.NetworkConfig
+	Network *janusv1beta1.NetworkConfig
 	// A fleet for the node to trust from its first boot, without a
 	// Controller (janusctl fleet): its root (PEM) and a bundle that root
 	// signed - user-data's "fleet_root_cert" and "fleet_bundle" (the

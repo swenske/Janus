@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // TestMaintenanceRelease: a maintenance release - a fix of the previous
@@ -124,7 +124,7 @@ func TestCheckUpdateMaintenance(t *testing.T) {
 			BundleBaseURL: "https://github.invalid/download/v2027.01.04-3", SHA256: "maintenance"}},
 	})
 
-	node := &janusv1alpha1.VersionResponse{Version: "v2027.01.04", Arch: "amd64"}
+	node := &janusv1beta1.VersionResponse{Version: "v2027.01.04", Arch: "amd64"}
 	uc := checkUpdate(context.Background(), node)
 	if !uc.UpdateAvailable || uc.Latest != "v2027.01.12" {
 		t.Errorf("the update: %+v", uc)
@@ -134,7 +134,7 @@ func TestCheckUpdateMaintenance(t *testing.T) {
 		t.Errorf("maintenance offer = %+v", uc.Maintenance)
 	}
 	for _, v := range []string{"v2027.01.10", "v2027.01.04-3"} {
-		if uc := checkUpdate(context.Background(), &janusv1alpha1.VersionResponse{Version: v, Arch: "amd64"}); uc.Maintenance != nil {
+		if uc := checkUpdate(context.Background(), &janusv1beta1.VersionResponse{Version: v, Arch: "amd64"}); uc.Maintenance != nil {
 			t.Errorf("on %s: offered %+v", v, uc.Maintenance)
 		}
 	}
@@ -147,7 +147,7 @@ func TestCheckUpdateMaintenance(t *testing.T) {
 	if p.State != "ready" || p.MaintenanceOf != "v2027.01.04" || p.BundleURL != "https://github.invalid/download/v2027.01.04-3" || p.SHA256 != strings.Repeat("ef", 32) {
 		t.Errorf("prepared = %+v", p)
 	}
-	other := &janusv1alpha1.VersionResponse{Version: "v2027.01.10", Arch: "amd64"}
+	other := &janusv1beta1.VersionResponse{Version: "v2027.01.10", Arch: "amd64"}
 	if _, err := preparePrerelease(context.Background(), other, "v2027.01.04-3"); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("prepared for a node on another release: %v", err)
 	}

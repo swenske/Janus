@@ -7,18 +7,18 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/exporter"
 )
 
-func (s *System) MetricsConfigGet(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.MetricsConfigResponse, error) {
+func (s *System) MetricsConfigGet(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.MetricsConfigResponse, error) {
 	if s.Exporter == nil {
 		return nil, status.Error(codes.Unavailable, "the exporter isn't running in this janusd")
 	}
 	return s.metricsConfigResponse(), nil
 }
 
-func (s *System) MetricsConfigSet(_ context.Context, req *janusv1alpha1.MetricsConfig) (*janusv1alpha1.MetricsConfigResponse, error) {
+func (s *System) MetricsConfigSet(_ context.Context, req *janusv1beta1.MetricsConfig) (*janusv1beta1.MetricsConfigResponse, error) {
 	defer servicesChanged()
 	if s.Exporter == nil {
 		return nil, status.Error(codes.Unavailable, "the exporter isn't running in this janusd")
@@ -36,14 +36,14 @@ func (s *System) MetricsConfigSet(_ context.Context, req *janusv1alpha1.MetricsC
 	return s.metricsConfigResponse(), nil
 }
 
-func (s *System) metricsConfigResponse() *janusv1alpha1.MetricsConfigResponse {
+func (s *System) metricsConfigResponse() *janusv1beta1.MetricsConfigResponse {
 	cfg, listening, lastErr := s.Exporter.Status()
 	_, isDefault, err := exporter.Load()
 	if err != nil && lastErr == "" {
 		lastErr = err.Error()
 	}
-	return &janusv1alpha1.MetricsConfigResponse{
-		Config:             &janusv1alpha1.MetricsConfig{Enabled: cfg.Enabled, Port: cfg.Port, Address: cfg.Address},
+	return &janusv1beta1.MetricsConfigResponse{
+		Config:             &janusv1beta1.MetricsConfig{Enabled: cfg.Enabled, Port: cfg.Port, Address: cfg.Address},
 		IsDefault:          isDefault,
 		Listening:          listening,
 		Error:              lastErr,

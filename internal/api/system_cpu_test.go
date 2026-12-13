@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // The fixtures are real /proc/cpuinfo content: an x86 host (Linux 6.18,
@@ -73,7 +73,7 @@ func TestARMCoreName(t *testing.T) {
 }
 
 func TestCPUTopology(t *testing.T) {
-	cpus := []*janusv1alpha1.CPUInfo{{Processor: 0}, {Processor: 1}, {Processor: 2}, {Processor: 3}}
+	cpus := []*janusv1beta1.CPUInfo{{Processor: 0}, {Processor: 1}, {Processor: 2}, {Processor: 3}}
 	// Two packages of one core with two threads each (SMT).
 	smt := fstest.MapFS{}
 	for i, pc := range [][2]string{{"0", "0"}, {"0", "0"}, {"1", "0"}, {"1", "0"}} {
@@ -92,7 +92,7 @@ func TestCPUTopology(t *testing.T) {
 }
 
 func TestFillMaxMHz(t *testing.T) {
-	cpus := []*janusv1alpha1.CPUInfo{{Processor: 0}, {Processor: 1, Mhz: 2400}, {Processor: 2}}
+	cpus := []*janusv1beta1.CPUInfo{{Processor: 0}, {Processor: 1, Mhz: 2400}, {Processor: 2}}
 	fillMaxMHz(fstest.MapFS{
 		"cpu0/cpufreq/cpuinfo_max_freq": {Data: []byte("1800000\n")},
 		"cpu1/cpufreq/cpuinfo_max_freq": {Data: []byte("1500000\n")},

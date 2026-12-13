@@ -10,12 +10,12 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // runHAProxyRuntime handles the runtime diagnostics - lookups, stick
 // tables, streams, captured errors; false if sub isn't one.
-func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, args []string) bool {
+func runHAProxyRuntime(client janusv1beta1.HAProxyServiceClient, sub string, args []string) bool {
 	c, cancel := ctx()
 	defer cancel()
 	switch sub {
@@ -24,8 +24,8 @@ func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, ar
 			fmt.Fprintf(os.Stderr, "usage: janusctl haproxy %s %s VALUE\n", sub, strings.ToUpper(strings.TrimSuffix(sub, "-lookup")))
 			os.Exit(2)
 		}
-		req := &janusv1alpha1.PatternLookupRequest{Name: args[0], Value: args[1]}
-		var resp *janusv1alpha1.PatternLookupResponse
+		req := &janusv1beta1.PatternLookupRequest{Name: args[0], Value: args[1]}
+		var resp *janusv1beta1.PatternLookupResponse
 		var err error
 		if sub == "map-lookup" {
 			resp, err = client.MapLookup(c, req)
@@ -61,7 +61,7 @@ func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, ar
 			fmt.Fprintln(os.Stderr, "usage: janusctl haproxy table [-key KEY] [-filter DATA:OP:VALUE,...] [-limit N] TABLE")
 			os.Exit(2)
 		}
-		resp, err := client.TableShow(c, &janusv1alpha1.TableShowRequest{Table: fs.Arg(0), Key: *key, Filters: parseTableFilters(*filter), Limit: uint32(*limit)}) //nolint:gosec // G115: the node caps it at 5000
+		resp, err := client.TableShow(c, &janusv1beta1.TableShowRequest{Table: fs.Arg(0), Key: *key, Filters: parseTableFilters(*filter), Limit: uint32(*limit)}) //nolint:gosec // G115: the node caps it at 5000
 		check("TableShow", err)
 		t := resp.GetTable()
 		fmt.Printf("%s: %s keys, %d of %d entries used\n", t.GetName(), t.GetType(), t.GetUsed(), t.GetSize())
@@ -80,7 +80,7 @@ func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, ar
 			fmt.Fprintln(os.Stderr, "usage: janusctl haproxy table-clear (-key KEY | -filter DATA:OP:VALUE,... | -all) TABLE")
 			os.Exit(2)
 		}
-		_, err := client.TableClear(c, &janusv1alpha1.TableClearRequest{Table: fs.Arg(0), Key: *key, Filters: parseTableFilters(*filter), All: *all})
+		_, err := client.TableClear(c, &janusv1beta1.TableClearRequest{Table: fs.Arg(0), Key: *key, Filters: parseTableFilters(*filter), All: *all})
 		check("TableClear", err)
 
 	case "sessions":
@@ -90,7 +90,7 @@ func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, ar
 		source := fs.String("source", "", "a client's only, with or without its port")
 		limit := fs.Uint("limit", 0, "streams shown (500 by default, 5000 at most)")
 		_ = fs.Parse(args)
-		resp, err := client.SessionList(c, &janusv1alpha1.SessionListRequest{Frontend: *frontend, Backend: *backend, Source: *source, Limit: uint32(*limit)}) //nolint:gosec // G115: the node caps it at 5000
+		resp, err := client.SessionList(c, &janusv1beta1.SessionListRequest{Frontend: *frontend, Backend: *backend, Source: *source, Limit: uint32(*limit)}) //nolint:gosec // G115: the node caps it at 5000
 		check("SessionList", err)
 		tw := table("ID", "SOURCE", "FRONTEND", "BACKEND", "SERVER", "AGE", "EXPIRES")
 		for _, s := range resp.GetSessions() {
@@ -106,7 +106,7 @@ func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, ar
 			fmt.Fprintln(os.Stderr, "usage: janusctl haproxy session-kill ID")
 			os.Exit(2)
 		}
-		_, err := client.SessionShutdown(c, &janusv1alpha1.SessionShutdownRequest{Id: args[0]})
+		_, err := client.SessionShutdown(c, &janusv1beta1.SessionShutdownRequest{Id: args[0]})
 		check("SessionShutdown", err)
 
 	case "errors":
@@ -114,7 +114,7 @@ func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, ar
 		proxy := fs.String("proxy", "", "a frontend's or backend's only")
 		direction := fs.String("direction", "", "request or response only")
 		_ = fs.Parse(args)
-		resp, err := client.ErrorsShow(c, &janusv1alpha1.ErrorsShowRequest{Proxy: *proxy, Direction: *direction})
+		resp, err := client.ErrorsShow(c, &janusv1beta1.ErrorsShowRequest{Proxy: *proxy, Direction: *direction})
 		check("ErrorsShow", err)
 		fmt.Printf("%d errors captured since HAProxy started, the last of each proxy kept\n", resp.GetTotal())
 		for _, e := range resp.GetErrors() {
@@ -129,8 +129,8 @@ func runHAProxyRuntime(client janusv1alpha1.HAProxyServiceClient, sub string, ar
 
 // parseTableFilters reads "http_req_rate:gt:100,gpc0:eq:0"; a malformed
 // one is a usage error.
-func parseTableFilters(s string) []*janusv1alpha1.TableFilter {
-	var out []*janusv1alpha1.TableFilter
+func parseTableFilters(s string) []*janusv1beta1.TableFilter {
+	var out []*janusv1beta1.TableFilter
 	for _, f := range strings.Split(s, ",") {
 		if f = strings.TrimSpace(f); f == "" {
 			continue
@@ -145,14 +145,14 @@ func parseTableFilters(s string) []*janusv1alpha1.TableFilter {
 			fmt.Fprintf(os.Stderr, "janusctl: filter %q: DATA:OP:VALUE, e.g. http_req_rate:gt:100\n", f)
 			os.Exit(2)
 		}
-		out = append(out, &janusv1alpha1.TableFilter{Data: parts[0], Op: parts[1], Value: v})
+		out = append(out, &janusv1beta1.TableFilter{Data: parts[0], Op: parts[1], Value: v})
 	}
 	return out
 }
 
 // printTableEntries lays entries out as a table: KEY, USE, EXPIRES, then
 // one column per stored data, as the first entry names them.
-func printTableEntries(entries []*janusv1alpha1.TableEntry) {
+func printTableEntries(entries []*janusv1beta1.TableEntry) {
 	var names []string
 	if len(entries) > 0 {
 		for _, d := range entries[0].GetData() {
@@ -172,7 +172,7 @@ func printTableEntries(entries []*janusv1alpha1.TableEntry) {
 
 // printCapturedError shows a captured error as HAProxy does, a caret
 // under the byte it refused.
-func printCapturedError(e *janusv1alpha1.CapturedError) {
+func printCapturedError(e *janusv1beta1.CapturedError) {
 	fmt.Printf("\n[%s] %s %s: invalid %s", e.GetWhen(), e.GetProxyKind(), e.GetProxy(), e.GetDirection())
 	if e.GetSource() != "" {
 		fmt.Printf(" from %s", e.GetSource())

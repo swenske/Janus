@@ -18,11 +18,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/settingscompat"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
+	"github.com/swenske/Janus/internal/apicompat"
 )
 
 // The node's own network configuration (NetworkService.NetworkConfig*,
@@ -76,7 +77,7 @@ func registerNetworkRoutes(mux *http.ServeMux, node *store.Node, st *store.Store
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), unaryTimeout)
 		defer cancel()
-		resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkStatus(ctx, empty)
+		resp, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkStatus(ctx, empty)
 		if err != nil {
 			http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 			return
@@ -93,7 +94,7 @@ func registerNetworkRoutes(mux *http.ServeMux, node *store.Node, st *store.Store
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), unaryTimeout)
 		defer cancel()
-		resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NeighborList(ctx, &janusv1alpha1.NeighborListRequest{Interface: r.URL.Query().Get("interface")})
+		resp, err := janusv1beta1.NewNetworkServiceClient(conn).NeighborList(ctx, &janusv1beta1.NeighborListRequest{Interface: r.URL.Query().Get("interface")})
 		if err != nil {
 			http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 			return
@@ -109,7 +110,7 @@ func registerNetworkRoutes(mux *http.ServeMux, node *store.Node, st *store.Store
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), unaryTimeout)
 		defer cancel()
-		resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigGet(ctx, empty)
+		resp, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigGet(ctx, empty)
 		if err != nil {
 			http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 			return
@@ -191,7 +192,7 @@ func nodeMisses(ctx context.Context, node *store.Node, doc string, m proto.Messa
 	}
 	ctx, cancel := context.WithTimeout(ctx, unaryTimeout)
 	defer cancel()
-	v, err := janusv1alpha1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{})
+	v, err := janusv1beta1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{})
 	if err != nil {
 		return ""
 	}
@@ -205,7 +206,7 @@ func nodeMisses(ctx context.Context, node *store.Node, doc string, m proto.Messa
 // applyNetwork puts cfg on trial on the node. The stream may break once
 // the node drops the address this connection uses - after the
 // "applying" stage, that's expected, not a failure.
-func applyNetwork(ctx context.Context, node *store.Node, cfg *janusv1alpha1.NetworkConfig, timeoutSeconds uint32) (*networkApplyResult, int, error) {
+func applyNetwork(ctx context.Context, node *store.Node, cfg *janusv1beta1.NetworkConfig, timeoutSeconds uint32) (*networkApplyResult, int, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, http.StatusBadGateway, fmt.Errorf("dial node: %w", err)
@@ -213,7 +214,7 @@ func applyNetwork(ctx context.Context, node *store.Node, cfg *janusv1alpha1.Netw
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	started := time.Now()
-	stream, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigApply(ctx, &janusv1alpha1.NetworkConfigApplyRequest{Config: cfg, ConfirmTimeoutSeconds: timeoutSeconds})
+	stream, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigApply(ctx, &janusv1beta1.NetworkConfigApplyRequest{Config: cfg, ConfirmTimeoutSeconds: timeoutSeconds})
 	if err != nil {
 		return nil, grpcHTTPStatus(err), errors.New(status.Convert(err).Message())
 	}
@@ -246,7 +247,7 @@ func applyNetwork(ctx context.Context, node *store.Node, cfg *janusv1alpha1.Netw
 // start, as lost with its address, rather than at its deadline. err: the
 // node refused.
 func readApply(stream interface {
-	Recv() (*janusv1alpha1.NetworkConfigApplyResponse, error)
+	Recv() (*janusv1beta1.NetworkConfigApplyResponse, error)
 }, cancel func(), giveUp time.Duration, res *networkApplyResult) (lost bool, err error) {
 	if giveUp > 0 {
 		t := time.AfterFunc(giveUp, cancel)
@@ -359,14 +360,14 @@ func confirmAt(node *store.Node, endpoint string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	conn, err := grpc.NewClient(endpoint, opts...)
+	conn, err := apicompat.NewClient(endpoint, opts...)
 	if err != nil {
 		return "", err
 	}
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigConfirm(ctx, &emptypb.Empty{}, grpc.WaitForReady(true))
+	resp, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigConfirm(ctx, &emptypb.Empty{}, grpc.WaitForReady(true))
 	if err != nil {
 		return "", err // a status: FailedPrecondition is "nothing on trial"
 	}

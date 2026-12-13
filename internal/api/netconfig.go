@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/netmgr"
 )
@@ -23,23 +23,23 @@ import (
 // NetworkStatus) - see internal/netmgr for the engine, internal/netconfig
 // for the model. The optional modules are in network.go.
 
-func (n *Network) NetworkConfigGet(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.NetworkConfigGetResponse, error) {
+func (n *Network) NetworkConfigGet(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.NetworkConfigGetResponse, error) {
 	if n.Net == nil {
 		return nil, status.Error(codes.Unavailable, "network management isn't running")
 	}
 	cfg, isDefault := n.Net.Config()
-	return &janusv1alpha1.NetworkConfigGetResponse{Config: cfg, IsDefault: isDefault}, nil
+	return &janusv1beta1.NetworkConfigGetResponse{Config: cfg, IsDefault: isDefault}, nil
 }
 
-func (n *Network) NetworkConfigApply(req *janusv1alpha1.NetworkConfigApplyRequest, stream grpc.ServerStreamingServer[janusv1alpha1.NetworkConfigApplyResponse]) error {
+func (n *Network) NetworkConfigApply(req *janusv1beta1.NetworkConfigApplyRequest, stream grpc.ServerStreamingServer[janusv1beta1.NetworkConfigApplyResponse]) error {
 	if n.Net == nil {
 		return status.Error(codes.Unavailable, "network management isn't running")
 	}
 	cfg := req.GetConfig()
 	if cfg == nil {
-		cfg = &janusv1alpha1.NetworkConfig{}
+		cfg = &janusv1beta1.NetworkConfig{}
 	}
-	if err := stream.Send(&janusv1alpha1.NetworkConfigApplyResponse{Stage: "validating"}); err != nil {
+	if err := stream.Send(&janusv1beta1.NetworkConfigApplyResponse{Stage: "validating"}); err != nil {
 		return err
 	}
 	if err := netconfig.Validate(cfg); err != nil {
@@ -56,7 +56,7 @@ func (n *Network) NetworkConfigApply(req *janusv1alpha1.NetworkConfigApplyReques
 	// stream may not survive (its own address can be one the new
 	// configuration removes), and the caller still needs to know it has
 	// to confirm, and by when.
-	if err := stream.Send(&janusv1alpha1.NetworkConfigApplyResponse{
+	if err := stream.Send(&janusv1beta1.NetworkConfigApplyResponse{
 		Stage:        "applying",
 		Message:      fmt.Sprintf("confirm within %s from an address the new configuration keeps, or it reverts", timeout),
 		RevertAtUnix: time.Now().Add(timeout).Unix(),
@@ -68,7 +68,7 @@ func (n *Network) NetworkConfigApply(req *janusv1alpha1.NetworkConfigApplyReques
 		return netError(err)
 	}
 	// Best effort: see above.
-	_ = stream.Send(&janusv1alpha1.NetworkConfigApplyResponse{
+	_ = stream.Send(&janusv1beta1.NetworkConfigApplyResponse{
 		Stage:        "awaiting-confirmation",
 		Message:      "applied - call NetworkConfigConfirm before it reverts",
 		Addresses:    addrs,
@@ -77,7 +77,7 @@ func (n *Network) NetworkConfigApply(req *janusv1alpha1.NetworkConfigApplyReques
 	return nil
 }
 
-func (n *Network) NetworkConfigConfirm(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.NetworkConfigConfirmResponse, error) {
+func (n *Network) NetworkConfigConfirm(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.NetworkConfigConfirmResponse, error) {
 	if n.Net == nil {
 		return nil, status.Error(codes.Unavailable, "network management isn't running")
 	}
@@ -89,10 +89,10 @@ func (n *Network) NetworkConfigConfirm(ctx context.Context, _ *emptypb.Empty) (*
 	if err != nil {
 		return nil, netError(err)
 	}
-	return &janusv1alpha1.NetworkConfigConfirmResponse{ConfirmedVia: via}, nil
+	return &janusv1beta1.NetworkConfigConfirmResponse{ConfirmedVia: via}, nil
 }
 
-func (n *Network) NetworkStatus(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.NetworkStatusResponse, error) {
+func (n *Network) NetworkStatus(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.NetworkStatusResponse, error) {
 	if n.Net == nil {
 		return nil, status.Error(codes.Unavailable, "network management isn't running")
 	}

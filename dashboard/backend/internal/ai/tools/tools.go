@@ -50,7 +50,7 @@ type Tool struct {
 	// Schema is the input's JSON schema: an object, additionalProperties
 	// false.
 	Schema json.RawMessage
-	// RPCs are every RPC it may make ("/janus.v1alpha1.Service/Method").
+	// RPCs are every RPC it may make ("/janus.v1beta1.Service/Method").
 	RPCs   []string
 	Effect Effect
 	// Online tools reach the internet (the project on GitHub): offered

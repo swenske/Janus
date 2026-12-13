@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // Handing a member's connections over (docs/guide/clusters.md "Handing
@@ -137,8 +137,8 @@ var (
 	HandoffRefuse = time.Minute
 )
 
-func handoffReq(owner string, addrs []netip.Addr, d time.Duration) *janusv1alpha1.ClusterHandoffRequest {
-	req := &janusv1alpha1.ClusterHandoffRequest{Owner: owner}
+func handoffReq(owner string, addrs []netip.Addr, d time.Duration) *janusv1beta1.ClusterHandoffRequest {
+	req := &janusv1beta1.ClusterHandoffRequest{Owner: owner}
 	if d > 0 {
 		req.Seconds = uint32(max(1, d.Round(time.Second)/time.Second))
 	}

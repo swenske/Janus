@@ -11,20 +11,20 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // Memory reads /proc/meminfo - values there are in kB regardless of the
 // host's actual page size, converted to bytes here since that's what the
 // wire format uses everywhere else (see docs/api-routes.md).
-func (s *System) Memory(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.MemoryResponse, error) {
+func (s *System) Memory(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.MemoryResponse, error) {
 	f, err := os.Open("/proc/meminfo")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read /proc/meminfo: %v", err)
 	}
 	defer f.Close()
 
-	resp := &janusv1alpha1.MemoryResponse{}
+	resp := &janusv1beta1.MemoryResponse{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		key, kb, ok := parseMeminfoLine(sc.Text())
@@ -85,7 +85,7 @@ func parseMeminfoLine(line string) (key string, kb uint64, ok bool) {
 // CPUInfo reads /proc/cpuinfo (parseCPUInfo) - the CPUs and the
 // processor's instruction sets -, plus what sysfs adds: the physical
 // topology and, where /proc/cpuinfo has no frequency, cpufreq's maximum.
-func (s *System) CPUInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.CPUInfoResponse, error) {
+func (s *System) CPUInfo(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.CPUInfoResponse, error) {
 	f, err := os.Open("/proc/cpuinfo")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read /proc/cpuinfo: %v", err)
@@ -93,7 +93,7 @@ func (s *System) CPUInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.CP
 	defer f.Close()
 
 	cpus, flags := parseCPUInfo(f)
-	resp := &janusv1alpha1.CPUInfoResponse{Cpus: cpus, Flags: flags}
+	resp := &janusv1beta1.CPUInfoResponse{Cpus: cpus, Flags: flags}
 	cpuDir := os.DirFS("/sys/devices/system/cpu")
 	fillMaxMHz(cpuDir, resp.Cpus)
 	resp.Sockets, resp.Cores = cpuTopology(cpuDir, resp.Cpus)
@@ -101,7 +101,7 @@ func (s *System) CPUInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.CP
 }
 
 // LoadAvg reads /proc/loadavg's first three (1/5/15-minute) fields.
-func (s *System) LoadAvg(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.LoadAvgResponse, error) {
+func (s *System) LoadAvg(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.LoadAvgResponse, error) {
 	data, err := os.ReadFile("/proc/loadavg")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read /proc/loadavg: %v", err)
@@ -116,7 +116,7 @@ func (s *System) LoadAvg(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Lo
 	if err1 != nil || err2 != nil || err3 != nil {
 		return nil, status.Errorf(codes.Internal, "unexpected /proc/loadavg format: %q", data)
 	}
-	return &janusv1alpha1.LoadAvgResponse{Load1: load1, Load5: load5, Load15: load15}, nil
+	return &janusv1beta1.LoadAvgResponse{Load1: load1, Load5: load5, Load15: load15}, nil
 }
 
 // DiskStats reads /proc/diskstats - device name is field 3, reads/writes
@@ -124,14 +124,14 @@ func (s *System) LoadAvg(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Lo
 // kernel since diskstats existed has kept, regardless of how many fields
 // later kernels appended). Loopback/ram devices are skipped - never
 // present on a real target boot and just noise on a dev machine.
-func (s *System) DiskStats(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.DiskStatsResponse, error) {
+func (s *System) DiskStats(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.DiskStatsResponse, error) {
 	f, err := os.Open("/proc/diskstats")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read /proc/diskstats: %v", err)
 	}
 	defer f.Close()
 
-	resp := &janusv1alpha1.DiskStatsResponse{}
+	resp := &janusv1beta1.DiskStatsResponse{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
@@ -147,7 +147,7 @@ func (s *System) DiskStats(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.
 		if err1 != nil || err2 != nil {
 			continue
 		}
-		resp.Disks = append(resp.Disks, &janusv1alpha1.DiskStat{
+		resp.Disks = append(resp.Disks, &janusv1beta1.DiskStat{
 			DeviceName:     name,
 			ReadCompleted:  reads,
 			WriteCompleted: writes,

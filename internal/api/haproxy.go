@@ -12,19 +12,19 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/haproxystat"
 )
 
-// HAProxy implements janusv1alpha1.HAProxyServiceServer, backed by a
+// HAProxy implements janusv1beta1.HAProxyServiceServer, backed by a
 // single supervised haproxy process (internal/haproxy.Manager).
 // BackendList isn't implemented yet - falls through to
 // UnimplementedHAProxyServiceServer.
 type HAProxy struct {
-	janusv1alpha1.UnimplementedHAProxyServiceServer
+	janusv1beta1.UnimplementedHAProxyServiceServer
 
 	Manager *haproxy.Manager
 	// ACME manages the letsencrypt extension (acme.go).
@@ -37,18 +37,18 @@ type HAProxy struct {
 // GetConfig gives the configuration whole only to who may apply one: a
 // reader gets it with its secrets masked (JANUS-2026-006), and the hash
 // of what it got - the real file's would let it try passwords offline.
-func (h *HAProxy) GetConfig(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.GetConfigResponse, error) {
+func (h *HAProxy) GetConfig(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.GetConfigResponse, error) {
 	cfg, err := readFile(h.Manager.ConfigPath)
 	if err != nil {
 		return nil, err
 	}
 	redacted := false
-	if checkRole(ctx, janusv1alpha1.HAProxyService_ApplyConfig_FullMethodName) != nil {
+	if checkRole(ctx, janusv1beta1.HAProxyService_ApplyConfig_FullMethodName) != nil {
 		masked := haproxy.RedactConfig(cfg)
 		redacted = !bytes.Equal(masked, cfg)
 		cfg = masked
 	}
-	return &janusv1alpha1.GetConfigResponse{Config: cfg, Sha256: sha256Hex(cfg), Redacted: redacted}, nil
+	return &janusv1beta1.GetConfigResponse{Config: cfg, Sha256: sha256Hex(cfg), Redacted: redacted}, nil
 }
 
 // readableSHA256 names a configuration in events - which readers read,
@@ -58,7 +58,7 @@ func readableSHA256(cfg []byte) string {
 	return sha256Hex(haproxy.RedactConfig(cfg))
 }
 
-func (h *HAProxy) ApplyConfig(req *janusv1alpha1.ApplyConfigRequest, stream janusv1alpha1.HAProxyService_ApplyConfigServer) error {
+func (h *HAProxy) ApplyConfig(req *janusv1beta1.ApplyConfigRequest, stream janusv1beta1.HAProxyService_ApplyConfigServer) error {
 	cfg, from := req.GetConfig(), req.GetVersion()
 	if from != 0 {
 		if len(cfg) > 0 {
@@ -78,7 +78,7 @@ func (h *HAProxy) ApplyConfig(req *janusv1alpha1.ApplyConfigRequest, stream janu
 	}
 	base := req.GetExpectedSha256()
 	checked := base != ""
-	if err := stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "validating", BaseChecked: checked}); err != nil {
+	if err := stream.Send(&janusv1beta1.ApplyConfigResponse{Stage: "validating", BaseChecked: checked}); err != nil {
 		return err
 	}
 
@@ -93,7 +93,7 @@ func (h *HAProxy) ApplyConfig(req *janusv1alpha1.ApplyConfigRequest, stream janu
 			errs = []string{err.Error()}
 		}
 		events.Publish("haproxy.config.rejected", map[string]any{"sha256": readableSHA256(cfg), "errors": errs})
-		return stream.Send(&janusv1alpha1.ApplyConfigResponse{
+		return stream.Send(&janusv1beta1.ApplyConfigResponse{
 			Stage:       "rejected",
 			Message:     strings.Join(errs, "; "),
 			Accepted:    false,
@@ -116,19 +116,19 @@ func (h *HAProxy) ApplyConfig(req *janusv1alpha1.ApplyConfigRequest, stream janu
 		}
 	}
 	events.Publish("haproxy.config.applied", applied)
-	if err := stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "reloading", BaseChecked: checked}); err != nil {
+	if err := stream.Send(&janusv1beta1.ApplyConfigResponse{Stage: "reloading", BaseChecked: checked}); err != nil {
 		return err
 	}
 	if h.ACME != nil {
 		h.ACME.HAProxyConfigChanged()
 	}
-	return stream.Send(&janusv1alpha1.ApplyConfigResponse{Stage: "done", Accepted: true, BaseChecked: checked})
+	return stream.Send(&janusv1beta1.ApplyConfigResponse{Stage: "done", Accepted: true, BaseChecked: checked})
 }
 
 // ConfigHistory lists the history's versions. Whoever may not apply a
 // configuration gets each version's figures from its masked text - its
 // SHA-256, its size, the lines it changed - as GetConfig shows it.
-func (h *HAProxy) ConfigHistory(ctx context.Context, req *janusv1alpha1.ConfigHistoryRequest) (*janusv1alpha1.ConfigHistoryResponse, error) {
+func (h *HAProxy) ConfigHistory(ctx context.Context, req *janusv1beta1.ConfigHistoryRequest) (*janusv1beta1.ConfigHistoryResponse, error) {
 	if h.History == nil {
 		return nil, status.Error(codes.FailedPrecondition, "this node keeps no configuration history")
 	}
@@ -136,7 +136,7 @@ func (h *HAProxy) ConfigHistory(ctx context.Context, req *janusv1alpha1.ConfigHi
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	mask := checkRole(ctx, janusv1alpha1.HAProxyService_ApplyConfig_FullMethodName) != nil
+	mask := checkRole(ctx, janusv1beta1.HAProxyService_ApplyConfig_FullMethodName) != nil
 	running, _ := readFile(h.Manager.ConfigPath)
 	runningSHA := sha256Hex(running)
 	texts := make([][]byte, len(versions))
@@ -145,7 +145,7 @@ func (h *HAProxy) ConfigHistory(ctx context.Context, req *janusv1alpha1.ConfigHi
 			texts[i] = cfg
 		}
 	}
-	out := &janusv1alpha1.ConfigHistoryResponse{Redacted: mask, MaxVersions: uint32(h.History.MaxVersionsOrDefault()), MaxBytes: uint64(h.History.MaxBytesOrDefault())} //nolint:gosec // G115: small positive bounds
+	out := &janusv1beta1.ConfigHistoryResponse{Redacted: mask, MaxVersions: uint32(h.History.MaxVersionsOrDefault()), MaxBytes: uint64(h.History.MaxBytesOrDefault())} //nolint:gosec // G115: small positive bounds
 	for i, v := range versions {
 		info := configVersionInfo(v, texts[i], mask)
 		info.Running = v.SHA256 == runningSHA
@@ -172,7 +172,7 @@ func (h *HAProxy) ConfigHistory(ctx context.Context, req *janusv1alpha1.ConfigHi
 }
 
 // ConfigVersion returns one version, masked like GetConfig.
-func (h *HAProxy) ConfigVersion(ctx context.Context, req *janusv1alpha1.ConfigVersionRequest) (*janusv1alpha1.ConfigVersionResponse, error) {
+func (h *HAProxy) ConfigVersion(ctx context.Context, req *janusv1beta1.ConfigVersionRequest) (*janusv1beta1.ConfigVersionResponse, error) {
 	if h.History == nil {
 		return nil, status.Error(codes.FailedPrecondition, "this node keeps no configuration history")
 	}
@@ -183,7 +183,7 @@ func (h *HAProxy) ConfigVersion(ctx context.Context, req *janusv1alpha1.ConfigVe
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	mask := checkRole(ctx, janusv1alpha1.HAProxyService_ApplyConfig_FullMethodName) != nil
+	mask := checkRole(ctx, janusv1beta1.HAProxyService_ApplyConfig_FullMethodName) != nil
 	info := configVersionInfo(v, cfg, mask)
 	running, _ := readFile(h.Manager.ConfigPath)
 	info.Running = v.SHA256 == sha256Hex(running)
@@ -193,15 +193,15 @@ func (h *HAProxy) ConfigVersion(ctx context.Context, req *janusv1alpha1.ConfigVe
 		redacted = !bytes.Equal(masked, cfg)
 		cfg = masked
 	}
-	return &janusv1alpha1.ConfigVersionResponse{Version: info, Config: cfg, Redacted: redacted}, nil
+	return &janusv1beta1.ConfigVersionResponse{Version: info, Config: cfg, Redacted: redacted}, nil
 }
 
 // configVersionInfo is v as the API gives it; with mask, its SHA-256 and
 // size are its masked text's (the real hash would let a reader try
 // passwords offline).
-func configVersionInfo(v haproxy.Version, cfg []byte, mask bool) *janusv1alpha1.ConfigVersionInfo {
-	info := &janusv1alpha1.ConfigVersionInfo{
-		Id: v.ID, Author: &janusv1alpha1.ConfigAuthor{Name: v.Author.Name, Roles: v.Author.Roles, Via: v.Author.Via},
+func configVersionInfo(v haproxy.Version, cfg []byte, mask bool) *janusv1beta1.ConfigVersionInfo {
+	info := &janusv1beta1.ConfigVersionInfo{
+		Id: v.ID, Author: &janusv1beta1.ConfigAuthor{Name: v.Author.Name, Roles: v.Author.Roles, Via: v.Author.Via},
 		Sha256: v.SHA256, Size: uint64(v.Size), //nolint:gosec // G115: a file's size
 		RevertedFrom: v.RevertedFrom, BeforeHistory: v.BeforeHistory,
 	}
@@ -222,33 +222,33 @@ func configVersionInfo(v haproxy.Version, cfg []byte, mask bool) *janusv1alpha1.
 	return info
 }
 
-func (h *HAProxy) ValidateConfig(_ context.Context, req *janusv1alpha1.ValidateConfigRequest) (*janusv1alpha1.ValidateConfigResponse, error) {
+func (h *HAProxy) ValidateConfig(_ context.Context, req *janusv1beta1.ValidateConfigRequest) (*janusv1beta1.ValidateConfigResponse, error) {
 	ok, errs := h.Manager.Validate(req.GetConfig())
-	return &janusv1alpha1.ValidateConfigResponse{Valid: ok, Errors: errs}, nil
+	return &janusv1beta1.ValidateConfigResponse{Valid: ok, Errors: errs}, nil
 }
 
-func (h *HAProxy) Reload(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.ReloadResponse, error) {
+func (h *HAProxy) Reload(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ReloadResponse, error) {
 	if err := h.Manager.Reload(); err != nil {
-		return &janusv1alpha1.ReloadResponse{Success: false, Message: err.Error()}, nil
+		return &janusv1beta1.ReloadResponse{Success: false, Message: err.Error()}, nil
 	}
 	events.Publish("haproxy.reloaded", nil)
-	return &janusv1alpha1.ReloadResponse{Success: true}, nil
+	return &janusv1beta1.ReloadResponse{Success: true}, nil
 }
 
-func (h *HAProxy) Stats(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.HAProxyStatsResponse, error) {
+func (h *HAProxy) Stats(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.HAProxyStatsResponse, error) {
 	raw, err := h.Manager.ShowStat()
 	if err != nil {
 		return nil, err
 	}
-	return &janusv1alpha1.HAProxyStatsResponse{RawCsv: raw}, nil
+	return &janusv1beta1.HAProxyStatsResponse{RawCsv: raw}, nil
 }
 
-func (h *HAProxy) ShowInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.ShowInfoResponse, error) {
+func (h *HAProxy) ShowInfo(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ShowInfoResponse, error) {
 	info, err := h.Manager.ShowInfo()
 	if err != nil {
 		return nil, err
 	}
-	return &janusv1alpha1.ShowInfoResponse{
+	return &janusv1beta1.ShowInfoResponse{
 		Version:               info.Version,
 		UptimeSeconds:         info.UptimeSeconds,
 		CurrentConnections:    info.CurrentConnections,
@@ -262,11 +262,11 @@ func (h *HAProxy) ShowInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.
 	}, nil
 }
 
-func (h *HAProxy) ServerSetState(_ context.Context, req *janusv1alpha1.ServerSetStateRequest) (*emptypb.Empty, error) {
-	state := map[janusv1alpha1.ServerSetStateRequest_State]string{
-		janusv1alpha1.ServerSetStateRequest_STATE_READY: "ready",
-		janusv1alpha1.ServerSetStateRequest_STATE_DRAIN: "drain",
-		janusv1alpha1.ServerSetStateRequest_STATE_MAINT: "maint",
+func (h *HAProxy) ServerSetState(_ context.Context, req *janusv1beta1.ServerSetStateRequest) (*emptypb.Empty, error) {
+	state := map[janusv1beta1.ServerSetStateRequest_State]string{
+		janusv1beta1.ServerSetStateRequest_STATE_READY: "ready",
+		janusv1beta1.ServerSetStateRequest_STATE_DRAIN: "drain",
+		janusv1beta1.ServerSetStateRequest_STATE_MAINT: "maint",
 	}[req.GetState()]
 	if state == "" {
 		return nil, status.Errorf(codes.InvalidArgument, "state must be READY, DRAIN or MAINT, got %s", req.GetState())
@@ -279,23 +279,23 @@ func (h *HAProxy) ServerSetState(_ context.Context, req *janusv1alpha1.ServerSet
 	return &emptypb.Empty{}, nil
 }
 
-func (h *HAProxy) MapList(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.MapListResponse, error) {
+func (h *HAProxy) MapList(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.MapListResponse, error) {
 	maps, err := h.Manager.MapList()
 	if err != nil {
 		return nil, err
 	}
-	return &janusv1alpha1.MapListResponse{Maps: maps}, nil
+	return &janusv1beta1.MapListResponse{Maps: maps}, nil
 }
 
-func (h *HAProxy) MapGet(_ context.Context, req *janusv1alpha1.MapGetRequest) (*janusv1alpha1.MapGetResponse, error) {
+func (h *HAProxy) MapGet(_ context.Context, req *janusv1beta1.MapGetRequest) (*janusv1beta1.MapGetResponse, error) {
 	entries, err := h.Manager.MapGet(req.GetMap())
 	if err != nil {
 		return nil, haproxyError(err)
 	}
-	return &janusv1alpha1.MapGetResponse{Entries: entries}, nil
+	return &janusv1beta1.MapGetResponse{Entries: entries}, nil
 }
 
-func (h *HAProxy) MapUpdate(_ context.Context, req *janusv1alpha1.MapUpdateRequest) (*emptypb.Empty, error) {
+func (h *HAProxy) MapUpdate(_ context.Context, req *janusv1beta1.MapUpdateRequest) (*emptypb.Empty, error) {
 	if err := h.Manager.MapUpdate(req.GetMap(), req.GetKey(), req.GetValue(), req.GetDelete()); err != nil {
 		return nil, haproxyError(err)
 	}
@@ -303,7 +303,7 @@ func (h *HAProxy) MapUpdate(_ context.Context, req *janusv1alpha1.MapUpdateReque
 	return &emptypb.Empty{}, nil
 }
 
-func (h *HAProxy) ACLUpdate(_ context.Context, req *janusv1alpha1.ACLUpdateRequest) (*emptypb.Empty, error) {
+func (h *HAProxy) ACLUpdate(_ context.Context, req *janusv1beta1.ACLUpdateRequest) (*emptypb.Empty, error) {
 	if err := h.Manager.ACLUpdate(req.GetAcl(), req.GetValue(), req.GetDelete()); err != nil {
 		return nil, haproxyError(err)
 	}
@@ -311,19 +311,19 @@ func (h *HAProxy) ACLUpdate(_ context.Context, req *janusv1alpha1.ACLUpdateReque
 	return &emptypb.Empty{}, nil
 }
 
-func (h *HAProxy) CertificateList(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.CertificateListResponse, error) {
+func (h *HAProxy) CertificateList(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.CertificateListResponse, error) {
 	certs, err := h.Manager.CertificateList()
 	if err != nil {
 		return nil, err
 	}
-	resp := &janusv1alpha1.CertificateListResponse{}
+	resp := &janusv1beta1.CertificateListResponse{}
 	for _, c := range certs {
-		resp.Certificates = append(resp.Certificates, &janusv1alpha1.CertificateInfo{Name: c.Name, NotAfter: c.NotAfter, Status: c.Status})
+		resp.Certificates = append(resp.Certificates, &janusv1beta1.CertificateInfo{Name: c.Name, NotAfter: c.NotAfter, Status: c.Status})
 	}
 	return resp, nil
 }
 
-func (h *HAProxy) CertificateUpload(_ context.Context, req *janusv1alpha1.CertificateUploadRequest) (*emptypb.Empty, error) {
+func (h *HAProxy) CertificateUpload(_ context.Context, req *janusv1beta1.CertificateUploadRequest) (*emptypb.Empty, error) {
 	if err := h.Manager.CertificateUpload(req.GetName(), req.GetPemBundle(), req.GetCrtList(), req.GetSni()); err != nil {
 		return nil, haproxyError(err)
 	}
@@ -331,7 +331,7 @@ func (h *HAProxy) CertificateUpload(_ context.Context, req *janusv1alpha1.Certif
 	return &emptypb.Empty{}, nil
 }
 
-func (h *HAProxy) CertificateDelete(_ context.Context, req *janusv1alpha1.CertificateDeleteRequest) (*emptypb.Empty, error) {
+func (h *HAProxy) CertificateDelete(_ context.Context, req *janusv1beta1.CertificateDeleteRequest) (*emptypb.Empty, error) {
 	if err := h.Manager.CertificateDelete(req.GetName(), req.GetCrtList()); err != nil {
 		return nil, haproxyError(err)
 	}
@@ -356,7 +356,7 @@ func haproxyError(err error) error {
 // BackendList reads the stats socket's "show stat": every backend, with
 // each of its servers' address and state (HAProxy's own status,
 // lowercased - "up", "down", "maint", "drain", "no check", ...).
-func (h *HAProxy) BackendList(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.BackendListResponse, error) {
+func (h *HAProxy) BackendList(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.BackendListResponse, error) {
 	csv, err := h.Manager.ShowStat()
 	if err != nil {
 		return nil, status.Errorf(codes.Unavailable, "show stat: %v", err)
@@ -365,12 +365,12 @@ func (h *HAProxy) BackendList(_ context.Context, _ *emptypb.Empty) (*janusv1alph
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "parse show stat: %v", err)
 	}
-	return &janusv1alpha1.BackendListResponse{Backends: backends}, nil
+	return &janusv1beta1.BackendListResponse{Backends: backends}, nil
 }
 
 // parseBackends reads "show stat" CSV by header name rather than column
 // position, since HAProxy versions have added and moved columns.
-func parseBackends(csv string) ([]*janusv1alpha1.Backend, error) {
+func parseBackends(csv string) ([]*janusv1beta1.Backend, error) {
 	lines := strings.Split(strings.TrimSpace(csv), "\n")
 	if len(lines) == 0 || !strings.HasPrefix(lines[0], "# ") {
 		return nil, fmt.Errorf("missing header line")
@@ -391,13 +391,13 @@ func parseBackends(csv string) ([]*janusv1alpha1.Backend, error) {
 		return ""
 	}
 
-	var out []*janusv1alpha1.Backend
-	byName := map[string]*janusv1alpha1.Backend{}
-	backend := func(name string) *janusv1alpha1.Backend {
+	var out []*janusv1beta1.Backend
+	byName := map[string]*janusv1beta1.Backend{}
+	backend := func(name string) *janusv1beta1.Backend {
 		if b, ok := byName[name]; ok {
 			return b
 		}
-		b := &janusv1alpha1.Backend{Name: name}
+		b := &janusv1beta1.Backend{Name: name}
 		byName[name] = b
 		out = append(out, b)
 		return b
@@ -412,7 +412,7 @@ func parseBackends(csv string) ([]*janusv1alpha1.Backend, error) {
 			backend(px)
 		case haproxystat.KindServer:
 			b := backend(px)
-			b.Servers = append(b.Servers, &janusv1alpha1.BackendServer{
+			b.Servers = append(b.Servers, &janusv1beta1.BackendServer{
 				Name:    sv,
 				Address: field(f, "addr"),
 				State:   strings.ToLower(field(f, "status")),

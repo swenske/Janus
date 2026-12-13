@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/ring"
 	"github.com/swenske/Janus/internal/termui"
@@ -48,32 +48,32 @@ const (
 // rates come from, with the error of each call that failed.
 type sample struct {
 	at       time.Time
-	sys      *janusv1alpha1.SystemStatResponse
-	mem      *janusv1alpha1.MemoryResponse
-	load     *janusv1alpha1.LoadAvgResponse
-	net      *janusv1alpha1.NetworkDeviceStatsResponse
-	svc      *janusv1alpha1.StatsResponse
-	info     *janusv1alpha1.ShowInfoResponse
-	procs    *janusv1alpha1.ProcessesResponse     // full rounds only
-	services *janusv1alpha1.ServiceListResponse   // full rounds only
-	stat     *haproxystat.Table                   // full rounds only
-	logs     *janusv1alpha1.LogForwardingResponse // full rounds only; nil: none (no shipper, an older node, refused)
-	clients  *janusv1alpha1.ClientListResponse    // full rounds only; nil: none (an older node)
+	sys      *janusv1beta1.SystemStatResponse
+	mem      *janusv1beta1.MemoryResponse
+	load     *janusv1beta1.LoadAvgResponse
+	net      *janusv1beta1.NetworkDeviceStatsResponse
+	svc      *janusv1beta1.StatsResponse
+	info     *janusv1beta1.ShowInfoResponse
+	procs    *janusv1beta1.ProcessesResponse     // full rounds only
+	services *janusv1beta1.ServiceListResponse   // full rounds only
+	stat     *haproxystat.Table                  // full rounds only
+	logs     *janusv1beta1.LogForwardingResponse // full rounds only; nil: none (no shipper, an older node, refused)
+	clients  *janusv1beta1.ClientListResponse    // full rounds only; nil: none (an older node)
 	errs     map[string]string
 }
 
 // slowInfo is what changes rarely: asked every tuiSlowEvery rounds.
 type slowInfo struct {
 	at       time.Time
-	version  *janusv1alpha1.VersionResponse
+	version  *janusv1beta1.VersionResponse
 	hostname string
-	cpu      *janusv1alpha1.CPUInfoResponse
-	network  *janusv1alpha1.NetworkStatusResponse
-	vrrp     *janusv1alpha1.VRRPStatusResponse
-	bgp      *janusv1alpha1.BGPStatusResponse
-	consul   *janusv1alpha1.ConsulStatusResponse
-	firewall *janusv1alpha1.FirewallListResponse
-	sysctl   *janusv1alpha1.SysctlTrial
+	cpu      *janusv1beta1.CPUInfoResponse
+	network  *janusv1beta1.NetworkStatusResponse
+	vrrp     *janusv1beta1.VRRPStatusResponse
+	bgp      *janusv1beta1.BGPStatusResponse
+	consul   *janusv1beta1.ConsulStatusResponse
+	firewall *janusv1beta1.FirewallListResponse
+	sysctl   *janusv1beta1.SysctlTrial
 	errs     map[string]string
 }
 
@@ -199,8 +199,8 @@ type logRow struct {
 type apiRow struct {
 	controller bool
 	via        string
-	conns      []*janusv1alpha1.ClientConnection
-	users      []*janusv1alpha1.ClientUser // the latest first
+	conns      []*janusv1beta1.ClientConnection
+	users      []*janusv1beta1.ClientUser // the latest first
 	userCount  int
 	self       bool // the connection this tui asks by is one of them
 	callRate   float64
@@ -225,8 +225,8 @@ func firstCalls(full bool) int {
 func fetchSample(ctx context.Context, conn *grpc.ClientConn, full bool, done func(string)) *sample {
 	ctx, cancel := context.WithTimeout(ctx, tuiFetchTimeout)
 	defer cancel()
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
-	hap := janusv1alpha1.NewHAProxyServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
+	hap := janusv1beta1.NewHAProxyServiceClient(conn)
 	empty := &emptypb.Empty{}
 	s := &sample{at: time.Now(), errs: map[string]string{}}
 	g := &fetchGroup{errs: s.errs, done: done}
@@ -284,8 +284,8 @@ func fetchSample(ctx context.Context, conn *grpc.ClientConn, full bool, done fun
 func fetchSlow(ctx context.Context, conn *grpc.ClientConn, done func(string)) slowInfo {
 	ctx, cancel := context.WithTimeout(ctx, tuiFetchTimeout)
 	defer cancel()
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
-	net := janusv1alpha1.NewNetworkServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
+	net := janusv1beta1.NewNetworkServiceClient(conn)
 	empty := &emptypb.Empty{}
 	out := slowInfo{at: time.Now(), errs: map[string]string{}}
 	g := &fetchGroup{errs: out.errs, done: done}
@@ -357,7 +357,7 @@ func derive(prev, cur *sample) point {
 		p.load1, p.load5, p.load15 = l.GetLoad1(), l.GetLoad5(), l.GetLoad15()
 	}
 	if cur.net != nil {
-		before := map[string]*janusv1alpha1.NetworkDeviceStat{}
+		before := map[string]*janusv1beta1.NetworkDeviceStat{}
 		if prev != nil {
 			for _, d := range prev.net.GetDevices() {
 				before[d.GetName()] = d
@@ -407,14 +407,14 @@ func derive(prev, cur *sample) point {
 		p.stat = cur.stat
 	}
 	if cur.logs != nil {
-		var before *janusv1alpha1.LogForwardingResponse
+		var before *janusv1beta1.LogForwardingResponse
 		if prev != nil {
 			before = prev.logs
 		}
 		p.logs = deriveLogs(before, cur.logs, dt)
 	}
 	if cur.clients != nil {
-		var before *janusv1alpha1.ClientListResponse
+		var before *janusv1beta1.ClientListResponse
 		if prev != nil {
 			before = prev.clients
 		}
@@ -427,8 +427,8 @@ func derive(prev, cur *sample) point {
 // them - the Controller's first -, with their rates against the previous
 // answer: a connection new since counts from the next round, one gone
 // not at all.
-func deriveAPIs(prev, cur *janusv1alpha1.ClientListResponse, dt float64) []apiRow {
-	before := map[uint64]*janusv1alpha1.ClientConnection{}
+func deriveAPIs(prev, cur *janusv1beta1.ClientListResponse, dt float64) []apiRow {
+	before := map[uint64]*janusv1beta1.ClientConnection{}
 	for _, c := range prev.GetConnections() {
 		before[c.GetId()] = c
 	}
@@ -447,7 +447,7 @@ func deriveAPIs(prev, cur *janusv1alpha1.ClientListResponse, dt float64) []apiRo
 		r.self = r.self || c.GetSelf()
 		r.userCount += int(c.GetUserCount())
 		for _, u := range c.GetUsers() {
-			j := slices.IndexFunc(r.users, func(x *janusv1alpha1.ClientUser) bool { return x.GetName() == u.GetName() })
+			j := slices.IndexFunc(r.users, func(x *janusv1beta1.ClientUser) bool { return x.GetName() == u.GetName() })
 			switch {
 			case j < 0:
 				r.users = append(r.users, u)
@@ -471,7 +471,7 @@ func deriveAPIs(prev, cur *janusv1alpha1.ClientListResponse, dt float64) []apiRo
 		}
 	}
 	for i := range out {
-		slices.SortStableFunc(out[i].users, func(a, b *janusv1alpha1.ClientUser) int {
+		slices.SortStableFunc(out[i].users, func(a, b *janusv1beta1.ClientUser) int {
 			return cmp.Or(cmp.Compare(b.GetLastCallUnixNs(), a.GetLastCallUnixNs()), cmp.Compare(a.GetName(), b.GetName()))
 		})
 	}
@@ -491,12 +491,12 @@ func deriveAPIs(prev, cur *janusv1alpha1.ClientListResponse, dt float64) []apiRo
 // against the previous answer. A node older than bytes_sent and
 // interface sends neither: bytes are unknown when records went but no
 // byte did.
-func deriveLogs(prev, cur *janusv1alpha1.LogForwardingResponse, dt float64) []logRow {
-	before := map[string]*janusv1alpha1.LogTargetStatus{}
+func deriveLogs(prev, cur *janusv1beta1.LogForwardingResponse, dt float64) []logRow {
+	before := map[string]*janusv1beta1.LogTargetStatus{}
 	for _, t := range prev.GetTargets() {
 		before[t.GetName()] = t
 	}
-	conf := map[string]*janusv1alpha1.LogTarget{}
+	conf := map[string]*janusv1beta1.LogTarget{}
 	for _, t := range cur.GetConfig().GetTargets() {
 		conf[t.GetName()] = t
 	}
@@ -886,7 +886,7 @@ func (t *tail) add(l tailLine) {
 }
 
 // accept reports whether e is new, and remembers it.
-func (t *tail) accept(e *janusv1alpha1.Event) bool {
+func (t *tail) accept(e *janusv1beta1.Event) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if at, ok := t.seen[e.GetId()]; ok && at == e.GetUnixTimeNs() {
@@ -919,7 +919,7 @@ func (t *tail) snapshot(n int) ([]tailLine, string) {
 
 // eventLine is an event as one line: its type, then its payload's
 // fields as k=v.
-func eventLine(e *janusv1alpha1.Event) tailLine {
+func eventLine(e *janusv1beta1.Event) tailLine {
 	l := tailLine{at: time.Unix(0, e.GetUnixTimeNs()), text: e.GetType(), tone: eventTone(e.GetType())}
 	if fields := compactJSON(e.GetPayload()); fields != "" {
 		l.text += " " + fields
@@ -995,9 +995,9 @@ func logTone(line string) termui.Color {
 // - event IDs restart when janusd does, so a replay is told apart from
 // a restart by ID and time together (tail.accept).
 func followEvents(ctx context.Context, conn *grpc.ClientConn, t *tail) {
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
 	for ctx.Err() == nil {
-		stream, err := sys.Events(ctx, &janusv1alpha1.EventsRequest{})
+		stream, err := sys.Events(ctx, &janusv1beta1.EventsRequest{})
 		if err == nil {
 			err = readEvents(stream, t)
 		}
@@ -1017,7 +1017,7 @@ func followEvents(ctx context.Context, conn *grpc.ClientConn, t *tail) {
 	}
 }
 
-func readEvents(stream grpc.ServerStreamingClient[janusv1alpha1.Event], t *tail) error {
+func readEvents(stream grpc.ServerStreamingClient[janusv1beta1.Event], t *tail) error {
 	for {
 		e, err := stream.Recv()
 		if err != nil {
@@ -1034,9 +1034,9 @@ func readEvents(stream grpc.ServerStreamingClient[janusv1alpha1.Event], t *tail)
 // followLogs streams a service's log into t. Logs are for operators:
 // a refusal is shown and not retried.
 func followLogs(ctx context.Context, conn *grpc.ClientConn, id string, t *tail) {
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
 	for ctx.Err() == nil {
-		stream, err := sys.Logs(ctx, &janusv1alpha1.LogsRequest{Id: id, Follow: true, TailLines: 200})
+		stream, err := sys.Logs(ctx, &janusv1beta1.LogsRequest{Id: id, Follow: true, TailLines: 200})
 		if err == nil {
 			err = readLogs(stream, t)
 		}
@@ -1060,7 +1060,7 @@ func followLogs(ctx context.Context, conn *grpc.ClientConn, id string, t *tail) 
 	}
 }
 
-func readLogs(stream grpc.ServerStreamingClient[janusv1alpha1.Data], t *tail) error {
+func readLogs(stream grpc.ServerStreamingClient[janusv1beta1.Data], t *tail) error {
 	for {
 		d, err := stream.Recv()
 		if err != nil {

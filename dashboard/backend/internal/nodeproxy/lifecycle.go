@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
@@ -80,8 +80,8 @@ func registerLifecycleRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 
-		runUpgrade(w, r, janusv1alpha1.NewLifecycleServiceClient(conn), &janusv1alpha1.UpgradeRequest{
-			Source:               &janusv1alpha1.ImageSource{Reference: req.Reference, Sha256: req.SHA256, InsecureSkipSignatureCheck: req.InsecureSkipSignatureCheck, AllowSchematicChange: req.AllowSchematicChange},
+		runUpgrade(w, r, janusv1beta1.NewLifecycleServiceClient(conn), &janusv1beta1.UpgradeRequest{
+			Source:               &janusv1beta1.ImageSource{Reference: req.Reference, Sha256: req.SHA256, InsecureSkipSignatureCheck: req.InsecureSkipSignatureCheck, AllowSchematicChange: req.AllowSchematicChange},
 			WaitForHealth:        req.WaitForHealth,
 			HealthTimeoutSeconds: req.HealthTimeoutSeconds,
 			RebootMode:           mode,
@@ -126,12 +126,12 @@ var releaseFormFields = map[string]string{
 // the firmware (RebootMode KEXEC: an update the node can't kexec reboots
 // through the firmware and says so, a reboot is refused), "" or
 // "firmware" goes through the firmware.
-func rebootMode(s string) (janusv1alpha1.RebootMode, error) {
+func rebootMode(s string) (janusv1beta1.RebootMode, error) {
 	switch s {
 	case "", "firmware":
-		return janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT, nil
+		return janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT, nil
 	case "kexec":
-		return janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC, nil
+		return janusv1beta1.RebootMode_REBOOT_MODE_KEXEC, nil
 	}
 	return 0, fmt.Errorf("reboot_mode %q: firmware or kexec", s)
 }
@@ -153,7 +153,7 @@ func handleUpgradeUpload(w http.ResponseWriter, r *http.Request, node *store.Nod
 		http.Error(w, fmt.Sprintf("dial node: %v", err), http.StatusBadGateway)
 		return
 	}
-	client := janusv1alpha1.NewLifecycleServiceClient(conn)
+	client := janusv1beta1.NewLifecycleServiceClient(conn)
 
 	ctx, cancel := context.WithTimeout(r.Context(), upgradeUploadTimeout)
 	defer cancel()
@@ -162,7 +162,7 @@ func handleUpgradeUpload(w http.ResponseWriter, r *http.Request, node *store.Nod
 	var waitForHealth bool
 	var healthTimeoutSeconds uint32
 	var insecureSkipSignatureCheck, allowSchematicChange bool
-	var mode janusv1alpha1.RebootMode
+	var mode janusv1beta1.RebootMode
 	var stagingDir string
 	seen := map[string]bool{}
 
@@ -216,8 +216,8 @@ func handleUpgradeUpload(w http.ResponseWriter, r *http.Request, node *store.Nod
 		}
 	}
 
-	runUpgrade(w, r, client, &janusv1alpha1.UpgradeRequest{
-		Source:               &janusv1alpha1.ImageSource{Reference: stagingDir, Sha256: sha256Value, InsecureSkipSignatureCheck: insecureSkipSignatureCheck, AllowSchematicChange: allowSchematicChange},
+	runUpgrade(w, r, client, &janusv1beta1.UpgradeRequest{
+		Source:               &janusv1beta1.ImageSource{Reference: stagingDir, Sha256: sha256Value, InsecureSkipSignatureCheck: insecureSkipSignatureCheck, AllowSchematicChange: allowSchematicChange},
 		WaitForHealth:        waitForHealth,
 		HealthTimeoutSeconds: healthTimeoutSeconds,
 		RebootMode:           mode,
@@ -234,7 +234,7 @@ func readFormValue(part *multipart.Part) string {
 // "lifecycle upload-release" does, and returns the resulting staging
 // directory. size, when known (else 0), lets the node refuse a file too
 // big for its slot before writing anything.
-func relayReleaseFile(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, filename string, src io.Reader, size int64) (string, error) {
+func relayReleaseFile(ctx context.Context, client janusv1beta1.LifecycleServiceClient, filename string, src io.Reader, size int64) (string, error) {
 	const chunkSize = 512 * 1024
 
 	stream, err := client.UploadReleaseFile(ctx)
@@ -247,7 +247,7 @@ func relayReleaseFile(ctx context.Context, client janusv1alpha1.LifecycleService
 	for {
 		n, readErr := src.Read(buf)
 		if n > 0 {
-			req := &janusv1alpha1.UploadReleaseFileRequest{Chunk: buf[:n]}
+			req := &janusv1beta1.UploadReleaseFileRequest{Chunk: buf[:n]}
 			if first {
 				req.Filename, req.Size = filename, uint64(max(size, 0))
 				first = false
@@ -264,7 +264,7 @@ func relayReleaseFile(ctx context.Context, client janusv1alpha1.LifecycleService
 		}
 	}
 	if first {
-		_ = stream.Send(&janusv1alpha1.UploadReleaseFileRequest{Filename: filename, Size: uint64(max(size, 0))})
+		_ = stream.Send(&janusv1beta1.UploadReleaseFileRequest{Filename: filename, Size: uint64(max(size, 0))})
 	}
 
 	resp, err := stream.CloseAndRecv()
@@ -283,7 +283,7 @@ func relayReleaseFile(ctx context.Context, client janusv1alpha1.LifecycleService
 // possible revert (see internal/api/lifecycle.go's own doc comment).
 // The last message says how the node reboots: through kexec, or through
 // the firmware and why when kexec was asked for.
-func runUpgrade(w http.ResponseWriter, r *http.Request, client janusv1alpha1.LifecycleServiceClient, req *janusv1alpha1.UpgradeRequest) {
+func runUpgrade(w http.ResponseWriter, r *http.Request, client janusv1beta1.LifecycleServiceClient, req *janusv1beta1.UpgradeRequest) {
 	ctx, cancel := context.WithTimeout(r.Context(), upgradeUploadTimeout)
 	defer cancel()
 
@@ -300,7 +300,7 @@ func runUpgrade(w http.ResponseWriter, r *http.Request, client janusv1alpha1.Lif
 	// is still the plain 502 it always was.
 	streaming := strings.Contains(r.Header.Get("Accept"), "application/x-ndjson")
 	var out *progressWriter
-	var last *janusv1alpha1.UpgradeResponse
+	var last *janusv1beta1.UpgradeResponse
 	for {
 		msg, err := stream.Recv()
 		if err == io.EOF {

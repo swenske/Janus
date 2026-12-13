@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // InstallPulled writes a certificate another cluster member obtained
@@ -76,14 +76,14 @@ func (m *Manager) ExportConfig() ([]byte, error) {
 // it may run a newer haproxy.cfg already (a cluster's version applied
 // member by member, Let's Encrypt's with it).
 func (m *Manager) InstallPulledConfig(data []byte) error {
-	cfg := &janusv1alpha1.ACMEConfig{}
+	cfg := &janusv1beta1.ACMEConfig{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, cfg); err != nil {
 		return fmt.Errorf("the pulled configuration: %w", err)
 	}
 	m.mu.Lock()
-	var gone []*janusv1alpha1.ACMECertificate
+	var gone []*janusv1beta1.ACMECertificate
 	for _, c := range m.cfg.GetCertificates() {
-		if !slices.ContainsFunc(cfg.Certificates, func(n *janusv1alpha1.ACMECertificate) bool { return n.Name == c.Name }) {
+		if !slices.ContainsFunc(cfg.Certificates, func(n *janusv1beta1.ACMECertificate) bool { return n.Name == c.Name }) {
 			gone = append(gone, c)
 		}
 	}
@@ -95,7 +95,7 @@ func (m *Manager) InstallPulledConfig(data []byte) error {
 		}
 		if len(m.checkRemovable(names)) > 0 {
 			for _, c := range gone {
-				cfg.Certificates = append(cfg.Certificates, proto.Clone(c).(*janusv1alpha1.ACMECertificate))
+				cfg.Certificates = append(cfg.Certificates, proto.Clone(c).(*janusv1beta1.ACMECertificate))
 			}
 			kept = names
 		}

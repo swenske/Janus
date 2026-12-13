@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/bootcommit"
 	"github.com/swenske/Janus/internal/bootslot"
 	"github.com/swenske/Janus/internal/espswitch"
@@ -29,7 +29,7 @@ import (
 	"github.com/swenske/Janus/internal/verity"
 )
 
-// Lifecycle implements janusv1alpha1.LifecycleServiceServer.
+// Lifecycle implements janusv1beta1.LifecycleServiceServer.
 //
 // Rollback and Upgrade share a core trick: the running node can never
 // shell out to `ukify`/`sbsign` (no package manager, by design), so both
@@ -47,7 +47,7 @@ import (
 // never builds a UKI, taking both slots' pre-built ones from the same
 // kind of release bundle Upgrade reads from.
 type Lifecycle struct {
-	janusv1alpha1.UnimplementedLifecycleServiceServer
+	janusv1beta1.UnimplementedLifecycleServiceServer
 
 	// HAProxy, if set, is drained and soft-stopped before the reboot that
 	// ends Rollback and Upgrade, as SystemService.Reboot does: the virtual
@@ -190,7 +190,7 @@ var verifyUKI = releasetrust.VerifyUKI
 // authenticates the whole bundle), unless src explicitly opts out for a
 // development bundle. Returns a short description of what was decided,
 // for progress messages and events.
-func checkUKISignature(src *janusv1alpha1.ImageSource, name string, uki []byte) (string, error) {
+func checkUKISignature(src *janusv1beta1.ImageSource, name string, uki []byte) (string, error) {
 	if src.GetInsecureSkipSignatureCheck() {
 		log.Printf("lifecycle: %s: signature check skipped at the caller's request (insecure_skip_signature_check)", name)
 		return "signature check skipped (insecure_skip_signature_check)", nil
@@ -224,7 +224,7 @@ func ukiCmdline(uki []byte) (string, error) {
 // the node's (see internal/schematic): a node built with an extension
 // must not lose it to an update built without it. src can allow the
 // change explicitly. Returns what was decided, for progress messages.
-func checkSchematic(src *janusv1alpha1.ImageSource, nodeCmdline string, uki []byte) (string, error) {
+func checkSchematic(src *janusv1beta1.ImageSource, nodeCmdline string, uki []byte) (string, error) {
 	cmdline, err := ukiCmdline(uki)
 	if err != nil {
 		return "", status.Errorf(codes.FailedPrecondition, "UKI: %v", err)
@@ -334,7 +334,7 @@ func writePartitionFile(device string, data []byte) error {
 	return f.Close()
 }
 
-func (l *Lifecycle) Rollback(_ context.Context, req *janusv1alpha1.RollbackRequest) (*janusv1alpha1.RollbackResponse, error) {
+func (l *Lifecycle) Rollback(_ context.Context, req *janusv1beta1.RollbackRequest) (*janusv1beta1.RollbackResponse, error) {
 	unlock, err := lockSlots()
 	if err != nil {
 		return nil, err
@@ -378,7 +378,7 @@ func (l *Lifecycle) Rollback(_ context.Context, req *janusv1alpha1.RollbackReque
 	events.Publish("lifecycle.rollback", map[string]string{"from": bc.currentSlot, "to": bc.targetSlot})
 	l.scheduleReboot(syscall.LINUX_REBOOT_CMD_RESTART)
 
-	return &janusv1alpha1.RollbackResponse{ActiveSlot: bc.targetSlot}, nil
+	return &janusv1beta1.RollbackResponse{ActiveSlot: bc.targetSlot}, nil
 }
 
 // Upgrade writes a new rootfs to the currently-inactive A/B slot from a
@@ -418,7 +418,7 @@ func (l *Lifecycle) Rollback(_ context.Context, req *janusv1alpha1.RollbackReque
 // the one failure mode cmd/janusd's own check can't: janusd
 // crashing too fast, or too often, to ever get a chance to run that
 // check at all.
-func (l *Lifecycle) Upgrade(req *janusv1alpha1.UpgradeRequest, stream janusv1alpha1.LifecycleService_UpgradeServer) error {
+func (l *Lifecycle) Upgrade(req *janusv1beta1.UpgradeRequest, stream janusv1beta1.LifecycleService_UpgradeServer) error {
 	bundleRef := req.GetSource().GetReference()
 	if bundleRef == "" {
 		return status.Errorf(codes.InvalidArgument, "source.reference is required - a local release bundle directory or an http(s):// URL (see image/release/assemble.sh)")
@@ -427,7 +427,7 @@ func (l *Lifecycle) Upgrade(req *janusv1alpha1.UpgradeRequest, stream janusv1alp
 	stage, progress := "verifying", 0.0
 	send := func(st string, p float64, message string) error {
 		stage, progress = st, p
-		return stream.Send(&janusv1alpha1.UpgradeResponse{Stage: st, Progress: p, Message: message})
+		return stream.Send(&janusv1beta1.UpgradeResponse{Stage: st, Progress: p, Message: message})
 	}
 
 	unlock, err := lockSlots()
@@ -664,7 +664,7 @@ func (l *Lifecycle) Upgrade(req *janusv1alpha1.UpgradeRequest, stream janusv1alp
 		how += " (Janus " + image.Version + ")"
 	}
 	kexecLoaded := false
-	if req.GetRebootMode() == janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC {
+	if req.GetRebootMode() == janusv1beta1.RebootMode_REBOOT_MODE_KEXEC {
 		if err := loadKexec(uki); err != nil {
 			log.Printf("lifecycle: kexec: %v - rebooting through the firmware", err)
 			how += fmt.Sprintf(" through the firmware - kexec: %v", err)
@@ -721,7 +721,7 @@ func imageVersion(image *schematic.ImageInfo) string {
 // afterward with source.reference set to the returned staging_dir,
 // reusing 100% of Upgrade's own already-verified writing/slot-switching/
 // health-check logic unchanged.
-func (l *Lifecycle) UploadReleaseFile(stream janusv1alpha1.LifecycleService_UploadReleaseFileServer) error {
+func (l *Lifecycle) UploadReleaseFile(stream janusv1beta1.LifecycleService_UploadReleaseFileServer) error {
 	first, err := stream.Recv()
 	if err != nil {
 		return status.Errorf(codes.InvalidArgument, "receive first message: %v", err)
@@ -791,7 +791,7 @@ func (l *Lifecycle) UploadReleaseFile(stream janusv1alpha1.LifecycleService_Uplo
 	}
 
 	events.Publish("lifecycle.release_file.uploaded", map[string]any{"filename": filename, "bytes": written})
-	return stream.SendAndClose(&janusv1alpha1.UploadReleaseFileResponse{
+	return stream.SendAndClose(&janusv1beta1.UploadReleaseFileResponse{
 		StagingDir:   releaseStagingDir,
 		BytesWritten: uint64(written),
 	})

@@ -133,7 +133,7 @@ what you ask the safe way, nothing critical without your word
 
 ## Repository layout
 
-- `api/proto/janus/v1alpha1/` - the gRPC contract (source of truth).
+- `api/proto/janus/v1beta1/` - the gRPC contract (source of truth); `v1alpha1/` is the alpha's, frozen, still served by nodes.
 - `cmd/janusd/`, `cmd/janusctl/` - control-plane daemon and CLI.
 - `internal/api/` - gRPC service implementations.
 - `kernel/`, `pkgs/`, `rootfs/`, `image/` - the from-scratch OS build

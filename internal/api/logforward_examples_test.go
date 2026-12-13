@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/logship"
 )
 
@@ -24,7 +24,7 @@ func TestLogForwardingExamples(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var p janusv1alpha1.LogForwardingConfig
+		var p janusv1beta1.LogForwardingConfig
 		if err := protojson.Unmarshal(data, &p); err != nil {
 			t.Errorf("%s: %v", f, err)
 			continue

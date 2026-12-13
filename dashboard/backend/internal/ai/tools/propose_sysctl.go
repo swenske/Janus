@@ -14,7 +14,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/proposals"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	pb "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // SysctlTrial is how long a proposed kernel parameter change stays on

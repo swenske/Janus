@@ -5,7 +5,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/rbac"
@@ -26,7 +26,7 @@ func listLimit(asked uint32) int {
 	return int(asked)
 }
 
-func (h *HAProxy) MapLookup(_ context.Context, req *janusv1alpha1.PatternLookupRequest) (*janusv1alpha1.PatternLookupResponse, error) {
+func (h *HAProxy) MapLookup(_ context.Context, req *janusv1beta1.PatternLookupRequest) (*janusv1beta1.PatternLookupResponse, error) {
 	m, err := h.Manager.MapLookup(req.GetName(), req.GetValue())
 	if err != nil {
 		return nil, haproxyError(err)
@@ -34,7 +34,7 @@ func (h *HAProxy) MapLookup(_ context.Context, req *janusv1alpha1.PatternLookupR
 	return patternLookupResponse(m), nil
 }
 
-func (h *HAProxy) ACLLookup(_ context.Context, req *janusv1alpha1.PatternLookupRequest) (*janusv1alpha1.PatternLookupResponse, error) {
+func (h *HAProxy) ACLLookup(_ context.Context, req *janusv1beta1.PatternLookupRequest) (*janusv1beta1.PatternLookupResponse, error) {
 	m, err := h.Manager.ACLLookup(req.GetName(), req.GetValue())
 	if err != nil {
 		return nil, haproxyError(err)
@@ -42,28 +42,28 @@ func (h *HAProxy) ACLLookup(_ context.Context, req *janusv1alpha1.PatternLookupR
 	return patternLookupResponse(m), nil
 }
 
-func patternLookupResponse(m haproxy.PatternMatch) *janusv1alpha1.PatternLookupResponse {
-	return &janusv1alpha1.PatternLookupResponse{Found: m.Found, Method: m.Method, CaseInsensitive: m.CaseInsensitive, Pattern: m.Pattern, Value: m.Value}
+func patternLookupResponse(m haproxy.PatternMatch) *janusv1beta1.PatternLookupResponse {
+	return &janusv1beta1.PatternLookupResponse{Found: m.Found, Method: m.Method, CaseInsensitive: m.CaseInsensitive, Pattern: m.Pattern, Value: m.Value}
 }
 
-func (h *HAProxy) TableList(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.TableListResponse, error) {
+func (h *HAProxy) TableList(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.TableListResponse, error) {
 	tables, err := h.Manager.TableList()
 	if err != nil {
 		return nil, haproxyError(err)
 	}
-	resp := &janusv1alpha1.TableListResponse{}
+	resp := &janusv1beta1.TableListResponse{}
 	for _, t := range tables {
 		resp.Tables = append(resp.Tables, stickTable(t))
 	}
 	return resp, nil
 }
 
-func (h *HAProxy) TableShow(ctx context.Context, req *janusv1alpha1.TableShowRequest) (*janusv1alpha1.TableShowResponse, error) {
+func (h *HAProxy) TableShow(ctx context.Context, req *janusv1beta1.TableShowRequest) (*janusv1beta1.TableShowResponse, error) {
 	t, entries, truncated, err := h.Manager.TableShow(req.GetTable(), req.GetKey(), tableFilters(req.GetFilters()), listLimit(req.GetLimit()))
 	if err != nil {
 		return nil, haproxyError(err)
 	}
-	resp := &janusv1alpha1.TableShowResponse{Table: stickTable(t), Truncated: truncated}
+	resp := &janusv1beta1.TableShowResponse{Table: stickTable(t), Truncated: truncated}
 	// A string- or binary-keyed table's keys may be a client's session
 	// cookie, an Authorization header or an API key - the class of secret
 	// GetConfig hides from a caller who may not apply a configuration
@@ -76,9 +76,9 @@ func (h *HAProxy) TableShow(ctx context.Context, req *janusv1alpha1.TableShowReq
 		if maskKeys {
 			key = "(hidden)"
 		}
-		entry := &janusv1alpha1.TableEntry{Key: key, Use: e.Use, ExpiresMs: e.ExpiresMS}
+		entry := &janusv1beta1.TableEntry{Key: key, Use: e.Use, ExpiresMs: e.ExpiresMS}
 		for _, d := range e.Data {
-			entry.Data = append(entry.Data, &janusv1alpha1.TableData{Name: d.Name, Value: d.Value})
+			entry.Data = append(entry.Data, &janusv1beta1.TableData{Name: d.Name, Value: d.Value})
 		}
 		resp.Entries = append(resp.Entries, entry)
 	}
@@ -93,10 +93,10 @@ func maskTableKeys(ctx context.Context, keyType string) bool {
 		return false
 	}
 	caller, _ := CallerFrom(ctx)
-	return !rbac.Allowed(janusv1alpha1.HAProxyService_ApplyConfig_FullMethodName, caller.Roles)
+	return !rbac.Allowed(janusv1beta1.HAProxyService_ApplyConfig_FullMethodName, caller.Roles)
 }
 
-func (h *HAProxy) TableClear(_ context.Context, req *janusv1alpha1.TableClearRequest) (*emptypb.Empty, error) {
+func (h *HAProxy) TableClear(_ context.Context, req *janusv1beta1.TableClearRequest) (*emptypb.Empty, error) {
 	filters := tableFilters(req.GetFilters())
 	if err := h.Manager.TableClear(req.GetTable(), req.GetKey(), filters, req.GetAll()); err != nil {
 		return nil, haproxyError(err)
@@ -108,11 +108,11 @@ func (h *HAProxy) TableClear(_ context.Context, req *janusv1alpha1.TableClearReq
 	return &emptypb.Empty{}, nil
 }
 
-func stickTable(t haproxy.StickTable) *janusv1alpha1.StickTable {
-	return &janusv1alpha1.StickTable{Name: t.Name, Type: t.Type, Size: t.Size, Used: t.Used}
+func stickTable(t haproxy.StickTable) *janusv1beta1.StickTable {
+	return &janusv1beta1.StickTable{Name: t.Name, Type: t.Type, Size: t.Size, Used: t.Used}
 }
 
-func tableFilters(in []*janusv1alpha1.TableFilter) []haproxy.TableFilter {
+func tableFilters(in []*janusv1beta1.TableFilter) []haproxy.TableFilter {
 	var out []haproxy.TableFilter
 	for _, f := range in {
 		out = append(out, haproxy.TableFilter{Data: f.GetData(), Op: f.GetOp(), Value: f.GetValue()})
@@ -120,14 +120,14 @@ func tableFilters(in []*janusv1alpha1.TableFilter) []haproxy.TableFilter {
 	return out
 }
 
-func (h *HAProxy) SessionList(_ context.Context, req *janusv1alpha1.SessionListRequest) (*janusv1alpha1.SessionListResponse, error) {
+func (h *HAProxy) SessionList(_ context.Context, req *janusv1beta1.SessionListRequest) (*janusv1beta1.SessionListResponse, error) {
 	sessions, truncated, err := h.Manager.SessionList(haproxy.SessionFilter{Frontend: req.GetFrontend(), Backend: req.GetBackend(), Source: req.GetSource()}, listLimit(req.GetLimit()))
 	if err != nil {
 		return nil, haproxyError(err)
 	}
-	resp := &janusv1alpha1.SessionListResponse{Truncated: truncated}
+	resp := &janusv1beta1.SessionListResponse{Truncated: truncated}
 	for _, s := range sessions {
-		resp.Sessions = append(resp.Sessions, &janusv1alpha1.Session{
+		resp.Sessions = append(resp.Sessions, &janusv1beta1.Session{
 			Id: s.ID, Proto: s.Proto, Source: s.Source, Frontend: s.Frontend, Backend: s.Backend, Server: s.Server,
 			Age: s.Age, AgeSeconds: s.AgeSeconds, Calls: s.Calls, Expires: s.Expires, Raw: s.Raw,
 		})
@@ -135,7 +135,7 @@ func (h *HAProxy) SessionList(_ context.Context, req *janusv1alpha1.SessionListR
 	return resp, nil
 }
 
-func (h *HAProxy) SessionShutdown(_ context.Context, req *janusv1alpha1.SessionShutdownRequest) (*emptypb.Empty, error) {
+func (h *HAProxy) SessionShutdown(_ context.Context, req *janusv1beta1.SessionShutdownRequest) (*emptypb.Empty, error) {
 	if err := h.Manager.SessionShutdown(req.GetId()); err != nil {
 		return nil, haproxyError(err)
 	}
@@ -143,20 +143,20 @@ func (h *HAProxy) SessionShutdown(_ context.Context, req *janusv1alpha1.SessionS
 	return &emptypb.Empty{}, nil
 }
 
-func (h *HAProxy) ErrorsShow(_ context.Context, req *janusv1alpha1.ErrorsShowRequest) (*janusv1alpha1.ErrorsShowResponse, error) {
+func (h *HAProxy) ErrorsShow(_ context.Context, req *janusv1beta1.ErrorsShowRequest) (*janusv1beta1.ErrorsShowResponse, error) {
 	total, captured, err := h.Manager.ErrorsShow(req.GetProxy(), req.GetDirection())
 	if err != nil {
 		return nil, haproxyError(err)
 	}
-	resp := &janusv1alpha1.ErrorsShowResponse{Total: total}
+	resp := &janusv1beta1.ErrorsShowResponse{Total: total}
 	for _, e := range captured {
-		ce := &janusv1alpha1.CapturedError{
+		ce := &janusv1beta1.CapturedError{
 			When: e.When, WhenUnixMs: e.WhenUnixMS, ProxyKind: e.ProxyKind, Proxy: e.Proxy, Direction: e.Direction,
 			Frontend: e.Frontend, Backend: e.Backend, Server: e.Server, Source: e.Source, Event: e.Event,
 			Position: int32(e.Position), Details: e.Details, //nolint:gosec // G115: a buffer offset, below HAProxy's tune.bufsize
 		}
 		for _, l := range e.Lines {
-			ce.Lines = append(ce.Lines, &janusv1alpha1.ErrorLine{Offset: int32(l.Offset), Continued: l.Continued, Text: l.Text, ErrorAt: int32(l.ErrorAt)}) //nolint:gosec // G115: offsets in a buffer of tune.bufsize bytes
+			ce.Lines = append(ce.Lines, &janusv1beta1.ErrorLine{Offset: int32(l.Offset), Continued: l.Continued, Text: l.Text, ErrorAt: int32(l.ErrorAt)}) //nolint:gosec // G115: offsets in a buffer of tune.bufsize bytes
 		}
 		resp.Errors = append(resp.Errors, ce)
 	}

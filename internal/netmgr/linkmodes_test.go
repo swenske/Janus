@@ -6,7 +6,7 @@ import (
 	"github.com/vishvananda/netlink/nl"
 	"golang.org/x/sys/unix"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // reply builds a LINKMODES_GET_REPLY the way the kernel does
@@ -50,17 +50,17 @@ func TestParseLinkModes(t *testing.T) {
 		want linkModes
 	}{
 		{"e1000, negotiated", reply(1, []uint32{e1000, 0, 0}, 1000, 1),
-			linkModes{1000, janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL, janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED}},
+			linkModes{1000, janusv1beta1.LinkDuplex_LINK_DUPLEX_FULL, janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED}},
 		{"e1000 without carrier: still negotiating", reply(1, []uint32{e1000}, unknownSpeed, unknownDuplex),
-			linkModes{0, janusv1alpha1.LinkDuplex_LINK_DUPLEX_UNSPECIFIED, janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED}},
+			linkModes{0, janusv1beta1.LinkDuplex_LINK_DUPLEX_UNSPECIFIED, janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED}},
 		{"forced 100 half", reply(0, []uint32{e1000}, 100, 0),
-			linkModes{100, janusv1alpha1.LinkDuplex_LINK_DUPLEX_HALF, janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FORCED}},
+			linkModes{100, janusv1beta1.LinkDuplex_LINK_DUPLEX_HALF, janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FORCED}},
 		{"virtio given a speed: fixed", reply(0, nil, 10000, 1),
-			linkModes{10000, janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL, janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED}},
+			linkModes{10000, janusv1beta1.LinkDuplex_LINK_DUPLEX_FULL, janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FIXED}},
 		{"virtio given none", reply(0, nil, unknownSpeed, unknownDuplex),
-			linkModes{0, janusv1alpha1.LinkDuplex_LINK_DUPLEX_UNSPECIFIED, janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED}},
+			linkModes{0, janusv1beta1.LinkDuplex_LINK_DUPLEX_UNSPECIFIED, janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FIXED}},
 		{"autoneg supported only above the first word", reply(0, []uint32{0b1000_0000, 1}, 10000, 1),
-			linkModes{10000, janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL, janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED}},
+			linkModes{10000, janusv1beta1.LinkDuplex_LINK_DUPLEX_FULL, janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FIXED}},
 	} {
 		got, err := parseLinkModes(c.msg)
 		if err != nil {

@@ -14,7 +14,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/schematic"
 
@@ -42,17 +42,17 @@ type fakeNodes struct {
 	inactive, inactiveErr string
 	refusesSigned         bool
 	cpu                   []cpufeatures.Status
-	cfg                   *janusv1alpha1.NetworkConfig
+	cfg                   *janusv1beta1.NetworkConfig
 	shutdowns             int
-	applied               []*janusv1alpha1.NetworkConfig
-	upgrades              []*janusv1alpha1.ImageSource
-	modes                 []janusv1alpha1.RebootMode
+	applied               []*janusv1beta1.NetworkConfig
+	upgrades              []*janusv1beta1.ImageSource
+	modes                 []janusv1beta1.RebootMode
 	upgradeErr            error
 	// cantFetch: Upgrade fails as a node that can't reach the bundle's
 	// server does; relays: what RelayUpgrade was asked, relayErr its
 	// failure. settingsUsed: what the node says its settings use.
 	cantFetch    bool
-	relays       []*janusv1alpha1.ImageSource
+	relays       []*janusv1beta1.ImageSource
 	relayErr     error
 	settingsUsed map[string][]string
 	// What auto-scaling reads: the load - its CPUs and memory those of
@@ -62,9 +62,9 @@ type fakeNodes struct {
 	loadErr    error
 	followSize bool
 	haproxyCfg []byte
-	sysctl     *janusv1alpha1.SysctlListResponse
-	history    []*janusv1alpha1.SysctlHistoryEntry
-	trials     []*janusv1alpha1.SysctlApplyRequest
+	sysctl     *janusv1beta1.SysctlListResponse
+	history    []*janusv1beta1.SysctlHistoryEntry
+	trials     []*janusv1beta1.SysctlApplyRequest
 	refuse     string // SysctlApply refuses with it
 	confirms   int
 }
@@ -89,16 +89,16 @@ func (f *fakeNodes) Load(context.Context, *store.Node) (*nodeproxy.Load, error) 
 	return &l, nil
 }
 
-func (f *fakeNodes) SysctlList(context.Context, *store.Node) (*janusv1alpha1.SysctlListResponse, error) {
+func (f *fakeNodes) SysctlList(context.Context, *store.Node) (*janusv1beta1.SysctlListResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.sysctl == nil {
 		return nil, errors.New("no sysctl")
 	}
-	return proto.Clone(f.sysctl).(*janusv1alpha1.SysctlListResponse), nil
+	return proto.Clone(f.sysctl).(*janusv1beta1.SysctlListResponse), nil
 }
 
-func (f *fakeNodes) SysctlHistory(context.Context, *store.Node, uint32) ([]*janusv1alpha1.SysctlHistoryEntry, error) {
+func (f *fakeNodes) SysctlHistory(context.Context, *store.Node, uint32) ([]*janusv1beta1.SysctlHistoryEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.history, nil
@@ -106,24 +106,24 @@ func (f *fakeNodes) SysctlHistory(context.Context, *store.Node, uint32) ([]*janu
 
 // SysctlApply sets the values - their suggestions gone, as the node's
 // rules would say once they're there - and starts a trial.
-func (f *fakeNodes) SysctlApply(_ context.Context, _ *store.Node, req *janusv1alpha1.SysctlApplyRequest) (*janusv1alpha1.SysctlApplyResponse, error) {
+func (f *fakeNodes) SysctlApply(_ context.Context, _ *store.Node, req *janusv1beta1.SysctlApplyRequest) (*janusv1beta1.SysctlApplyResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trials = append(f.trials, req)
 	if f.refuse != "" {
-		return &janusv1alpha1.SysctlApplyResponse{Errors: []*janusv1alpha1.SysctlFieldError{{Message: f.refuse}}}, nil
+		return &janusv1beta1.SysctlApplyResponse{Errors: []*janusv1beta1.SysctlFieldError{{Message: f.refuse}}}, nil
 	}
-	var changes []*janusv1alpha1.SysctlChange
+	var changes []*janusv1beta1.SysctlChange
 	for _, c := range req.GetChanges() {
 		for _, p := range f.sysctl.GetParameters() {
 			if p.GetName() == c.GetName() {
-				changes = append(changes, &janusv1alpha1.SysctlChange{Name: p.GetName(), OldValue: p.GetValue(), NewValue: c.GetValue()})
+				changes = append(changes, &janusv1beta1.SysctlChange{Name: p.GetName(), OldValue: p.GetValue(), NewValue: c.GetValue()})
 				p.Value, p.Recommendation = c.GetValue(), nil
 			}
 		}
 	}
-	f.sysctl.Trial = &janusv1alpha1.SysctlTrial{Changes: changes}
-	return &janusv1alpha1.SysctlApplyResponse{Accepted: true, Changes: changes, Trial: f.sysctl.Trial}, nil
+	f.sysctl.Trial = &janusv1beta1.SysctlTrial{Changes: changes}
+	return &janusv1beta1.SysctlApplyResponse{Accepted: true, Changes: changes, Trial: f.sysctl.Trial}, nil
 }
 
 func (f *fakeNodes) SysctlConfirm(context.Context, *store.Node) error {
@@ -132,7 +132,7 @@ func (f *fakeNodes) SysctlConfirm(context.Context, *store.Node) error {
 	f.confirms++
 	// Named after the Controller's service credential, as a node outside
 	// the fleet does: auto-scaling knows its own by the values.
-	f.history = append([]*janusv1alpha1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1alpha1.SysctlActor{Name: "controller-service"}, Changes: f.sysctl.GetTrial().GetChanges()}}, f.history...)
+	f.history = append([]*janusv1beta1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1beta1.SysctlActor{Name: "controller-service"}, Changes: f.sysctl.GetTrial().GetChanges()}}, f.history...)
 	f.sysctl.Trial = nil
 	return nil
 }
@@ -158,7 +158,7 @@ func (f *fakeNodes) Shutdown(context.Context, *store.Node) error {
 	return nil
 }
 
-func (f *fakeNodes) ApplyNetwork(_ context.Context, _ *store.Node, _ *store.Store, cfg *janusv1alpha1.NetworkConfig, _ time.Duration) error {
+func (f *fakeNodes) ApplyNetwork(_ context.Context, _ *store.Node, _ *store.Store, cfg *janusv1beta1.NetworkConfig, _ time.Duration) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// A configuration naming an interface the machine hasn't got is what
@@ -180,11 +180,11 @@ func (f *fakeNodes) ApplyNetwork(_ context.Context, _ *store.Node, _ *store.Stor
 		f.drv.mu.Unlock()
 	}
 	f.applied = append(f.applied, cfg)
-	f.cfg = proto.Clone(cfg).(*janusv1alpha1.NetworkConfig)
+	f.cfg = proto.Clone(cfg).(*janusv1beta1.NetworkConfig)
 	return nil
 }
 
-func (f *fakeNodes) Upgrade(_ context.Context, _ *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (f *fakeNodes) Upgrade(_ context.Context, _ *store.Node, src *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.upgradeErr != nil {
@@ -198,7 +198,7 @@ func (f *fakeNodes) Upgrade(_ context.Context, _ *store.Node, src *janusv1alpha1
 }
 
 // RelayUpgrade: the bundle pushed, the node installs it all the same.
-func (f *fakeNodes) RelayUpgrade(_ context.Context, _ *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (f *fakeNodes) RelayUpgrade(_ context.Context, _ *store.Node, src *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.relays = append(f.relays, src)
@@ -209,7 +209,7 @@ func (f *fakeNodes) RelayUpgrade(_ context.Context, _ *store.Node, src *janusv1a
 }
 
 // install is the update, f locked.
-func (f *fakeNodes) install(src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (f *fakeNodes) install(src *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	f.upgrades = append(f.upgrades, src)
 	f.modes = append(f.modes, mode)
 	// The bundle's version and schematic (ResolveBundle's URL), as the
@@ -225,7 +225,7 @@ func (f *fakeNodes) install(src *janusv1alpha1.ImageSource, mode janusv1alpha1.R
 		return "", errors.New("another schematic, and allow_schematic_change isn't set")
 	}
 	f.schematic, f.extensions, f.haproxy, f.kernel = sc.ID(), sc.Extensions(), sc.HAProxyBranch(), sc.KernelTrack()
-	if mode == janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC {
+	if mode == janusv1beta1.RebootMode_REBOOT_MODE_KEXEC {
 		return "rebooting into slot B through kexec, without the firmware", nil
 	}
 	return "rebooting into slot B", nil
@@ -252,15 +252,15 @@ func (f *fakeNodes) Info(context.Context, *store.Node) (*nodeproxy.NodeInfo, err
 		InactiveVersion: f.inactive, InactiveError: f.inactiveErr, SettingsUsed: f.settingsUsed, CPU: f.cpu}, nil
 }
 
-func (f *fakeNodes) Network(context.Context, *store.Node) (*janusv1alpha1.NetworkConfig, error) {
+func (f *fakeNodes) Network(context.Context, *store.Node) (*janusv1beta1.NetworkConfig, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return proto.Clone(f.cfg).(*janusv1alpha1.NetworkConfig), nil
+	return proto.Clone(f.cfg).(*janusv1beta1.NetworkConfig), nil
 }
 
 // NetworkStatus: the node is reached on its mgmt interface (127.0.0.1).
-func (f *fakeNodes) NetworkStatus(context.Context, *store.Node) (*janusv1alpha1.NetworkStatusResponse, error) {
-	return &janusv1alpha1.NetworkStatusResponse{Interfaces: []*janusv1alpha1.NetworkInterfaceStatus{
+func (f *fakeNodes) NetworkStatus(context.Context, *store.Node) (*janusv1beta1.NetworkStatusResponse, error) {
+	return &janusv1beta1.NetworkStatusResponse{Interfaces: []*janusv1beta1.NetworkInterfaceStatus{
 		{Name: "mgmt", Mac: "52:54:00:00:00:01", Addresses: []string{"127.0.0.1/8"}},
 	}}, nil
 }
@@ -298,14 +298,14 @@ func readyMachine(t *testing.T, a *app, hv *hypervisor.Hypervisor, fake *fakeDri
 	fake.hw = &hypervisor.MachineStatus{Power: hypervisor.PowerRunning, VCPUs: 2, MemoryMiB: 1024}
 	fake.nics = []hypervisor.NIC{{Network: "lab-mgmt", MAC: mgmtMAC}, {Network: "lab-mgmt", MAC: frontMAC}}
 	fake.mu.Unlock()
-	f := &fakeNodes{drv: fake, version: "v2026.10.02-4", schematic: schematic.DefaultID(), cfg: &janusv1alpha1.NetworkConfig{
+	f := &fakeNodes{drv: fake, version: "v2026.10.02-4", schematic: schematic.DefaultID(), cfg: &janusv1beta1.NetworkConfig{
 		Hostname: "lb1",
-		Interfaces: []*janusv1alpha1.NetworkInterface{
-			{Name: "mgmt", Mac: mgmtMAC, Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.5/24"}, Mtu: 9000},
-			{Name: "front", Mac: frontMAC, Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_NONE},
-			{Name: "front.100", Vlan: &janusv1alpha1.NetworkVLAN{Parent: "front", Id: 100}, Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.100.0.5/24"}},
+		Interfaces: []*janusv1beta1.NetworkInterface{
+			{Name: "mgmt", Mac: mgmtMAC, Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.5/24"}, Mtu: 9000},
+			{Name: "front", Mac: frontMAC, Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_NONE},
+			{Name: "front.100", Vlan: &janusv1beta1.NetworkVLAN{Parent: "front", Id: 100}, Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.100.0.5/24"}},
 		},
-		Dns: &janusv1alpha1.NetworkDNS{Servers: []string{"10.0.0.53"}, Search: []string{"lab.example"}},
+		Dns: &janusv1beta1.NetworkDNS{Servers: []string{"10.0.0.53"}, Search: []string{"lab.example"}},
 	}}
 	prev := nodes
 	nodes = f
@@ -544,7 +544,7 @@ func TestMachineUpdateRebootMode(t *testing.T) {
 		t.Fatalf("PATCH version: %d %s", code, body)
 	}
 	got = waitReady(t, a, m.ID)
-	if got.Error != "" || got.Version != "v2026.10.05" || len(f.modes) != 1 || f.modes[0] != janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC {
+	if got.Error != "" || got.Version != "v2026.10.05" || len(f.modes) != 1 || f.modes[0] != janusv1beta1.RebootMode_REBOOT_MODE_KEXEC {
 		t.Fatalf("the update: error %q, version %s, modes %v", got.Error, got.Version, f.modes)
 	}
 	if !strings.Contains(eventsOf(got), "the node is rebooting into Janus v2026.10.05 - rebooting into slot B through kexec, without the firmware") {
@@ -557,7 +557,7 @@ func TestMachineUpdateRebootMode(t *testing.T) {
 		t.Fatalf("PATCH version and firmware: %d %s", code, body)
 	}
 	got = waitReady(t, a, m.ID)
-	if got.Error != "" || got.Spec.UpdateRebootMode != "" || len(f.modes) != 2 || f.modes[1] != janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT {
+	if got.Error != "" || got.Spec.UpdateRebootMode != "" || len(f.modes) != 2 || f.modes[1] != janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT {
 		t.Fatalf("back to the firmware: error %q, mode %q, modes %v", got.Error, got.Spec.UpdateRebootMode, f.modes)
 	}
 	if !strings.Contains(eventsOf(got), "its updates reboot through the firmware") {

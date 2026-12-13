@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // TestPrintConfigHistory: a line per version, newest first, the running
@@ -15,10 +15,10 @@ import (
 func TestPrintConfigHistory(t *testing.T) {
 	at := time.Date(2026, 10, 19, 14, 5, 0, 0, time.UTC).Unix()
 	var out bytes.Buffer
-	printConfigHistory(&out, &janusv1alpha1.ConfigHistoryResponse{Versions: []*janusv1alpha1.ConfigVersionInfo{
-		{Id: 3, AppliedUnix: at, Author: &janusv1alpha1.ConfigAuthor{Name: "carol", Roles: []string{"os:operator"}, Via: "controller"}, Sha256: "aaaaaaaaaaaaaaaa", LinesAdded: 1, LinesRemoved: 2, RevertedFrom: 1, Running: true},
-		{Id: 2, AppliedUnix: at - 60, Author: &janusv1alpha1.ConfigAuthor{Name: "admin", Roles: []string{"os:admin"}}, Sha256: "bbbbbbbbbbbbbbbb", LinesAdded: 2, LinesRemoved: 1},
-		{Id: 1, Author: &janusv1alpha1.ConfigAuthor{}, Sha256: "cccccccccccccccc", LinesAdded: 40, BeforeHistory: true},
+	printConfigHistory(&out, &janusv1beta1.ConfigHistoryResponse{Versions: []*janusv1beta1.ConfigVersionInfo{
+		{Id: 3, AppliedUnix: at, Author: &janusv1beta1.ConfigAuthor{Name: "carol", Roles: []string{"os:operator"}, Via: "controller"}, Sha256: "aaaaaaaaaaaaaaaa", LinesAdded: 1, LinesRemoved: 2, RevertedFrom: 1, Running: true},
+		{Id: 2, AppliedUnix: at - 60, Author: &janusv1beta1.ConfigAuthor{Name: "admin", Roles: []string{"os:admin"}}, Sha256: "bbbbbbbbbbbbbbbb", LinesAdded: 2, LinesRemoved: 1},
+		{Id: 1, Author: &janusv1beta1.ConfigAuthor{}, Sha256: "cccccccccccccccc", LinesAdded: 40, BeforeHistory: true},
 	}, Redacted: true}, time.UTC)
 	want := `ID  APPLIED              BY                                  CHANGES  SHA256
 3   2026-10-19 14:05:00  carol (os:operator) via controller  +1 -2    aaaaaaaaaaaa  running, back to 1

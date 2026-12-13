@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/termui"
 )
 
@@ -41,14 +41,14 @@ tls: no AES-GCM in hardware - HAProxy prefers ChaCha20-Poly1305
 }
 
 func TestAESNote(t *testing.T) {
-	ver := &janusv1alpha1.VersionResponse{Arch: "amd64"}
-	if got := aesNote(ver, &janusv1alpha1.CPUInfoResponse{Flags: v3Flags}); got != "no AES-GCM" {
+	ver := &janusv1beta1.VersionResponse{Arch: "amd64"}
+	if got := aesNote(ver, &janusv1beta1.CPUInfoResponse{Flags: v3Flags}); got != "no AES-GCM" {
 		t.Errorf("x86-64-v3: %q", got)
 	}
-	if got := aesNote(ver, &janusv1alpha1.CPUInfoResponse{Flags: append(v3Flags, "pclmulqdq")}); got != "" {
+	if got := aesNote(ver, &janusv1beta1.CPUInfoResponse{Flags: append(v3Flags, "pclmulqdq")}); got != "" {
 		t.Errorf("with PCLMULQDQ: %q", got)
 	}
-	if got := aesNote(ver, &janusv1alpha1.CPUInfoResponse{}); got != "" {
+	if got := aesNote(ver, &janusv1beta1.CPUInfoResponse{}); got != "" {
 		t.Errorf("an older node: %q", got)
 	}
 	if got := aesNote(nil, nil); got != "" {
@@ -64,8 +64,8 @@ func TestCPUTitleKeepsTheNote(t *testing.T) {
 	v := &nodeView{
 		last: point{at: time.Unix(1765000000, 0), cpu: 42, load1: 1.25, load5: 0.75, load15: 0.5},
 		slow: slowInfo{
-			version: &janusv1alpha1.VersionResponse{Arch: "amd64"},
-			cpu:     &janusv1alpha1.CPUInfoResponse{Flags: v3Flags, Cores: 2, Sockets: 2},
+			version: &janusv1beta1.VersionResponse{Arch: "amd64"},
+			cpu:     &janusv1beta1.CPUInfoResponse{Flags: v3Flags, Cores: 2, Sockets: 2},
 		},
 	}
 	title := cpuTitle(v)

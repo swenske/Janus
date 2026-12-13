@@ -16,42 +16,42 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/acmerelay"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fakeACMENode is a node's Let's Encrypt as the relay's settings see it.
 type fakeACMENode struct {
-	janusv1alpha1.UnimplementedHAProxyServiceServer
+	janusv1beta1.UnimplementedHAProxyServiceServer
 	mu      sync.Mutex
-	cfg     *janusv1alpha1.ACMEConfig
-	applied []*janusv1alpha1.ACMEConfig
+	cfg     *janusv1beta1.ACMEConfig
+	applied []*janusv1beta1.ACMEConfig
 }
 
-func (f *fakeACMENode) ACMEStatus(context.Context, *emptypb.Empty) (*janusv1alpha1.ACMEStatusResponse, error) {
+func (f *fakeACMENode) ACMEStatus(context.Context, *emptypb.Empty) (*janusv1beta1.ACMEStatusResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return &janusv1alpha1.ACMEStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_RUNNING, PathMode: f.cfg.GetPath().GetMode()}, nil
+	return &janusv1beta1.ACMEStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_RUNNING, PathMode: f.cfg.GetPath().GetMode()}, nil
 }
 
-func (f *fakeACMENode) ACMEGetConfig(context.Context, *emptypb.Empty) (*janusv1alpha1.ACMEGetConfigResponse, error) {
+func (f *fakeACMENode) ACMEGetConfig(context.Context, *emptypb.Empty) (*janusv1beta1.ACMEGetConfigResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return &janusv1alpha1.ACMEGetConfigResponse{Config: f.cfg}, nil
+	return &janusv1beta1.ACMEGetConfigResponse{Config: f.cfg}, nil
 }
 
-func (f *fakeACMENode) ACMEApplyConfig(_ context.Context, req *janusv1alpha1.ACMEApplyConfigRequest) (*janusv1alpha1.ACMEApplyConfigResponse, error) {
+func (f *fakeACMENode) ACMEApplyConfig(_ context.Context, req *janusv1beta1.ACMEApplyConfigRequest) (*janusv1beta1.ACMEApplyConfigResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.applied = append(f.applied, req.GetConfig())
 	f.cfg = req.GetConfig()
-	return &janusv1alpha1.ACMEApplyConfigResponse{Accepted: true}, nil
+	return &janusv1beta1.ACMEApplyConfigResponse{Accepted: true}, nil
 }
 
 func acmeNode(t *testing.T, id string, f *fakeACMENode) *store.Node {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
-	janusv1alpha1.RegisterHAProxyServiceServer(srv, f)
+	janusv1beta1.RegisterHAProxyServiceServer(srv, f)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	conn, err := grpc.NewClient("passthrough:///bufnet",
@@ -75,12 +75,12 @@ func acmeNode(t *testing.T, id string, f *fakeACMENode) *store.Node {
 func TestRelayTrust(t *testing.T) {
 	a, _ := newTestApp(t)
 	leafPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: a.identity.Certificate().Certificate[0]}))
-	relay := &fakeACMENode{cfg: &janusv1alpha1.ACMEConfig{
-		Account:      &janusv1alpha1.ACMEAccount{Email: "ops@example.com"},
-		Certificates: []*janusv1alpha1.ACMECertificate{{Name: "www", Domains: []string{"www.example.com"}}},
-		Path:         &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: "https://192.0.2.1:8444", ProxyCa: leafPEM},
+	relay := &fakeACMENode{cfg: &janusv1beta1.ACMEConfig{
+		Account:      &janusv1beta1.ACMEAccount{Email: "ops@example.com"},
+		Certificates: []*janusv1beta1.ACMECertificate{{Name: "www", Domains: []string{"www.example.com"}}},
+		Path:         &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: "https://192.0.2.1:8444", ProxyCa: leafPEM},
 	}}
-	direct := &fakeACMENode{cfg: &janusv1alpha1.ACMEConfig{Path: &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT}}}
+	direct := &fakeACMENode{cfg: &janusv1beta1.ACMEConfig{Path: &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT}}}
 	ctx := context.Background()
 
 	if err := a.syncNodeRelayTrust(ctx, acmeNode(t, "relay-node", relay)); err != nil {
@@ -125,11 +125,11 @@ func TestRelayURLFollows(t *testing.T) {
 		t.Fatal(err)
 	}
 	trust := string(a.identity.TrustPEM())
-	path := func(url string) *janusv1alpha1.ACMEPath {
-		return &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: url, ProxyCa: trust}
+	path := func(url string) *janusv1beta1.ACMEPath {
+		return &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: url, ProxyCa: trust}
 	}
-	ours := &fakeACMENode{cfg: &janusv1alpha1.ACMEConfig{Account: &janusv1alpha1.ACMEAccount{Email: "ops@example.com"}, Path: path(old)}}
-	own := &fakeACMENode{cfg: &janusv1alpha1.ACMEConfig{Path: path(typed)}}
+	ours := &fakeACMENode{cfg: &janusv1beta1.ACMEConfig{Account: &janusv1beta1.ACMEAccount{Email: "ops@example.com"}, Path: path(old)}}
+	own := &fakeACMENode{cfg: &janusv1beta1.ACMEConfig{Path: path(typed)}}
 	ctx := context.Background()
 
 	if err := a.syncNodeRelayTrust(ctx, acmeNode(t, "ours", ours)); err != nil {

@@ -14,7 +14,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -90,13 +91,13 @@ func (v *verifier) verify(raw [][]byte, _ [][]*x509.Certificate) error {
 // fleet of rootPEM and bundle, the window checked against code before
 // anything is sent. It returns the node's answer and its CA, verified:
 // what a client pins to reach the node's API from then on.
-func Pair(ctx context.Context, addr, code string, rootPEM, bundle []byte, opts ...grpc.DialOption) (*janusv1alpha1.PairResponse, *x509.Certificate, error) {
+func Pair(ctx context.Context, addr, code string, rootPEM, bundle []byte, opts ...grpc.DialOption) (*janusv1beta1.PairResponse, *x509.Certificate, error) {
 	c, conn, v, err := dial(addr, code, opts)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer conn.Close()
-	resp, err := janusv1alpha1.NewPairingServiceClient(conn).Pair(ctx, &janusv1alpha1.PairRequest{Secret: c.SecretBytes(), RootCert: rootPEM, Bundle: bundle})
+	resp, err := janusv1beta1.NewPairingServiceClient(conn).Pair(ctx, &janusv1beta1.PairRequest{Secret: c.SecretBytes(), RootCert: rootPEM, Bundle: bundle})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -111,13 +112,13 @@ func Pair(ctx context.Context, addr, code string, rootPEM, bundle []byte, opts .
 // volume - for an admin certificate of the node's own CA for pubPEM
 // (PKIX), named rescue:<name>, the window checked against code before
 // anything is sent. It returns the node's answer and its CA, verified.
-func Rescue(ctx context.Context, addr, code string, pubPEM []byte, name string, opts ...grpc.DialOption) (*janusv1alpha1.RescueResponse, *x509.Certificate, error) {
+func Rescue(ctx context.Context, addr, code string, pubPEM []byte, name string, opts ...grpc.DialOption) (*janusv1beta1.RescueResponse, *x509.Certificate, error) {
 	c, conn, v, err := dial(addr, code, opts)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer conn.Close()
-	resp, err := janusv1alpha1.NewPairingServiceClient(conn).Rescue(ctx, &janusv1alpha1.RescueRequest{Secret: c.SecretBytes(), PublicKey: pubPEM, Name: name})
+	resp, err := janusv1beta1.NewPairingServiceClient(conn).Rescue(ctx, &janusv1beta1.RescueRequest{Secret: c.SecretBytes(), PublicKey: pubPEM, Name: name})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -144,7 +145,7 @@ func dial(addr, code string, opts []grpc.DialOption) (Code, *grpc.ClientConn, *v
 		InsecureSkipVerify:    true,     //nolint:gosec // the code names the certificate: verify checks it, and its CA, before anything is sent
 		VerifyPeerCertificate: v.verify, //nolint:gosec // G123: no ClientSessionCache, so no resumption - every connection presents its chain
 	})
-	conn, err := grpc.NewClient(addr, append([]grpc.DialOption{grpc.WithTransportCredentials(creds)}, opts...)...)
+	conn, err := apicompat.NewClient(addr, append([]grpc.DialOption{grpc.WithTransportCredentials(creds)}, opts...)...)
 	if err != nil {
 		return Code{}, nil, nil, fmt.Errorf("dial %s: %w", addr, err)
 	}

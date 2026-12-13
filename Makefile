@@ -103,7 +103,8 @@ vet:
 lint:
 	golangci-lint run ./...
 
-# Regenerates gen/janus/v1alpha1 from api/proto/**.proto. Requires buf
+# Regenerates gen/janus/ (v1beta1, and the frozen v1alpha1 nodes still
+# serve) from api/proto/**.proto. Requires buf
 # and the protoc-gen-go/protoc-gen-go-grpc plugins on PATH (`go install
 # google.golang.org/protobuf/cmd/protoc-gen-go@latest` and
 # `google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest`, plus
@@ -926,7 +927,7 @@ qemu-cpu-features-test: build disk-image
 # Builds dashboard/frontend's React SPA straight into dashboard/backend/
 # static (vite.config.js's own outDir) - go:embed needs it there at `go
 # build` time. Requires npm. The build output is committed to the repo
-# (like gen/janus/v1alpha1) so a plain `go build ./...` never needs
+# (like gen/janus/v1beta1) so a plain `go build ./...` never needs
 # a Node.js toolchain just to compile - this target is for actually
 # picking up frontend source changes.
 dashboard-frontend-build:

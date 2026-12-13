@@ -15,14 +15,14 @@ import (
 	"github.com/vishvananda/netlink/nl"
 	"golang.org/x/sys/unix"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // linkModes is what an interface's driver says of its link.
 type linkModes struct {
 	speedMbps   uint32 // 0: unknown
-	duplex      janusv1alpha1.LinkDuplex
-	negotiation janusv1alpha1.LinkNegotiation
+	duplex      janusv1beta1.LinkDuplex
+	negotiation janusv1beta1.LinkNegotiation
 }
 
 // From include/uapi/linux/ethtool.h (x/sys/unix has no names for them).
@@ -100,9 +100,9 @@ func parseLinkModes(msg []byte) (linkModes, error) {
 			if len(a.Value) >= 1 {
 				switch a.Value[0] {
 				case duplexFull:
-					m.duplex = janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL
+					m.duplex = janusv1beta1.LinkDuplex_LINK_DUPLEX_FULL
 				case duplexHalf:
-					m.duplex = janusv1alpha1.LinkDuplex_LINK_DUPLEX_HALF
+					m.duplex = janusv1beta1.LinkDuplex_LINK_DUPLEX_HALF
 				}
 			}
 		case unix.ETHTOOL_A_LINKMODES_AUTONEG:
@@ -115,11 +115,11 @@ func parseLinkModes(msg []byte) (linkModes, error) {
 	}
 	switch {
 	case autoneg:
-		m.negotiation = janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED
+		m.negotiation = janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_NEGOTIATED
 	case canNegotiate:
-		m.negotiation = janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FORCED
+		m.negotiation = janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FORCED
 	default:
-		m.negotiation = janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED
+		m.negotiation = janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FIXED
 	}
 	return m, nil
 }

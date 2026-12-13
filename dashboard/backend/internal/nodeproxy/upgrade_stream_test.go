@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // TestRunUpgradeStreams: a page asking for NDJSON gets each of the
@@ -17,7 +17,7 @@ import (
 // without, the last message alone, as before.
 func TestRunUpgradeStreams(t *testing.T) {
 	_, client := fakeNode(t)
-	req := &janusv1alpha1.UpgradeRequest{Source: &janusv1alpha1.ImageSource{Reference: "https://example.invalid/v"}}
+	req := &janusv1beta1.UpgradeRequest{Source: &janusv1beta1.ImageSource{Reference: "https://example.invalid/v"}}
 
 	r := httptest.NewRequest(http.MethodPost, "/api/lifecycle/upgrade-url", nil)
 	r.Header.Set("Accept", "application/x-ndjson")

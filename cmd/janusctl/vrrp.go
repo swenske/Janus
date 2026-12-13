@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 func runVRRP(conn *grpc.ClientConn, args []string) {
@@ -17,7 +17,7 @@ func runVRRP(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewNetworkServiceClient(conn)
+	client := janusv1beta1.NewNetworkServiceClient(conn)
 	c, cancel := ctx()
 	defer cancel()
 	switch args[0] {
@@ -25,7 +25,7 @@ func runVRRP(conn *grpc.ClientConn, args []string) {
 		resp, err := client.VRRPStatus(c, &emptypb.Empty{})
 		check("VRRPStatus", err)
 		fmt.Println("State:  ", strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "MODULE_STATE_")))
-		if resp.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			return
 		}
 		fmt.Println("Saved:  ", map[bool]string{true: "yes", false: "no"}[resp.GetConfigured()])
@@ -59,7 +59,7 @@ func runVRRP(conn *grpc.ClientConn, args []string) {
 		}
 		cfg, err := os.ReadFile(args[1])
 		check("read", err)
-		resp, err := client.VRRPApplyConfig(c, &janusv1alpha1.VRRPApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check"})
+		resp, err := client.VRRPApplyConfig(c, &janusv1beta1.VRRPApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check"})
 		check("VRRPApplyConfig", err)
 		if !resp.GetAccepted() {
 			printErrors(resp.GetErrors())

@@ -23,7 +23,7 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme/acmewire"
 	"github.com/swenske/Janus/internal/haproxy"
 )
@@ -169,14 +169,14 @@ func (w *testLog) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func testConfig() *janusv1alpha1.ACMEConfig {
-	return &janusv1alpha1.ACMEConfig{
-		Account: &janusv1alpha1.ACMEAccount{Directory: "letsencrypt-staging", Email: "ops@example.com", AcceptTerms: true},
-		Certificates: []*janusv1alpha1.ACMECertificate{
+func testConfig() *janusv1beta1.ACMEConfig {
+	return &janusv1beta1.ACMEConfig{
+		Account: &janusv1beta1.ACMEAccount{Directory: "letsencrypt-staging", Email: "ops@example.com", AcceptTerms: true},
+		Certificates: []*janusv1beta1.ACMECertificate{
 			{Name: "site", Domains: []string{"Example.COM", "www.example.com"}},
 			{Name: "wild", Domains: []string{"*.example.com"}, Challenge: "dns-01", DnsProvider: "gandi", KeyType: "ec384"},
 		},
-		DnsProviders: []*janusv1alpha1.ACMEDNSProvider{
+		DnsProviders: []*janusv1beta1.ACMEDNSProvider{
 			{Name: "gandi", Type: "gandiv5", Settings: map[string]string{"GANDIV5_PERSONAL_ACCESS_TOKEN": "secret-token"}},
 		},
 	}
@@ -248,27 +248,27 @@ func TestValidate(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name   string
-		change func(*janusv1alpha1.ACMEConfig)
+		change func(*janusv1beta1.ACMEConfig)
 		want   string
 	}{
-		{"wildcard over http-01", func(c *janusv1alpha1.ACMEConfig) {
+		{"wildcard over http-01", func(c *janusv1beta1.ACMEConfig) {
 			c.Certificates[1].Challenge = "http-01"
 			c.Certificates[1].DnsProvider = ""
 		}, "needs the dns-01"},
-		{"unknown provider type", func(c *janusv1alpha1.ACMEConfig) { c.DnsProviders[0].Type = "nope" }, "unknown type"},
-		{"foreign setting", func(c *janusv1alpha1.ACMEConfig) { c.DnsProviders[0].Settings["OVH_ENDPOINT"] = "x" }, "isn't one of its settings"},
-		{"file setting", func(c *janusv1alpha1.ACMEConfig) { c.DnsProviders[0].Settings["GANDIV5_API_KEY_FILE"] = "/x" }, "file settings"},
-		{"empty setting", func(c *janusv1alpha1.ACMEConfig) { c.DnsProviders[0].Settings["GANDIV5_TTL"] = "" }, "has no value"},
-		{"missing provider", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[1].DnsProvider = "other" }, "isn't one of dns_providers"},
-		{"same name", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[1].Name = "site" }, "used twice"},
-		{"bad name", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[0].Name = "../x" }, "name"},
-		{"bad domain", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[0].Domains = []string{"exa mple.com"} }, "isn't a domain name"},
-		{"ip", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[0].Domains = []string{"10.0.0.1"} }, "IP address"},
-		{"single label", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[0].Domains = []string{"localhost"} }, "isn't a domain name"},
-		{"key type", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[0].KeyType = "ed25519" }, "key_type"},
-		{"http directory", func(c *janusv1alpha1.ACMEConfig) { c.Account.Directory = "http://ca.test/dir" }, "https://"},
-		{"half EAB", func(c *janusv1alpha1.ACMEConfig) { c.Account.EabKeyId = "kid" }, "go together"},
-		{"dns provider on http-01", func(c *janusv1alpha1.ACMEConfig) { c.Certificates[0].DnsProvider = "gandi" }, "is for the dns-01"},
+		{"unknown provider type", func(c *janusv1beta1.ACMEConfig) { c.DnsProviders[0].Type = "nope" }, "unknown type"},
+		{"foreign setting", func(c *janusv1beta1.ACMEConfig) { c.DnsProviders[0].Settings["OVH_ENDPOINT"] = "x" }, "isn't one of its settings"},
+		{"file setting", func(c *janusv1beta1.ACMEConfig) { c.DnsProviders[0].Settings["GANDIV5_API_KEY_FILE"] = "/x" }, "file settings"},
+		{"empty setting", func(c *janusv1beta1.ACMEConfig) { c.DnsProviders[0].Settings["GANDIV5_TTL"] = "" }, "has no value"},
+		{"missing provider", func(c *janusv1beta1.ACMEConfig) { c.Certificates[1].DnsProvider = "other" }, "isn't one of dns_providers"},
+		{"same name", func(c *janusv1beta1.ACMEConfig) { c.Certificates[1].Name = "site" }, "used twice"},
+		{"bad name", func(c *janusv1beta1.ACMEConfig) { c.Certificates[0].Name = "../x" }, "name"},
+		{"bad domain", func(c *janusv1beta1.ACMEConfig) { c.Certificates[0].Domains = []string{"exa mple.com"} }, "isn't a domain name"},
+		{"ip", func(c *janusv1beta1.ACMEConfig) { c.Certificates[0].Domains = []string{"10.0.0.1"} }, "IP address"},
+		{"single label", func(c *janusv1beta1.ACMEConfig) { c.Certificates[0].Domains = []string{"localhost"} }, "isn't a domain name"},
+		{"key type", func(c *janusv1beta1.ACMEConfig) { c.Certificates[0].KeyType = "ed25519" }, "key_type"},
+		{"http directory", func(c *janusv1beta1.ACMEConfig) { c.Account.Directory = "http://ca.test/dir" }, "https://"},
+		{"half EAB", func(c *janusv1beta1.ACMEConfig) { c.Account.EabKeyId = "kid" }, "go together"},
+		{"dns provider on http-01", func(c *janusv1beta1.ACMEConfig) { c.Certificates[0].DnsProvider = "gandi" }, "is for the dns-01"},
 	} {
 		cfg := testConfig()
 		tc.change(cfg)

@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fakeReleases serves body as GitHub's release list, and each asset at
@@ -163,7 +163,7 @@ func TestCheckUpdatePrerelease(t *testing.T) {
 	resetFactory(t, srv.URL)
 	seedWithPrerelease(t)
 
-	uc := checkUpdate(context.Background(), &janusv1alpha1.VersionResponse{Version: "v2026.10.04", Arch: "amd64"})
+	uc := checkUpdate(context.Background(), &janusv1beta1.VersionResponse{Version: "v2026.10.04", Arch: "amd64"})
 	if uc.UpdateAvailable || uc.RunningPrerelease || uc.Prerelease == nil {
 		t.Fatalf("update check = %+v", uc)
 	}
@@ -180,7 +180,7 @@ func TestCheckUpdatePrerelease(t *testing.T) {
 	}
 
 	// On the pre-release: nothing newer, and the release isn't an update.
-	uc = checkUpdate(context.Background(), &janusv1alpha1.VersionResponse{Version: "v2026.10.05", Arch: "amd64"})
+	uc = checkUpdate(context.Background(), &janusv1beta1.VersionResponse{Version: "v2026.10.05", Arch: "amd64"})
 	if uc.UpdateAvailable || !uc.RunningPrerelease || uc.Prerelease != nil {
 		t.Errorf("on the pre-release: %+v", uc)
 	}
@@ -203,7 +203,7 @@ func TestPreparePrerelease(t *testing.T) {
 	t.Cleanup(func() { ReleasesURL = prev })
 	seedWithPrerelease(t) // for this ReleasesURL
 
-	node := &janusv1alpha1.VersionResponse{Version: "v2026.10.04", Arch: "amd64"}
+	node := &janusv1beta1.VersionResponse{Version: "v2026.10.04", Arch: "amd64"}
 	if _, err := preparePrerelease(context.Background(), node, "v2026.10.03"); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("another version: %v", err)
 	}

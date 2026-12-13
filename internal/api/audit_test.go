@@ -28,7 +28,7 @@ func TestAuditKeepsChangesAndRefusals(t *testing.T) {
 	ctl := peerWith(&x509.Certificate{Subject: pkix.Name{CommonName: "janus-controller", Organization: []string{pki.RoleController}}})
 	viaCtl := metadata.NewIncomingContext(ctl, metadata.Pairs(pki.AsUserKey, "carol", pki.AsRolesKey, "os:reader"))
 	call := func(ctx context.Context, method string, result error) error {
-		_, err := UnaryAuthInterceptor(ctx, nil, &grpc.UnaryServerInfo{FullMethod: "/janus.v1alpha1." + method}, func(context.Context, any) (any, error) {
+		_, err := UnaryAuthInterceptor(ctx, nil, &grpc.UnaryServerInfo{FullMethod: "/janus.v1beta1." + method}, func(context.Context, any) (any, error) {
 			return nil, result
 		})
 		return err

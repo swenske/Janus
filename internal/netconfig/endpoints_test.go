@@ -6,19 +6,19 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 func TestConfirmEndpoints(t *testing.T) {
-	static := func(addrs ...string) *janusv1alpha1.NetworkConfig {
-		return &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{
-			Name: "lan", Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: addrs,
+	static := func(addrs ...string) *janusv1beta1.NetworkConfig {
+		return &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{
+			Name: "lan", Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: addrs,
 		}}}
 	}
 	for _, tc := range []struct {
 		name     string
 		endpoint string
-		cfg      *janusv1alpha1.NetworkConfig
+		cfg      *janusv1beta1.NetworkConfig
 		reported []string
 		lost     bool
 		want     []string
@@ -36,7 +36,7 @@ func TestConfirmEndpoints(t *testing.T) {
 		// its addresses.
 		{"lost, kept statically", "192.0.2.10:9505", static("192.0.2.20/24", "192.0.2.10/24"), nil, true,
 			[]string{"192.0.2.10:9505", "192.0.2.20:9505"}},
-		{"lost, nothing else to try", "192.0.2.10:9505", &janusv1alpha1.NetworkConfig{}, nil, true,
+		{"lost, nothing else to try", "192.0.2.10:9505", &janusv1beta1.NetworkConfig{}, nil, true,
 			[]string{"192.0.2.10:9505"}},
 		{"no port", "192.0.2.10", static("192.0.2.20/24"), nil, true,
 			[]string{"192.0.2.20:9505", "192.0.2.10"}},
@@ -50,9 +50,9 @@ func TestConfirmEndpoints(t *testing.T) {
 }
 
 func TestKeepsStatically(t *testing.T) {
-	cfg := &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{
-		{Name: "lan", Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP},
-		{Name: "front", Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"192.0.2.20/24", "2001:db8::20/64"}},
+	cfg := &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{
+		{Name: "lan", Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP},
+		{Name: "front", Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"192.0.2.20/24", "2001:db8::20/64"}},
 	}}
 	for ep, want := range map[string]bool{
 		"192.0.2.20:9505":     true,
@@ -68,21 +68,21 @@ func TestKeepsStatically(t *testing.T) {
 }
 
 func TestDropsEndpoint(t *testing.T) {
-	static := func(addrs ...string) *janusv1alpha1.NetworkInterface {
-		return &janusv1alpha1.NetworkInterface{Name: "lan", Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: addrs}
+	static := func(addrs ...string) *janusv1beta1.NetworkInterface {
+		return &janusv1beta1.NetworkInterface{Name: "lan", Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: addrs}
 	}
-	cfg := func(ifaces ...*janusv1alpha1.NetworkInterface) *janusv1alpha1.NetworkConfig {
-		return &janusv1alpha1.NetworkConfig{Interfaces: ifaces}
+	cfg := func(ifaces ...*janusv1beta1.NetworkInterface) *janusv1beta1.NetworkConfig {
+		return &janusv1beta1.NetworkConfig{Interfaces: ifaces}
 	}
 	for _, tc := range []struct {
 		name     string
-		cfg      *janusv1alpha1.NetworkConfig
+		cfg      *janusv1beta1.NetworkConfig
 		endpoint string
 		want     bool
 	}{
 		{"a member's move", cfg(static("192.0.2.33/24")), "192.0.2.34:9505", true},
 		{"kept", cfg(static("192.0.2.34/24", "192.0.2.33/24")), "192.0.2.34:9505", false},
-		{"another interface by DHCP may keep it", cfg(static("192.0.2.33/24"), &janusv1alpha1.NetworkInterface{Name: "mgmt"}), "192.0.2.34:9505", false},
+		{"another interface by DHCP may keep it", cfg(static("192.0.2.33/24"), &janusv1beta1.NetworkInterface{Name: "mgmt"}), "192.0.2.34:9505", false},
 		{"no interface: the default", cfg(), "192.0.2.34:9505", false},
 		{"a port forward", cfg(static("192.0.2.33/24")), "node.example:9505", false},
 	} {

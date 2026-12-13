@@ -6,21 +6,21 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
-func netConfig(t *testing.T, js string) *janusv1alpha1.NetworkConfig {
+func netConfig(t *testing.T, js string) *janusv1beta1.NetworkConfig {
 	t.Helper()
-	cfg := &janusv1alpha1.NetworkConfig{}
+	cfg := &janusv1beta1.NetworkConfig{}
 	if err := protojson.Unmarshal([]byte(js), cfg); err != nil {
 		t.Fatal(err)
 	}
 	return cfg
 }
 
-func netStatus(t *testing.T, js string) *janusv1alpha1.NetworkStatusResponse {
+func netStatus(t *testing.T, js string) *janusv1beta1.NetworkStatusResponse {
 	t.Helper()
-	st := &janusv1alpha1.NetworkStatusResponse{}
+	st := &janusv1beta1.NetworkStatusResponse{}
 	if err := protojson.Unmarshal([]byte(js), st); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestReaddressed(t *testing.T) {
 		t.Fatal(err)
 	}
 	lan := out.GetInterfaces()[0]
-	if lan.GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC || strings.Join(lan.GetAddresses(), " ") != "172.16.1.161/24 2001:db8::161/64" ||
+	if lan.GetMode() != janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC || strings.Join(lan.GetAddresses(), " ") != "172.16.1.161/24 2001:db8::161/64" ||
 		lan.GetGateway() != "172.16.1.1" || lan.GetGateway6() != "2001:db8::1" || lan.GetMtu() != 9000 || lan.GetMac() != "52:54:00:00:00:12" {
 		t.Errorf("the interface: %v", lan)
 	}
@@ -100,17 +100,17 @@ func TestReaddressed(t *testing.T) {
 	st = netStatus(t, `{"interfaces": [
 		{"name": "eth0", "kind": "physical", "mac": "52:54:00:00:00:13", "addresses": ["172.16.1.200/24"], "mode": "ADDRESSING_MODE_DHCP"}],
 		"dnsServers": ["172.16.1.53"], "dnsSearch": ["example.net"]}`)
-	out, err = Readdressed(&janusv1alpha1.NetworkConfig{}, st, "172.16.1.200", to)
+	out, err = Readdressed(&janusv1beta1.NetworkConfig{}, st, "172.16.1.200", to)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(out.GetInterfaces()) != 1 || out.GetInterfaces()[0].GetMac() != "52:54:00:00:00:13" || out.GetInterfaces()[0].GetName() != "eth0" ||
-		out.GetInterfaces()[0].GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC || out.GetDns().GetServers()[0] != "172.16.1.53" || out.GetDns().GetSearch()[0] != "example.net" {
+		out.GetInterfaces()[0].GetMode() != janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC || out.GetDns().GetServers()[0] != "172.16.1.53" || out.GetDns().GetSearch()[0] != "example.net" {
 		t.Errorf("from DHCP: %v", out)
 	}
 
 	// An address the node doesn't hold, or one another interface has.
-	if _, err := Readdressed(&janusv1alpha1.NetworkConfig{}, st, "172.16.1.99", to); err == nil {
+	if _, err := Readdressed(&janusv1beta1.NetworkConfig{}, st, "172.16.1.99", to); err == nil {
 		t.Error("an address no interface holds")
 	}
 	cfg = netConfig(t, `{"interfaces": [

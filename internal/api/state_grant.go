@@ -27,7 +27,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/pki"
 	"github.com/swenske/Janus/internal/statexfer"
@@ -158,7 +159,7 @@ func (t *transferKey) take() *ecdsa.PrivateKey {
 
 // StateExportGrant signs another node's request for one export of this
 // node's state.
-func (s *System) StateExportGrant(ctx context.Context, req *janusv1alpha1.StateExportGrantRequest) (*janusv1alpha1.StateExportGrantResponse, error) {
+func (s *System) StateExportGrant(ctx context.Context, req *janusv1beta1.StateExportGrantRequest) (*janusv1beta1.StateExportGrantResponse, error) {
 	caller, _ := CallerFrom(ctx)
 	if err := s.transferAllowed(caller, req.GetIncludeIdentity()); err != nil {
 		return nil, err
@@ -204,18 +205,18 @@ func (s *System) StateExportGrant(ctx context.Context, req *janusv1alpha1.StateE
 	addGrant(certSHA256(cert.Raw), stateGrant{identity: req.GetIncludeIdentity(), expires: cert.NotAfter})
 	log.Printf("state: %s may pull this node's state once, until %s (identity %v) - granted by %s", name, cert.NotAfter.UTC().Format(time.RFC3339), req.GetIncludeIdentity(), caller)
 	events.Publish("system.state_export_granted", map[string]any{"to": name, "identity": req.GetIncludeIdentity(), "until": cert.NotAfter.UTC().Format(time.RFC3339), "by": caller.String()})
-	return &janusv1alpha1.StateExportGrantResponse{Certificate: certPEM, Ca: ca.CertPEM, ExpiresUnix: cert.NotAfter.Unix()}, nil
+	return &janusv1beta1.StateExportGrantResponse{Certificate: certPEM, Ca: ca.CertPEM, ExpiresUnix: cert.NotAfter.Unix()}, nil
 }
 
 // StateImportFrom pulls another node's state and stages it.
-func (s *System) StateImportFrom(ctx context.Context, req *janusv1alpha1.StateImportFromRequest) (*janusv1alpha1.StateImportResponse, error) {
+func (s *System) StateImportFrom(ctx context.Context, req *janusv1beta1.StateImportFromRequest) (*janusv1beta1.StateImportResponse, error) {
 	caller, _ := CallerFrom(ctx)
 	if err := s.transferAllowed(caller, req.GetOptions().GetReuseIdentity()); err != nil {
 		return nil, err
 	}
 	opts := req.GetOptions()
 	if opts == nil {
-		opts = &janusv1alpha1.StateImportOptions{}
+		opts = &janusv1beta1.StateImportOptions{}
 	}
 	if why := statexfer.InUse(s.StateRoot); why != "" {
 		return nil, status.Errorf(codes.FailedPrecondition, "this node is in use (%s): Reset it first (janusctl system reset -state), then import", why)
@@ -256,14 +257,14 @@ func (s *System) StateImportFrom(ctx context.Context, req *janusv1alpha1.StateIm
 		ServerName:   "localhost",
 		MinVersion:   tls.VersionTLS13,
 	})
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(creds))
+	conn, err := apicompat.NewClient(addr, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "dial %s: %v", addr, err)
 	}
 	defer conn.Close()
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	exp, err := janusv1alpha1.NewSystemServiceClient(conn).StateExport(pctx, &janusv1alpha1.StateExportRequest{IncludeIdentity: opts.GetReuseIdentity()})
+	exp, err := janusv1beta1.NewSystemServiceClient(conn).StateExport(pctx, &janusv1beta1.StateExportRequest{IncludeIdentity: opts.GetReuseIdentity()})
 	if err != nil {
 		return nil, status.Errorf(codes.Unavailable, "%s: %v", addr, err)
 	}

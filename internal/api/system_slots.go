@@ -8,7 +8,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/bootslot"
 	"github.com/swenske/Janus/internal/calver"
 	"github.com/swenske/Janus/internal/schematic"
@@ -22,7 +22,7 @@ import (
 var otherSlot struct {
 	sync.Mutex
 	slot    string
-	img     *janusv1alpha1.SlotImage
+	img     *janusv1beta1.SlotImage
 	writing bool
 }
 
@@ -31,7 +31,7 @@ var readSlotImage = slotimage.ReadPath
 
 // InactiveSlotImage is the image the slot this node didn't boot holds;
 // nil when this boot isn't from an A/B slot.
-func InactiveSlotImage() *janusv1alpha1.SlotImage {
+func InactiveSlotImage() *janusv1beta1.SlotImage {
 	cmdline, err := os.ReadFile(cmdlinePath)
 	if err != nil {
 		return nil
@@ -54,31 +54,31 @@ func InactiveSlotImage() *janusv1alpha1.SlotImage {
 	defer otherSlot.Unlock()
 	if otherSlot.slot == slot {
 		if otherSlot.writing {
-			return &janusv1alpha1.SlotImage{Slot: slot, Error: "being written by an update"}
+			return &janusv1beta1.SlotImage{Slot: slot, Error: "being written by an update"}
 		}
 		if otherSlot.img != nil {
-			return proto.Clone(otherSlot.img).(*janusv1alpha1.SlotImage)
+			return proto.Clone(otherSlot.img).(*janusv1beta1.SlotImage)
 		}
 	}
 	dev, ok := bootslot.SlotDataDevice(disk, slot)
 	if !ok {
-		return &janusv1alpha1.SlotImage{Slot: slot, Error: "no data partition for slot " + slot}
+		return &janusv1beta1.SlotImage{Slot: slot, Error: "no data partition for slot " + slot}
 	}
 	info, err := readSlotImage(dev)
 	img := slotImage(slot, info, err)
 	// Kept unless the partition couldn't be read: that's tried again.
 	if err == nil || errors.Is(err, slotimage.ErrNoImageInfo) {
-		otherSlot.slot, otherSlot.img, otherSlot.writing = slot, proto.Clone(img).(*janusv1alpha1.SlotImage), false
+		otherSlot.slot, otherSlot.img, otherSlot.writing = slot, proto.Clone(img).(*janusv1beta1.SlotImage), false
 	}
 	return img
 }
 
 // slotImage is what info - or err - says of slot.
-func slotImage(slot string, info *schematic.ImageInfo, err error) *janusv1alpha1.SlotImage {
+func slotImage(slot string, info *schematic.ImageInfo, err error) *janusv1beta1.SlotImage {
 	if err != nil {
-		return &janusv1alpha1.SlotImage{Slot: slot, Error: err.Error()}
+		return &janusv1beta1.SlotImage{Slot: slot, Error: err.Error()}
 	}
-	return &janusv1alpha1.SlotImage{
+	return &janusv1beta1.SlotImage{
 		Slot: slot, Version: info.Version, SchematicId: info.SchematicID,
 		Haproxy: imageComponent(info.HAProxy), Kernel: imageComponent(info.Kernel),
 	}

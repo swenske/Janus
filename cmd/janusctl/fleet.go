@@ -26,7 +26,7 @@ import (
 	"golang.org/x/term"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/fleetkit"
 	"github.com/swenske/Janus/internal/pairing"
 	"github.com/swenske/Janus/internal/pki"
@@ -564,7 +564,7 @@ func fleetRecover(globalCtx string, args []string) {
 }
 
 // nodeConn reaches a node of the fleet - pinned on its CA - with cert.
-func nodeConn(n ctxNode, cert tls.Certificate) (janusv1alpha1.AccessServiceClient, func(), error) {
+func nodeConn(n ctxNode, cert tls.Certificate) (janusv1beta1.AccessServiceClient, func(), error) {
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM([]byte(n.CAPEM)) {
 		return nil, nil, fmt.Errorf("%s: no CA in the context", n.Name)
@@ -573,12 +573,12 @@ func nodeConn(n ctxNode, cert tls.Certificate) (janusv1alpha1.AccessServiceClien
 	if err != nil {
 		return nil, nil, err
 	}
-	return janusv1alpha1.NewAccessServiceClient(conn), func() { conn.Close() }, nil
+	return janusv1beta1.NewAccessServiceClient(conn), func() { conn.Close() }, nil
 }
 
 // adoptBundle takes the node's bundle when it's newer than f's and its
 // root's: the fleet changed on another machine.
-func adoptBundle(f *localFleet, st *janusv1alpha1.TrustState) (bool, error) {
+func adoptBundle(f *localFleet, st *janusv1beta1.TrustState) (bool, error) {
 	if len(st.GetBundle()) == 0 || st.GetBundleVersion() <= f.bundle.Version {
 		return false, nil
 	}
@@ -644,7 +644,7 @@ func fleetAdopt(globalCtx string, args []string) {
 		*fingerprint = pki.Fingerprint(ca.Raw)
 	}
 
-	var client janusv1alpha1.AccessServiceClient
+	var client janusv1beta1.AccessServiceClient
 	var caPEM []byte
 	var kitRoot *pki.CA
 	if *kitPath != "" {
@@ -661,7 +661,7 @@ func fleetAdopt(globalCtx string, args []string) {
 			log.Fatal(err)
 		}
 		defer conn.Close()
-		client = janusv1alpha1.NewAccessServiceClient(conn)
+		client = janusv1beta1.NewAccessServiceClient(conn)
 		if caPEM, err = os.ReadFile(*caFile); err != nil {
 			log.Fatal(err)
 		}
@@ -689,7 +689,7 @@ func fleetAdopt(globalCtx string, args []string) {
 			log.Fatal(err)
 		}
 		defer conn.Close()
-		client = janusv1alpha1.NewAccessServiceClient(conn)
+		client = janusv1beta1.NewAccessServiceClient(conn)
 		st, err := client.TrustGet(c2, &emptypb.Empty{})
 		if err != nil {
 			log.Fatalf("janusctl fleet adopt: %s doesn't let this fleet in (%v) - give its own credential instead (-ca -cert -key: janusctl access rescue)%s", addr, err, map[bool]string{true: "", false: ", or -kit when its bundle doesn't list this machine yet"}[*kitPath != ""])
@@ -721,7 +721,7 @@ func fleetAdopt(globalCtx string, args []string) {
 		}
 		fmt.Fprintf(os.Stderr, "%s has a newer bundle (version %d): taken here.\n", nodeName, st.GetBundleVersion())
 	case st.GetBundleVersion() < f.bundle.Version || len(st.GetRootCert()) == 0:
-		if st, err = client.TrustSet(c2, &janusv1alpha1.TrustSetRequest{RootCert: f.rootPEM, Bundle: f.signed}); err != nil {
+		if st, err = client.TrustSet(c2, &janusv1beta1.TrustSetRequest{RootCert: f.rootPEM, Bundle: f.signed}); err != nil {
 			log.Fatalf("janusctl fleet adopt: TrustSet: %v", err)
 		}
 	}
@@ -787,7 +787,7 @@ func checkNodeCA(caPEM []byte, chain [][]byte, fingerprint string) error {
 }
 
 // eachNode runs fn on every node of the context, at once, with cert.
-func eachNode(c *cliContext, cert tls.Certificate, fn func(n ctxNode, client janusv1alpha1.AccessServiceClient) string) []string {
+func eachNode(c *cliContext, cert tls.Certificate, fn func(n ctxNode, client janusv1beta1.AccessServiceClient) string) []string {
 	out := make([]string, len(c.Nodes))
 	var wg sync.WaitGroup
 	for i, n := range c.Nodes {
@@ -836,9 +836,9 @@ func fleetSync(globalCtx string, args []string) {
 	}
 
 	// What each node has.
-	states := make([]*janusv1alpha1.TrustState, len(c.Nodes))
+	states := make([]*janusv1beta1.TrustState, len(c.Nodes))
 	errs := make([]error, len(c.Nodes))
-	eachNode(c, cert, func(n ctxNode, client janusv1alpha1.AccessServiceClient) string {
+	eachNode(c, cert, func(n ctxNode, client janusv1beta1.AccessServiceClient) string {
 		i := slices.IndexFunc(c.Nodes, func(o ctxNode) bool { return o.ID == n.ID })
 		c2, cancel := ctx()
 		defer cancel()
@@ -883,7 +883,7 @@ func fleetSync(globalCtx string, args []string) {
 	}
 
 	// Then the bundle to every node that hasn't it.
-	lines := eachNode(c, cert, func(n ctxNode, client janusv1alpha1.AccessServiceClient) string {
+	lines := eachNode(c, cert, func(n ctxNode, client janusv1beta1.AccessServiceClient) string {
 		i := slices.IndexFunc(c.Nodes, func(o ctxNode) bool { return o.ID == n.ID })
 		st := states[i]
 		switch {
@@ -896,7 +896,7 @@ func fleetSync(globalCtx string, args []string) {
 		}
 		c2, cancel := ctx()
 		defer cancel()
-		if _, err := client.TrustSet(c2, &janusv1alpha1.TrustSetRequest{RootCert: f.rootPEM, Bundle: f.signed}); err != nil {
+		if _, err := client.TrustSet(c2, &janusv1beta1.TrustSetRequest{RootCert: f.rootPEM, Bundle: f.signed}); err != nil {
 			return "refused: " + err.Error()
 		}
 		return fmt.Sprintf("bundle version %d -> %d", st.GetBundleVersion(), f.bundle.Version)
@@ -938,7 +938,7 @@ func fleetStatus(globalCtx string, args []string) {
 		log.Fatal(err)
 	}
 	_ = cfg.save()
-	lines := eachNode(c, cert, func(n ctxNode, client janusv1alpha1.AccessServiceClient) string {
+	lines := eachNode(c, cert, func(n ctxNode, client janusv1beta1.AccessServiceClient) string {
 		c2, cancel := ctx()
 		defer cancel()
 		st, err := client.TrustGet(c2, &emptypb.Empty{})

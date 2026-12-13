@@ -834,7 +834,7 @@ func parseShowInfo(out string) *Info {
 }
 
 // ShowStat runs the stats socket's "show stat" command, returning the
-// raw CSV HAProxy produces (see janus.v1alpha1.HAProxyStatsResponse -
+// raw CSV HAProxy produces (see janus.v1beta1.HAProxyStatsResponse -
 // this package deliberately doesn't parse it structurally yet).
 func (m *Manager) ShowStat() ([]byte, error) {
 	return m.statsCommand("show stat")

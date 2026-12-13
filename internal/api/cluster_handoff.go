@@ -22,7 +22,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/cluster"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/firewall"
@@ -63,7 +64,7 @@ func parseAddrs(in []string) ([]netip.Addr, error) {
 
 // ClusterFlows streams this member's open connections on the addresses
 // asked for, and where its peers copy their packets to.
-func (c *Cluster) ClusterFlows(req *janusv1alpha1.ClusterFlowsRequest, stream janusv1alpha1.ClusterService_ClusterFlowsServer) error {
+func (c *Cluster) ClusterFlows(req *janusv1beta1.ClusterFlowsRequest, stream janusv1beta1.ClusterService_ClusterFlowsServer) error {
 	addrs, err := parseAddrs(req.GetAddresses())
 	if err != nil {
 		return status.Error(codes.InvalidArgument, err.Error())
@@ -72,7 +73,7 @@ func (c *Cluster) ClusterFlows(req *janusv1alpha1.ClusterFlowsRequest, stream ja
 	if err != nil {
 		return status.Errorf(codes.Internal, "listing the connections: %v", err)
 	}
-	first := &janusv1alpha1.ClusterFlowsChunk{}
+	first := &janusv1beta1.ClusterFlowsChunk{}
 	if r4, r6 := c.reach(addrs); r4.IsValid() || r6.IsValid() {
 		if r4.IsValid() {
 			first.Reach4 = r4.String()
@@ -89,7 +90,7 @@ func (c *Cluster) ClusterFlows(req *janusv1alpha1.ClusterFlowsRequest, stream ja
 		if err := stream.Send(chunk); err != nil {
 			return err
 		}
-		chunk = &janusv1alpha1.ClusterFlowsChunk{}
+		chunk = &janusv1beta1.ClusterFlowsChunk{}
 	}
 	return nil
 }
@@ -191,7 +192,7 @@ func (c *Cluster) dialMember(to *cluster.Member) (*grpc.ClientConn, error) {
 	}
 	// The member presents its member certificate for its own name.
 	creds := credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{*cert}, RootCAs: pool, ServerName: to.Name, MinVersion: tls.VersionTLS13})
-	return grpc.NewClient(addr, grpc.WithTransportCredentials(creds))
+	return apicompat.NewClient(addr, grpc.WithTransportCredentials(creds))
 }
 
 // readFlows reads member owner's connections on addrs (its
@@ -210,11 +211,11 @@ func (c *Cluster) readFlows(ctx context.Context, owner string, addrs []netip.Add
 		return handoff.Reading{}, err
 	}
 	defer conn.Close()
-	req := &janusv1alpha1.ClusterFlowsRequest{}
+	req := &janusv1beta1.ClusterFlowsRequest{}
 	for _, a := range addrs {
 		req.Addresses = append(req.Addresses, a.String())
 	}
-	stream, err := janusv1alpha1.NewClusterServiceClient(conn).ClusterFlows(ctx, req)
+	stream, err := janusv1beta1.NewClusterServiceClient(conn).ClusterFlows(ctx, req)
 	if err != nil {
 		return handoff.Reading{}, errors.New(status.Convert(err).Message())
 	}
@@ -322,7 +323,7 @@ func (c *Cluster) handoffUnavailable() string {
 
 // ClusterHandoff has this member copy another member's connections to
 // it, or stop doing so.
-func (c *Cluster) ClusterHandoff(ctx context.Context, req *janusv1alpha1.ClusterHandoffRequest) (*janusv1alpha1.ClusterHandoffResponse, error) {
+func (c *Cluster) ClusterHandoff(ctx context.Context, req *janusv1beta1.ClusterHandoffRequest) (*janusv1beta1.ClusterHandoffResponse, error) {
 	caller, _ := CallerFrom(ctx)
 	m := c.Store.Membership()
 	if m == nil {
@@ -350,9 +351,9 @@ func (c *Cluster) ClusterHandoff(ctx context.Context, req *janusv1alpha1.Cluster
 		}
 		if owner != nil {
 			log.Printf("cluster: handoff to %s ended - by %s", owner.Name, caller)
-			return &janusv1alpha1.ClusterHandoffResponse{State: &janusv1alpha1.ClusterHandoffState{Owner: owner.Name}}, nil
+			return &janusv1beta1.ClusterHandoffResponse{State: &janusv1beta1.ClusterHandoffState{Owner: owner.Name}}, nil
 		}
-		return &janusv1alpha1.ClusterHandoffResponse{}, nil
+		return &janusv1beta1.ClusterHandoffResponse{}, nil
 	}
 	if why := c.handoffUnavailable(); why != "" {
 		return nil, status.Error(codes.FailedPrecondition, why)
@@ -369,7 +370,7 @@ func (c *Cluster) ClusterHandoff(ctx context.Context, req *janusv1alpha1.Cluster
 			}
 		}
 	}
-	resp := &janusv1alpha1.ClusterHandoffResponse{}
+	resp := &janusv1beta1.ClusterHandoffResponse{}
 	for _, g := range []struct {
 		refuse  bool
 		seconds uint32
@@ -422,8 +423,8 @@ func addrList(addrs []netip.Addr) string {
 	return strings.Join(s, ", ")
 }
 
-func handoffState(i handoff.Info) *janusv1alpha1.ClusterHandoffState {
-	s := &janusv1alpha1.ClusterHandoffState{Owner: i.Owner, Flows: uint32(min(i.Flows, 1<<31)), UntilUnix: i.Until.Unix(), Error: i.Error, Packets: i.Packets}
+func handoffState(i handoff.Info) *janusv1beta1.ClusterHandoffState {
+	s := &janusv1beta1.ClusterHandoffState{Owner: i.Owner, Flows: uint32(min(i.Flows, 1<<31)), UntilUnix: i.Until.Unix(), Error: i.Error, Packets: i.Packets}
 	if !i.Read.IsZero() {
 		s.ReadUnix = i.Read.Unix()
 	}

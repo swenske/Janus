@@ -31,7 +31,7 @@ import (
 	"github.com/vishvananda/netlink/nl"
 	"golang.org/x/sys/unix"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/netconfig"
 )
@@ -76,19 +76,19 @@ type Manager struct {
 	opts Options
 
 	mu        sync.Mutex
-	cfg       *janusv1alpha1.NetworkConfig // in effect: persisted, or on trial
-	isDefault bool                         // nothing was ever persisted
+	cfg       *janusv1beta1.NetworkConfig // in effect: persisted, or on trial
+	isDefault bool                        // nothing was ever persisted
 	// kernelLease is the kernel's boot lease, on a kernel booted with
 	// ip=dhcp (the UKI isn't any more): used until janusd's client has
 	// its own on that interface.
 	kernelLease *Lease
-	leases      map[string]*Lease                       // janusd's client's, by MAC
-	clients     map[string]*dhcpRun                     // running, by MAC
-	modes       map[string]janusv1alpha1.AddressingMode // by interface, from the last applied plan
-	dhcp        string                                  // the DHCP interface (plan.dhcp), from the last applied plan
-	dhcpLease   *Lease                                  // its lease, if it has one
-	waiting     bool                                    // an interface in DHCP mode has no lease yet
-	main        []netip.Addr                            // the main interface's addresses (mainAddresses), from the last applied plan
+	leases      map[string]*Lease                      // janusd's client's, by MAC
+	clients     map[string]*dhcpRun                    // running, by MAC
+	modes       map[string]janusv1beta1.AddressingMode // by interface, from the last applied plan
+	dhcp        string                                 // the DHCP interface (plan.dhcp), from the last applied plan
+	dhcpLease   *Lease                                 // its lease, if it has one
+	waiting     bool                                   // an interface in DHCP mode has no lease yet
+	main        []netip.Addr                           // the main interface's addresses (mainAddresses), from the last applied plan
 	trial       *trial
 }
 
@@ -99,7 +99,7 @@ type dhcpRun struct {
 }
 
 type trial struct {
-	prev          *janusv1alpha1.NetworkConfig
+	prev          *janusv1beta1.NetworkConfig
 	prevIsDefault bool
 	names         map[string]string // physical interface names by MAC, before the trial
 	revertAt      time.Time
@@ -113,11 +113,11 @@ func New(opts Options) *Manager {
 	if opts.ResolvConfPath == "" {
 		opts.ResolvConfPath = "/etc/resolv.conf"
 	}
-	m := &Manager{opts: opts, modes: map[string]janusv1alpha1.AddressingMode{}, leases: map[string]*Lease{}, clients: map[string]*dhcpRun{}}
+	m := &Manager{opts: opts, modes: map[string]janusv1beta1.AddressingMode{}, leases: map[string]*Lease{}, clients: map[string]*dhcpRun{}}
 	cfg, isDefault, err := netconfig.Load()
 	if err != nil {
 		log.Printf("netmgr: %v - using the default configuration this boot", err)
-		cfg, isDefault = &janusv1alpha1.NetworkConfig{}, true
+		cfg, isDefault = &janusv1beta1.NetworkConfig{}, true
 	}
 	m.cfg, m.isDefault = cfg, isDefault
 	if opts.Manage {
@@ -144,7 +144,7 @@ func (m *Manager) Start() error {
 	m.mu.Lock()
 	err := m.applyLocked(m.cfg)
 	if err != nil {
-		m.cfg = &janusv1alpha1.NetworkConfig{}
+		m.cfg = &janusv1beta1.NetworkConfig{}
 		if derr := m.applyLocked(m.cfg); derr != nil {
 			log.Printf("netmgr: default configuration: %v", derr)
 		}
@@ -211,7 +211,7 @@ func (m *Manager) Managed() bool { return m.opts.Manage }
 
 // Config returns the configuration in effect (on trial, if one is) and
 // whether it's the untouched default.
-func (m *Manager) Config() (*janusv1alpha1.NetworkConfig, bool) {
+func (m *Manager) Config() (*janusv1beta1.NetworkConfig, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.cfg, m.isDefault && m.trial == nil
@@ -232,7 +232,7 @@ func (m *Manager) DHCPNTPServers() []string {
 // configuration at the returned time unless Confirm is called first.
 // Nothing is touched if cfg is invalid or can't apply to this node's
 // interfaces. Returns the node's global addresses under cfg.
-func (m *Manager) ApplyTrial(cfg *janusv1alpha1.NetworkConfig, timeout time.Duration) ([]string, time.Time, error) {
+func (m *Manager) ApplyTrial(cfg *janusv1beta1.NetworkConfig, timeout time.Duration) ([]string, time.Time, error) {
 	if !m.opts.Manage {
 		return nil, time.Time{}, ErrNotManaged
 	}
@@ -359,7 +359,7 @@ func (m *Manager) changed() {
 // restoreLocked puts the physical interfaces' names back as they were
 // (a trial may have renamed some by MAC, and the previous configuration
 // refers to the old names), then applies prev. Called with mu held.
-func (m *Manager) restoreLocked(names map[string]string, prev *janusv1alpha1.NetworkConfig) error {
+func (m *Manager) restoreLocked(names map[string]string, prev *janusv1beta1.NetworkConfig) error {
 	links, err := listLinks()
 	if err != nil {
 		return err
@@ -389,7 +389,7 @@ func namesByMAC(links []linkInfo) map[string]string {
 }
 
 // applyLocked makes the system match cfg. Called with mu held.
-func (m *Manager) applyLocked(cfg *janusv1alpha1.NetworkConfig) error {
+func (m *Manager) applyLocked(cfg *janusv1beta1.NetworkConfig) error {
 	links, err := listLinks()
 	if err != nil {
 		return err
@@ -403,16 +403,16 @@ func (m *Manager) applyLocked(cfg *janusv1alpha1.NetworkConfig) error {
 		return err
 	}
 	m.syncClientsLocked(p, ls)
-	m.modes = map[string]janusv1alpha1.AddressingMode{}
+	m.modes = map[string]janusv1beta1.AddressingMode{}
 	for _, ip := range p.ifaces {
 		m.modes[ip.name] = ip.mode
 	}
 	for _, l := range p.down {
-		m.modes[l.name] = janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED
+		m.modes[l.name] = janusv1beta1.AddressingMode_ADDRESSING_MODE_DISABLED
 	}
 	m.dhcp, m.dhcpLease, m.waiting = p.dhcp, nil, false
 	for _, ip := range p.ifaces {
-		if ip.mode != janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP || ip.existing == nil {
+		if ip.mode != janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP || ip.existing == nil {
 			continue
 		}
 		lease := ls.byMAC[ip.existing.mac]
@@ -438,7 +438,7 @@ func (m *Manager) MainAddresses() []netip.Addr {
 
 // applyHostAndDNSLocked sets the hostname and writes resolv.conf: the
 // configured values, else the DHCP interface's lease's, else defaults.
-func (m *Manager) applyHostAndDNSLocked(cfg *janusv1alpha1.NetworkConfig, links []linkInfo) error {
+func (m *Manager) applyHostAndDNSLocked(cfg *janusv1beta1.NetworkConfig, links []linkInfo) error {
 	lease := m.dhcpLease
 	host := cfg.GetHostname()
 	if host == "" && lease != nil {
@@ -574,7 +574,7 @@ func executeIface(ip ifPlan, lease netip.Prefix) error {
 			return fmt.Errorf("set MTU %d: %w", ip.mtu, err)
 		}
 	}
-	if ip.mode == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED {
+	if ip.mode == janusv1beta1.AddressingMode_ADDRESSING_MODE_DISABLED {
 		if err := flush(link, lease); err != nil {
 			return err
 		}
@@ -593,7 +593,7 @@ func executeIface(ip ifPlan, lease netip.Prefix) error {
 		defer announce(ip.name, link.Attrs().Index, link.Attrs().HardwareAddr, added)
 	}
 	proto := netlink.RouteProtocol(unix.RTPROT_STATIC)
-	if ip.mode == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+	if ip.mode == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 		proto = unix.RTPROT_BOOT // what the kernel's boot DHCP used
 	}
 	var want []netlink.Route
@@ -922,7 +922,7 @@ func globalAddresses() ([]string, error) {
 }
 
 // Status reports what's in effect - also when not managing, read-only.
-func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
+func (m *Manager) Status() (*janusv1beta1.NetworkStatusResponse, error) {
 	links, err := netlink.LinkList()
 	if err != nil {
 		return nil, err
@@ -940,7 +940,7 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 	}
 	m.mu.Unlock()
 
-	resp := &janusv1alpha1.NetworkStatusResponse{TrialPending: trialPending, Managed: m.opts.Manage}
+	resp := &janusv1beta1.NetworkStatusResponse{TrialPending: trialPending, Managed: m.opts.Manage}
 	if trialPending {
 		resp.TrialRevertAtUnix = revertAt.Unix()
 	}
@@ -955,7 +955,7 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 	for _, l := range links {
 		a := l.Attrs()
 		li := byIndex[a.Index]
-		s := &janusv1alpha1.NetworkInterfaceStatus{
+		s := &janusv1beta1.NetworkInterfaceStatus{
 			Name: a.Name, Kind: li.kind, Mac: a.HardwareAddr.String(), Mtu: uint32(a.MTU),
 			Up: a.Flags&net.FlagUp != 0, Carrier: a.OperState == netlink.OperUp || a.Flags&net.FlagLoopback != 0 || li.kind == kindDummy,
 			Mode: modes[a.Name],
@@ -980,7 +980,7 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 			}
 		}
 		if dhcp == a.Name && lease != nil {
-			s.Dhcp = &janusv1alpha1.DHCPLease{Address: lease.Address, Server: lease.Server, Router: lease.Router, DnsServers: lease.DNS, NtpServers: lease.NTP, Domain: lease.Domain, Hostname: lease.Hostname, ObtainedUnix: wall(lease.Obtained), ExpiresUnix: wall(lease.Expires)}
+			s.Dhcp = &janusv1beta1.DHCPLease{Address: lease.Address, Server: lease.Server, Router: lease.Router, DnsServers: lease.DNS, NtpServers: lease.NTP, Domain: lease.Domain, Hostname: lease.Hostname, ObtainedUnix: wall(lease.Obtained), ExpiresUnix: wall(lease.Expires)}
 		}
 		resp.Interfaces = append(resp.Interfaces, s)
 	}
@@ -991,7 +991,7 @@ func (m *Manager) Status() (*janusv1alpha1.NetworkStatusResponse, error) {
 			continue
 		}
 		for _, r := range routes {
-			nr := &janusv1alpha1.NetworkRoute{Destination: "default", Metric: uint32(r.Priority), Protocol: routeProtocol(r.Protocol)}
+			nr := &janusv1beta1.NetworkRoute{Destination: "default", Metric: uint32(r.Priority), Protocol: routeProtocol(r.Protocol)}
 			if !isDefault(r.Dst) {
 				nr.Destination = r.Dst.String()
 			}

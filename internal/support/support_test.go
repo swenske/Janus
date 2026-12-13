@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/rbac"
 )
 
@@ -26,38 +26,38 @@ const testKey = "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIBOGUS\n-----END EC PRI
 // fakeSystem answers what a node's SystemService would, briefly; the
 // network service isn't there at all (an older node, say).
 type fakeSystem struct {
-	janusv1alpha1.UnimplementedSystemServiceServer
+	janusv1beta1.UnimplementedSystemServiceServer
 	logLine string
 }
 
-func (fakeSystem) Version(context.Context, *emptypb.Empty) (*janusv1alpha1.VersionResponse, error) {
-	return &janusv1alpha1.VersionResponse{Version: "v2026.10.18"}, nil
+func (fakeSystem) Version(context.Context, *emptypb.Empty) (*janusv1beta1.VersionResponse, error) {
+	return &janusv1beta1.VersionResponse{Version: "v2026.10.18"}, nil
 }
 
-func (fakeSystem) ServiceList(context.Context, *emptypb.Empty) (*janusv1alpha1.ServiceListResponse, error) {
-	return &janusv1alpha1.ServiceListResponse{Services: []*janusv1alpha1.ServiceInfo{{Id: "janusd"}, {Id: "haproxy"}}}, nil
+func (fakeSystem) ServiceList(context.Context, *emptypb.Empty) (*janusv1beta1.ServiceListResponse, error) {
+	return &janusv1beta1.ServiceListResponse{Services: []*janusv1beta1.ServiceInfo{{Id: "janusd"}, {Id: "haproxy"}}}, nil
 }
 
-func (fakeSystem) LogBoots(context.Context, *emptypb.Empty) (*janusv1alpha1.LogBootsResponse, error) {
-	return &janusv1alpha1.LogBootsResponse{Available: true, Boots: []*janusv1alpha1.LogBoot{{Offset: 0}, {Offset: -1}}}, nil
+func (fakeSystem) LogBoots(context.Context, *emptypb.Empty) (*janusv1beta1.LogBootsResponse, error) {
+	return &janusv1beta1.LogBootsResponse{Available: true, Boots: []*janusv1beta1.LogBoot{{Offset: 0}, {Offset: -1}}}, nil
 }
 
-func (f fakeSystem) Logs(req *janusv1alpha1.LogsRequest, s grpc.ServerStreamingServer[janusv1alpha1.Data]) error {
+func (f fakeSystem) Logs(req *janusv1beta1.LogsRequest, s grpc.ServerStreamingServer[janusv1beta1.Data]) error {
 	line := f.logLine
 	if line == "" {
 		line = req.GetId() + " says hello\n"
 	}
-	return s.Send(&janusv1alpha1.Data{Bytes: []byte(line + testKey)})
+	return s.Send(&janusv1beta1.Data{Bytes: []byte(line + testKey)})
 }
 
-func (fakeSystem) Dmesg(req *janusv1alpha1.DmesgRequest, s grpc.ServerStreamingServer[janusv1alpha1.Data]) error {
-	return s.Send(&janusv1alpha1.Data{Bytes: []byte("[    1.0] booting\n[    2.0] audit: type=1400 avc:  denied  { read } for comm=\"x\"\n")})
+func (fakeSystem) Dmesg(req *janusv1beta1.DmesgRequest, s grpc.ServerStreamingServer[janusv1beta1.Data]) error {
+	return s.Send(&janusv1beta1.Data{Bytes: []byte("[    1.0] booting\n[    2.0] audit: type=1400 avc:  denied  { read } for comm=\"x\"\n")})
 }
 
 // Events and Audit follow once the backlog is sent: they never end.
-func (fakeSystem) Events(_ *janusv1alpha1.EventsRequest, s grpc.ServerStreamingServer[janusv1alpha1.Event]) error {
+func (fakeSystem) Events(_ *janusv1beta1.EventsRequest, s grpc.ServerStreamingServer[janusv1beta1.Event]) error {
 	for i := uint64(1); i <= 2; i++ {
-		if err := s.Send(&janusv1alpha1.Event{Id: i, Type: "test.event"}); err != nil {
+		if err := s.Send(&janusv1beta1.Event{Id: i, Type: "test.event"}); err != nil {
 			return err
 		}
 	}
@@ -65,28 +65,28 @@ func (fakeSystem) Events(_ *janusv1alpha1.EventsRequest, s grpc.ServerStreamingS
 	return nil
 }
 
-func (f fakeSystem) Audit(req *janusv1alpha1.EventsRequest, s grpc.ServerStreamingServer[janusv1alpha1.Event]) error {
+func (f fakeSystem) Audit(req *janusv1beta1.EventsRequest, s grpc.ServerStreamingServer[janusv1beta1.Event]) error {
 	return f.Events(req, s)
 }
 
 type fakeHAProxy struct {
-	janusv1alpha1.UnimplementedHAProxyServiceServer
+	janusv1beta1.UnimplementedHAProxyServiceServer
 }
 
-func (fakeHAProxy) GetConfig(context.Context, *emptypb.Empty) (*janusv1alpha1.GetConfigResponse, error) {
-	return &janusv1alpha1.GetConfigResponse{Config: []byte("listen stats\n    stats auth admin:hunter2\n")}, nil
+func (fakeHAProxy) GetConfig(context.Context, *emptypb.Empty) (*janusv1beta1.GetConfigResponse, error) {
+	return &janusv1beta1.GetConfigResponse{Config: []byte("listen stats\n    stats auth admin:hunter2\n")}, nil
 }
 
-func (fakeHAProxy) Stats(context.Context, *emptypb.Empty) (*janusv1alpha1.HAProxyStatsResponse, error) {
-	return &janusv1alpha1.HAProxyStatsResponse{RawCsv: []byte("# pxname,svname\nweb,FRONTEND\n")}, nil
+func (fakeHAProxy) Stats(context.Context, *emptypb.Empty) (*janusv1beta1.HAProxyStatsResponse, error) {
+	return &janusv1beta1.HAProxyStatsResponse{RawCsv: []byte("# pxname,svname\nweb,FRONTEND\n")}, nil
 }
 
 func node(t *testing.T, sys fakeSystem) *grpc.ClientConn {
 	t.Helper()
 	ln := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
-	janusv1alpha1.RegisterSystemServiceServer(srv, sys)
-	janusv1alpha1.RegisterHAProxyServiceServer(srv, fakeHAProxy{})
+	janusv1beta1.RegisterSystemServiceServer(srv, sys)
+	janusv1beta1.RegisterHAProxyServiceServer(srv, fakeHAProxy{})
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(srv.Stop)
 	conn, err := grpc.NewClient("passthrough:///node", grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return ln.Dial() }), grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -184,7 +184,7 @@ func TestAdminBundle(t *testing.T) {
 func TestReaderBundle(t *testing.T) {
 	var asked []string
 	allowed := func(method string) bool {
-		ok := rbac.Allowed("/janus.v1alpha1."+method, []string{"os:reader"})
+		ok := rbac.Allowed("/janus.v1beta1."+method, []string{"os:reader"})
 		if ok {
 			asked = append(asked, method)
 		}

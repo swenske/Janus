@@ -7,7 +7,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/hwsupport"
 	"github.com/swenske/Janus/internal/schematic"
 )
@@ -22,7 +22,7 @@ var sysfsRoot = "/sys"
 // An image whose kernel names no drivers (an older one, or one for every
 // machine) isn't checked, nor anything when janusd doesn't run a node:
 // "" and no error. Otherwise the message says what was found.
-func (l *Lifecycle) checkHardware(src *janusv1alpha1.ImageSource, image *schematic.ImageInfo, disk string) (string, error) {
+func (l *Lifecycle) checkHardware(src *janusv1beta1.ImageSource, image *schematic.ImageInfo, disk string) (string, error) {
 	if !l.CheckHardware || image == nil || len(image.Kernel.Drivers) == 0 {
 		return "", nil
 	}

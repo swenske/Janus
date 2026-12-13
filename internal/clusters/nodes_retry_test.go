@@ -12,29 +12,29 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fakeMember serves what a member's ClusterService answers to a drain
 // and an undrain, counting them.
 type fakeMember struct {
-	janusv1alpha1.UnimplementedClusterServiceServer
+	janusv1beta1.UnimplementedClusterServiceServer
 	mu               sync.Mutex
 	drains, undrains int
 }
 
-func (f *fakeMember) ClusterUndrain(context.Context, *emptypb.Empty) (*janusv1alpha1.ClusterInfo, error) {
+func (f *fakeMember) ClusterUndrain(context.Context, *emptypb.Empty) (*janusv1beta1.ClusterInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.undrains++
-	return &janusv1alpha1.ClusterInfo{}, nil
+	return &janusv1beta1.ClusterInfo{}, nil
 }
 
-func (f *fakeMember) ClusterDrain(_ *janusv1alpha1.ClusterDrainRequest, s grpc.ServerStreamingServer[janusv1alpha1.ClusterDrainProgress]) error {
+func (f *fakeMember) ClusterDrain(_ *janusv1beta1.ClusterDrainRequest, s grpc.ServerStreamingServer[janusv1beta1.ClusterDrainProgress]) error {
 	f.mu.Lock()
 	f.drains++
 	f.mu.Unlock()
-	return s.Send(&janusv1alpha1.ClusterDrainProgress{Message: "drained", Done: true})
+	return s.Send(&janusv1beta1.ClusterDrainProgress{Message: "drained", Done: true})
 }
 
 // rebootingProxy forwards TCP to upstream; reboot() is a member's reboot
@@ -117,7 +117,7 @@ func TestCallsAfterAMemberReboot(t *testing.T) {
 	}
 	srv := grpc.NewServer()
 	fake := &fakeMember{}
-	janusv1alpha1.RegisterClusterServiceServer(srv, fake)
+	janusv1beta1.RegisterClusterServiceServer(srv, fake)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	proxy := newRebootingProxy(t, lis.Addr().String())

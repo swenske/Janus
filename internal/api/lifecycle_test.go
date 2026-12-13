@@ -10,7 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/releasetrust"
 )
 
@@ -19,7 +19,7 @@ import (
 // internal/releasetrust's own tests.)
 func TestCheckUKISignature(t *testing.T) {
 	defer func(v func([]byte) error) { verifyUKI = v }(verifyUKI)
-	src := &janusv1alpha1.ImageSource{Reference: "https://example.invalid/bundle"}
+	src := &janusv1beta1.ImageSource{Reference: "https://example.invalid/bundle"}
 
 	// The real check, on something that isn't a signed UKI at all.
 	if _, err := checkUKISignature(src, "uki-b.efi", []byte("not a UKI")); status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "insecure_skip_signature_check") {
@@ -31,7 +31,7 @@ func TestCheckUKISignature(t *testing.T) {
 		t.Errorf("untrusted: %v, want FailedPrecondition", err)
 	}
 
-	skip := &janusv1alpha1.ImageSource{Reference: src.Reference, InsecureSkipSignatureCheck: true}
+	skip := &janusv1beta1.ImageSource{Reference: src.Reference, InsecureSkipSignatureCheck: true}
 	if msg, err := checkUKISignature(skip, "uki-b.efi", nil); err != nil || !strings.Contains(msg, "skipped") {
 		t.Errorf("opted out: %q, %v", msg, err)
 	}
@@ -102,27 +102,27 @@ func TestCheckSchematic(t *testing.T) {
 	if got, err := ukiCmdline(withA); err != nil || got != "console=ttyS0 ro janus.schematic="+a {
 		t.Fatalf("ukiCmdline = %q, %v", got, err)
 	}
-	if _, err := checkSchematic(&janusv1alpha1.ImageSource{}, "ro janus.schematic="+a, withA); err != nil {
+	if _, err := checkSchematic(&janusv1beta1.ImageSource{}, "ro janus.schematic="+a, withA); err != nil {
 		t.Errorf("same schematic refused: %v", err)
 	}
-	if _, err := checkSchematic(&janusv1alpha1.ImageSource{}, "ro", noParam); err != nil {
+	if _, err := checkSchematic(&janusv1beta1.ImageSource{}, "ro", noParam); err != nil {
 		t.Errorf("default to default refused: %v", err)
 	}
-	_, err := checkSchematic(&janusv1alpha1.ImageSource{}, "ro janus.schematic="+b, withA)
+	_, err := checkSchematic(&janusv1beta1.ImageSource{}, "ro janus.schematic="+b, withA)
 	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), b) {
 		t.Errorf("a different schematic: %v", err)
 	}
 	// A node with extensions offered a default-schematic update: refused.
-	if _, err := checkSchematic(&janusv1alpha1.ImageSource{}, "ro janus.schematic="+a, noParam); err == nil {
+	if _, err := checkSchematic(&janusv1beta1.ImageSource{}, "ro janus.schematic="+a, noParam); err == nil {
 		t.Error("an update dropping the node's extensions was accepted")
 	}
-	if _, err := checkSchematic(&janusv1alpha1.ImageSource{AllowSchematicChange: true}, "ro janus.schematic="+b, withA); err != nil {
+	if _, err := checkSchematic(&janusv1beta1.ImageSource{AllowSchematicChange: true}, "ro janus.schematic="+b, withA); err != nil {
 		t.Errorf("an allowed change refused: %v", err)
 	}
-	if _, err := checkSchematic(&janusv1alpha1.ImageSource{}, "ro", []byte("not a PE")); err == nil {
+	if _, err := checkSchematic(&janusv1beta1.ImageSource{}, "ro", []byte("not a PE")); err == nil {
 		t.Error("garbage accepted as a UKI")
 	}
-	if _, err := checkSchematic(&janusv1alpha1.ImageSource{}, "ro", minimalPE(t, "ro janus.schematic=zz")); err == nil {
+	if _, err := checkSchematic(&janusv1beta1.ImageSource{}, "ro", minimalPE(t, "ro janus.schematic=zz")); err == nil {
 		t.Error("a malformed schematic ID accepted")
 	}
 }

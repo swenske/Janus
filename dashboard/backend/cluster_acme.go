@@ -11,7 +11,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/clusters"
 )
@@ -67,7 +67,7 @@ func lowerEnum(name, prefix string) string {
 }
 
 // acmeStatusJSON is st as a node page's /api/haproxy/acme gives it.
-func acmeStatusJSON(st *janusv1alpha1.ACMEStatusResponse) (json.RawMessage, error) {
+func acmeStatusJSON(st *janusv1beta1.ACMEStatusResponse) (json.RawMessage, error) {
 	data, err := acmeJSON.Marshal(st)
 	if err != nil {
 		return nil, err
@@ -122,7 +122,7 @@ func (a *app) handleClusterACME(w http.ResponseWriter, r *http.Request) {
 				v.Error = err.Error()
 				return
 			}
-			if st.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_RUNNING {
+			if st.GetState() != janusv1beta1.ModuleState_MODULE_STATE_RUNNING {
 				return
 			}
 			cfg, err := a.clusters.Nodes.ACMEConfig(ctx, m)
@@ -155,9 +155,9 @@ type clusterACMERequest struct {
 	Base       int    `json:"base"`
 }
 
-func (req clusterACMERequest) parse() (*janusv1alpha1.ACMEConfig, error) {
+func (req clusterACMERequest) parse() (*janusv1beta1.ACMEConfig, error) {
 	if len(req.Config) == 0 {
-		return &janusv1alpha1.ACMEConfig{}, nil
+		return &janusv1beta1.ACMEConfig{}, nil
 	}
 	return acme.ParseConfig(req.Config)
 }
@@ -186,7 +186,7 @@ type acmeCheck struct {
 	Errors   []string `json:"errors,omitempty"`
 }
 
-func (a *app) checkClusterACME(ctx context.Context, c *clusters.Cluster, cfg *janusv1alpha1.ACMEConfig, accountKey string) acmeCheck {
+func (a *app) checkClusterACME(ctx context.Context, c *clusters.Cluster, cfg *janusv1beta1.ACMEConfig, accountKey string) acmeCheck {
 	o := c.Member(c.SecretsFrom)
 	if o == nil {
 		return acmeCheck{Errors: []string{"the cluster has no member the secrets come from: the one that orders"}}
@@ -256,9 +256,9 @@ func (a *app) handleClusterACMECheckPath(w http.ResponseWriter, r *http.Request)
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	var path *janusv1alpha1.ACMEPath
+	var path *janusv1beta1.ACMEPath
 	if len(req.Path) > 0 && string(req.Path) != "null" {
-		path = &janusv1alpha1.ACMEPath{}
+		path = &janusv1beta1.ACMEPath{}
 		if err := protojson.Unmarshal(req.Path, path); err != nil {
 			writeError(w, http.StatusBadRequest, "path: "+err.Error())
 			return

@@ -12,7 +12,7 @@ import (
 
 	"github.com/vishvananda/netlink"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // ErrNoInterface is returned for an interface the node doesn't have.
@@ -24,7 +24,7 @@ var ErrNoInterface = errors.New("no such interface")
 const msPerTick = 10
 
 // List returns the neighbours of every interface, or of iface only.
-func List(iface string) ([]*janusv1alpha1.Neighbor, error) {
+func List(iface string) ([]*janusv1beta1.Neighbor, error) {
 	links, err := netlink.LinkList()
 	if err != nil {
 		return nil, fmt.Errorf("list the interfaces: %w", err)
@@ -56,9 +56,9 @@ func List(iface string) ([]*janusv1alpha1.Neighbor, error) {
 // interface, family (IPv4 first) and address. names maps interface
 // indexes to names; an entry whose interface isn't there is named by its
 // index.
-func Convert(entries []netlink.Neigh, names map[int]string) []*janusv1alpha1.Neighbor {
-	out := make([]*janusv1alpha1.Neighbor, 0, len(entries))
-	keys := make(map[*janusv1alpha1.Neighbor]netip.Addr, len(entries))
+func Convert(entries []netlink.Neigh, names map[int]string) []*janusv1beta1.Neighbor {
+	out := make([]*janusv1beta1.Neighbor, 0, len(entries))
+	keys := make(map[*janusv1beta1.Neighbor]netip.Addr, len(entries))
 	for _, e := range entries {
 		addr, ok := netip.AddrFromSlice(e.IP)
 		if !ok {
@@ -69,7 +69,7 @@ func Convert(entries []netlink.Neigh, names map[int]string) []*janusv1alpha1.Nei
 		if !ok {
 			name = fmt.Sprintf("if%d", e.LinkIndex)
 		}
-		n := &janusv1alpha1.Neighbor{
+		n := &janusv1beta1.Neighbor{
 			Interface:      name,
 			Family:         family(e.Family, addr),
 			Address:        addr.String(),
@@ -98,35 +98,35 @@ func Convert(entries []netlink.Neigh, names map[int]string) []*janusv1alpha1.Nei
 	return out
 }
 
-func family(f int, addr netip.Addr) janusv1alpha1.NeighborFamily {
+func family(f int, addr netip.Addr) janusv1beta1.NeighborFamily {
 	switch {
 	case f == netlink.FAMILY_V4, f == 0 && addr.Is4():
-		return janusv1alpha1.NeighborFamily_NEIGHBOR_FAMILY_IPV4
+		return janusv1beta1.NeighborFamily_NEIGHBOR_FAMILY_IPV4
 	case f == netlink.FAMILY_V6, f == 0 && addr.Is6():
-		return janusv1alpha1.NeighborFamily_NEIGHBOR_FAMILY_IPV6
+		return janusv1beta1.NeighborFamily_NEIGHBOR_FAMILY_IPV6
 	}
-	return janusv1alpha1.NeighborFamily_NEIGHBOR_FAMILY_UNSPECIFIED
+	return janusv1beta1.NeighborFamily_NEIGHBOR_FAMILY_UNSPECIFIED
 }
 
 // State maps the kernel's NUD state. It is one NUD_* bit for every
 // entry the kernel reports; the strongest wins otherwise.
-func State(nud int) janusv1alpha1.NeighborState {
+func State(nud int) janusv1beta1.NeighborState {
 	for _, s := range []struct {
 		bit   int
-		state janusv1alpha1.NeighborState
+		state janusv1beta1.NeighborState
 	}{
-		{netlink.NUD_PERMANENT, janusv1alpha1.NeighborState_NEIGHBOR_STATE_PERMANENT},
-		{netlink.NUD_NOARP, janusv1alpha1.NeighborState_NEIGHBOR_STATE_NOARP},
-		{netlink.NUD_REACHABLE, janusv1alpha1.NeighborState_NEIGHBOR_STATE_REACHABLE},
-		{netlink.NUD_STALE, janusv1alpha1.NeighborState_NEIGHBOR_STATE_STALE},
-		{netlink.NUD_DELAY, janusv1alpha1.NeighborState_NEIGHBOR_STATE_DELAY},
-		{netlink.NUD_PROBE, janusv1alpha1.NeighborState_NEIGHBOR_STATE_PROBE},
-		{netlink.NUD_FAILED, janusv1alpha1.NeighborState_NEIGHBOR_STATE_FAILED},
-		{netlink.NUD_INCOMPLETE, janusv1alpha1.NeighborState_NEIGHBOR_STATE_INCOMPLETE},
+		{netlink.NUD_PERMANENT, janusv1beta1.NeighborState_NEIGHBOR_STATE_PERMANENT},
+		{netlink.NUD_NOARP, janusv1beta1.NeighborState_NEIGHBOR_STATE_NOARP},
+		{netlink.NUD_REACHABLE, janusv1beta1.NeighborState_NEIGHBOR_STATE_REACHABLE},
+		{netlink.NUD_STALE, janusv1beta1.NeighborState_NEIGHBOR_STATE_STALE},
+		{netlink.NUD_DELAY, janusv1beta1.NeighborState_NEIGHBOR_STATE_DELAY},
+		{netlink.NUD_PROBE, janusv1beta1.NeighborState_NEIGHBOR_STATE_PROBE},
+		{netlink.NUD_FAILED, janusv1beta1.NeighborState_NEIGHBOR_STATE_FAILED},
+		{netlink.NUD_INCOMPLETE, janusv1beta1.NeighborState_NEIGHBOR_STATE_INCOMPLETE},
 	} {
 		if nud&s.bit != 0 {
 			return s.state
 		}
 	}
-	return janusv1alpha1.NeighborState_NEIGHBOR_STATE_NONE
+	return janusv1beta1.NeighborState_NEIGHBOR_STATE_NONE
 }

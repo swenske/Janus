@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/bgp"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/shutdown"
@@ -34,9 +34,9 @@ const replyGrace = 2 * time.Second
 // are a full firmware reboot; KEXEC jumps into the active UKI's kernel
 // without the firmware (kexec.go) and is refused, nothing rebooted,
 // when that can't be done.
-func (s *System) Reboot(_ context.Context, req *janusv1alpha1.RebootRequest) (*janusv1alpha1.RebootResponse, error) {
+func (s *System) Reboot(_ context.Context, req *janusv1beta1.RebootRequest) (*janusv1beta1.RebootResponse, error) {
 	cmd := syscall.LINUX_REBOOT_CMD_RESTART
-	if req.GetMode() == janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC {
+	if req.GetMode() == janusv1beta1.RebootMode_REBOOT_MODE_KEXEC {
 		if err := loadKexecActive(); err != nil {
 			return nil, status.Errorf(codes.FailedPrecondition, "kexec: %v - reboot through the firmware instead", err)
 		}
@@ -44,21 +44,21 @@ func (s *System) Reboot(_ context.Context, req *janusv1alpha1.RebootRequest) (*j
 	}
 	events.Publish("system.reboot", map[string]string{"mode": req.GetMode().String()})
 	s.schedulePower(cmd)
-	return &janusv1alpha1.RebootResponse{}, nil
+	return &janusv1beta1.RebootResponse{}, nil
 }
 
 // Shutdown powers the machine off, after the same graceful HAProxy stop.
-func (s *System) Shutdown(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.ShutdownResponse, error) {
+func (s *System) Shutdown(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ShutdownResponse, error) {
 	events.Publish("system.shutdown", nil)
 	s.schedulePower(syscall.LINUX_REBOOT_CMD_POWER_OFF)
-	return &janusv1alpha1.ShutdownResponse{}, nil
+	return &janusv1beta1.ShutdownResponse{}, nil
 }
 
 // Restart exits janusd so rootfs/init's supervisor starts it again. HAProxy
 // isn't interrupted: it keeps running meanwhile, and the new janusd takes
 // it over with a seamless reload (-sf) on startup. keepalived and BIRD
 // stop with janusd: the traffic they draw leaves first (leave).
-func (s *System) Restart(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.RestartResponse, error) {
+func (s *System) Restart(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.RestartResponse, error) {
 	if os.Getpid() == 1 {
 		return nil, status.Error(codes.FailedPrecondition, "janusd is PID 1 here (e.g. a container): nothing would start it again")
 	}
@@ -77,7 +77,7 @@ func (s *System) Restart(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Re
 		log.Printf("janusd: exiting for a restart requested over the API")
 		os.Exit(0)
 	}()
-	return &janusv1alpha1.RestartResponse{}, nil
+	return &janusv1beta1.RestartResponse{}, nil
 }
 
 // leave has the traffic keepalived and BIRD draw go elsewhere before they
@@ -105,7 +105,7 @@ func (s *System) leave() {
 // HAProxy config, Controller registration, pending boot confirmations -
 // and forgets the logs of the LOGS partition, then reboots. The A/B slots and the ESP aren't touched.
 // wipe_ephemeral alone just reboots: everything ephemeral is tmpfs.
-func (s *System) Reset(_ context.Context, req *janusv1alpha1.ResetRequest) (*janusv1alpha1.ResetResponse, error) {
+func (s *System) Reset(_ context.Context, req *janusv1beta1.ResetRequest) (*janusv1beta1.ResetResponse, error) {
 	if !req.GetWipeState() && !req.GetWipeEphemeral() {
 		return nil, status.Error(codes.InvalidArgument, "nothing to reset: set wipe_state and/or wipe_ephemeral")
 	}
@@ -129,7 +129,7 @@ func (s *System) Reset(_ context.Context, req *janusv1alpha1.ResetRequest) (*jan
 	}
 	events.Publish("system.reset", map[string]bool{"wipe_state": req.GetWipeState(), "wipe_ephemeral": req.GetWipeEphemeral()})
 	s.schedulePower(syscall.LINUX_REBOOT_CMD_RESTART)
-	return &janusv1alpha1.ResetResponse{}, nil
+	return &janusv1beta1.ResetResponse{}, nil
 }
 
 func (s *System) schedulePower(cmd int) {

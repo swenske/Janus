@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -23,7 +23,7 @@ func TestGenerateClientConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &System{LocalCA: func() *pki.CA { return ca }}
-	issue := func(req *janusv1alpha1.GenerateClientConfigurationRequest) (*x509.Certificate, error) {
+	issue := func(req *janusv1beta1.GenerateClientConfigurationRequest) (*x509.Certificate, error) {
 		resp, err := s.GenerateClientConfiguration(context.Background(), req)
 		if err != nil {
 			return nil, err
@@ -36,7 +36,7 @@ func TestGenerateClientConfiguration(t *testing.T) {
 	}
 	until := func(c *x509.Certificate) time.Duration { return time.Until(c.NotAfter) }
 
-	c, err := issue(&janusv1alpha1.GenerateClientConfigurationRequest{})
+	c, err := issue(&janusv1beta1.GenerateClientConfigurationRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestGenerateClientConfiguration(t *testing.T) {
 		t.Errorf("default: CN %q, roles %v, valid %s", c.Subject.CommonName, c.Subject.Organization, until(c))
 	}
 
-	c, err = issue(&janusv1alpha1.GenerateClientConfigurationRequest{Roles: []string{pki.RoleReader}, Name: "alice-laptop", TtlSeconds: 3600})
+	c, err = issue(&janusv1beta1.GenerateClientConfigurationRequest{Roles: []string{pki.RoleReader}, Name: "alice-laptop", TtlSeconds: 3600})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,12 +52,12 @@ func TestGenerateClientConfiguration(t *testing.T) {
 		t.Errorf("named, 1h: CN %q, roles %v, valid %s", c.Subject.CommonName, c.Subject.Organization, until(c))
 	}
 
-	c, err = issue(&janusv1alpha1.GenerateClientConfigurationRequest{Roles: []string{pki.RoleOperator}, Name: "ci"})
+	c, err = issue(&janusv1beta1.GenerateClientConfigurationRequest{Roles: []string{pki.RoleOperator}, Name: "ci"})
 	if err != nil || !slices.Equal(c.Subject.Organization, []string{pki.RoleOperator}) {
 		t.Errorf("an operator: %v %v", c.Subject.Organization, err)
 	}
 
-	for _, req := range []*janusv1alpha1.GenerateClientConfigurationRequest{
+	for _, req := range []*janusv1beta1.GenerateClientConfigurationRequest{
 		{Roles: []string{"os:root"}},
 		{Roles: []string{pki.RoleController}},
 		{Name: "-dash"},

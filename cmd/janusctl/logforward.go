@@ -16,13 +16,13 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // runLogForwarding is janusctl system log-forwarding: where the node's
 // logs go (docs/guide/log-forwarding.md).
 func runLogForwarding(conn *grpc.ClientConn, args []string) {
-	client := janusv1alpha1.NewSystemServiceClient(conn)
+	client := janusv1beta1.NewSystemServiceClient(conn)
 	sub := "status"
 	if len(args) > 0 {
 		sub, args = args[0], args[1:]
@@ -51,7 +51,7 @@ func runLogForwarding(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl system log-forwarding set FILE (JSON, as get prints it; secrets left out keep their saved values)")
 			os.Exit(2)
 		}
-		cfg := &janusv1alpha1.LogForwardingConfig{}
+		cfg := &janusv1beta1.LogForwardingConfig{}
 		data, err := os.ReadFile(args[0])
 		check("read", err)
 		check("parse "+args[0], protojson.Unmarshal(data, cfg))
@@ -85,7 +85,7 @@ func runLogForwarding(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl system log-forwarding test [-file FILE] TARGET")
 			os.Exit(2)
 		}
-		cfg := &janusv1alpha1.LogForwardingConfig{}
+		cfg := &janusv1beta1.LogForwardingConfig{}
 		if *file != "" {
 			data, err := os.ReadFile(*file)
 			check("read", err)
@@ -95,7 +95,7 @@ func runLogForwarding(conn *grpc.ClientConn, args []string) {
 			check("LogForwardingGet", err)
 			cfg = resp.GetConfig()
 		}
-		var target *janusv1alpha1.LogTarget
+		var target *janusv1beta1.LogTarget
 		for _, t := range cfg.GetTargets() {
 			if t.GetName() == fs.Arg(0) {
 				target = t
@@ -123,7 +123,7 @@ func runLogForwarding(conn *grpc.ClientConn, args []string) {
 // configuration read, the target flipped, sent back - without its
 // secrets, which the node keeps (LogForwardingSet). changed is false
 // when the target already was.
-func pauseTarget(c context.Context, client janusv1alpha1.SystemServiceClient, name string, paused bool) (resp *janusv1alpha1.LogForwardingResponse, changed bool, err error) {
+func pauseTarget(c context.Context, client janusv1beta1.SystemServiceClient, name string, paused bool) (resp *janusv1beta1.LogForwardingResponse, changed bool, err error) {
 	resp, err = client.LogForwardingGet(c, &emptypb.Empty{})
 	if err != nil {
 		return nil, false, err
@@ -141,7 +141,7 @@ func pauseTarget(c context.Context, client janusv1alpha1.SystemServiceClient, na
 // target already paused (or sending) is left as it is. A configuration a
 // Controller's profile set isn't changed here: the Controller would put
 // it back (docs/guide/log-forwarding.md, "Pausing a target").
-func setPaused(cfg *janusv1alpha1.LogForwardingConfig, name string, paused bool) (bool, error) {
+func setPaused(cfg *janusv1beta1.LogForwardingConfig, name string, paused bool) (bool, error) {
 	if m := cfg.GetManagedBy(); m != "" {
 		by := strings.Join(strings.Fields(m)[:min(4, len(strings.Fields(m)))], " ")
 		return false, fmt.Errorf("set by the Controller (%s): pause or resume the target on its profile, the Controller's Log forwarding page - it would undo a change made here", by)
@@ -163,7 +163,7 @@ func setPaused(cfg *janusv1alpha1.LogForwardingConfig, name string, paused bool)
 	return false, fmt.Errorf("no target %q - the node's: %s", name, strings.Join(names, ", "))
 }
 
-func printLogForwarding(resp *janusv1alpha1.LogForwardingResponse) {
+func printLogForwarding(resp *janusv1beta1.LogForwardingResponse) {
 	cfg := resp.GetConfig()
 	if len(cfg.GetTargets()) == 0 {
 		fmt.Println("no target: the logs aren't sent anywhere")

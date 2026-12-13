@@ -72,7 +72,7 @@ func (u User) permFor(method string) (Perm, bool) {
 	return Perm{}, false
 }
 
-// Allows reports whether u may call method ("/janus.v1alpha1.Service/
+// Allows reports whether u may call method ("/janus.v1beta1.Service/
 // Method"): a permission's role and domains.
 func (u User) Allows(method string) bool {
 	for _, p := range u.Perms {
@@ -88,7 +88,7 @@ func (u User) May() []string {
 	var out []string
 	for m := range rbac.Required {
 		if u.Allows(m) {
-			out = append(out, strings.TrimPrefix(m, "/janus.v1alpha1."))
+			out = append(out, strings.TrimPrefix(m, "/janus.v1beta1."))
 		}
 	}
 	slices.Sort(out)
@@ -136,7 +136,7 @@ func actingFor(ctx context.Context, method string) (context.Context, error) {
 	u := userOf(ctx)
 	p, ok := u.permFor(method)
 	if !ok {
-		return nil, status.Errorf(codes.PermissionDenied, "%s may not call %s on this node", u.Name, strings.TrimPrefix(method, "/janus.v1alpha1."))
+		return nil, status.Errorf(codes.PermissionDenied, "%s may not call %s on this node", u.Name, strings.TrimPrefix(method, "/janus.v1beta1."))
 	}
 	if !userName.MatchString(u.Name) {
 		u.Name = "unnamed"

@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // HAProxy's own files (/etc/haproxy/files): listed, read (never a private
@@ -21,14 +21,14 @@ import (
 // base64 in JSON; reading gives the raw bytes.
 
 func registerHAProxyFileRoutes(mux *http.ServeMux, node *store.Node) {
-	hap := func(fn func(context.Context, janusv1alpha1.HAProxyServiceClient) (any, error)) http.HandlerFunc {
+	hap := func(fn func(context.Context, janusv1beta1.HAProxyServiceClient) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewHAProxyServiceClient(c))
+				return fn(ctx, janusv1beta1.NewHAProxyServiceClient(c))
 			})
 		}
 	}
-	mux.HandleFunc("GET /api/haproxy/files", hap(func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/haproxy/files", hap(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 		resp, err := c.FileList(ctx, &emptypb.Empty{})
 		if err != nil {
 			return nil, err
@@ -56,7 +56,7 @@ func registerHAProxyFileRoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), unaryTimeout)
 		defer cancel()
-		resp, err := janusv1alpha1.NewHAProxyServiceClient(conn).FileGet(ctx, &janusv1alpha1.FileGetRequest{Name: name})
+		resp, err := janusv1beta1.NewHAProxyServiceClient(conn).FileGet(ctx, &janusv1beta1.FileGetRequest{Name: name})
 		if err != nil {
 			http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 			return
@@ -79,8 +79,8 @@ func registerHAProxyFileRoutes(mux *http.ServeMux, node *store.Node) {
 			http.Error(w, "content_base64: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		hap(func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			resp, err := c.FilePut(ctx, &janusv1alpha1.FilePutRequest{Name: req.Name, Content: content, Reload: req.Reload})
+		hap(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			resp, err := c.FilePut(ctx, &janusv1beta1.FilePutRequest{Name: req.Name, Content: content, Reload: req.Reload})
 			if err != nil {
 				return nil, err
 			}
@@ -95,8 +95,8 @@ func registerHAProxyFileRoutes(mux *http.ServeMux, node *store.Node) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		hap(func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			resp, err := c.FileDelete(ctx, &janusv1alpha1.FileDeleteRequest{Name: req.Name, Reload: req.Reload})
+		hap(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			resp, err := c.FileDelete(ctx, &janusv1beta1.FileDeleteRequest{Name: req.Name, Reload: req.Reload})
 			if err != nil {
 				return nil, err
 			}

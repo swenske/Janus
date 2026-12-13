@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/autoscale"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
@@ -302,10 +302,10 @@ func TestAutoscaleResizes(t *testing.T) {
 	}
 }
 
-func param(name, value, recValue, rule string) *janusv1alpha1.SysctlParameter {
-	p := &janusv1alpha1.SysctlParameter{Name: name, Class: janusv1alpha1.SysctlClass_SYSCTL_CLASS_EDITABLE, Value: value}
+func param(name, value, recValue, rule string) *janusv1beta1.SysctlParameter {
+	p := &janusv1beta1.SysctlParameter{Name: name, Class: janusv1beta1.SysctlClass_SYSCTL_CLASS_EDITABLE, Value: value}
 	if recValue != "" {
-		p.Recommendation = &janusv1alpha1.SysctlRecommendation{Value: recValue, RuleId: rule}
+		p.Recommendation = &janusv1beta1.SysctlRecommendation{Value: recValue, RuleId: rule}
 	}
 	return p
 }
@@ -317,13 +317,13 @@ func TestAutoscaleSysctl(t *testing.T) {
 	a, _, m, f := scalableMachine(t)
 	f.mu.Lock()
 	f.load = &nodeproxy.Load{CPUs: 2, MemTotal: 924 << 20, MemAvailable: 600 << 20, IdlePercent: 80}
-	f.sysctl = &janusv1alpha1.SysctlListResponse{Managed: true, Parameters: []*janusv1alpha1.SysctlParameter{
+	f.sysctl = &janusv1beta1.SysctlListResponse{Managed: true, Parameters: []*janusv1beta1.SysctlParameter{
 		param("net.ipv4.tcp_mem", "10872 14497 21744", "35238 46988 70477", "tcp_mem.follow_memory"),
 		param("net.core.somaxconn", "60000", "16384", "somaxconn.memory"),
 		param("net.ipv4.ip_local_port_range", "20000 30000", "10240 65023", "port_range.usage"),
 	}}
-	f.history = []*janusv1alpha1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1alpha1.SysctlActor{Name: "admin"},
-		Changes: []*janusv1alpha1.SysctlChange{{Name: "net.ipv4.ip_local_port_range"}}}}
+	f.history = []*janusv1beta1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1beta1.SysctlActor{Name: "admin"},
+		Changes: []*janusv1beta1.SysctlChange{{Name: "net.ipv4.ip_local_port_range"}}}}
 	f.mu.Unlock()
 	s := newAutoscaler(a)
 	a.autoscaler = s
@@ -354,8 +354,8 @@ func TestAutoscaleSysctl(t *testing.T) {
 	// Ten minutes later, somaxconn suggested back (another rule): not
 	// within 6 h. tcp_mem following the memory again: applied.
 	f.mu.Lock()
-	f.sysctl.Parameters[0].Recommendation = &janusv1alpha1.SysctlRecommendation{Value: "70476 93976 140954", RuleId: "tcp_mem.follow_memory"}
-	f.sysctl.Parameters[1].Recommendation = &janusv1alpha1.SysctlRecommendation{Value: "32768", RuleId: "somaxconn.overflows"}
+	f.sysctl.Parameters[0].Recommendation = &janusv1beta1.SysctlRecommendation{Value: "70476 93976 140954", RuleId: "tcp_mem.follow_memory"}
+	f.sysctl.Parameters[1].Recommendation = &janusv1beta1.SysctlRecommendation{Value: "32768", RuleId: "somaxconn.overflows"}
 	f.mu.Unlock()
 	s.sysctl(context.Background(), m, nil, sm, st, false, now.Add(11*time.Minute))
 	if len(f.trials) != 2 || len(f.trials[1].Changes) != 1 || f.trials[1].Changes[0].GetName() != "net.ipv4.tcp_mem" {
@@ -383,10 +383,10 @@ func TestAutoscaleSysctl(t *testing.T) {
 	// Someone sets file-max by hand: it's theirs from then on - not put
 	// back, not changed again.
 	f.mu.Lock()
-	f.history = append([]*janusv1alpha1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1alpha1.SysctlActor{Name: "admin"},
-		Changes: []*janusv1alpha1.SysctlChange{{Name: "net.core.somaxconn", NewValue: "50000"}}}}, f.history...)
+	f.history = append([]*janusv1beta1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1beta1.SysctlActor{Name: "admin"},
+		Changes: []*janusv1beta1.SysctlChange{{Name: "net.core.somaxconn", NewValue: "50000"}}}}, f.history...)
 	f.sysctl.Parameters[1].Value = "50000"
-	f.sysctl.Parameters[1].Recommendation = &janusv1alpha1.SysctlRecommendation{Value: "16384", RuleId: "somaxconn.memory"}
+	f.sysctl.Parameters[1].Recommendation = &janusv1beta1.SysctlRecommendation{Value: "16384", RuleId: "somaxconn.memory"}
 	f.mu.Unlock()
 	trials := len(f.trials)
 	s.sysctl(context.Background(), m, nil, sm, st, true, now.Add(7*time.Hour))
@@ -397,7 +397,7 @@ func TestAutoscaleSysctl(t *testing.T) {
 	// Refused by the node: journaled, nothing recorded.
 	f.mu.Lock()
 	f.refuse = "out of bounds"
-	f.sysctl.Parameters[0].Recommendation = &janusv1alpha1.SysctlRecommendation{Value: "1 2 3", RuleId: "tcp_mem.follow_memory"}
+	f.sysctl.Parameters[0].Recommendation = &janusv1beta1.SysctlRecommendation{Value: "1 2 3", RuleId: "tcp_mem.follow_memory"}
 	f.mu.Unlock()
 	msg = s.sysctl(context.Background(), m, nil, sm, st, true, now.Add(13*time.Minute))
 	j = journalOf(t, a, m.ID)
@@ -410,7 +410,7 @@ func TestAutoscaleSysctl(t *testing.T) {
 	f.mu.Lock()
 	f.refuse = ""
 	f.load.IdlePercent = -1
-	f.sysctl.Parameters[0].Recommendation = &janusv1alpha1.SysctlRecommendation{Value: "35238 46988 70477", RuleId: "tcp_mem.follow_memory"}
+	f.sysctl.Parameters[0].Recommendation = &janusv1beta1.SysctlRecommendation{Value: "35238 46988 70477", RuleId: "tcp_mem.follow_memory"}
 	f.mu.Unlock()
 	confirms := f.confirms
 	msg = s.sysctl(context.Background(), m, nil, sm, st, true, now.Add(8*time.Hour))
@@ -460,13 +460,13 @@ func testPutsBack(t *testing.T, idle float64) {
 	raised := func() {
 		f.mu.Lock()
 		f.load = &nodeproxy.Load{CPUs: 2, MemTotal: 924 << 20, MemAvailable: 600 << 20, IdlePercent: idle}
-		f.sysctl = &janusv1alpha1.SysctlListResponse{Managed: true, Parameters: []*janusv1alpha1.SysctlParameter{
+		f.sysctl = &janusv1beta1.SysctlListResponse{Managed: true, Parameters: []*janusv1beta1.SysctlParameter{
 			param("net.ipv4.tcp_mem", "13914 18554 27829", "", ""),
 			param("net.core.somaxconn", "4096", "", ""),
 		}}
 		// Auto-scaling's own confirmation of the raise, the newest.
-		f.history = append([]*janusv1alpha1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1alpha1.SysctlActor{Name: "controller-service"},
-			Changes: []*janusv1alpha1.SysctlChange{{Name: "net.ipv4.tcp_mem", NewValue: "13914 18554 27829"}}}}, f.history...)
+		f.history = append([]*janusv1beta1.SysctlHistoryEntry{{Action: "confirm", Actor: &janusv1beta1.SysctlActor{Name: "controller-service"},
+			Changes: []*janusv1beta1.SysctlChange{{Name: "net.ipv4.tcp_mem", NewValue: "13914 18554 27829"}}}}, f.history...)
 		f.mu.Unlock()
 		if _, err := a.machines.Update(m.ID, func(m *machines.Machine) error {
 			m.AutoscaleState = &machines.AutoscaleState{Mode: m.Spec.Autoscale.Mode, Sysctl: map[string]machines.SysctlChange{

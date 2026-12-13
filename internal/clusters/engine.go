@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // The cluster engine (docs/cluster.md sections 2-4), shared by the two
@@ -51,7 +51,7 @@ type Engine struct {
 	// trial and confirms it where the node answers then - another address
 	// -, the orchestrator following the node there (Readdress). Nil: a
 	// member's address can't be moved.
-	MoveNetwork func(ctx context.Context, m Member, cfg *janusv1alpha1.NetworkConfig) error
+	MoveNetwork func(ctx context.Context, m Member, cfg *janusv1beta1.NetworkConfig) error
 	// Release frees the address of member m, out of the cluster - its
 	// machine destroyed, its node powered off - for a replacement to take
 	// it over (ReplaceOptions.KeepAddress). Nil: none can.
@@ -83,7 +83,7 @@ func (e *Engine) waitLearnt(ctx context.Context, c *Cluster, m Member, actor str
 		timeout = 30 * time.Second
 	}
 	deadline := time.Now().Add(timeout)
-	var st *janusv1alpha1.ClusterStatusResponse
+	var st *janusv1beta1.ClusterStatusResponse
 	for {
 		var err error
 		if st, err = e.Nodes.ClusterStatus(ctx, m); err == nil && st.GetTablesLearnt() {
@@ -125,14 +125,14 @@ func APIAddress(m Member) string {
 
 // SetRequest is ClusterSet for member m of c: the whole composition, and
 // the CA and member certificate when given.
-func (e *Engine) SetRequest(c *Cluster, m Member, caPEM, certPEM []byte) *janusv1alpha1.ClusterSetRequest {
-	req := &janusv1alpha1.ClusterSetRequest{
+func (e *Engine) SetRequest(c *Cluster, m Member, caPEM, certPEM []byte) *janusv1beta1.ClusterSetRequest {
+	req := &janusv1beta1.ClusterSetRequest{
 		Id: c.ID, Name: c.Name, MemberName: m.Name, PeersPort: uint32(c.PeersPort),
 		CaCert: caPEM, MemberCert: certPEM, Managed: c.Managed,
 		ManagedBy: strings.TrimSpace(e.ManagedBy + " cluster " + c.Name), Advisory: e.Advisory,
 	}
 	for _, o := range c.Members {
-		req.Members = append(req.Members, &janusv1alpha1.ClusterMember{Name: o.Name, Address: o.Address, ApiAddress: o.API})
+		req.Members = append(req.Members, &janusv1beta1.ClusterMember{Name: o.Name, Address: o.Address, ApiAddress: o.API})
 	}
 	// The secrets' source orders the Let's Encrypt certificates; the
 	// thumbprint once Reconcile read it from it (acme.go).
@@ -360,7 +360,7 @@ func (e *Engine) SecretsAndVersion(ctx context.Context, id string, n int, only [
 			return err
 		}
 	}
-	return e.Pull(ctx, id, only, []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS}, actor)
+	return e.Pull(ctx, id, only, []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS}, actor)
 }
 
 // Apply puts version n on cluster id's members - only's, or every
@@ -537,7 +537,7 @@ func (e *Engine) applyMember(ctx context.Context, c *Cluster, v *Version, m Memb
 			}
 		}
 	}
-	var acmeFinal *janusv1alpha1.ACMEConfig
+	var acmeFinal *janusv1beta1.ACMEConfig
 	if c.Manages("acme") {
 		var applied bool
 		if acmeFinal, applied, err = e.acmeBefore(ctx, c, m, r); err != nil {
@@ -584,7 +584,7 @@ func (e *Engine) applyMember(ctx context.Context, c *Cluster, v *Version, m Memb
 
 // Pull has cluster id's members - only's, or every one - pull items
 // (none: every kind) from the member the secrets come from.
-func (e *Engine) Pull(ctx context.Context, id string, only []string, items []janusv1alpha1.ClusterItem, actor string) error {
+func (e *Engine) Pull(ctx context.Context, id string, only []string, items []janusv1beta1.ClusterItem, actor string) error {
 	c, ok := e.Store.Get(id)
 	if !ok {
 		return ErrNotFound
@@ -1008,7 +1008,7 @@ func (e *Engine) Remove(ctx context.Context, id string, force bool) error {
 
 // UploadCertificate puts a certificate on the member the secrets come
 // from - relayed, never kept - and has the others pull it.
-func (e *Engine) UploadCertificate(ctx context.Context, id string, req *janusv1alpha1.CertificateUploadRequest, actor string) error {
+func (e *Engine) UploadCertificate(ctx context.Context, id string, req *janusv1beta1.CertificateUploadRequest, actor string) error {
 	c, ok := e.Store.Get(id)
 	if !ok {
 		return ErrNotFound
@@ -1021,5 +1021,5 @@ func (e *Engine) UploadCertificate(ctx context.Context, id string, req *janusv1a
 		return fmt.Errorf("%s: %v", m.Name, err)
 	}
 	e.Journal(id, actor, "certificate", m.Name, 0, "certificate %s uploaded to %s", req.GetName(), m.Name)
-	return e.Pull(ctx, id, nil, []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS}, actor)
+	return e.Pull(ctx, id, nil, []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS}, actor)
 }

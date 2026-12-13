@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // parseCPUInfo reads /proc/cpuinfo - one block of "key\t: value" lines
@@ -19,9 +19,9 @@ import (
 // numbers, turned into a name here (what lscpu does too). flags are
 // the first CPU's instruction sets - x86's "flags", arm64's "Features":
 // the kernel prints the same on every CPU.
-func parseCPUInfo(r io.Reader) (cpus []*janusv1alpha1.CPUInfo, flags []string) {
+func parseCPUInfo(r io.Reader) (cpus []*janusv1beta1.CPUInfo, flags []string) {
 	var (
-		cur              *janusv1alpha1.CPUInfo
+		cur              *janusv1beta1.CPUInfo
 		implementer, prt string
 	)
 	finish := func() {
@@ -50,7 +50,7 @@ func parseCPUInfo(r io.Reader) (cpus []*janusv1alpha1.CPUInfo, flags []string) {
 				continue
 			}
 			finish()
-			cur = &janusv1alpha1.CPUInfo{Processor: uint32(n)}
+			cur = &janusv1beta1.CPUInfo{Processor: uint32(n)}
 			cpus = append(cpus, cur)
 			continue
 		}
@@ -138,7 +138,7 @@ func armCoreName(implementer, part string) string {
 // cpuTopology counts the physical packages and cores behind the
 // logical CPUs from sysfs (/sys/devices/system/cpu as cpuDir) - the
 // same files on x86 and arm64. 0 = the kernel doesn't say.
-func cpuTopology(cpuDir fs.FS, cpus []*janusv1alpha1.CPUInfo) (sockets, cores uint32) {
+func cpuTopology(cpuDir fs.FS, cpus []*janusv1beta1.CPUInfo) (sockets, cores uint32) {
 	type core struct{ pkg, id string }
 	pkgs := map[string]bool{}
 	seen := map[core]bool{}
@@ -158,7 +158,7 @@ func cpuTopology(cpuDir fs.FS, cpus []*janusv1alpha1.CPUInfo) (sockets, cores ui
 
 // fillMaxMHz gives CPUs /proc/cpuinfo has no frequency for (arm64)
 // cpufreq's maximum, when the kernel has a cpufreq driver for them.
-func fillMaxMHz(cpuDir fs.FS, cpus []*janusv1alpha1.CPUInfo) {
+func fillMaxMHz(cpuDir fs.FS, cpus []*janusv1beta1.CPUInfo) {
 	for _, c := range cpus {
 		if c.Mhz != 0 {
 			continue

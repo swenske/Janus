@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxyflow"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/termui"
@@ -391,15 +391,15 @@ func TestFlowWithoutConfig(t *testing.T) {
 // flowLogs is where flowCfg's node sends its logs, every counter times
 // k: rsyslog and Elasticsearch through eth0 - the second failing -, one
 // through an interface the map doesn't have, one disabled.
-func flowLogs(k uint64) *janusv1alpha1.LogForwardingResponse {
-	return &janusv1alpha1.LogForwardingResponse{
-		Config: &janusv1alpha1.LogForwardingConfig{Targets: []*janusv1alpha1.LogTarget{
-			{Name: "rsyslog", Syslog: &janusv1alpha1.SyslogTarget{Address: "10.0.31.20:601", Transport: "tcp"}},
-			{Name: "elastic", Sources: []string{"access", "audit"}, Elasticsearch: &janusv1alpha1.ElasticsearchTarget{Url: "https://10.0.30.30:9200", Gzip: true}},
-			{Name: "siem", Syslog: &janusv1alpha1.SyslogTarget{Address: "10.9.0.5:514"}},
-			{Name: "archive", Disabled: true, Syslog: &janusv1alpha1.SyslogTarget{Address: "10.0.31.20:514"}},
+func flowLogs(k uint64) *janusv1beta1.LogForwardingResponse {
+	return &janusv1beta1.LogForwardingResponse{
+		Config: &janusv1beta1.LogForwardingConfig{Targets: []*janusv1beta1.LogTarget{
+			{Name: "rsyslog", Syslog: &janusv1beta1.SyslogTarget{Address: "10.0.31.20:601", Transport: "tcp"}},
+			{Name: "elastic", Sources: []string{"access", "audit"}, Elasticsearch: &janusv1beta1.ElasticsearchTarget{Url: "https://10.0.30.30:9200", Gzip: true}},
+			{Name: "siem", Syslog: &janusv1beta1.SyslogTarget{Address: "10.9.0.5:514"}},
+			{Name: "archive", Disabled: true, Syslog: &janusv1beta1.SyslogTarget{Address: "10.0.31.20:514"}},
 		}},
-		Targets: []*janusv1alpha1.LogTargetStatus{
+		Targets: []*janusv1beta1.LogTargetStatus{
 			{Name: "rsyslog", Kind: "syslog", State: "ok", Sent: 50 * k, BytesSent: 6000 * k, Interface: "eth0", LocalAddress: "10.0.30.21:40312", RemoteAddress: "10.0.31.20:601"},
 			{Name: "elastic", Kind: "elasticsearch", State: "failing", Sent: 7, BytesSent: 900, Interface: "eth0", RemoteAddress: "10.0.30.30:9200", LastError: "elasticsearch: 429 Too Many Requests"},
 			{Name: "siem", Kind: "syslog", State: "ok", Sent: 10 * k, BytesSent: 1000 * k, Interface: "eth3", RemoteAddress: "10.9.0.5:514"},
@@ -487,12 +487,12 @@ func TestFlowLogs(t *testing.T) {
 // counter times k: the Controller through eth0 for two users - one with
 // a stream open -, this tui and another client through eth0, one more
 // on lo (not on the map).
-func flowClients(k uint64) *janusv1alpha1.ClientListResponse {
+func flowClients(k uint64) *janusv1beta1.ClientListResponse {
 	at := func(d time.Duration) int64 { return tuiNow.Add(-d).UnixNano() }
-	return &janusv1alpha1.ClientListResponse{Connections: []*janusv1alpha1.ClientConnection{
+	return &janusv1beta1.ClientListResponse{Connections: []*janusv1beta1.ClientConnection{
 		{Id: 1, Controller: true, Name: "controller", Roles: []string{"janus:controller"}, Fleet: true, Interface: "eth0", RemoteAddress: "10.0.30.10:51000",
 			OpenedUnixNs: at(3 * time.Hour), Calls: 40 * k, OpenStreams: 1, BytesReceived: 2000 * k, BytesSent: 8000 * k, LastCallUnixNs: at(time.Second), UserCount: 2,
-			Users: []*janusv1alpha1.ClientUser{
+			Users: []*janusv1beta1.ClientUser{
 				{Name: "alice", Roles: []string{"os:admin"}, Calls: 30 * k, OpenStreams: 1, LastCallUnixNs: at(time.Second)},
 				{Name: "automation", Roles: []string{"os:admin"}, Calls: 10 * k, LastCallUnixNs: at(40 * time.Second)},
 			}},

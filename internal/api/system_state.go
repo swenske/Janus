@@ -10,7 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/statexfer"
 )
@@ -65,7 +65,7 @@ func identityAllowed(c Caller) error {
 }
 
 // StateExport streams the node's state.
-func (s *System) StateExport(req *janusv1alpha1.StateExportRequest, stream janusv1alpha1.SystemService_StateExportServer) error {
+func (s *System) StateExport(req *janusv1beta1.StateExportRequest, stream janusv1beta1.SystemService_StateExportServer) error {
 	caller, _ := CallerFrom(stream.Context())
 	if err := s.stateTransferAllowed(caller); err != nil {
 		return err
@@ -79,7 +79,7 @@ func (s *System) StateExport(req *janusv1alpha1.StateExportRequest, stream janus
 		return err
 	}
 	hostname, _ := os.Hostname()
-	w := &dataWriter{send: func(b []byte) error { return stream.Send(&janusv1alpha1.Data{Bytes: b}) }}
+	w := &dataWriter{send: func(b []byte) error { return stream.Send(&janusv1beta1.Data{Bytes: b}) }}
 	m, err := statexfer.Export(s.StateRoot, statexfer.ExportOptions{Identity: req.GetIncludeIdentity(), Hostname: hostname, Version: s.BuildVersion, Schematic: CurrentSchematic()}, w)
 	if errors.Is(err, statexfer.ErrRotating) {
 		return status.Error(codes.FailedPrecondition, err.Error())
@@ -96,7 +96,7 @@ func (s *System) StateExport(req *janusv1alpha1.StateExportRequest, stream janus
 }
 
 // StateImport stages another node's state, for janusd's next start.
-func (s *System) StateImport(stream janusv1alpha1.SystemService_StateImportServer) error {
+func (s *System) StateImport(stream janusv1beta1.SystemService_StateImportServer) error {
 	caller, _ := CallerFrom(stream.Context())
 	if err := s.stateTransferAllowed(caller); err != nil {
 		return err
@@ -157,13 +157,13 @@ func (s *System) haproxyPolicyCheck() func([]byte) error {
 	return nil
 }
 
-func (s *System) stageState(caller Caller, opts *janusv1alpha1.StateImportOptions, r io.Reader, from string) (*janusv1alpha1.StateImportResponse, error) {
+func (s *System) stageState(caller Caller, opts *janusv1beta1.StateImportOptions, r io.Reader, from string) (*janusv1beta1.StateImportResponse, error) {
 	st, err := statexfer.Stage(s.StateRoot, statexfer.ImportOptions{Identity: opts.GetReuseIdentity(), ApplyNetwork: opts.GetApplyNetwork(), ValidateConfig: s.haproxyPolicyCheck()}, r)
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "the state: %v", err)
 	}
 	m := st.Manifest
-	resp := &janusv1alpha1.StateImportResponse{
+	resp := &janusv1beta1.StateImportResponse{
 		SourceHostname: m.Hostname, SourceVersion: m.Version, SourceSchematic: m.Schematic,
 		Files: st.Files, Skipped: st.Skipped, HeldNetworkConfig: st.HeldNetwork,
 		IdentityReused: opts.GetReuseIdentity(), Rebooting: !opts.GetNoReboot(),

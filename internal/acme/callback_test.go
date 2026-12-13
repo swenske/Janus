@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // callbackHAProxy is janusd's HAProxy manager as janusd wires it to this
@@ -289,7 +289,7 @@ func TestBootRecoversCertificatesLeftAside(t *testing.T) {
 		t.Errorf("%s still there: %v", aside, err)
 	}
 
-	status := map[string]*janusv1alpha1.ACMECertificateStatus{}
+	status := map[string]*janusv1beta1.ACMECertificateStatus{}
 	for _, c := range m2.Status().Certificates {
 		status[c.Name] = c
 	}

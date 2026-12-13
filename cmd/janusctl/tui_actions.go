@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/termui"
 )
 
@@ -153,13 +153,13 @@ func (m *modal) render(f *termui.Frame) {
 
 // The actions themselves.
 
-var serverStates = []janusv1alpha1.ServerSetStateRequest_State{janusv1alpha1.ServerSetStateRequest_STATE_READY, janusv1alpha1.ServerSetStateRequest_STATE_DRAIN, janusv1alpha1.ServerSetStateRequest_STATE_MAINT}
+var serverStates = []janusv1beta1.ServerSetStateRequest_State{janusv1beta1.ServerSetStateRequest_STATE_READY, janusv1beta1.ServerSetStateRequest_STATE_DRAIN, janusv1beta1.ServerSetStateRequest_STATE_MAINT}
 
 // serverStateNames are haproxy server-state's words for them.
-var serverStateNames = map[string]janusv1alpha1.ServerSetStateRequest_State{
-	"ready": janusv1alpha1.ServerSetStateRequest_STATE_READY,
-	"drain": janusv1alpha1.ServerSetStateRequest_STATE_DRAIN,
-	"maint": janusv1alpha1.ServerSetStateRequest_STATE_MAINT,
+var serverStateNames = map[string]janusv1beta1.ServerSetStateRequest_State{
+	"ready": janusv1beta1.ServerSetStateRequest_STATE_READY,
+	"drain": janusv1beta1.ServerSetStateRequest_STATE_DRAIN,
+	"maint": janusv1beta1.ServerSetStateRequest_STATE_MAINT,
 }
 
 func serverAction(sv serverRow) action {
@@ -170,7 +170,7 @@ func serverAction(sv serverRow) action {
 		choices: []string{"Ready", "Drain", "Maint", "Cancel"},
 		need:    rolesOperators,
 		run: func(ctx context.Context, conn *grpc.ClientConn, choice int) (string, error) {
-			_, err := janusv1alpha1.NewHAProxyServiceClient(conn).ServerSetState(ctx, &janusv1alpha1.ServerSetStateRequest{Backend: sv.backend, Server: sv.server, State: serverStates[choice]})
+			_, err := janusv1beta1.NewHAProxyServiceClient(conn).ServerSetState(ctx, &janusv1beta1.ServerSetStateRequest{Backend: sv.backend, Server: sv.server, State: serverStates[choice]})
 			if err != nil {
 				return "", err
 			}
@@ -185,7 +185,7 @@ var reloadAction = action{
 	choices: []string{"Reload", "Cancel"},
 	need:    rolesOperators,
 	run: func(ctx context.Context, conn *grpc.ClientConn, _ int) (string, error) {
-		resp, err := janusv1alpha1.NewHAProxyServiceClient(conn).Reload(ctx, &emptypb.Empty{})
+		resp, err := janusv1beta1.NewHAProxyServiceClient(conn).Reload(ctx, &emptypb.Empty{})
 		if err != nil {
 			return "", err
 		}
@@ -196,7 +196,7 @@ var reloadAction = action{
 	},
 }
 
-var rebootModes = []janusv1alpha1.RebootMode{janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT, janusv1alpha1.RebootMode_REBOOT_MODE_POWERCYCLE, janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC}
+var rebootModes = []janusv1beta1.RebootMode{janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT, janusv1beta1.RebootMode_REBOOT_MODE_POWERCYCLE, janusv1beta1.RebootMode_REBOOT_MODE_KEXEC}
 
 var rebootAction = action{
 	title:   "Reboot the node",
@@ -205,7 +205,7 @@ var rebootAction = action{
 	choices: []string{"Reboot", "Power cycle", "kexec", "Cancel"},
 	need:    rolesOperators,
 	run: func(ctx context.Context, conn *grpc.ClientConn, choice int) (string, error) {
-		_, err := janusv1alpha1.NewSystemServiceClient(conn).Reboot(ctx, &janusv1alpha1.RebootRequest{Mode: rebootModes[choice]})
+		_, err := janusv1beta1.NewSystemServiceClient(conn).Reboot(ctx, &janusv1beta1.RebootRequest{Mode: rebootModes[choice]})
 		if err != nil {
 			return "", err
 		}
@@ -220,7 +220,7 @@ var restartAction = action{
 	choices: []string{"Restart", "Cancel"},
 	need:    rolesOperators,
 	run: func(ctx context.Context, conn *grpc.ClientConn, _ int) (string, error) {
-		_, err := janusv1alpha1.NewSystemServiceClient(conn).Restart(ctx, &emptypb.Empty{})
+		_, err := janusv1beta1.NewSystemServiceClient(conn).Restart(ctx, &emptypb.Empty{})
 		if err != nil {
 			return "", err
 		}
@@ -254,18 +254,18 @@ func confirmAction(trials []string) action {
 		run: func(ctx context.Context, conn *grpc.ClientConn, choice int) (string, error) {
 			switch trials[choice] {
 			case "network":
-				resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigConfirm(ctx, &emptypb.Empty{})
+				resp, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigConfirm(ctx, &emptypb.Empty{})
 				if err != nil {
 					return "", err
 				}
 				return "network configuration confirmed via " + resp.GetConfirmedVia(), nil
 			case "firewall":
-				if _, err := janusv1alpha1.NewNetworkServiceClient(conn).FirewallConfirm(ctx, &emptypb.Empty{}); err != nil {
+				if _, err := janusv1beta1.NewNetworkServiceClient(conn).FirewallConfirm(ctx, &emptypb.Empty{}); err != nil {
 					return "", err
 				}
 				return "firewall ruleset confirmed", nil
 			default:
-				if _, err := janusv1alpha1.NewSystemServiceClient(conn).SysctlConfirm(ctx, &emptypb.Empty{}); err != nil {
+				if _, err := janusv1beta1.NewSystemServiceClient(conn).SysctlConfirm(ctx, &emptypb.Empty{}); err != nil {
 					return "", err
 				}
 				return "sysctl values confirmed", nil

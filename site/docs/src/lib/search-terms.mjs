@@ -54,7 +54,7 @@ export function searchTerms() {
   for (const p of phrases.keys()) for (const w of p.split(/[\s/(),:]+/)) if (w.length > 3 || /^[A-Z0-9]+$/.test(w)) addWord(w)
 
   // The API's methods and the extensions, named the way the docs use them.
-  const protoDir = path.join(repoRoot, 'api/proto/janus/v1alpha1')
+  const protoDir = path.join(repoRoot, 'api/proto/janus/v1beta1')
   for (const f of readdirSync(protoDir).filter((f) => f.endsWith('.proto'))) {
     for (const [, rpc] of readFileSync(path.join(protoDir, f), 'utf8').matchAll(/^\s*rpc (\w+)\s*\(/gm)) addWord(rpc, 2)
   }

@@ -28,8 +28,9 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/pki"
@@ -134,13 +135,13 @@ func (o *clusterCtl) dialAt(n ctxNode, endpoint string) (*grpc.ClientConn, error
 	if !pool.AppendCertsFromPEM([]byte(n.CAPEM)) {
 		return nil, fmt.Errorf("%s: no CA in the context", n.Name)
 	}
-	return grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{o.cert}, RootCAs: pool, MinVersion: tls.VersionTLS13})))
+	return apicompat.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{o.cert}, RootCAs: pool, MinVersion: tls.VersionTLS13})))
 }
 
 // moveNetwork is the engine's MoveNetwork: cfg on trial on member m's
 // node, confirmed over a new connection where it answers then, and the
 // context's node following it there.
-func (o *clusterCtl) moveNetwork(ctx context.Context, m clusters.Member, cfg *janusv1alpha1.NetworkConfig) error {
+func (o *clusterCtl) moveNetwork(ctx context.Context, m clusters.Member, cfg *janusv1beta1.NetworkConfig) error {
 	n, err := o.node(m.NodeID)
 	if err != nil {
 		return err
@@ -151,7 +152,7 @@ func (o *clusterCtl) moveNetwork(ctx context.Context, m clusters.Member, cfg *ja
 	}
 	actx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	stream, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigApply(actx, &janusv1alpha1.NetworkConfigApplyRequest{Config: cfg, ConfirmTimeoutSeconds: uint32(clusters.MoveWindow / time.Second)})
+	stream, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigApply(actx, &janusv1beta1.NetworkConfigApplyRequest{Config: cfg, ConfirmTimeoutSeconds: uint32(clusters.MoveWindow / time.Second)})
 	if err != nil {
 		return err
 	}
@@ -224,7 +225,7 @@ func (o *clusterCtl) confirmNetworkAt(n ctxNode, endpoint string) error {
 	defer conn.Close()
 	c, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	_, err = janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigConfirm(c, &emptypb.Empty{}, grpc.WaitForReady(true))
+	_, err = janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigConfirm(c, &emptypb.Empty{}, grpc.WaitForReady(true))
 	return err // a status: FailedPrecondition is "nothing on trial"
 }
 
@@ -279,7 +280,7 @@ func (o *clusterCtl) release(ctx context.Context, m clusters.Member) error {
 	}
 	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if _, err := janusv1alpha1.NewSystemServiceClient(conn).Shutdown(sctx, &emptypb.Empty{}); err != nil {
+	if _, err := janusv1beta1.NewSystemServiceClient(conn).Shutdown(sctx, &emptypb.Empty{}); err != nil {
 		return fmt.Errorf("powering %s off: %s", m.Name, status.Convert(err).Message())
 	}
 	fmt.Printf("  %s is powering off: its address goes to its replacement\n", m.Name)
@@ -323,7 +324,7 @@ func (o *clusterCtl) confirmFresh(m clusters.Member) error {
 	defer conn.Close()
 	c, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	_, err = janusv1alpha1.NewNetworkServiceClient(conn).FirewallConfirm(c, &emptypb.Empty{}, grpc.WaitForReady(true))
+	_, err = janusv1beta1.NewNetworkServiceClient(conn).FirewallConfirm(c, &emptypb.Empty{}, grpc.WaitForReady(true))
 	return err
 }
 
@@ -846,7 +847,7 @@ func runClusterCtl(globalCtx string, args []string) {
 		if *name == "" {
 			*name = filepath.Base(fs.Arg(1))
 		}
-		req := &janusv1alpha1.CertificateUploadRequest{Name: *name, PemBundle: pemBundle, CrtList: *crtList}
+		req := &janusv1beta1.CertificateUploadRequest{Name: *name, PemBundle: pemBundle, CrtList: *crtList}
 		if *sni != "" {
 			req.Sni = strings.Split(*sni, ",")
 		}

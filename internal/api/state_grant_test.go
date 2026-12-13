@@ -25,7 +25,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -47,7 +47,7 @@ func stateNode(t *testing.T, ca *pki.CA, root string) (*System, string) {
 		grpc.UnaryInterceptor(UnaryAuthInterceptor),
 		grpc.StreamInterceptor(StreamAuthInterceptor),
 	)
-	janusv1alpha1.RegisterSystemServiceServer(srv, s)
+	janusv1beta1.RegisterSystemServiceServer(srv, s)
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -98,30 +98,30 @@ func TestStateImportFrom(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	admin := context.WithValue(ctx, callerKey{}, Caller{Name: "alice", Roles: []string{pki.RoleAdmin}})
-	purpose := &janusv1alpha1.CertificateRequestRequest{Purpose: janusv1alpha1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER}
+	purpose := &janusv1beta1.CertificateRequestRequest{Purpose: janusv1beta1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER}
 
 	// Through the Controller - a cluster seeded from a node -: the steps,
 	// but never the identity; the state itself never (StateExport and
 	// StateImport stay refused).
 	viaCtl := context.WithValue(ctx, callerKey{}, Caller{Name: "alice", Roles: []string{pki.RoleAdmin}, Via: "janus-controller"})
-	if _, err := sysA.StateExportGrant(viaCtl, &janusv1alpha1.StateExportGrantRequest{IncludeIdentity: true}); status.Code(err) != codes.PermissionDenied {
+	if _, err := sysA.StateExportGrant(viaCtl, &janusv1beta1.StateExportGrantRequest{IncludeIdentity: true}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("a grant with the identity through the Controller: %v", err)
 	}
-	if _, err := sysB.StateImportFrom(viaCtl, &janusv1alpha1.StateImportFromRequest{Options: &janusv1alpha1.StateImportOptions{ReuseIdentity: true}}); status.Code(err) != codes.PermissionDenied {
+	if _, err := sysB.StateImportFrom(viaCtl, &janusv1beta1.StateImportFromRequest{Options: &janusv1beta1.StateImportOptions{ReuseIdentity: true}}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("a pull of the identity through the Controller: %v", err)
 	}
-	if err := sysA.StateExport(&janusv1alpha1.StateExportRequest{}, &discardExport{ctx: viaCtl}); status.Code(err) != codes.PermissionDenied {
+	if err := sysA.StateExport(&janusv1beta1.StateExportRequest{}, &discardExport{ctx: viaCtl}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("an export through the Controller: %v", err)
 	}
 	if _, err := sysB.CertificateRequest(viaCtl, purpose); err != nil {
 		t.Errorf("a transfer key's request through the Controller: %v", err)
 	}
 	sysB.transfer.take() // that key: not the one the steps below make
-	if _, err := sysA.StateExportGrant(viaCtl, &janusv1alpha1.StateExportGrantRequest{}); status.Code(err) != codes.InvalidArgument {
+	if _, err := sysA.StateExportGrant(viaCtl, &janusv1beta1.StateExportGrantRequest{}); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("a grant without the identity through the Controller (an empty request): %v", err)
 	}
 	// No key made: nothing to pull with.
-	if _, err := sysB.StateImportFrom(admin, &janusv1alpha1.StateImportFromRequest{Address: addrA, Ca: caA.CertPEM, Certificate: caA.CertPEM}); status.Code(err) != codes.FailedPrecondition {
+	if _, err := sysB.StateImportFrom(admin, &janusv1beta1.StateImportFromRequest{Address: addrA, Ca: caA.CertPEM, Certificate: caA.CertPEM}); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("no key made: %v", err)
 	}
 
@@ -130,7 +130,7 @@ func TestStateImportFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := sysA.StateExportGrant(admin, &janusv1alpha1.StateExportGrantRequest{Csr: csr.GetCsr()})
+	grant, err := sysA.StateExportGrant(admin, &janusv1beta1.StateExportGrantRequest{Csr: csr.GetCsr()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,28 +139,28 @@ func TestStateImportFrom(t *testing.T) {
 	}
 	// Asking the identity a grant doesn't give: refused, and the key
 	// gone with it - a new request, a new grant.
-	if _, err := sysB.StateImportFrom(admin, &janusv1alpha1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1alpha1.StateImportOptions{ReuseIdentity: true, NoReboot: true}}); status.Code(err) != codes.PermissionDenied {
+	if _, err := sysB.StateImportFrom(admin, &janusv1beta1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1beta1.StateImportOptions{ReuseIdentity: true, NoReboot: true}}); status.Code(err) != codes.PermissionDenied {
 		t.Errorf("the identity without a grant for it: %v", err)
 	}
-	if _, err := sysB.StateImportFrom(admin, &janusv1alpha1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1alpha1.StateImportOptions{NoReboot: true}}); status.Code(err) != codes.FailedPrecondition {
+	if _, err := sysB.StateImportFrom(admin, &janusv1beta1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1beta1.StateImportOptions{NoReboot: true}}); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("the key used again: %v", err)
 	}
 	if _, err := sysB.CertificateRequest(admin, purpose); err != nil {
 		t.Fatal(err)
 	}
 	// A certificate for another request: refused before dialing.
-	if _, err := sysB.StateImportFrom(admin, &janusv1alpha1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1alpha1.StateImportOptions{NoReboot: true}}); status.Code(err) != codes.InvalidArgument {
+	if _, err := sysB.StateImportFrom(admin, &janusv1beta1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1beta1.StateImportOptions{NoReboot: true}}); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("another request's certificate: %v", err)
 	}
 	csr, err = sysB.CertificateRequest(admin, purpose)
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err = sysA.StateExportGrant(admin, &janusv1alpha1.StateExportGrantRequest{Csr: csr.GetCsr()})
+	grant, err = sysA.StateExportGrant(admin, &janusv1beta1.StateExportGrantRequest{Csr: csr.GetCsr()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := sysB.StateImportFrom(admin, &janusv1alpha1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1alpha1.StateImportOptions{NoReboot: true}})
+	resp, err := sysB.StateImportFrom(admin, &janusv1beta1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: &janusv1beta1.StateImportOptions{NoReboot: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestStateImportFrom(t *testing.T) {
 	if _, err := sysB.CertificateRequest(admin, purpose); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("a key on a node in use: %v", err)
 	}
-	if _, err := sysB.StateImportFrom(admin, &janusv1alpha1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate()}); status.Code(err) != codes.FailedPrecondition {
+	if _, err := sysB.StateImportFrom(admin, &janusv1beta1.StateImportFromRequest{Address: addrA, Ca: grant.GetCa(), Certificate: grant.GetCertificate()}); status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("a pull onto a node in use: %v", err)
 	}
 
@@ -191,7 +191,7 @@ func TestStateImportFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err = sysA.StateExportGrant(admin, &janusv1alpha1.StateExportGrantRequest{Csr: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})})
+	grant, err = sysA.StateExportGrant(admin, &janusv1beta1.StateExportGrantRequest{Csr: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,9 +209,9 @@ func TestStateImportFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	c := janusv1alpha1.NewSystemServiceClient(conn)
+	c := janusv1beta1.NewSystemServiceClient(conn)
 	export := func(identity bool) error {
-		st, err := c.StateExport(ctx, &janusv1alpha1.StateExportRequest{IncludeIdentity: identity})
+		st, err := c.StateExport(ctx, &janusv1beta1.StateExportRequest{IncludeIdentity: identity})
 		if err != nil {
 			return err
 		}
@@ -258,7 +258,7 @@ func TestStateTransferRole(t *testing.T) {
 			VerifiedChains:   [][]*x509.Certificate{{leaf, ca}},
 		}}})
 	}
-	const export = "/janus.v1alpha1.SystemService/StateExport"
+	const export = "/janus.v1beta1.SystemService/StateExport"
 	if got := status.Code(checkRole(with(leaf, own.Cert), export)); got != codes.PermissionDenied {
 		t.Errorf("no grant: %v", got)
 	}
@@ -270,13 +270,13 @@ func TestStateTransferRole(t *testing.T) {
 	if got := status.Code(checkRole(with(leaf, other.Cert), export)); got != codes.PermissionDenied {
 		t.Errorf("signed by another CA: %v", got)
 	}
-	for _, method := range []string{"/janus.v1alpha1.SystemService/Version", "/janus.v1alpha1.SystemService/StateImport", "/janus.v1alpha1.SystemService/StateExportGrant", "/janus.v1alpha1.HAProxyService/ApplyConfig"} {
+	for _, method := range []string{"/janus.v1beta1.SystemService/Version", "/janus.v1beta1.SystemService/StateImport", "/janus.v1beta1.SystemService/StateExportGrant", "/janus.v1beta1.HAProxyService/ApplyConfig"} {
 		if got := status.Code(checkRole(with(leaf, own.Cert), method)); got != codes.PermissionDenied {
 			t.Errorf("a transfer certificate calling %s: %v", method, got)
 		}
 	}
 	admin := &x509.Certificate{Raw: leaf.Raw, Subject: pkix.Name{CommonName: "new", Organization: []string{pki.RoleStateTransfer, pki.RoleAdmin}}}
-	if got := status.Code(checkRole(with(admin, own.Cert), "/janus.v1alpha1.SystemService/Reboot")); got != codes.PermissionDenied {
+	if got := status.Code(checkRole(with(admin, own.Cert), "/janus.v1beta1.SystemService/Reboot")); got != codes.PermissionDenied {
 		t.Errorf("a transfer certificate claiming admin too: %v", got)
 	}
 	addGrant(certSHA256(leaf.Raw), stateGrant{expires: time.Now().Add(-time.Second)})
@@ -291,8 +291,8 @@ type discardExport struct {
 	ctx context.Context
 }
 
-func (d *discardExport) Context() context.Context       { return d.ctx }
-func (d *discardExport) Send(*janusv1alpha1.Data) error { return nil }
+func (d *discardExport) Context() context.Context      { return d.ctx }
+func (d *discardExport) Send(*janusv1beta1.Data) error { return nil }
 
 // TestIdentityNeedsARootSignedCertificate: the node's identity leaves
 // only with a certificate this node's own CA or the fleet's root itself
@@ -315,7 +315,7 @@ func TestIdentityNeedsARootSignedCertificate(t *testing.T) {
 	own := as(Caller{Name: "rescue:bob", Roles: []string{pki.RoleAdmin}, RootSigned: true})
 
 	export := func(ctx context.Context, identity bool) error {
-		return s.StateExport(&janusv1alpha1.StateExportRequest{IncludeIdentity: identity}, &discardExport{ctx: ctx})
+		return s.StateExport(&janusv1beta1.StateExportRequest{IncludeIdentity: identity}, &discardExport{ctx: ctx})
 	}
 	for name, c := range map[string]context.Context{"a fleet admin": fleetAdmin, "a scoped admin": scopedAdmin} {
 		if err := export(c, true); status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "-kit KIT") {
@@ -340,7 +340,7 @@ func TestIdentityNeedsARootSignedCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	grant := func(ctx context.Context, identity bool) error {
-		_, err := s.StateExportGrant(ctx, &janusv1alpha1.StateExportGrantRequest{Csr: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}), IncludeIdentity: identity})
+		_, err := s.StateExportGrant(ctx, &janusv1beta1.StateExportGrantRequest{Csr: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}), IncludeIdentity: identity})
 		return err
 	}
 	if err := grant(fleetAdmin, true); status.Code(err) != codes.PermissionDenied {
@@ -378,7 +378,7 @@ func TestRootSigned(t *testing.T) {
 			VerifiedChains:   [][]*x509.Certificate{append([]*x509.Certificate{leaf}, chain...)},
 		}}})
 	}
-	const method = "/janus.v1alpha1.SystemService/StateExport"
+	const method = "/janus.v1beta1.SystemService/StateExport"
 	for _, c := range []struct {
 		name  string
 		leaf  *x509.Certificate
@@ -446,11 +446,11 @@ func TestConsoleOnlyCalls(t *testing.T) {
 
 	s := &System{LocalCA: func() *pki.CA { return local }}
 	for _, name := range []string{"rescue:bob", "Rescue:bob", "kit:alice", "KIT:x"} {
-		if _, err := s.GenerateClientConfiguration(context.Background(), &janusv1alpha1.GenerateClientConfigurationRequest{Name: name}); status.Code(err) != codes.InvalidArgument {
+		if _, err := s.GenerateClientConfiguration(context.Background(), &janusv1beta1.GenerateClientConfigurationRequest{Name: name}); status.Code(err) != codes.InvalidArgument {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	resp, err := s.GenerateClientConfiguration(context.Background(), &janusv1alpha1.GenerateClientConfigurationRequest{Name: "alice"})
+	resp, err := s.GenerateClientConfiguration(context.Background(), &janusv1beta1.GenerateClientConfigurationRequest{Name: "alice"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/consulctl"
 	"github.com/swenske/Janus/dashboard/backend/internal/consulctl/consultest"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 )
 
@@ -33,7 +33,7 @@ type fakeConsulNode struct {
 	// after (ConsulManagedGetResponse.scope) - cluster its cluster's name.
 	dropsScope, saysScope bool
 	cluster               string
-	managed               *janusv1alpha1.ConsulManaged // what it was set, secrets in
+	managed               *janusv1beta1.ConsulManaged // what it was set, secrets in
 	sets                  int
 }
 
@@ -47,13 +47,13 @@ func (f *fakeConsulNodes) node(n *store.Node) *fakeConsulNode {
 	defer f.mu.Unlock()
 	fn, ok := f.nodes[n.ID]
 	if !ok {
-		fn = &fakeConsulNode{managed: &janusv1alpha1.ConsulManaged{}}
+		fn = &fakeConsulNode{managed: &janusv1beta1.ConsulManaged{}}
 		f.nodes[n.ID] = fn
 	}
 	return fn
 }
 
-func (f *fakeConsulNodes) ManagedGet(_ context.Context, n *store.Node) (*janusv1alpha1.ConsulManagedGetResponse, error) {
+func (f *fakeConsulNodes) ManagedGet(_ context.Context, n *store.Node) (*janusv1beta1.ConsulManagedGetResponse, error) {
 	fn := f.node(n)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -61,37 +61,37 @@ func (f *fakeConsulNodes) ManagedGet(_ context.Context, n *store.Node) (*janusv1
 		return nil, status.Error(codes.Unimplemented, "unknown method ConsulManagedGet")
 	}
 	if fn.notEnabled {
-		return &janusv1alpha1.ConsulManagedGetResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED, Managed: &janusv1alpha1.ConsulManaged{}}, nil
+		return &janusv1beta1.ConsulManagedGetResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED, Managed: &janusv1beta1.ConsulManaged{}}, nil
 	}
-	m := proto.Clone(fn.managed).(*janusv1alpha1.ConsulManaged)
+	m := proto.Clone(fn.managed).(*janusv1beta1.ConsulManaged)
 	m.HasEncrypt, m.HasAgentToken, m.Encrypt, m.AgentToken = m.Encrypt != "", m.AgentToken != "", "", ""
-	resp := &janusv1alpha1.ConsulManagedGetResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_RUNNING, Managed: m}
+	resp := &janusv1beta1.ConsulManagedGetResponse{State: janusv1beta1.ModuleState_MODULE_STATE_RUNNING, Managed: m}
 	if fn.saysScope && m.GetManagedBy() != "" {
 		resp.Scope = cmp.Or(m.GetScope(), fn.cluster, m.GetNodeName()) // consul.ScopeOf
 	}
 	return resp, nil
 }
 
-func (f *fakeConsulNodes) ManagedSet(_ context.Context, n *store.Node, m *janusv1alpha1.ConsulManaged) (*janusv1alpha1.ConsulManagedSetResponse, error) {
+func (f *fakeConsulNodes) ManagedSet(_ context.Context, n *store.Node, m *janusv1beta1.ConsulManaged) (*janusv1beta1.ConsulManagedSetResponse, error) {
 	fn := f.node(n)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	fn.managed = proto.Clone(m).(*janusv1alpha1.ConsulManaged)
+	fn.managed = proto.Clone(m).(*janusv1beta1.ConsulManaged)
 	if fn.dropsScope {
 		fn.managed.Scope = ""
 	}
 	fn.sets++
-	return &janusv1alpha1.ConsulManagedSetResponse{Accepted: true, Restarted: true}, nil
+	return &janusv1beta1.ConsulManagedSetResponse{Accepted: true, Restarted: true}, nil
 }
 
-func (f *fakeConsulNodes) get(id string) (m *janusv1alpha1.ConsulManaged, sets int) {
+func (f *fakeConsulNodes) get(id string) (m *janusv1beta1.ConsulManaged, sets int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fn := f.nodes[id]
 	if fn == nil {
-		return &janusv1alpha1.ConsulManaged{}, 0
+		return &janusv1beta1.ConsulManaged{}, 0
 	}
-	return proto.Clone(fn.managed).(*janusv1alpha1.ConsulManaged), fn.sets
+	return proto.Clone(fn.managed).(*janusv1beta1.ConsulManaged), fn.sets
 }
 
 func consulTestApp(t *testing.T) (*app, *fakeConsulNodes, *consultest.Server) {
@@ -300,7 +300,7 @@ func TestConsulAnotherController(t *testing.T) {
 	a, nodes, srv := consulTestApp(t)
 	enableConsul(t, a, srv, nil)
 	n := addConsulNode(t, a, "edge-1", "192.0.2.11:9505", nil)
-	nodes.node(n).managed = &janusv1alpha1.ConsulManaged{ManagedBy: "janus-controller 99999999 consul abcd"}
+	nodes.node(n).managed = &janusv1beta1.ConsulManaged{ManagedBy: "janus-controller 99999999 consul abcd"}
 	a.consulPass(context.Background())
 	if st := a.consul.state[n.ID]; st.State != "another controller" || srv.TokenCount() != 0 {
 		t.Fatalf("%+v", st)

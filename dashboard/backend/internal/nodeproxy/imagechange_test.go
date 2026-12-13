@@ -18,27 +18,27 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/schematic"
 )
 
 // fakeVersion plays a node's Version.
 type fakeVersion struct {
-	janusv1alpha1.UnimplementedSystemServiceServer
-	v *janusv1alpha1.VersionResponse
+	janusv1beta1.UnimplementedSystemServiceServer
+	v *janusv1beta1.VersionResponse
 }
 
-func (f *fakeVersion) Version(context.Context, *emptypb.Empty) (*janusv1alpha1.VersionResponse, error) {
+func (f *fakeVersion) Version(context.Context, *emptypb.Empty) (*janusv1beta1.VersionResponse, error) {
 	return f.v, nil
 }
 
 // versionNode is a node whose janusd answers Version with v, for the
 // routes that ask it.
-func versionNode(t *testing.T, v *janusv1alpha1.VersionResponse) *store.Node {
+func versionNode(t *testing.T, v *janusv1beta1.VersionResponse) *store.Node {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
-	janusv1alpha1.RegisterSystemServiceServer(srv, &fakeVersion{v: v})
+	janusv1beta1.RegisterSystemServiceServer(srv, &fakeVersion{v: v})
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	conn, err := grpc.NewClient("passthrough:///bufnet",

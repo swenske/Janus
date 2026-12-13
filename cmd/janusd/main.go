@@ -1,6 +1,6 @@
 // Command janusd is the Janus control-plane daemon: it serves the
 // SystemService/LifecycleService/HAProxyService/NetworkService gRPC API
-// (see api/proto/janus/v1alpha1) that janusctl and any external
+// (see api/proto/janus/v1beta1) that janusctl and any external
 // controller use instead of SSH.
 //
 // mTLS is mandatory on every connection (internal/pki) - there is no
@@ -37,9 +37,10 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/api"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/bgp"
 	"github.com/swenske/Janus/internal/bootcommit"
 	"github.com/swenske/Janus/internal/bootrevert"
@@ -798,21 +799,21 @@ func main() {
 		grpc.ChainUnaryInterceptor(api.UnaryRecoveryInterceptor, api.UnaryMetricsInterceptor, api.UnaryAuthInterceptor),
 		grpc.ChainStreamInterceptor(api.StreamRecoveryInterceptor, api.StreamMetricsInterceptor, api.StreamAuthInterceptor),
 	)...)
-	janusv1alpha1.RegisterSystemServiceServer(srv, &api.System{BuildVersion: version, LocalCA: local.CA, Cluster: clusterStore, ServiceLogs: serviceLogs, LogVolume: logVol, LogDevice: logDev, LogShip: ship, LogShipDir: logshipDir, Clients: clients, HAProxy: haproxyMgr, Extensions: extMgr, Exporter: exp, Main: netMgr.MainAddresses, Sysctl: sysctlMgr, Console: console, StateRoot: stateRoot})
-	janusv1alpha1.RegisterLifecycleServiceServer(srv, &api.Lifecycle{HAProxy: haproxyMgr, Version: version, CheckHardware: *manageHost})
+	apicompat.Register(srv, &janusv1beta1.SystemService_ServiceDesc, &api.System{BuildVersion: version, LocalCA: local.CA, Cluster: clusterStore, ServiceLogs: serviceLogs, LogVolume: logVol, LogDevice: logDev, LogShip: ship, LogShipDir: logshipDir, Clients: clients, HAProxy: haproxyMgr, Extensions: extMgr, Exporter: exp, Main: netMgr.MainAddresses, Sysctl: sysctlMgr, Console: console, StateRoot: stateRoot})
+	apicompat.Register(srv, &janusv1beta1.LifecycleService_ServiceDesc, &api.Lifecycle{HAProxy: haproxyMgr, Version: version, CheckHardware: *manageHost})
 	// Every accepted configuration, next to haproxy.cfg - on STATE on a
 	// node, like the configuration itself.
 	haproxyHistory := &haproxy.History{Dir: filepath.Join(filepath.Dir(*haproxyCfg), "history")}
-	janusv1alpha1.RegisterHAProxyServiceServer(srv, &api.HAProxy{Manager: haproxyMgr, ACME: acmeMgr, History: haproxyHistory})
+	apicompat.Register(srv, &janusv1beta1.HAProxyService_ServiceDesc, &api.HAProxy{Manager: haproxyMgr, ACME: acmeMgr, History: haproxyHistory})
 	access := &api.Access{Fleet: fleet, Local: local, ServerCert: serverCert}
-	janusv1alpha1.RegisterAccessServiceServer(srv, access)
-	janusv1alpha1.RegisterNetworkServiceServer(srv, &api.Network{Net: netMgr, Time: timeSvc, Firewall: fwMgr, VRRP: vrrpMgr, HAProxyHealthy: gateHealthy, BGP: bgpMgr, Consul: consulMgr, ConsulRegistrar: consulReg, Services: extMgr})
+	apicompat.Register(srv, &janusv1beta1.AccessService_ServiceDesc, access)
+	apicompat.Register(srv, &janusv1beta1.NetworkService_ServiceDesc, &api.Network{Net: netMgr, Time: timeSvc, Firewall: fwMgr, VRRP: vrrpMgr, HAProxyHealthy: gateHealthy, BGP: bgpMgr, Consul: consulMgr, ConsulRegistrar: consulReg, Services: extMgr})
 	clusterAPI := &api.Cluster{Store: clusterStore, PeersFile: peersFile, HAProxy: haproxyMgr, LocalIPs: pki.LocalIPs, VRRP: vrrpMgr, BGP: bgpMgr, ACME: acmeMgr, ACMECertDir: acme.CertDir}
 	if *manageHost {
 		// The connection handoff writes nftables tables: only on a node.
 		clusterAPI.Handoff = api.NewHandoff(clusterAPI)
 	}
-	janusv1alpha1.RegisterClusterServiceServer(srv, clusterAPI)
+	apicompat.Register(srv, &janusv1beta1.ClusterService_ServiceDesc, clusterAPI)
 
 	// A node that trusts nothing yet: its pairing window, the one way in
 	// without a certificate (internal/pairing).

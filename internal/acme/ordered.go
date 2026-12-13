@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 )
 
@@ -34,7 +34,7 @@ var ErrNoCertificate = errors.New("no certificate is configured with this name")
 func pendingPath(name string) string { return filepath.Join(Dir, pendingDir, name+".key") }
 
 // certificate is the configured certificate name. Called with mu held.
-func (m *Manager) certificate(name string) *janusv1alpha1.ACMECertificate {
+func (m *Manager) certificate(name string) *janusv1beta1.ACMECertificate {
 	for _, c := range m.cfg.GetCertificates() {
 		if c.Name == name {
 			return c
@@ -46,7 +46,7 @@ func (m *Manager) certificate(name string) *janusv1alpha1.ACMECertificate {
 // CertificateRequest makes a new key for the certificate name, keeps it
 // until its certificate comes - replacing a request waiting - and returns
 // its certificate signing request.
-func (m *Manager) CertificateRequest(name string) (*janusv1alpha1.ACMECertificateRequestResponse, error) {
+func (m *Manager) CertificateRequest(name string) (*janusv1beta1.ACMECertificateRequestResponse, error) {
 	if !m.Available() {
 		return nil, errors.New("the letsencrypt extension isn't in this image")
 	}
@@ -81,7 +81,7 @@ func (m *Manager) CertificateRequest(name string) (*janusv1alpha1.ACMECertificat
 		return nil, err
 	}
 	m.logger.Printf("certificate %s: a request made for the Controller to order (%s, %s)", name, c.KeyType, joinDomains(c.Domains))
-	return &janusv1alpha1.ACMECertificateRequestResponse{
+	return &janusv1beta1.ACMECertificateRequestResponse{
 		Name: name, CsrPem: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})),
 		Domains: c.Domains, KeyType: c.KeyType,
 	}, nil
@@ -90,7 +90,7 @@ func (m *Manager) CertificateRequest(name string) (*janusv1alpha1.ACMECertificat
 // InstallCertificate installs chain, the certificate the CA issued for
 // name's waiting request, and swaps it into HAProxy; with failure instead,
 // it keeps why it couldn't be obtained, and when it will be tried again.
-func (m *Manager) InstallCertificate(name, chain, failure string, next time.Time) (*janusv1alpha1.ACMECertificateStatus, error) {
+func (m *Manager) InstallCertificate(name, chain, failure string, next time.Time) (*janusv1beta1.ACMECertificateStatus, error) {
 	if !m.Available() {
 		return nil, errors.New("the letsencrypt extension isn't in this image")
 	}

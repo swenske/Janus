@@ -10,6 +10,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/swenske/Janus/internal/apicompat"
 )
 
 // APIRequests counts the API's calls by method and status code, for the
@@ -30,7 +32,7 @@ type RequestCount struct {
 }
 
 func (c *RequestCounts) add(fullMethod string, code codes.Code) {
-	method := strings.TrimPrefix(fullMethod, "/janus.v1alpha1.")
+	method := apicompat.Short(fullMethod)
 	key := method + " " + code.String()
 	v, ok := c.m.Load(key)
 	if !ok {

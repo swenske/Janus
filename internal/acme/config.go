@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme/acmewire"
 )
 
@@ -55,7 +55,7 @@ var (
 )
 
 // Marshal is a configuration's JSON form, as saved.
-func Marshal(cfg *janusv1alpha1.ACMEConfig) ([]byte, error) {
+func Marshal(cfg *janusv1beta1.ACMEConfig) ([]byte, error) {
 	data, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(cfg)
 	if err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ func Marshal(cfg *janusv1alpha1.ACMEConfig) ([]byte, error) {
 // loadConfig reads the saved configuration, its path included (saved
 // apart, path.go); nil if there's none. Fields it doesn't know are left
 // out: what a newer janusd saved still reads after a rollback.
-func loadConfig() (*janusv1alpha1.ACMEConfig, error) {
+func loadConfig() (*janusv1beta1.ACMEConfig, error) {
 	data, err := os.ReadFile(filepath.Join(Dir, configFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -79,7 +79,7 @@ func loadConfig() (*janusv1alpha1.ACMEConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := &janusv1alpha1.ACMEConfig{}
+	cfg := &janusv1beta1.ACMEConfig{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("%s: %w", configFile, err)
 	}
@@ -90,9 +90,9 @@ func loadConfig() (*janusv1alpha1.ACMEConfig, error) {
 }
 
 // normalize fills the defaults in, and lowercases the domains.
-func normalize(cfg *janusv1alpha1.ACMEConfig) {
+func normalize(cfg *janusv1beta1.ACMEConfig) {
 	if cfg.Account == nil {
-		cfg.Account = &janusv1alpha1.ACMEAccount{}
+		cfg.Account = &janusv1beta1.ACMEAccount{}
 	}
 	cfg.Path = normalizePath(cfg.Path)
 	cfg.Account.Directory = strings.TrimSpace(cfg.Account.Directory)
@@ -113,7 +113,7 @@ func normalize(cfg *janusv1alpha1.ACMEConfig) {
 // mergeSecrets puts the saved secrets back where cfg leaves them empty:
 // a DNS provider's settings (by provider name), the EAB key, the proxy's
 // password.
-func mergeSecrets(cfg, saved *janusv1alpha1.ACMEConfig) {
+func mergeSecrets(cfg, saved *janusv1beta1.ACMEConfig) {
 	if saved == nil {
 		return
 	}
@@ -122,7 +122,7 @@ func mergeSecrets(cfg, saved *janusv1alpha1.ACMEConfig) {
 		cfg.Account.EabHmacKey = saved.GetAccount().GetEabHmacKey()
 	}
 	for _, p := range cfg.DnsProviders {
-		var old *janusv1alpha1.ACMEDNSProvider
+		var old *janusv1beta1.ACMEDNSProvider
 		for _, sp := range saved.DnsProviders {
 			if sp.Name == p.Name && sp.Type == p.Type {
 				old = sp
@@ -137,8 +137,8 @@ func mergeSecrets(cfg, saved *janusv1alpha1.ACMEConfig) {
 }
 
 // Redacted is cfg without its secrets: the values are emptied.
-func Redacted(cfg *janusv1alpha1.ACMEConfig) *janusv1alpha1.ACMEConfig {
-	out := proto.Clone(cfg).(*janusv1alpha1.ACMEConfig)
+func Redacted(cfg *janusv1beta1.ACMEConfig) *janusv1beta1.ACMEConfig {
+	out := proto.Clone(cfg).(*janusv1beta1.ACMEConfig)
 	if out.Account != nil {
 		out.Account.EabHmacKey = ""
 	}
@@ -153,8 +153,8 @@ func Redacted(cfg *janusv1alpha1.ACMEConfig) *janusv1alpha1.ACMEConfig {
 
 // ParseConfig reads a configuration in its JSON form (Marshal's, or
 // janusctl haproxy acme get's), refusing a field it doesn't know.
-func ParseConfig(data []byte) (*janusv1alpha1.ACMEConfig, error) {
-	cfg := &janusv1alpha1.ACMEConfig{}
+func ParseConfig(data []byte) (*janusv1beta1.ACMEConfig, error) {
+	cfg := &janusv1beta1.ACMEConfig{}
 	if err := protojson.Unmarshal(data, cfg); err != nil {
 		return nil, err
 	}
@@ -165,8 +165,8 @@ func ParseConfig(data []byte) (*janusv1alpha1.ACMEConfig, error) {
 // (internal/clusters): normalized, its secrets emptied, in Marshal's form
 // - what tells whether two members run the same configuration, whatever
 // secrets each holds.
-func Canonical(cfg *janusv1alpha1.ACMEConfig) ([]byte, error) {
-	c := proto.Clone(cfg).(*janusv1alpha1.ACMEConfig)
+func Canonical(cfg *janusv1beta1.ACMEConfig) ([]byte, error) {
+	c := proto.Clone(cfg).(*janusv1beta1.ACMEConfig)
 	normalize(c)
 	return Marshal(Redacted(c))
 }
@@ -174,7 +174,7 @@ func Canonical(cfg *janusv1alpha1.ACMEConfig) ([]byte, error) {
 // Secrets names the secrets cfg holds: a DNS provider's settings, the
 // EAB key, the proxy's password - what a cluster's version never does
 // (they go to the member that orders, the others pull them from it).
-func Secrets(cfg *janusv1alpha1.ACMEConfig) []string {
+func Secrets(cfg *janusv1beta1.ACMEConfig) []string {
 	var out []string
 	if cfg.GetAccount().GetEabHmacKey() != "" {
 		out = append(out, "account.eab_hmac_key")
@@ -193,7 +193,7 @@ func Secrets(cfg *janusv1alpha1.ACMEConfig) []string {
 }
 
 // Validate checks a (normalized, secrets merged) configuration.
-func Validate(cfg *janusv1alpha1.ACMEConfig) []string {
+func Validate(cfg *janusv1beta1.ACMEConfig) []string {
 	var errs []string
 	add := func(format string, a ...any) { errs = append(errs, fmt.Sprintf(format, a...)) }
 
@@ -215,7 +215,7 @@ func Validate(cfg *janusv1alpha1.ACMEConfig) []string {
 		add("account: eab_key_id and eab_hmac_key go together")
 	}
 
-	providers := map[string]*janusv1alpha1.ACMEDNSProvider{}
+	providers := map[string]*janusv1beta1.ACMEDNSProvider{}
 	for i, p := range cfg.DnsProviders {
 		where := fmt.Sprintf("dns_providers[%d]", i)
 		if !namePattern.MatchString(p.Name) {

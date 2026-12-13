@@ -11,32 +11,32 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // refusingModules answers VRRP's and BGP's applies the way a node does
 // when keepalived or BIRD refuses the configuration: no gRPC error,
 // accepted false, the daemon's messages.
 type refusingModules struct {
-	janusv1alpha1.UnimplementedNetworkServiceServer
+	janusv1beta1.UnimplementedNetworkServiceServer
 	accept atomic.Bool
 }
 
-func (f *refusingModules) VRRPApplyConfig(context.Context, *janusv1alpha1.VRRPApplyConfigRequest) (*janusv1alpha1.VRRPApplyConfigResponse, error) {
+func (f *refusingModules) VRRPApplyConfig(context.Context, *janusv1beta1.VRRPApplyConfigRequest) (*janusv1beta1.VRRPApplyConfigResponse, error) {
 	if f.accept.Load() {
-		return &janusv1alpha1.VRRPApplyConfigResponse{Accepted: true}, nil
+		return &janusv1beta1.VRRPApplyConfigResponse{Accepted: true}, nil
 	}
-	return &janusv1alpha1.VRRPApplyConfigResponse{Errors: []string{
+	return &janusv1beta1.VRRPApplyConfigResponse{Errors: []string{
 		"(keepalived.conf: Line 11) WARNING - interface eth0 for vrrp_instance pvt doesn't exist",
 		"Non-existent interface specified in configuration",
 	}}, nil
 }
 
-func (f *refusingModules) BGPApplyConfig(context.Context, *janusv1alpha1.BGPApplyConfigRequest) (*janusv1alpha1.BGPApplyConfigResponse, error) {
+func (f *refusingModules) BGPApplyConfig(context.Context, *janusv1beta1.BGPApplyConfigRequest) (*janusv1beta1.BGPApplyConfigResponse, error) {
 	if f.accept.Load() {
-		return &janusv1alpha1.BGPApplyConfigResponse{Accepted: true}, nil
+		return &janusv1beta1.BGPApplyConfigResponse{Accepted: true}, nil
 	}
-	return &janusv1alpha1.BGPApplyConfigResponse{}, nil
+	return &janusv1beta1.BGPApplyConfigResponse{}, nil
 }
 
 // A configuration keepalived or BIRD refuses fails the apply - and the
@@ -50,7 +50,7 @@ func TestModuleApplyRefused(t *testing.T) {
 	}
 	srv := grpc.NewServer()
 	fake := &refusingModules{}
-	janusv1alpha1.RegisterNetworkServiceServer(srv, fake)
+	janusv1beta1.RegisterNetworkServiceServer(srv, fake)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))

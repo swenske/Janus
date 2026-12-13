@@ -11,42 +11,42 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme/acmewire"
 )
 
-func proxyPath(url, user, password string) *janusv1alpha1.ACMEPath {
-	return &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: url, ProxyUsername: user, ProxyPassword: password}
+func proxyPath(url, user, password string) *janusv1beta1.ACMEPath {
+	return &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: url, ProxyUsername: user, ProxyPassword: password}
 }
 
-func relayPath(url, ca string) *janusv1alpha1.ACMEPath {
-	return &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: url, ProxyCa: ca}
+func relayPath(url, ca string) *janusv1beta1.ACMEPath {
+	return &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: url, ProxyCa: ca}
 }
 
 func TestValidatePath(t *testing.T) {
 	ca := string(issueCAPEM())
 	for _, c := range []struct {
 		name string
-		p    *janusv1alpha1.ACMEPath
+		p    *janusv1beta1.ACMEPath
 		ok   bool
 	}{
 		{"none", nil, true},
-		{"direct", &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT}, true},
+		{"direct", &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT}, true},
 		{"proxy", proxyPath("http://proxy.example:3128", "", ""), true},
-		{"https proxy with its CA", &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "https://proxy.example", ProxyCa: ca}, true},
+		{"https proxy with its CA", &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "https://proxy.example", ProxyCa: ca}, true},
 		{"credentials", proxyPath("http://proxy.example:3128", "ops", "s3cret"), true},
 		{"no URL", proxyPath("", "", ""), false},
 		{"socks", proxyPath("socks5://proxy.example:1080", "", ""), false},
 		{"credentials in the URL", proxyPath("http://ops:s3cret@proxy.example:3128", "", ""), false},
 		{"a path", proxyPath("http://proxy.example:3128/x", "", ""), false},
-		{"a CA for plain http", &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://proxy.example", ProxyCa: ca}, false},
-		{"a CA that isn't one", &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "https://proxy.example", ProxyCa: "nope"}, false},
+		{"a CA for plain http", &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://proxy.example", ProxyCa: ca}, false},
+		{"a CA that isn't one", &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "https://proxy.example", ProxyCa: "nope"}, false},
 		{"a password without its user", proxyPath("http://proxy.example:3128", "", "s3cret"), false},
-		{"an unknown mode", &janusv1alpha1.ACMEPath{Mode: 99}, false},
+		{"an unknown mode", &janusv1beta1.ACMEPath{Mode: 99}, false},
 		{"the Controller's relay", relayPath("https://controller.example:8444", ca), true},
 		{"the relay without the Controller's identity", relayPath("https://controller.example:8444", ""), false},
 		{"the relay over plain http", relayPath("http://controller.example:8444", ca), false},
-		{"the relay with a username", &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: "https://controller.example:8444", ProxyCa: ca, ProxyUsername: "ops"}, false},
+		{"the relay with a username", &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: "https://controller.example:8444", ProxyCa: ca, ProxyUsername: "ops"}, false},
 	} {
 		if errs := validatePath(normalizePath(c.p)); (len(errs) == 0) != c.ok {
 			t.Errorf("%s: %v", c.name, errs)
@@ -80,12 +80,12 @@ func TestPathSavedApart(t *testing.T) {
 	if got.GetProxyUrl() != "http://proxy.example:3128" || got.GetProxyUsername() != "ops" || got.GetProxyPassword() != "" {
 		t.Errorf("the configuration read back: %v", got)
 	}
-	if st := m.Status(); st.PathMode != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY || st.ProxyUrl != "http://proxy.example:3128" {
+	if st := m.Status(); st.PathMode != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY || st.ProxyUrl != "http://proxy.example:3128" {
 		t.Errorf("status: %v %q", st.PathMode, st.ProxyUrl)
 	}
 
 	// Applied again as read back: the password is kept.
-	again := proto.Clone(m.Config()).(*janusv1alpha1.ACMEConfig)
+	again := proto.Clone(m.Config()).(*janusv1beta1.ACMEConfig)
 	if errs, err := m.Apply(again, "", false); err != nil {
 		t.Fatalf("apply again: %v %v", errs, err)
 	}
@@ -102,7 +102,7 @@ func TestPathSavedApart(t *testing.T) {
 	}
 
 	// Directly again: no file left.
-	direct := proto.Clone(m.Config()).(*janusv1alpha1.ACMEConfig)
+	direct := proto.Clone(m.Config()).(*janusv1beta1.ACMEConfig)
 	direct.Path = nil
 	if errs, err := m.Apply(direct, "", false); err != nil {
 		t.Fatalf("apply direct: %v %v", errs, err)
@@ -110,7 +110,7 @@ func TestPathSavedApart(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(Dir, pathFile)); !os.IsNotExist(err) {
 		t.Errorf("path.json left for a direct path: %v", err)
 	}
-	if st := m.Status(); st.PathMode != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT {
+	if st := m.Status(); st.PathMode != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT {
 		t.Errorf("status after going direct: %v", st.PathMode)
 	}
 }
@@ -127,7 +127,7 @@ func TestCheckPath(t *testing.T) {
 	if res := m.CheckPath(proxyPath("http://proxy.example:3128", "ops", ""), "", ""); !res.Ok || !strings.Contains(res.TermsUrl, "ops:s3cret@") {
 		t.Errorf("the saved password: %+v", res)
 	}
-	if res := m.CheckPath(&janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT}, "https://acme.example/dir", ""); !res.Ok || res.Via != "directly" || res.Directory != "https://acme.example/dir" {
+	if res := m.CheckPath(&janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT}, "https://acme.example/dir", ""); !res.Ok || res.Via != "directly" || res.Directory != "https://acme.example/dir" {
 		t.Errorf("directly: %+v", res)
 	}
 	if res := m.CheckPath(proxyPath("http://unreachable.example:3128", "", ""), "", ""); res.Ok || !strings.Contains(res.Error, "proxyconnect") {
@@ -172,7 +172,7 @@ func TestPathChangeRetries(t *testing.T) {
 	m.mu.Lock()
 	m.st.Certs["site"] = &certState{Failures: 2, LastError: "Proxy Authentication Required", NextAttempt: time.Now().Add(time.Hour)}
 	m.mu.Unlock()
-	fixed := proto.Clone(m.Config()).(*janusv1alpha1.ACMEConfig)
+	fixed := proto.Clone(m.Config()).(*janusv1beta1.ACMEConfig)
 	fixed.Path.ProxyPassword = "right"
 	if errs, err := m.Apply(fixed, "", false); err != nil {
 		t.Fatalf("apply the fix: %v %v", errs, err)
@@ -218,12 +218,12 @@ func TestRelayPath(t *testing.T) {
 	if made != 1 {
 		t.Errorf("%d certificates made, want 1 - for the relay only", made)
 	}
-	cfg = proto.Clone(m.Config()).(*janusv1alpha1.ACMEConfig)
+	cfg = proto.Clone(m.Config()).(*janusv1beta1.ACMEConfig)
 	cfg.Path = relay
 	if errs, err := m.Apply(cfg, "", false); err != nil {
 		t.Fatalf("apply the relay: %v %v", errs, err)
 	}
-	if st := m.Status(); st.PathMode != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY || st.ProxyUrl != "https://controller.example:8444" {
+	if st := m.Status(); st.PathMode != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY || st.ProxyUrl != "https://controller.example:8444" {
 		t.Errorf("status: %v %q", st.PathMode, st.ProxyUrl)
 	}
 	saved, _ := os.ReadFile(filepath.Join(Dir, pathFile))
@@ -261,6 +261,6 @@ func TestDNSProviderAPIs(t *testing.T) {
 // testThumb is an account thumbprint (43 base64url characters).
 const testThumb = "Ctrl3rK3yThumbpr1nt-0123456789_abcdefghijkl"
 
-func orderedPath(thumb string) *janusv1alpha1.ACMEPath {
-	return &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: thumb}
+func orderedPath(thumb string) *janusv1beta1.ACMEPath {
+	return &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: thumb}
 }

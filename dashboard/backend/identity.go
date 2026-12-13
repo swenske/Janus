@@ -12,7 +12,7 @@ import (
 
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // The Controller's own identity (internal/identity) over time: its
@@ -78,7 +78,7 @@ func (a *app) syncNodeRelayTrust(ctx context.Context, n *store.Node) error {
 	if err != nil {
 		return err
 	}
-	c := janusv1alpha1.NewHAProxyServiceClient(conn)
+	c := janusv1beta1.NewHAProxyServiceClient(conn)
 	call := func() (context.Context, context.CancelFunc) {
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		return nodeproxy.WithUser(cctx, nodeproxy.ACMEOrderingUser), cancel
@@ -89,7 +89,7 @@ func (a *app) syncNodeRelayTrust(ctx context.Context, n *store.Node) error {
 	if err != nil {
 		return nil // unreachable now, or too old for Let's Encrypt: the next pass
 	}
-	if st.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED || st.GetPathMode() != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
+	if st.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED || st.GetPathMode() != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
 		return nil
 	}
 	cctx, cancel = call()
@@ -99,7 +99,7 @@ func (a *app) syncNodeRelayTrust(ctx context.Context, n *store.Node) error {
 		return status.Convert(err).Err()
 	}
 	cfg := got.GetConfig()
-	if cfg.GetPath().GetMode() != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
+	if cfg.GetPath().GetMode() != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
 		return nil
 	}
 	// The CA: what the node was given before the Controller kept one.
@@ -121,7 +121,7 @@ func (a *app) syncNodeRelayTrust(ctx context.Context, n *store.Node) error {
 		cfg.Path.ProxyUrl = url
 	}
 	cctx, cancel = call()
-	resp, err := c.ACMEApplyConfig(cctx, &janusv1alpha1.ACMEApplyConfigRequest{Config: cfg})
+	resp, err := c.ACMEApplyConfig(cctx, &janusv1beta1.ACMEApplyConfigRequest{Config: cfg})
 	cancel()
 	if err != nil {
 		return status.Convert(err).Err()

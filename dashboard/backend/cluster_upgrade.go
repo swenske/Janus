@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/schematic"
 	"github.com/swenske/Janus/internal/settingscompat"
@@ -132,7 +132,7 @@ type memberUpgrade struct {
 	target    *schematic.Schematic
 	// change: its image changes.
 	change bool
-	mode   janusv1alpha1.RebootMode
+	mode   janusv1beta1.RebootMode
 	// bundle: its update, found before it is drained (Prepare).
 	bundle *nodeproxy.Bundle
 }
@@ -203,7 +203,7 @@ func (a *app) planClusterUpgrade(ctx context.Context, c *clusters.Cluster, req c
 		if !ok {
 			return nil, badRequest("%s: its node is no longer one of the Controller's", m.Name)
 		}
-		mu := &memberUpgrade{node: node, mode: janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT}
+		mu := &memberUpgrade{node: node, mode: janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT}
 		var own *schematic.Schematic
 		if mach := a.machineOf(m.NodeID); mach != nil {
 			if mach.Spec.Image != nil {
@@ -214,7 +214,7 @@ func (a *app) planClusterUpgrade(ctx context.Context, c *clusters.Cluster, req c
 			}
 			mu.machineID, own = mach.ID, mach.Spec.Schematic()
 			if mach.Spec.UpdateRebootMode == "kexec" {
-				mu.mode = janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC
+				mu.mode = janusv1beta1.RebootMode_REBOOT_MODE_KEXEC
 			}
 		} else {
 			v, err := a.clusters.Nodes.Version(ctx, m)
@@ -225,9 +225,9 @@ func (a *app) planClusterUpgrade(ctx context.Context, c *clusters.Cluster, req c
 		}
 		switch req.RebootMode {
 		case "kexec":
-			mu.mode = janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC
+			mu.mode = janusv1beta1.RebootMode_REBOOT_MODE_KEXEC
 		case "firmware":
-			mu.mode = janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT
+			mu.mode = janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT
 		}
 		if err := own.Normalize(); err != nil {
 			return nil, badRequest("%s's image: %v", m.Name, err)
@@ -351,7 +351,7 @@ func (a *app) upgradeMemberNode(ctx context.Context, id string, m clusters.Membe
 	}
 	uctx, cancel := context.WithTimeout(ctx, upgradeTimeout)
 	defer cancel()
-	src := &janusv1alpha1.ImageSource{Reference: b.BaseURL, Sha256: b.SHA256, AllowSchematicChange: mu.change}
+	src := &janusv1beta1.ImageSource{Reference: b.BaseURL, Sha256: b.SHA256, AllowSchematicChange: mu.change}
 	how, err := upgradeNode(uctx, mu.node, src, mu.mode, func(format string, args ...any) {
 		if mu.machineID != "" {
 			a.runner.logEvent(mu.machineID, format, args...)
