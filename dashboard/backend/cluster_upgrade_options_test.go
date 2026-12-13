@@ -62,9 +62,11 @@ func TestClusterUpgradeWaitsForTheBalancer(t *testing.T) {
 		t.Errorf("the journal: %+v", a.clusters.Store.Entries(c.ID, 30))
 	}
 
-	// One the balancer never takes back stops the update there.
+	// One the balancer never takes back stops the update there. The wait
+	// for lb-1 out of service must hold the hook's lag (2 check calls over
+	// HTTPS) on a loaded -race run: 50 ms didn't (#500).
 	prev := clusters.BalancerTimeout
-	clusters.BalancerTimeout = 50 * time.Millisecond
+	clusters.BalancerTimeout = 500 * time.Millisecond
 	t.Cleanup(func() { clusters.BalancerTimeout = prev })
 	for _, fm := range f.nodes {
 		fm.version, fm.slot, fm.boot = "v1", "A", time.Now().Add(-time.Hour)
@@ -74,7 +76,7 @@ func TestClusterUpgradeWaitsForTheBalancer(t *testing.T) {
 	hook.mu.Unlock()
 	mark := f.mark()
 	err := a.clusters.Upgrade(ctx, c.ID, *opts, "admin")
-	if err == nil || !strings.Contains(err.Error(), "lb-1 is back in service, but the balancer doesn't have lb-1 in service after 50ms") {
+	if err == nil || !strings.Contains(err.Error(), "lb-1 is back in service, but the balancer doesn't have lb-1 in service after 500ms") {
 		t.Fatalf("never taken back: %v", err)
 	}
 	if slices.Contains(f.callsSince(mark), "lb-2 ClusterDrain") {

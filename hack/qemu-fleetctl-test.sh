@@ -101,14 +101,22 @@ import re, sys
 lines = [re.sub(r"\x1b\[[0-9;]*m", "", l) for l in open(sys.argv[1], errors="replace")]
 for i, l in enumerate(lines):
     if "ca sha256" in l:
-        groups = re.findall(r"\b[0-9a-f]{8}\b", l.split("ca sha256", 1)[1]) + re.findall(r"\b[0-9a-f]{8}\b", lines[i + 1])
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        groups = re.findall(r"\b[0-9a-f]{8}\b", l.split("ca sha256", 1)[1]) + re.findall(r"\b[0-9a-f]{8}\b", nxt)
         print("".join(groups[-8:]))
         break
 PYEOF
 }
-FP_A="$(fingerprint a)"
-FP_B="$(fingerprint b)"
-[ "${#FP_A}" = 64 ] && [ "${#FP_B}" = 64 ] || fail "no CA fingerprint on the consoles: '$FP_A' '$FP_B'"
+# The banner comes from a goroutine of its own, after "listening on" now
+# and then (node A: its NoCloud volume) - wait for both halves of it.
+FP_A="" FP_B=""
+deadline=$((SECONDS + 60))
+until [ "${#FP_A}" = 64 ] && [ "${#FP_B}" = 64 ]; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "no CA fingerprint on the consoles: '$FP_A' '$FP_B'"
+  sleep 1
+  FP_A="$(fingerprint a)"
+  FP_B="$(fingerprint b)"
+done
 
 # --- alice adopts both on their fingerprints ---
 if out="$(alice fleet adopt edge-a -endpoint "127.0.0.1:$PORT_A" -ca-fingerprint "$FP_B" 2>&1)"; then
