@@ -38,6 +38,18 @@ call's role - gets a line in the notes: orchestrators that drive nodes
 themselves generate their code from each release's `.proto` files
 ([stability](../../docs/private-cloud/own-orchestrator.md#stability)).
 
+## ⚠️ Deprecated
+
+A release that marks part of the node API deprecated - `[deprecated =
+true]` on a field or a value, `option deprecated = true;` on a call or a
+message - says so in a `## ⚠️ Deprecated` section: what, what replaces
+it, and the earliest release that may remove it (two stable releases
+later). `image-build.yml` and `release-promote.yml` refuse notes without
+it (`hack/release-notes-check.sh`). The same section announces any other
+promised surface going away - a route of the Controller's public API, a
+`user-data` key, a metric. CI's `buf breaking` refuses the removal itself
+until buf.yaml lets it through.
+
 ## 🔒 Security
 
 When the release fixes vulnerabilities - an upstream component, a Go

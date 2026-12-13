@@ -81,6 +81,30 @@ jobs:
           make proto
           git diff --exit-code -- gen
 
+      # The node API's compatibility promise (docs/private-cloud/
+      # compatibility.md): buf's FILE rules against the base branch on a
+      # pull request, and against the newest release always - a call, a
+      # field, a value removed, renamed or changed fails here, before it
+      # ships. A change made on purpose, once its deprecation was
+      # announced two stable releases before, gets an `ignore_only` entry
+      # in buf.yaml, removed after the release that makes it.
+      - name: Breaking changes to the node API
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+            echo "Against $BASE_REF:"
+            buf breaking --against ".git#ref=refs/remotes/origin/$BASE_REF"
+          fi
+          newest=$(go run ./hack/releases newest)
+          git fetch --no-tags --depth=1 origin "+refs/tags/$newest:refs/tags/$newest"
+          echo "Against $newest, the newest release:"
+          buf breaking --against ".git#tag=$newest"
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

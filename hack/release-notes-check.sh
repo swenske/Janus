@@ -3,8 +3,11 @@
 # security.json, hack/upstream security-notes): a release fixing
 # vulnerabilities needs a "## 🔒" section, and that section must name the
 # new version of each HAProxy branch or kernel track it fixes - such a fix
-# concerns only the nodes on it. Prints the worst severity ("none" when it
-# fixes nothing). Run when a release or pre-release is cut
+# concerns only the nodes on it. A release that marks a call, a field or a
+# value of the node API deprecated (`deprecated = true` added to api/proto
+# since PREVIOUS) needs a "## ⚠️ Deprecated" section
+# (docs/private-cloud/compatibility.md). Prints the worst severity ("none"
+# when it fixes nothing). Run when a release or pre-release is cut
 # (image-build.yml) and again when a pre-release is promoted
 # (release-promote.yml): its notes may have changed meanwhile.
 #
@@ -29,4 +32,14 @@ if missing:
     print("::error::the notes' 🔒 section doesn't say which nodes these fixes concern - name their versions: " + ", ".join(missing), file=sys.stderr)
     sys.exit(1)
 PY
+# What the API deprecates since the previous release, when git knows it
+# (the workflows fetch the whole history). Read whole, never piped into
+# grep -q (SIGPIPE under pipefail, #602).
+if git rev-parse -q --verify "$prev^{commit}" >/dev/null 2>&1; then
+  added=$(git diff "$prev" HEAD -- api/proto | grep -E '^\+.*deprecated *= *true' || true)
+  if [ -n "$added" ] && ! grep -q '^## ⚠️ Deprecated' "$notes"; then
+    echo "::error::$version deprecates part of the node API since $prev but its notes have no '## ⚠️ Deprecated' section saying what, and what replaces it (docs/private-cloud/compatibility.md): $added" >&2
+    exit 1
+  fi
+fi
 echo "$severity"
