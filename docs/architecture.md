@@ -402,6 +402,78 @@ call `HAProxyService.ShowInfo` but gets `PermissionDenied` calling
   in a static binary), the Go binaries (`janusd`, init - memory-safe,
   not PIEs) and arm64's HAProxy.
 
+### CPU mitigations
+
+The x86 kernels (both tracks) are built without
+`CONFIG_CPU_MITIGATIONS`: no page table isolation, no retpolines, no
+buffer clearing on the way back to user space, none of the other
+Spectre/Meltdown-class options. `mitigations=` on the command line can't
+turn them on - the code isn't built, and the command line is signed
+anyway. This is a decision ([#498](https://github.com/swenske/Janus/issues/498),
+2026-12-13), not an oversight; the 2026-10-07 security review's first
+finding asked for it to be made and written down.
+
+**What these options protect.** They keep code running on a kernel from
+reading what it shouldn't through the CPU's speculation: a process
+reading the kernel's memory (Meltdown, MDS), or another process's
+(Spectre v2 between processes, speculative store bypass). On a Janus
+node no untrusted code runs: no shell, no SSH, no package manager, no
+call of the API that starts a program - every process is part of the
+signed, verity-checked image. To use these flaws, an attacker first has
+to run code inside one of those processes; the realistic one is
+HAProxy, which parses the internet.
+
+**What they don't protect.** The isolation between virtual machines,
+and between a virtual machine and its host, is the hypervisor's: KVM
+flushes the L1 data cache and the CPU's buffers when it enters a guest,
+and separates the guests' branch predictions, with the host kernel's own
+mitigations and the host's microcode. A guest's mitigations don't keep
+another tenant on the same host away from it; its host's do.
+
+**What they would cost.** Measured in the lab on v2026.11.04-2 (an
+Intel Haswell, the worst case: affected by Meltdown and MDS), the same
+release with only the kernel changed
+([the figures](pre-release-tests/v2026.11.04-2.md#cpu-mitigations-498)):
+keep-alive requests -10.6 % (CPU time per request +12.5 %), a new
+connection per request -1.5 % (+16.2 %), a TLS handshake per request
+-3.9 % (+4.7 %). Most of it is page table isolation and buffer clearing
+on every system call - what a load balancer does all the time.
+
+**Who is exposed.** Someone who has already taken control of a process
+on the node - say a memory bug in HAProxy exploited despite its static
+PIE, its SELinux domain and its mount namespace without STATE. On a CPU
+affected by Meltdown or MDS (older Intel: before Cascade Lake and Ice
+Lake), that process could read the kernel's memory, and through it the
+whole node's - janusd's keys, the other frontends' TLS keys - which
+SELinux and the namespace would otherwise keep from it. The mitigations
+would be a second wall behind HAProxy's own; Janus relies on the first.
+CPUs that Meltdown and MDS don't affect (AMD Zen, recent Intel) have
+flaws of the same class too - Retbleed and SRSO on AMD Zen, branch
+history injection on Intel - slower and harder to use, but they lead to
+the same place: none of them is a way in, each is a way further for
+code already running on the node.
+
+**What an operator should do.**
+
+- Keep the hypervisor's kernel and microcode up to date, with its
+  mitigations on (Proxmox VE's and Debian's defaults): that's what
+  protects a node from the other virtual machines on its host.
+- Know what the guest's CPU is exposed to: `janusctl system cat
+  /sys/devices/system/cpu/vulnerabilities/meltdown` (and `mds`,
+  `spectre_v2`, ...) reads `Vulnerable` or `Not affected` as the CPU
+  model the hypervisor shows the guest says.
+- Where a compromised HAProxy reading other secrets on the same node is
+  not acceptable: run such nodes on CPUs that Meltdown and MDS don't
+  affect, keep the frontends of different trust levels on different
+  nodes, or [build your own images](private-cloud/own-builds.md) with
+  `CONFIG_CPU_MITIGATIONS=y` (through `make kernel-menuconfig`, never
+  by editing the configuration by hand).
+
+The decision is reviewed when a flaw of this class crosses the
+hypervisor's boundary through the guest's kernel, or when beta testers
+run nodes where it matters; each time measured in the lab first. The
+arm64 kernel (Raspberry Pi, suspended) is built with the mitigations.
+
 ## The "no shell" API surface
 
 Talos replaces shell access with a fixed set of read-only, scoped gRPC
