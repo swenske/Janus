@@ -17,8 +17,8 @@
 # built with kernel/patches/ applied - its README says which and why.
 KERNEL_LONGTERM_VERSION := 6.18.67
 KERNEL_LONGTERM_SHA256  := 5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c
-KERNEL_STABLE_VERSION   := 7.3.8
-KERNEL_STABLE_SHA256    := 92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec
+KERNEL_STABLE_VERSION   := 7.3.9
+KERNEL_STABLE_SHA256    := 0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae
 
 # HAProxy, one pin per LTS branch an image can be built with (variants.mk,
 # haproxy.org). HAProxy doesn't sign its tarballs: sha256 as published by
