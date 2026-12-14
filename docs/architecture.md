@@ -437,16 +437,19 @@ and separates the guests' branch predictions, with the host kernel's own
 mitigations and the host's microcode. A guest's mitigations don't keep
 another tenant on the same host away from it; its host's do.
 
-**What they cost.** Measured twice, the same release with only the
-kernel or its command line changed:
+**What they cost.** Measured three times, the same release with only
+the kernel or its command line changed:
 
 | Processor | Keep-alive requests | A TLS handshake per request | Other |
 |---|---|---|---|
 | Intel Haswell (E3-1220 v3, the lab, [v2026.11.04-2](pre-release-tests/v2026.11.04-2.md#cpu-mitigations-498) - affected by Meltdown and MDS, the worst case) | -10.6 % | -3.9 % | a new connection per request -1.5 % |
+| Intel Haswell again (the lab's node 12, 2 vCPUs, TLS on its own frontend, [v2026.12.14](pre-release-tests/v2026.12.14.md#what-they-cost) - the kernels with the mitigations built in) | -11.2 % (on the VIP), **-19.6 % over TLS** | -4.9 % | a new TLS connection per request -5.7 % |
 | AMD Zen 2 (Ryzen 7 5700U, a KVM guest on the host's model, 2 vCPUs on their own cores, 2026-12-14) | -2.2 % | -2.6 % | requests proxied to a backend -0.3 % |
 
 Most of it, where it is high, is page table isolation and buffer
-clearing on every system call - what a load balancer does all the time;
+clearing on every system call - what a load balancer does all the time,
+and keep-alive TLS the most: many small reads and writes per request,
+the node's CPU per request up 24 % on the Haswell;
 a processor that Meltdown and MDS don't affect pays for return thunks
 and retpolines, a few percent. Built in and turned off, they cost about
 as much as the measurement's noise: the Zen 2 machine's `mitigations=off`
