@@ -1,9 +1,11 @@
 package nodeproxy
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -89,6 +91,57 @@ func TestSSESendFraming(t *testing.T) {
 	}
 	if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" {
 		t.Errorf("Content-Type = %q", ct)
+	}
+}
+
+// TestStreamEnded: a node gone - rebooting, or its connection replaced -
+// ends a stream "unavailable", for the page to open it again (lab 101,
+// O5); a refusal or a node-side error "failure", for good; the node
+// ending it or the page leaving, nothing.
+func TestStreamEnded(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{status.Error(codes.Unavailable, "error reading from server: EOF"), "event: unavailable\ndata: error reading from server: EOF\n\n"},
+		{status.Error(codes.Canceled, "grpc: the client connection is closing"), "event: unavailable\ndata: grpc: the client connection is closing\n\n"},
+		{status.Error(codes.PermissionDenied, "no"), "event: failure\ndata: no\n\n"},
+		{status.Error(codes.NotFound, "no such service"), "event: failure\ndata: no such service\n\n"},
+		{io.EOF, ""},
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		s, _ := newSSE(flushRecorder{rec}, req)
+		streamEnded(s, req, c.err)
+		if got := rec.Body.String(); got != c.want {
+			t.Errorf("%v: %q, want %q", c.err, got, c.want)
+		}
+	}
+	// The page left: nothing, whatever the node's error.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx)
+	s, _ := newSSE(flushRecorder{rec}, req)
+	streamEnded(s, req, status.Error(codes.Canceled, "context canceled"))
+	if got := rec.Body.String(); got != "" {
+		t.Errorf("after the page left: %q", got)
+	}
+}
+
+// TestStreamOpenFailed: a stream the node couldn't open because it's
+// gone is a 200 with an "unavailable" event - any other status ends an
+// EventSource for good; a refusal keeps its HTTP status.
+func TestStreamOpenFailed(t *testing.T) {
+	rec := httptest.NewRecorder()
+	streamOpenFailed(flushRecorder{rec}, httptest.NewRequest(http.MethodGet, "/", nil), status.Error(codes.Unavailable, "connection refused"))
+	if rec.Code != http.StatusOK || rec.Body.String() != "event: unavailable\ndata: connection refused\n\n" || rec.Header().Get("Content-Type") != "text/event-stream" {
+		t.Errorf("node gone: %d %q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	streamOpenFailed(flushRecorder{rec}, httptest.NewRequest(http.MethodGet, "/", nil), status.Error(codes.PermissionDenied, "no"))
+	if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "event:") {
+		t.Errorf("refused: %d %q", rec.Code, rec.Body.String())
 	}
 }
 

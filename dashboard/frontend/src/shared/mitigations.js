@@ -32,6 +32,9 @@ export function mitigationsValue(on, before = '') {
 
 // mitigationsSummary is what Overview › Node says of a node's kernel,
 // from the relay's cpu.mitigations: null from a node that doesn't say.
+// Counted as janusctl system info and the exporter count them - an
+// unknown flaw (the kernel can't tell, "Unknown: Dependent on hypervisor
+// status") included.
 export function mitigationsSummary(m) {
   if (!m || (m.choice !== 'on' && m.choice !== 'off')) return null
   const n = m.counts || {}
@@ -39,6 +42,15 @@ export function mitigationsSummary(m) {
   if (n.vulnerable) parts.push(`${n.vulnerable} unmitigated`)
   if (n.mitigated) parts.push(`${n.mitigated} mitigated`)
   if (n.not_affected) parts.push(`${n.not_affected} not affected`)
+  if (n.unknown) parts.push(`${n.unknown} unknown`)
   const head = m.choice === 'off' ? "CPU mitigations off (the image's schematic)" : 'CPU mitigations on'
   return { ok: !n.vulnerable, text: parts.length ? `${head}: ${parts.join(', ')}` : head }
+}
+
+// flawMark is how Overview's list marks a flaw the processor has, by its
+// kind (the relay's "vulnerable", "mitigated" or "unknown").
+export function flawMark(kind) {
+  if (kind === 'vulnerable') return { mark: '✗', label: 'unmitigated' }
+  if (kind === 'mitigated') return { mark: '✓', label: 'mitigated' }
+  return { mark: '?', label: 'unknown to the kernel' }
 }

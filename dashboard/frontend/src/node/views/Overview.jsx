@@ -6,7 +6,7 @@ import { GaugeStat } from '../../shared/Gauge.jsx'
 import { bytes, compact, cpuModels, cpuShape, dateTime, duration, num, percent, rate } from '../format.js'
 import { logsTexts, logsVolume } from '../logsVolume.js'
 import { CPU_FEATURES_DOCS, CPU_MODEL_DOCS, featureCount, missingNote, modelNote, tlsVerdict } from '../cpuFeatures.js'
-import { CPU_MITIGATIONS_DOCS, mitigationsSummary } from '../../shared/mitigations.js'
+import { CPU_MITIGATIONS_DOCS, flawMark, mitigationsSummary } from '../../shared/mitigations.js'
 import { useMetrics, useNodeStatus, usePoll, useSSE } from '../hooks.jsx'
 import { useMay } from '../may.js'
 import { UpdateBadge } from './UpdateBadge.jsx'
@@ -33,7 +33,8 @@ function RecentEvents() {
     onMessage: (data) => {
       try {
         const e = JSON.parse(data)
-        setEvents((all) => [e, ...all].slice(0, 8))
+        // A stream opened again after a reboot sends the events it sent.
+        setEvents((all) => (all.some((x) => x.id === e.id && x.time_ns === e.time_ns) ? all : [e, ...all].slice(0, 8)))
       } catch {
         // not an event payload
       }
@@ -110,8 +111,8 @@ function CPUMitigations({ cpu }) {
           <ul>
             {affected.map((v) => (
               <li key={v.name} className={v.kind === 'vulnerable' ? 'missing' : ''}>
-                <span className="cpu-mark" role="img" aria-label={v.kind === 'vulnerable' ? 'unmitigated' : 'mitigated'}>
-                  {v.kind === 'vulnerable' ? '✗' : '✓'}
+                <span className="cpu-mark" role="img" aria-label={flawMark(v.kind).label}>
+                  {flawMark(v.kind).mark}
                 </span>
                 <div>
                   <span className="mono small">{v.name}</span> <span className={`small ${v.kind === 'vulnerable' ? 'cpu-warn' : 'muted'}`}>{v.state}</span>

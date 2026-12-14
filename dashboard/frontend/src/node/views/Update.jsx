@@ -91,6 +91,8 @@ export default function Update({ route = '' }) {
   // update that didn't hold (UndoneUpdate).
   const events = useNodeEvents(!!v?.active_slot)
   const uc = check.data
+  // What the node's kernel does: none from a node before the choice.
+  const kernelMitigations = overview.data?.cpu?.mitigations
   const useLatest = () => {
     if (uc.renamed) {
       // The update renames extensions: it's built from another schematic.
@@ -371,6 +373,12 @@ export default function Update({ route = '' }) {
                 <span className="muted">{v ? 'not said by this image' : '…'}</span>
               )}
             </dd>
+            {kernelMitigations && (
+              <>
+                <dt>CPU mitigations</dt>
+                <dd>{kernelMitigations.choice === 'off' ? <span className="cpu-warn">off · the image&apos;s schematic</span> : 'on'}</dd>
+              </>
+            )}
             <dt>Extensions</dt>
             <dd>
               {uc?.extensions?.length ? (
@@ -388,7 +396,7 @@ export default function Update({ route = '' }) {
           </dl>
           {uc && !uc.default_schematic && (
             <p className="muted small" style={{ marginBottom: 0 }}>
-              Updates must be built from this schematic, so the node keeps its extensions, HAProxy branch and kernel track: they come from the image factory, not the plain GitHub
+              Updates must be built from this schematic, so the node keeps its extensions, HAProxy branch, kernel track and CPU mitigations: they come from the image factory, not the plain GitHub
               release.
             </p>
           )}

@@ -1,7 +1,7 @@
 // node --test (npm test)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mitigationsOn, mitigationsSummary, mitigationsValue, offersMitigations } from './mitigations.js'
+import { flawMark, mitigationsOn, mitigationsSummary, mitigationsValue, offersMitigations } from './mitigations.js'
 
 test('a release offers the choice when its catalog lists off', () => {
   assert.equal(offersMitigations({ cpu_mitigations: ['on', 'off'] }), true)
@@ -32,6 +32,19 @@ test('the summary says what the kernel does', () => {
     ok: false,
     text: "CPU mitigations off (the image's schematic): 6 unmitigated, 11 not affected",
   })
+  // The lab's Haswell under KVM: srbds is the hypervisor's to tell -
+  // counted as janusctl and the exporter count it (lab 101, O1).
+  assert.deepEqual(mitigationsSummary({ choice: 'on', counts: { mitigated: 7, not_affected: 11, unknown: 1 } }), {
+    ok: true,
+    text: 'CPU mitigations on: 7 mitigated, 11 not affected, 1 unknown',
+  })
   assert.equal(mitigationsSummary(null), null)
   assert.equal(mitigationsSummary({ choice: '' }), null)
+})
+
+test('an unknown flaw is not marked as mitigated', () => {
+  assert.equal(flawMark('mitigated').mark, '✓')
+  assert.equal(flawMark('vulnerable').mark, '✗')
+  assert.equal(flawMark('unknown').mark, '?')
+  assert.notEqual(flawMark('unknown').label, flawMark('mitigated').label)
 })
