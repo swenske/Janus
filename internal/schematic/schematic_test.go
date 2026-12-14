@@ -492,3 +492,28 @@ func TestParseCatalogRefusesRequirements(t *testing.T) {
 		}
 	}
 }
+
+// TestChoiceMessagesNameTheReleaseOnce: release() already says "Janus"
+// (#893: "the images of Janus Janus v2026.12.11-2 have no CPU
+// mitigations choice").
+func TestChoiceMessagesNameTheReleaseOnce(t *testing.T) {
+	screen, _ := Parse([]byte(`{"customization":{"console":"screen"}}`))
+	off, _ := Parse([]byte(`{"customization":{"cpu_mitigations":"off"}}`))
+	cases := []struct {
+		c    *Catalog
+		s    *Schematic
+		want string
+	}{
+		{&Catalog{Version: "v2026.10.20"}, screen, "the images of Janus v2026.10.20 have no console choice"},
+		{&Catalog{Version: "v2026.10.21", Console: []string{ConsoleSerial}}, screen, `console "screen" isn't a choice of Janus v2026.10.21`},
+		{&Catalog{Version: "v2026.12.11-2"}, off, "the images of Janus v2026.12.11-2 have no CPU mitigations choice"},
+		{&Catalog{Version: "v2026.12.15", CPUMitigations: []string{MitigationsOn}}, off, `CPU mitigations "off" isn't a choice of Janus v2026.12.15`},
+		{&Catalog{}, off, "the images of this build (variants.mk) have no CPU mitigations choice"},
+	}
+	for _, tc := range cases {
+		err := tc.c.Check(tc.s, "amd64")
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "Janus Janus") {
+			t.Errorf("%s: %v, want %q", tc.c.Version, err, tc.want)
+		}
+	}
+}
