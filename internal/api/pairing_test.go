@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/pairing"
 	"github.com/swenske/Janus/internal/pki"
@@ -61,7 +61,7 @@ func pairingServer(t *testing.T, set func(*Pairing)) (string, pairing.Code, *pai
 	if set != nil {
 		set(p)
 	}
-	janusv1alpha1.RegisterPairingServiceServer(srv, p)
+	janusv1beta1.RegisterPairingServiceServer(srv, p)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	return lis.Addr().String(), code, w, fleet, ca

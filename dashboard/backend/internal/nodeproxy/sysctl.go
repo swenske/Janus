@@ -13,7 +13,8 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 )
 
 // The node's kernel parameters (System › Sysctl): the whitelist HAProxy
@@ -34,26 +35,26 @@ type sysctlApplyJSON struct {
 	ReloadHAProxy         bool               `json:"reload_haproxy"`
 }
 
-func (r sysctlApplyJSON) request(validateOnly bool) *janusv1alpha1.SysctlApplyRequest {
-	out := &janusv1alpha1.SysctlApplyRequest{
+func (r sysctlApplyJSON) request(validateOnly bool) *janusv1beta1.SysctlApplyRequest {
+	out := &janusv1beta1.SysctlApplyRequest{
 		ResetAll: r.ResetAll, ConfirmTimeoutSeconds: r.ConfirmTimeoutSeconds,
 		ReloadHaproxy: r.ReloadHAProxy, ValidateOnly: validateOnly,
 	}
 	for _, c := range r.Changes {
-		out.Changes = append(out.Changes, &janusv1alpha1.SysctlChangeRequest{Name: c.Name, Value: c.Value, ToDefault: c.Reset})
+		out.Changes = append(out.Changes, &janusv1beta1.SysctlChangeRequest{Name: c.Name, Value: c.Value, ToDefault: c.Reset})
 	}
 	return out
 }
 
 func registerSysctlRoutes(mux *http.ServeMux, node *store.Node) {
-	sys := func(fn func(context.Context, janusv1alpha1.SystemServiceClient, *http.Request) (any, error)) http.HandlerFunc {
+	sys := func(fn func(context.Context, janusv1beta1.SystemServiceClient, *http.Request) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewSystemServiceClient(c), r)
+				return fn(ctx, janusv1beta1.NewSystemServiceClient(c), r)
 			})
 		}
 	}
-	mux.HandleFunc("GET /api/system/sysctl", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/sysctl", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		resp, err := c.SysctlList(ctx, &emptypb.Empty{})
 		if err != nil {
 			return nil, err
@@ -66,7 +67,7 @@ func registerSysctlRoutes(mux *http.ServeMux, node *store.Node) {
 			if !decodeJSON(w, r, &req) {
 				return
 			}
-			sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+			sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 				resp, err := c.SysctlApply(ctx, req.request(validateOnly))
 				if err != nil {
 					return nil, err
@@ -94,16 +95,16 @@ func registerSysctlRoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		writeJSONBody(w, http.StatusOK, map[string]any{"confirmed": true, "trial": sysctlTrialJSON(trial)})
 	})
-	mux.HandleFunc("POST /api/system/sysctl/cancel", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("POST /api/system/sysctl/cancel", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		resp, err := c.SysctlCancel(ctx, &emptypb.Empty{})
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"cancelled": true, "trial": sysctlTrialJSON(resp.GetTrial())}, nil
 	}))
-	mux.HandleFunc("GET /api/system/sysctl/history", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, r *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/sysctl/history", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, r *http.Request) (any, error) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		resp, err := c.SysctlHistory(ctx, &janusv1alpha1.SysctlHistoryRequest{Limit: uint32(max(0, limit))})
+		resp, err := c.SysctlHistory(ctx, &janusv1beta1.SysctlHistoryRequest{Limit: uint32(max(0, limit))})
 		if err != nil {
 			return nil, err
 		}
@@ -120,19 +121,19 @@ func registerSysctlRoutes(mux *http.ServeMux, node *store.Node) {
 
 // sysctlConfirmFresh calls SysctlConfirm over a connection of its own,
 // for the page's user: the shared one predates the apply.
-func sysctlConfirmFresh(ctx context.Context, node *store.Node) (*janusv1alpha1.SysctlTrial, error) {
+func sysctlConfirmFresh(ctx context.Context, node *store.Node) (*janusv1beta1.SysctlTrial, error) {
 	opts, err := dialOptions(node)
 	if err != nil {
 		return nil, err
 	}
-	conn, err := grpc.NewClient(node.Addr(), opts...)
+	conn, err := apicompat.NewClient(node.Addr(), opts...)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).SysctlConfirm(ctx, &emptypb.Empty{}, grpc.WaitForReady(true))
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).SysctlConfirm(ctx, &emptypb.Empty{}, grpc.WaitForReady(true))
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}
@@ -145,7 +146,7 @@ func enumWord(s, prefix string) string {
 	return strings.ToLower(strings.TrimPrefix(s, prefix))
 }
 
-func sysctlListJSON(resp *janusv1alpha1.SysctlListResponse) map[string]any {
+func sysctlListJSON(resp *janusv1beta1.SysctlListResponse) map[string]any {
 	params := []map[string]any{}
 	for _, p := range resp.GetParameters() {
 		bounds := []map[string]int64{}
@@ -203,7 +204,7 @@ func sysctlListJSON(resp *janusv1alpha1.SysctlListResponse) map[string]any {
 
 // sysctlObservationJSON is what the node observed - nil when nothing
 // observes.
-func sysctlObservationJSON(o *janusv1alpha1.SysctlObservation) any {
+func sysctlObservationJSON(o *janusv1beta1.SysctlObservation) any {
 	if o == nil {
 		return nil
 	}
@@ -225,7 +226,7 @@ func nonNil[T any](s []T) []T {
 	return s
 }
 
-func sysctlChangesJSON(in []*janusv1alpha1.SysctlChange) []map[string]any {
+func sysctlChangesJSON(in []*janusv1beta1.SysctlChange) []map[string]any {
 	out := []map[string]any{}
 	for _, c := range in {
 		out = append(out, map[string]any{"name": c.GetName(), "old": c.GetOldValue(), "new": c.GetNewValue(), "reset": c.GetToDefault()})
@@ -233,11 +234,11 @@ func sysctlChangesJSON(in []*janusv1alpha1.SysctlChange) []map[string]any {
 	return out
 }
 
-func sysctlActorJSON(a *janusv1alpha1.SysctlActor) map[string]any {
+func sysctlActorJSON(a *janusv1beta1.SysctlActor) map[string]any {
 	return map[string]any{"name": a.GetName(), "roles": nonNil(a.GetRoles()), "via": a.GetVia()}
 }
 
-func sysctlTrialJSON(t *janusv1alpha1.SysctlTrial) any {
+func sysctlTrialJSON(t *janusv1beta1.SysctlTrial) any {
 	if t == nil {
 		return nil
 	}

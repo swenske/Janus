@@ -15,7 +15,7 @@ func TestEffectsCoverEveryRPC(t *testing.T) {
 		}
 	}
 	for m, e := range Effect {
-		if _, ok := Required["/janus.v1alpha1."+m]; !ok {
+		if _, ok := Required["/janus.v1beta1."+m]; !ok {
 			t.Errorf("Effect has a stale entry %s", m)
 		}
 		if e != EffectRead && e != EffectChange {
@@ -28,7 +28,7 @@ func TestEffectsCoverEveryRPC(t *testing.T) {
 	// What the issue (#527) decided: diagnosis reads, every apply changes.
 	for m, want := range map[string]string{
 		"SystemService/Probe":                       EffectRead,
-		"/janus.v1alpha1.SystemService/Probe":       EffectRead,
+		"/janus.v1beta1.SystemService/Probe":        EffectRead,
 		"SystemService/PacketCapture":               EffectRead,
 		"SystemService/Logs":                        EffectRead,
 		"HAProxyService/ValidateConfig":             EffectRead,
@@ -43,7 +43,7 @@ func TestEffectsCoverEveryRPC(t *testing.T) {
 			t.Errorf("%s: %s, want %s", m, got, want)
 		}
 	}
-	got := Reading([]string{"HAProxyService/Reload", "/janus.v1alpha1.HAProxyService/Stats", "SystemService/Probe", "Nope/Unknown"})
+	got := Reading([]string{"HAProxyService/Reload", "/janus.v1beta1.HAProxyService/Stats", "SystemService/Probe", "Nope/Unknown"})
 	if !slices.Equal(got, []string{"HAProxyService/Stats", "SystemService/Probe"}) {
 		t.Errorf("Reading: %v", got)
 	}

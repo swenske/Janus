@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fakeStream collects what a server-streaming RPC sends.
@@ -48,7 +48,7 @@ func tree(t *testing.T) string {
 	return root
 }
 
-func names(infos []*janusv1alpha1.FileInfo) string {
+func names(infos []*janusv1beta1.FileInfo) string {
 	var out []string
 	for _, i := range infos {
 		out = append(out, i.RelativeName)
@@ -60,16 +60,16 @@ func names(infos []*janusv1alpha1.FileInfo) string {
 func TestList(t *testing.T) {
 	s, root := &System{}, tree(t)
 
-	flat := &fakeStream[janusv1alpha1.FileInfo]{}
-	if err := s.List(&janusv1alpha1.ListRequest{Root: root}, flat); err != nil {
+	flat := &fakeStream[janusv1beta1.FileInfo]{}
+	if err := s.List(&janusv1beta1.ListRequest{Root: root}, flat); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(flat.got); got != "a.txt,link,sub" {
 		t.Errorf("List = %s", got)
 	}
 
-	deep := &fakeStream[janusv1alpha1.FileInfo]{}
-	if err := s.List(&janusv1alpha1.ListRequest{Root: root, Recursive: true}, deep); err != nil {
+	deep := &fakeStream[janusv1beta1.FileInfo]{}
+	if err := s.List(&janusv1beta1.ListRequest{Root: root, Recursive: true}, deep); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(deep.got); got != "a.txt,link,sub,sub/b.txt,sub/deeper,sub/deeper/c.txt" {
@@ -81,14 +81,14 @@ func TestList(t *testing.T) {
 		}
 	}
 
-	if err := s.List(&janusv1alpha1.ListRequest{Root: "relative"}, flat); status.Code(err) != codes.InvalidArgument {
+	if err := s.List(&janusv1beta1.ListRequest{Root: "relative"}, flat); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("relative root: %v", err)
 	}
 }
 
 func readAll(t *testing.T, s *System, path string) (string, error) {
-	st := &fakeStream[janusv1alpha1.Data]{}
-	err := s.Read(&janusv1alpha1.ReadRequest{Path: path}, st)
+	st := &fakeStream[janusv1beta1.Data]{}
+	err := s.Read(&janusv1beta1.ReadRequest{Path: path}, st)
 	var b bytes.Buffer
 	for _, d := range st.got {
 		b.Write(d.Bytes)
@@ -145,8 +145,8 @@ func TestRead(t *testing.T) {
 
 func TestCopy(t *testing.T) {
 	s, root := &System{}, tree(t)
-	st := &fakeStream[janusv1alpha1.Data]{}
-	if err := s.Copy(&janusv1alpha1.CopyRequest{RootPath: root}, st); err != nil {
+	st := &fakeStream[janusv1beta1.Data]{}
+	if err := s.Copy(&janusv1beta1.CopyRequest{RootPath: root}, st); err != nil {
 		t.Fatal(err)
 	}
 	var archive bytes.Buffer
@@ -188,7 +188,7 @@ func TestCopy(t *testing.T) {
 		}
 	}
 
-	if err := s.Copy(&janusv1alpha1.CopyRequest{RootPath: "/proc/self"}, st); status.Code(err) != codes.InvalidArgument {
+	if err := s.Copy(&janusv1beta1.CopyRequest{RootPath: "/proc/self"}, st); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("Copy(/proc/self) = %v", err)
 	}
 }

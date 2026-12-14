@@ -23,14 +23,14 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
 
 func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 	mux.HandleFunc("/api/haproxy/info", func(w http.ResponseWriter, r *http.Request) {
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 			return c.ShowInfo(ctx, &emptypb.Empty{})
 		})
 	})
@@ -38,7 +38,7 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 	mux.HandleFunc("/api/haproxy/config", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 				resp, err := c.GetConfig(ctx, &emptypb.Empty{})
 				if err != nil {
 					return nil, err
@@ -60,8 +60,8 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 	// by the node for whoever may not apply one. Going back to a version
 	// is a POST to /api/haproxy/config naming it.
 	mux.HandleFunc("GET /api/haproxy/config/history", func(w http.ResponseWriter, r *http.Request) {
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			return c.ConfigHistory(ctx, &janusv1alpha1.ConfigHistoryRequest{})
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			return c.ConfigHistory(ctx, &janusv1beta1.ConfigHistoryRequest{})
 		})
 	})
 	mux.HandleFunc("GET /api/haproxy/config/history/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -70,21 +70,21 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 			http.Error(w, "a version's ID", http.StatusBadRequest)
 			return
 		}
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			resp, err := c.ConfigVersion(ctx, &janusv1alpha1.ConfigVersionRequest{Id: id})
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			resp, err := c.ConfigVersion(ctx, &janusv1beta1.ConfigVersionRequest{Id: id})
 			if err != nil {
 				return nil, err
 			}
 			return struct {
-				Version  *janusv1alpha1.ConfigVersionInfo `json:"version"`
-				Config   string                           `json:"config"`
-				Redacted bool                             `json:"redacted,omitempty"`
+				Version  *janusv1beta1.ConfigVersionInfo `json:"version"`
+				Config   string                          `json:"config"`
+				Redacted bool                            `json:"redacted,omitempty"`
 			}{Version: resp.GetVersion(), Config: string(resp.GetConfig()), Redacted: resp.GetRedacted()}, nil
 		})
 	})
 
 	mux.HandleFunc("/api/haproxy/backends", func(w http.ResponseWriter, r *http.Request) {
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 			return c.BackendList(ctx, &emptypb.Empty{})
 		})
 	})
@@ -107,14 +107,14 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 			http.Error(w, fmt.Sprintf("unknown state %q (want ready, drain, or maint)", req.State), http.StatusBadRequest)
 			return
 		}
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			_, err := c.ServerSetState(ctx, &janusv1alpha1.ServerSetStateRequest{Backend: req.Backend, Server: req.Server, State: state})
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			_, err := c.ServerSetState(ctx, &janusv1beta1.ServerSetStateRequest{Backend: req.Backend, Server: req.Server, State: state})
 			return struct{}{}, err
 		})
 	})
 
 	mux.HandleFunc("/api/haproxy/maps", func(w http.ResponseWriter, r *http.Request) {
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 			return c.MapList(ctx, &emptypb.Empty{})
 		})
 	})
@@ -127,8 +127,8 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		switch r.Method {
 		case http.MethodGet:
-			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-				return c.MapGet(ctx, &janusv1alpha1.MapGetRequest{Map: mapName})
+			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+				return c.MapGet(ctx, &janusv1beta1.MapGetRequest{Map: mapName})
 			})
 		case http.MethodPost:
 			var req struct {
@@ -139,8 +139,8 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 			if !decodeJSON(w, r, &req) {
 				return
 			}
-			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-				_, err := c.MapUpdate(ctx, &janusv1alpha1.MapUpdateRequest{Map: mapName, Key: req.Key, Value: req.Value, Delete: req.Delete})
+			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+				_, err := c.MapUpdate(ctx, &janusv1beta1.MapUpdateRequest{Map: mapName, Key: req.Key, Value: req.Value, Delete: req.Delete})
 				return struct{}{}, err
 			})
 		default:
@@ -161,8 +161,8 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			_, err := c.ACLUpdate(ctx, &janusv1alpha1.ACLUpdateRequest{Acl: aclName, Value: req.Value, Delete: req.Delete})
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			_, err := c.ACLUpdate(ctx, &janusv1beta1.ACLUpdateRequest{Acl: aclName, Value: req.Value, Delete: req.Delete})
 			return struct{}{}, err
 		})
 	})
@@ -170,7 +170,7 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 	mux.HandleFunc("/api/haproxy/certs", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 				return c.CertificateList(ctx, &emptypb.Empty{})
 			})
 		case http.MethodPost:
@@ -183,8 +183,8 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 			if !decodeJSON(w, r, &req) {
 				return
 			}
-			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-				_, err := c.CertificateUpload(ctx, &janusv1alpha1.CertificateUploadRequest{
+			withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+				_, err := c.CertificateUpload(ctx, &janusv1beta1.CertificateUploadRequest{
 					Name: req.Name, PemBundle: []byte(req.PEMBundle), CrtList: req.CrtList, Sni: req.SNI,
 				})
 				return struct{}{}, err
@@ -200,8 +200,8 @@ func registerOpsRoutes(mux *http.ServeMux, node *store.Node) {
 			http.Error(w, "usage: DELETE /api/haproxy/certs/{name}[?crt_list=...]", http.StatusBadRequest)
 			return
 		}
-		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			_, err := c.CertificateDelete(ctx, &janusv1alpha1.CertificateDeleteRequest{Name: name, CrtList: r.URL.Query().Get("crt_list")})
+		withHAProxyClient(w, r, node, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			_, err := c.CertificateDelete(ctx, &janusv1beta1.CertificateDeleteRequest{Name: name, CrtList: r.URL.Query().Get("crt_list")})
 			return struct{}{}, err
 		})
 	})
@@ -231,7 +231,7 @@ func handleApplyConfig(w http.ResponseWriter, r *http.Request, node *store.Node)
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	stream, err := janusv1alpha1.NewHAProxyServiceClient(conn).ApplyConfig(ctx, &janusv1alpha1.ApplyConfigRequest{Config: []byte(req.Config), Version: req.Version})
+	stream, err := janusv1beta1.NewHAProxyServiceClient(conn).ApplyConfig(ctx, &janusv1beta1.ApplyConfigRequest{Config: []byte(req.Config), Version: req.Version})
 	if err != nil {
 		http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 		return
@@ -245,9 +245,9 @@ func handleApplyConfig(w http.ResponseWriter, r *http.Request, node *store.Node)
 // 400 saying so, as a refused file is, not a 502 "ApplyConfig stream:
 // rpc error: code = FailedPrecondition desc = ..." (v2026.10.26's lab).
 func writeApplyResult(w http.ResponseWriter, stream interface {
-	Recv() (*janusv1alpha1.ApplyConfigResponse, error)
+	Recv() (*janusv1beta1.ApplyConfigResponse, error)
 }) {
-	var last *janusv1alpha1.ApplyConfigResponse
+	var last *janusv1beta1.ApplyConfigResponse
 	for {
 		msg, err := stream.Recv()
 		if err == io.EOF {
@@ -271,14 +271,14 @@ func writeApplyResult(w http.ResponseWriter, stream interface {
 	}{Stage: last.GetStage(), Message: last.GetMessage(), Accepted: last.GetAccepted()})
 }
 
-func serverStateFromString(s string) (janusv1alpha1.ServerSetStateRequest_State, bool) {
+func serverStateFromString(s string) (janusv1beta1.ServerSetStateRequest_State, bool) {
 	switch s {
 	case "ready":
-		return janusv1alpha1.ServerSetStateRequest_STATE_READY, true
+		return janusv1beta1.ServerSetStateRequest_STATE_READY, true
 	case "drain":
-		return janusv1alpha1.ServerSetStateRequest_STATE_DRAIN, true
+		return janusv1beta1.ServerSetStateRequest_STATE_DRAIN, true
 	case "maint":
-		return janusv1alpha1.ServerSetStateRequest_STATE_MAINT, true
+		return janusv1beta1.ServerSetStateRequest_STATE_MAINT, true
 	default:
 		return 0, false
 	}
@@ -287,7 +287,7 @@ func serverStateFromString(s string) (janusv1alpha1.ServerSetStateRequest_State,
 // withHAProxyClient dials node, runs call, and writes the result (or
 // error) as JSON - the shared plumbing every handler above uses so the
 // dial/error-handling logic isn't repeated a dozen times.
-func withHAProxyClient(w http.ResponseWriter, r *http.Request, node *store.Node, call func(context.Context, janusv1alpha1.HAProxyServiceClient) (any, error)) {
+func withHAProxyClient(w http.ResponseWriter, r *http.Request, node *store.Node, call func(context.Context, janusv1beta1.HAProxyServiceClient) (any, error)) {
 	conn, err := dialNode(node)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("dial node: %v", err), http.StatusBadGateway)
@@ -297,7 +297,7 @@ func withHAProxyClient(w http.ResponseWriter, r *http.Request, node *store.Node,
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	resp, err := call(ctx, janusv1alpha1.NewHAProxyServiceClient(conn))
+	resp, err := call(ctx, janusv1beta1.NewHAProxyServiceClient(conn))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return

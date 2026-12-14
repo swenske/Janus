@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/labels"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 )
 
@@ -203,11 +203,11 @@ func (s *Settings) mergeSecrets(saved Settings) {
 // node checks its own.
 func (s Settings) Validate() []string {
 	var errs []string
-	cfg := &janusv1alpha1.ACMEConfig{
-		Account: &janusv1alpha1.ACMEAccount{Email: s.Email, EabKeyId: s.EABKeyID, EabHmacKey: s.EABHMACKey},
+	cfg := &janusv1beta1.ACMEConfig{
+		Account: &janusv1beta1.ACMEAccount{Email: s.Email, EabKeyId: s.EABKeyID, EabHmacKey: s.EABHMACKey},
 	}
 	for _, p := range s.DNSProviders {
-		cfg.DnsProviders = append(cfg.DnsProviders, &janusv1alpha1.ACMEDNSProvider{
+		cfg.DnsProviders = append(cfg.DnsProviders, &janusv1beta1.ACMEDNSProvider{
 			Name: p.Name, Type: p.Type, Settings: p.Settings, Resolvers: p.Resolvers, PropagationWaitSeconds: p.PropagationWaitSeconds,
 		})
 	}

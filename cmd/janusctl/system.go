@@ -23,13 +23,13 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // runSystemCommand handles the system subcommands beyond info and pcap;
 // false means cmd isn't one of them.
 func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
-	client := janusv1alpha1.NewSystemServiceClient(conn)
+	client := janusv1beta1.NewSystemServiceClient(conn)
 	switch cmd {
 	case "hostname":
 		c, cancel := ctx()
@@ -43,16 +43,16 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		powercycle := fs.Bool("powercycle", false, "request a power cycle (same as a normal reboot today)")
 		kexecMode := fs.Bool("kexec", false, "jump into the active kernel without going through the firmware - seconds instead of a server's POST; refused, nothing rebooted, when Secure Boot is on and the image isn't signed by a Janus release certificate")
 		_ = fs.Parse(args)
-		mode := janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT
+		mode := janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT
 		if *powercycle {
-			mode = janusv1alpha1.RebootMode_REBOOT_MODE_POWERCYCLE
+			mode = janusv1beta1.RebootMode_REBOOT_MODE_POWERCYCLE
 		}
 		if *kexecMode {
-			mode = janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC
+			mode = janusv1beta1.RebootMode_REBOOT_MODE_KEXEC
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.Reboot(c, &janusv1alpha1.RebootRequest{Mode: mode})
+		_, err := client.Reboot(c, &janusv1beta1.RebootRequest{Mode: mode})
 		check("Reboot", err)
 		fmt.Println("node is rebooting")
 
@@ -81,7 +81,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.Reset(c, &janusv1alpha1.ResetRequest{WipeState: *wipeState, WipeEphemeral: *wipeEphemeral})
+		_, err := client.Reset(c, &janusv1beta1.ResetRequest{WipeState: *wipeState, WipeEphemeral: *wipeEphemeral})
 		check("Reset", err)
 		fmt.Println("node is resetting and rebooting")
 		if *wipeState {
@@ -94,7 +94,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		_ = fs.Parse(args)
 		c, stop := interruptible()
 		defer stop()
-		stream, err := client.Events(c, &janusv1alpha1.EventsRequest{SinceId: *since})
+		stream, err := client.Events(c, &janusv1beta1.EventsRequest{SinceId: *since})
 		check("Events", err)
 		for {
 			e, err := stream.Recv()
@@ -111,7 +111,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		_ = fs.Parse(args)
 		c, stop := interruptible()
 		defer stop()
-		stream, err := client.Audit(c, &janusv1alpha1.EventsRequest{SinceId: *since})
+		stream, err := client.Audit(c, &janusv1beta1.EventsRequest{SinceId: *since})
 		check("Audit", err)
 		for {
 			e, err := stream.Recv()
@@ -129,7 +129,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		_ = fs.Parse(args)
 		c, stop := interruptible()
 		defer stop()
-		stream, err := client.Dmesg(c, &janusv1alpha1.DmesgRequest{Follow: *follow, Boot: int32(*boot)})
+		stream, err := client.Dmesg(c, &janusv1beta1.DmesgRequest{Follow: *follow, Boot: int32(*boot)})
 		check("Dmesg", err)
 		copyData(c, "Dmesg", stream.Recv, os.Stdout)
 
@@ -145,7 +145,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		}
 		c, stop := interruptible()
 		defer stop()
-		stream, err := client.Logs(c, &janusv1alpha1.LogsRequest{Id: fs.Arg(0), Follow: *follow, TailLines: int32(*lines), Boot: int32(*boot)})
+		stream, err := client.Logs(c, &janusv1beta1.LogsRequest{Id: fs.Arg(0), Follow: *follow, TailLines: int32(*lines), Boot: int32(*boot)})
 		check("Logs", err)
 		copyData(c, "Logs", stream.Recv, os.Stdout)
 
@@ -209,7 +209,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		stream, err := client.DiskUsage(c, &janusv1alpha1.DiskUsageRequest{Paths: fs.Args(), Recursive: *recursive})
+		stream, err := client.DiskUsage(c, &janusv1beta1.DiskUsageRequest{Paths: fs.Args(), Recursive: *recursive})
 		check("DiskUsage", err)
 		for {
 			u, err := stream.Recv()
@@ -281,7 +281,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 				os.Exit(2)
 			}
 			cfg := resp.GetConfig()
-			req := &janusv1alpha1.MetricsConfig{Enabled: cfg.GetEnabled(), Port: cfg.GetPort(), Address: cfg.GetAddress()}
+			req := &janusv1beta1.MetricsConfig{Enabled: cfg.GetEnabled(), Port: cfg.GetPort(), Address: cfg.GetAddress()}
 			if *enable {
 				req.Enabled = true
 			}
@@ -331,7 +331,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 				os.Exit(2)
 			}
 			cfg := resp.GetConfig()
-			req := &janusv1alpha1.ConsoleBudget{RateBytesPerSecond: cfg.GetRateBytesPerSecond(), BurstBytes: cfg.GetBurstBytes(), UseDefault: *useDefault}
+			req := &janusv1beta1.ConsoleBudget{RateBytesPerSecond: cfg.GetRateBytesPerSecond(), BurstBytes: cfg.GetBurstBytes(), UseDefault: *useDefault}
 			if *rate >= 0 {
 				req.RateBytesPerSecond = uint32(*rate)
 			}
@@ -372,7 +372,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 				os.Exit(2)
 			}
 			cfg := resp.GetConfig()
-			req := &janusv1alpha1.NodeExporterConfig{Enabled: cfg.GetEnabled(), Address: cfg.GetAddress(), Port: cfg.GetPort(), Collectors: cfg.GetCollectors()}
+			req := &janusv1beta1.NodeExporterConfig{Enabled: cfg.GetEnabled(), Address: cfg.GetAddress(), Port: cfg.GetPort(), Collectors: cfg.GetCollectors()}
 			if *enable || *disable {
 				req.Enabled = *enable
 			}
@@ -441,8 +441,8 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		// A soft stop waits for in-flight connections, up to 10s node-side.
 		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		req := &janusv1alpha1.ServiceRequest{Id: args[1]}
-		var resp *janusv1alpha1.ServiceResponse
+		req := &janusv1beta1.ServiceRequest{Id: args[1]}
+		var resp *janusv1beta1.ServiceResponse
 		var err error
 		switch args[0] {
 		case "start":
@@ -468,7 +468,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		stream, err := client.List(c, &janusv1alpha1.ListRequest{Root: fs.Arg(0), Recursive: *recursive})
+		stream, err := client.List(c, &janusv1beta1.ListRequest{Root: fs.Arg(0), Recursive: *recursive})
 		check("List", err)
 		tw := table("MODE", "SIZE", "NAME")
 		for {
@@ -492,7 +492,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		}
 		c, stop := interruptible()
 		defer stop()
-		stream, err := client.Read(c, &janusv1alpha1.ReadRequest{Path: args[0]})
+		stream, err := client.Read(c, &janusv1beta1.ReadRequest{Path: args[0]})
 		check("Read", err)
 		copyData(c, "Read", stream.Recv, os.Stdout)
 
@@ -515,7 +515,7 @@ func runSystemCommand(conn *grpc.ClientConn, cmd string, args []string) bool {
 		}
 		c, stop := interruptible()
 		defer stop()
-		stream, err := client.Copy(c, &janusv1alpha1.CopyRequest{RootPath: fs.Arg(0)})
+		stream, err := client.Copy(c, &janusv1beta1.CopyRequest{RootPath: fs.Arg(0)})
 		check("Copy", err)
 		copyData(c, "Copy", stream.Recv, w)
 
@@ -542,7 +542,7 @@ func done(c context.Context, err error) bool {
 	return errors.Is(err, io.EOF) || (err != nil && c.Err() != nil) || status.Code(err) == codes.Canceled
 }
 
-func copyData(c context.Context, what string, recv func() (*janusv1alpha1.Data, error), w io.Writer) {
+func copyData(c context.Context, what string, recv func() (*janusv1beta1.Data, error), w io.Writer) {
 	for {
 		d, err := recv()
 		if done(c, err) {
@@ -591,7 +591,7 @@ func fs2mode(m uint32) string {
 
 // auditLine is an audit entry as janusctl system audit prints it: "ID
 // TIME METHOD by WHO from PEER: RESULT".
-func auditLine(e *janusv1alpha1.Event) string {
+func auditLine(e *janusv1beta1.Event) string {
 	var a struct {
 		Caller     string   `json:"caller"`
 		Roles      []string `json:"roles"`
@@ -623,7 +623,7 @@ func auditLine(e *janusv1alpha1.Event) string {
 // printClients is ClientList as a table: a connection a line - this
 // one marked, a name the node keeps from a non-admin "-" -, then the
 // users a Controller acts for, under it.
-func printClients(w io.Writer, resp *janusv1alpha1.ClientListResponse, now time.Time) {
+func printClients(w io.Writer, resp *janusv1beta1.ClientListResponse, now time.Time) {
 	ago := func(ns int64) string {
 		if ns <= 0 {
 			return "-"

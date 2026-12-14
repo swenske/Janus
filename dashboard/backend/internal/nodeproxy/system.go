@@ -21,7 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	pkcs12 "software.sslmate.com/src/go-pkcs12"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/pki"
@@ -40,17 +40,17 @@ const (
 )
 
 func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
-	sys := func(fn func(context.Context, janusv1alpha1.SystemServiceClient, *http.Request) (any, error)) http.HandlerFunc {
+	sys := func(fn func(context.Context, janusv1beta1.SystemServiceClient, *http.Request) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewSystemServiceClient(c), r)
+				return fn(ctx, janusv1beta1.NewSystemServiceClient(c), r)
 			})
 		}
 	}
 	empty := &emptypb.Empty{}
 
 	mux.HandleFunc("GET /api/metrics", func(w http.ResponseWriter, r *http.Request) { handleMetrics(w, r, node) })
-	mux.HandleFunc("GET /api/system/overview", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/overview", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		h, err := c.Hostname(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -75,31 +75,31 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		return out, nil
 	}))
-	mux.HandleFunc("GET /api/system/processes", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/processes", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.Processes(ctx, empty)
 	}))
-	mux.HandleFunc("GET /api/system/mounts", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/mounts", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.Mounts(ctx, empty)
 	}))
-	mux.HandleFunc("GET /api/system/disks", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/disks", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.DiskStats(ctx, empty)
 	}))
-	mux.HandleFunc("GET /api/system/netdev", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/netdev", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.NetworkDeviceStats(ctx, empty)
 	}))
-	mux.HandleFunc("GET /api/system/netstat", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/netstat", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.Netstat(ctx, empty)
 	}))
-	mux.HandleFunc("GET /api/system/clients", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/clients", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.ClientList(ctx, empty)
 	}))
-	mux.HandleFunc("GET /api/system/services", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/services", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.ServiceList(ctx, empty)
 	}))
 	mux.HandleFunc("POST /api/system/services/{id}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, serviceTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			c := janusv1alpha1.NewSystemServiceClient(conn)
-			req := &janusv1alpha1.ServiceRequest{Id: r.PathValue("id")}
+			c := janusv1beta1.NewSystemServiceClient(conn)
+			req := &janusv1beta1.ServiceRequest{Id: r.PathValue("id")}
 			switch r.PathValue("action") {
 			case "start":
 				return c.ServiceStart(ctx, req)
@@ -111,7 +111,7 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			return nil, status.Errorf(codes.InvalidArgument, "unknown action %q (want start, stop or restart)", r.PathValue("action"))
 		})
 	})
-	mux.HandleFunc("GET /api/system/metrics-config", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/metrics-config", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.MetricsConfigGet(ctx, empty)
 	}))
 	mux.HandleFunc("POST /api/system/metrics-config", func(w http.ResponseWriter, r *http.Request) {
@@ -124,10 +124,10 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return janusv1alpha1.NewSystemServiceClient(conn).MetricsConfigSet(ctx, &janusv1alpha1.MetricsConfig{Enabled: req.Enabled, Port: req.Port, Address: req.Address})
+			return janusv1beta1.NewSystemServiceClient(conn).MetricsConfigSet(ctx, &janusv1beta1.MetricsConfig{Enabled: req.Enabled, Port: req.Port, Address: req.Address})
 		})
 	})
-	mux.HandleFunc("GET /api/system/console-budget", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/console-budget", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.ConsoleBudgetGet(ctx, empty)
 	}))
 	mux.HandleFunc("POST /api/system/console-budget", func(w http.ResponseWriter, r *http.Request) {
@@ -140,10 +140,10 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return janusv1alpha1.NewSystemServiceClient(conn).ConsoleBudgetSet(ctx, &janusv1alpha1.ConsoleBudget{RateBytesPerSecond: req.RateBytesPerSecond, BurstBytes: req.BurstBytes, UseDefault: req.UseDefault})
+			return janusv1beta1.NewSystemServiceClient(conn).ConsoleBudgetSet(ctx, &janusv1beta1.ConsoleBudget{RateBytesPerSecond: req.RateBytesPerSecond, BurstBytes: req.BurstBytes, UseDefault: req.UseDefault})
 		})
 	})
-	mux.HandleFunc("GET /api/system/node-exporter", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/system/node-exporter", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.NodeExporterConfigGet(ctx, empty)
 	}))
 	mux.HandleFunc("POST /api/system/node-exporter", func(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +157,7 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return janusv1alpha1.NewSystemServiceClient(conn).NodeExporterConfigSet(ctx, &janusv1alpha1.NodeExporterConfig{Enabled: req.Enabled, Address: req.Address, Port: req.Port, Collectors: req.Collectors})
+			return janusv1beta1.NewSystemServiceClient(conn).NodeExporterConfigSet(ctx, &janusv1beta1.NodeExporterConfig{Enabled: req.Enabled, Address: req.Address, Port: req.Port, Collectors: req.Collectors})
 		})
 	})
 	mux.HandleFunc("POST /api/system/power", func(w http.ResponseWriter, r *http.Request) {
@@ -177,17 +177,17 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			c := janusv1alpha1.NewSystemServiceClient(conn)
+			c := janusv1beta1.NewSystemServiceClient(conn)
 			var err error
 			switch req.Action {
 			case "reboot":
-				_, err = c.Reboot(ctx, &janusv1alpha1.RebootRequest{Mode: mode})
+				_, err = c.Reboot(ctx, &janusv1beta1.RebootRequest{Mode: mode})
 			case "shutdown":
 				_, err = c.Shutdown(ctx, empty)
 			case "restart":
 				_, err = c.Restart(ctx, empty)
 			case "reset":
-				_, err = c.Reset(ctx, &janusv1alpha1.ResetRequest{WipeState: req.WipeState, WipeEphemeral: true})
+				_, err = c.Reset(ctx, &janusv1beta1.ResetRequest{WipeState: req.WipeState, WipeEphemeral: true})
 			default:
 				err = status.Errorf(codes.InvalidArgument, "unknown action %q", req.Action)
 			}
@@ -196,8 +196,8 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 	})
 	mux.HandleFunc("GET /api/network/modules", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			c := janusv1alpha1.NewNetworkServiceClient(conn)
-			state := func(st janusv1alpha1.ModuleState, err error) map[string]string {
+			c := janusv1beta1.NewNetworkServiceClient(conn)
+			state := func(st janusv1beta1.ModuleState, err error) map[string]string {
 				if err != nil {
 					return map[string]string{"state": "error", "message": status.Convert(err).Message()}
 				}
@@ -216,11 +216,11 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 	// --- files ---
 	mux.HandleFunc("GET /api/files/list", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			stream, err := janusv1alpha1.NewSystemServiceClient(conn).List(ctx, &janusv1alpha1.ListRequest{Root: r.URL.Query().Get("path"), Recursive: r.URL.Query().Get("recursive") == "true"})
+			stream, err := janusv1beta1.NewSystemServiceClient(conn).List(ctx, &janusv1beta1.ListRequest{Root: r.URL.Query().Get("path"), Recursive: r.URL.Query().Get("recursive") == "true"})
 			if err != nil {
 				return nil, err
 			}
-			entries := []*janusv1alpha1.FileInfo{}
+			entries := []*janusv1beta1.FileInfo{}
 			for {
 				f, err := stream.Recv()
 				if errors.Is(err, io.EOF) {
@@ -235,11 +235,11 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 	})
 	mux.HandleFunc("GET /api/files/du", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, 60*time.Second, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			stream, err := janusv1alpha1.NewSystemServiceClient(conn).DiskUsage(ctx, &janusv1alpha1.DiskUsageRequest{Paths: r.URL.Query()["path"], Recursive: r.URL.Query().Get("recursive") == "true"})
+			stream, err := janusv1beta1.NewSystemServiceClient(conn).DiskUsage(ctx, &janusv1beta1.DiskUsageRequest{Paths: r.URL.Query()["path"], Recursive: r.URL.Query().Get("recursive") == "true"})
 			if err != nil {
 				return nil, err
 			}
-			entries := []*janusv1alpha1.DiskUsageInfo{}
+			entries := []*janusv1beta1.DiskUsageInfo{}
 			for {
 				e, err := stream.Recv()
 				if errors.Is(err, io.EOF) {
@@ -259,20 +259,20 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 		if download {
 			limit = -1
 		}
-		relayData(w, r, node, "application/octet-stream", attachmentName(download, path.Base(p)), limit, func(ctx context.Context, c janusv1alpha1.SystemServiceClient) (dataStream, error) {
-			return c.Read(ctx, &janusv1alpha1.ReadRequest{Path: p})
+		relayData(w, r, node, "application/octet-stream", attachmentName(download, path.Base(p)), limit, func(ctx context.Context, c janusv1beta1.SystemServiceClient) (dataStream, error) {
+			return c.Read(ctx, &janusv1beta1.ReadRequest{Path: p})
 		})
 	})
 	mux.HandleFunc("GET /api/files/copy", func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Query().Get("path")
-		relayData(w, r, node, "application/x-tar", attachmentName(true, path.Base(p)+".tar"), -1, func(ctx context.Context, c janusv1alpha1.SystemServiceClient) (dataStream, error) {
-			return c.Copy(ctx, &janusv1alpha1.CopyRequest{RootPath: p})
+		relayData(w, r, node, "application/x-tar", attachmentName(true, path.Base(p)+".tar"), -1, func(ctx context.Context, c janusv1beta1.SystemServiceClient) (dataStream, error) {
+			return c.Copy(ctx, &janusv1beta1.CopyRequest{RootPath: p})
 		})
 	})
 	mux.HandleFunc("GET /api/dmesg", func(w http.ResponseWriter, r *http.Request) {
 		boot, _ := strconv.Atoi(r.URL.Query().Get("boot"))
-		relayData(w, r, node, "text/plain; charset=utf-8", attachmentName(r.URL.Query().Get("download") == "true", "dmesg.txt"), -1, func(ctx context.Context, c janusv1alpha1.SystemServiceClient) (dataStream, error) {
-			return c.Dmesg(ctx, &janusv1alpha1.DmesgRequest{Boot: int32(boot)}) //nolint:gosec // G109: a wrapped boot is a nonsense offset the node refuses
+		relayData(w, r, node, "text/plain; charset=utf-8", attachmentName(r.URL.Query().Get("download") == "true", "dmesg.txt"), -1, func(ctx context.Context, c janusv1beta1.SystemServiceClient) (dataStream, error) {
+			return c.Dmesg(ctx, &janusv1beta1.DmesgRequest{Boot: int32(boot)}) //nolint:gosec // G109: a wrapped boot is a nonsense offset the node refuses
 		})
 	})
 	// A previous boot's logs, from the node's LOGS partition: whole, not
@@ -281,47 +281,47 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 		q := r.URL.Query()
 		tail, _ := strconv.Atoi(q.Get("tail"))
 		boot, _ := strconv.Atoi(q.Get("boot"))
-		relayData(w, r, node, "text/plain; charset=utf-8", attachmentName(q.Get("download") == "true", q.Get("id")+".log"), -1, func(ctx context.Context, c janusv1alpha1.SystemServiceClient) (dataStream, error) {
-			return c.Logs(ctx, &janusv1alpha1.LogsRequest{Id: q.Get("id"), TailLines: int32(tail), Boot: int32(boot)}) //nolint:gosec // G109: wrapped numbers are nonsense the node refuses or bounds
+		relayData(w, r, node, "text/plain; charset=utf-8", attachmentName(q.Get("download") == "true", q.Get("id")+".log"), -1, func(ctx context.Context, c janusv1beta1.SystemServiceClient) (dataStream, error) {
+			return c.Logs(ctx, &janusv1beta1.LogsRequest{Id: q.Get("id"), TailLines: int32(tail), Boot: int32(boot)}) //nolint:gosec // G109: wrapped numbers are nonsense the node refuses or bounds
 		})
 	})
-	mux.HandleFunc("GET /api/log-boots", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/log-boots", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.LogBoots(ctx, empty)
 	}))
 	// Where the node's logs go (docs/guide/log-forwarding.md): read,
 	// set - a body as SystemService.LogForwardingSet takes it - and test.
-	mux.HandleFunc("GET /api/log-forwarding", sys(func(ctx context.Context, c janusv1alpha1.SystemServiceClient, _ *http.Request) (any, error) {
+	mux.HandleFunc("GET /api/log-forwarding", sys(func(ctx context.Context, c janusv1beta1.SystemServiceClient, _ *http.Request) (any, error) {
 		return c.LogForwardingGet(ctx, empty)
 	}))
 	mux.HandleFunc("POST /api/log-forwarding", func(w http.ResponseWriter, r *http.Request) {
-		cfg := &janusv1alpha1.LogForwardingConfig{}
+		cfg := &janusv1beta1.LogForwardingConfig{}
 		if !decodeProto(w, r, cfg) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return janusv1alpha1.NewSystemServiceClient(conn).LogForwardingSet(ctx, cfg)
+			return janusv1beta1.NewSystemServiceClient(conn).LogForwardingSet(ctx, cfg)
 		})
 	})
 	mux.HandleFunc("POST /api/log-forwarding/test", func(w http.ResponseWriter, r *http.Request) {
-		t := &janusv1alpha1.LogTarget{}
+		t := &janusv1beta1.LogTarget{}
 		if !decodeProto(w, r, t) {
 			return
 		}
 		unary(w, r, node, 30*time.Second, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return janusv1alpha1.NewSystemServiceClient(conn).LogForwardingTest(ctx, t)
+			return janusv1beta1.NewSystemServiceClient(conn).LogForwardingTest(ctx, t)
 		})
 	})
 
 	// --- live streams (Server-Sent Events) ---
 	mux.HandleFunc("GET /api/stream/logs", func(w http.ResponseWriter, r *http.Request) {
 		tail, _ := strconv.Atoi(r.URL.Query().Get("tail"))
-		streamLines(w, r, node, func(ctx context.Context, c janusv1alpha1.SystemServiceClient) (dataStream, error) {
-			return c.Logs(ctx, &janusv1alpha1.LogsRequest{Id: r.URL.Query().Get("id"), Follow: true, TailLines: int32(tail)}) //nolint:gosec // G109: a wrapped tail is a nonsense count the node bounds, nothing more
+		streamLines(w, r, node, func(ctx context.Context, c janusv1beta1.SystemServiceClient) (dataStream, error) {
+			return c.Logs(ctx, &janusv1beta1.LogsRequest{Id: r.URL.Query().Get("id"), Follow: true, TailLines: int32(tail)}) //nolint:gosec // G109: a wrapped tail is a nonsense count the node bounds, nothing more
 		})
 	})
 	mux.HandleFunc("GET /api/stream/dmesg", func(w http.ResponseWriter, r *http.Request) {
-		streamLines(w, r, node, func(ctx context.Context, c janusv1alpha1.SystemServiceClient) (dataStream, error) {
-			return c.Dmesg(ctx, &janusv1alpha1.DmesgRequest{Follow: true})
+		streamLines(w, r, node, func(ctx context.Context, c janusv1beta1.SystemServiceClient) (dataStream, error) {
+			return c.Dmesg(ctx, &janusv1beta1.DmesgRequest{Follow: true})
 		})
 	})
 	mux.HandleFunc("GET /api/stream/events", func(w http.ResponseWriter, r *http.Request) { streamEvents(w, r, node) })
@@ -335,17 +335,17 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return janusv1alpha1.NewHAProxyServiceClient(conn).ValidateConfig(ctx, &janusv1alpha1.ValidateConfigRequest{Config: []byte(req.Config)})
+			return janusv1beta1.NewHAProxyServiceClient(conn).ValidateConfig(ctx, &janusv1beta1.ValidateConfigRequest{Config: []byte(req.Config)})
 		})
 	})
 	mux.HandleFunc("POST /api/haproxy/reload", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return janusv1alpha1.NewHAProxyServiceClient(conn).Reload(ctx, empty)
+			return janusv1beta1.NewHAProxyServiceClient(conn).Reload(ctx, empty)
 		})
 	})
 	mux.HandleFunc("GET /api/haproxy/stats", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			resp, err := janusv1alpha1.NewHAProxyServiceClient(conn).Stats(ctx, empty)
+			resp, err := janusv1beta1.NewHAProxyServiceClient(conn).Stats(ctx, empty)
 			if err != nil {
 				return nil, err
 			}
@@ -357,7 +357,7 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 	// (tlslog.go): SystemService.Logs, counted here.
 	mux.HandleFunc("GET /api/haproxy/tls-log", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			return readTLSLog(ctx, janusv1alpha1.NewSystemServiceClient(conn))
+			return readTLSLog(ctx, janusv1beta1.NewSystemServiceClient(conn))
 		})
 	})
 
@@ -404,7 +404,7 @@ func grpcHTTPStatus(err error) int {
 }
 
 type dataStream interface {
-	Recv() (*janusv1alpha1.Data, error)
+	Recv() (*janusv1beta1.Data, error)
 }
 
 func attachmentName(download bool, name string) string {
@@ -417,7 +417,7 @@ func attachmentName(download bool, name string) string {
 // relayData streams a Data-returning RPC as an HTTP body. The first
 // message is awaited before any header goes out, so a node-side error
 // becomes a real HTTP error. limit < 0 means no limit.
-func relayData(w http.ResponseWriter, r *http.Request, node *store.Node, contentType, attachment string, limit int64, open func(context.Context, janusv1alpha1.SystemServiceClient) (dataStream, error)) {
+func relayData(w http.ResponseWriter, r *http.Request, node *store.Node, contentType, attachment string, limit int64, open func(context.Context, janusv1beta1.SystemServiceClient) (dataStream, error)) {
 	conn, err := dialNode(node)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("dial node: %v", err), http.StatusBadGateway)
@@ -425,7 +425,7 @@ func relayData(w http.ResponseWriter, r *http.Request, node *store.Node, content
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	stream, err := open(ctx, janusv1alpha1.NewSystemServiceClient(conn))
+	stream, err := open(ctx, janusv1beta1.NewSystemServiceClient(conn))
 	if err != nil {
 		http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 		return
@@ -526,13 +526,13 @@ func (s *sseWriter) send(event, payload string) error {
 // event per received chunk. A node-side error is sent as a "failure"
 // event, since the 200 has already gone out (not "error", which
 // EventSource already uses for its own connection errors).
-func streamLines(w http.ResponseWriter, r *http.Request, node *store.Node, open func(context.Context, janusv1alpha1.SystemServiceClient) (dataStream, error)) {
+func streamLines(w http.ResponseWriter, r *http.Request, node *store.Node, open func(context.Context, janusv1beta1.SystemServiceClient) (dataStream, error)) {
 	conn, err := dialNode(node)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("dial node: %v", err), http.StatusBadGateway)
 		return
 	}
-	stream, err := open(r.Context(), janusv1alpha1.NewSystemServiceClient(conn))
+	stream, err := open(r.Context(), janusv1beta1.NewSystemServiceClient(conn))
 	if err != nil {
 		http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 		return
@@ -563,7 +563,7 @@ func streamEvents(w http.ResponseWriter, r *http.Request, node *store.Node) {
 		return
 	}
 	since, _ := strconv.ParseUint(r.URL.Query().Get("since"), 10, 64)
-	stream, err := janusv1alpha1.NewSystemServiceClient(conn).Events(r.Context(), &janusv1alpha1.EventsRequest{SinceId: since})
+	stream, err := janusv1beta1.NewSystemServiceClient(conn).Events(r.Context(), &janusv1beta1.EventsRequest{SinceId: since})
 	if err != nil {
 		http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
 		return
@@ -595,14 +595,14 @@ func streamEvents(w http.ResponseWriter, r *http.Request, node *store.Node) {
 // metricsSample is one poll of everything the live charts plot; the
 // browser keeps the history and turns counters into rates.
 type metricsSample struct {
-	TimeMs   int64                                     `json:"time_ms"`
-	System   *janusv1alpha1.SystemStatResponse         `json:"system,omitempty"`
-	Memory   *janusv1alpha1.MemoryResponse             `json:"memory,omitempty"`
-	Load     *janusv1alpha1.LoadAvgResponse            `json:"load,omitempty"`
-	Network  *janusv1alpha1.NetworkDeviceStatsResponse `json:"network,omitempty"`
-	Services *janusv1alpha1.StatsResponse              `json:"services,omitempty"`
-	HAProxy  *janusv1alpha1.ShowInfoResponse           `json:"haproxy,omitempty"`
-	Errors   map[string]string                         `json:"errors,omitempty"`
+	TimeMs   int64                                    `json:"time_ms"`
+	System   *janusv1beta1.SystemStatResponse         `json:"system,omitempty"`
+	Memory   *janusv1beta1.MemoryResponse             `json:"memory,omitempty"`
+	Load     *janusv1beta1.LoadAvgResponse            `json:"load,omitempty"`
+	Network  *janusv1beta1.NetworkDeviceStatsResponse `json:"network,omitempty"`
+	Services *janusv1beta1.StatsResponse              `json:"services,omitempty"`
+	HAProxy  *janusv1beta1.ShowInfoResponse           `json:"haproxy,omitempty"`
+	Errors   map[string]string                        `json:"errors,omitempty"`
 }
 
 func handleMetrics(w http.ResponseWriter, r *http.Request, node *store.Node) {
@@ -613,8 +613,8 @@ func handleMetrics(w http.ResponseWriter, r *http.Request, node *store.Node) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
-	hap := janusv1alpha1.NewHAProxyServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
+	hap := janusv1beta1.NewHAProxyServiceClient(conn)
 	empty := &emptypb.Empty{}
 
 	out := metricsSample{TimeMs: time.Now().UnixMilli(), Errors: map[string]string{}}
@@ -689,7 +689,7 @@ func handleIssueClient(w http.ResponseWriter, r *http.Request, node *store.Node)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), unaryTimeout)
 	defer cancel()
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).GenerateClientConfiguration(ctx, &janusv1alpha1.GenerateClientConfigurationRequest{
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).GenerateClientConfiguration(ctx, &janusv1beta1.GenerateClientConfigurationRequest{
 		Roles:      []string{req.Role},
 		Name:       req.Name,
 		TtlSeconds: req.TTLSeconds,
@@ -788,12 +788,12 @@ type cpuVulnerability struct {
 	Kind string `json:"kind"`
 }
 
-func summarizeMitigations(r *janusv1alpha1.CPUInfoResponse) *cpuMitigations {
+func summarizeMitigations(r *janusv1beta1.CPUInfoResponse) *cpuMitigations {
 	out := &cpuMitigations{Counts: map[string]int{}, Affected: []cpuVulnerability{}}
 	switch r.GetMitigations() {
-	case janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_ON:
+	case janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON:
 		out.Choice = "on"
-	case janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_OFF:
+	case janusv1beta1.CPUMitigations_CPU_MITIGATIONS_OFF:
 		out.Choice = "off"
 	default:
 		return nil
@@ -813,7 +813,7 @@ type cpuModel struct {
 	Count int    `json:"count"`
 }
 
-func summarizeCPUs(r *janusv1alpha1.CPUInfoResponse, arch string) cpuSummary {
+func summarizeCPUs(r *janusv1beta1.CPUInfoResponse, arch string) cpuSummary {
 	out := cpuSummary{Count: len(r.GetCpus()), Cores: r.GetCores(), Sockets: r.GetSockets(), Models: []cpuModel{},
 		Features: cpufeatures.Check(arch, r.GetFlags()), Virtual: cpufeatures.Virtual(r.GetFlags()), Mitigations: summarizeMitigations(r)}
 	at := map[string]int{}

@@ -11,7 +11,7 @@ configuration, its network and its release.
 | Endpoint | the node's address, port **9505**: gRPC over HTTP/2, TLS 1.3 only |
 | The node's certificate | verified with the node's CA, pinned at [first contact](first-contact.md) - for one of its own names: its hostname, `localhost`, `127.0.0.1`, its addresses |
 | Your certificate | a client certificate of the fleet and its issuing CA, presented together ([certificates](orchestrator-certificates.md#client-certificates)) |
-| The contract | the `.proto` files in `api/proto/janus/v1alpha1`, at the release your nodes run; every call and its role in the [API reference](api-reference.md) |
+| The contract | the `.proto` files in `api/proto/janus/v1beta1`, at the release your nodes run; every call and its role in the [API reference](api-reference.md) |
 
 **Your language's code** comes from the `.proto` files: `buf generate`
 or `protoc` with your language's gRPC plugin (Java, C#, Python, Rust,
@@ -32,7 +32,7 @@ offer gRPC reflection:
 #   janus.sh 192.0.2.21:9505 SystemService/Version
 #
 # Environment:
-#   JANUS_PROTO       the directory holding janus/v1alpha1/*.proto (the
+#   JANUS_PROTO       the directory holding janus/v1beta1/*.proto (the
 #                     repository's api/proto, at the nodes' release)
 #   JANUS_NODE_CA     the node's CA (PEM) - first-contact.sh or the node's
 #                     registration gives it
@@ -50,8 +50,8 @@ offer gRPC reflection:
 set -euo pipefail
 address=$1 method=$2
 args=(-import-path "$JANUS_PROTO")
-for p in "$JANUS_PROTO"/janus/v1alpha1/*.proto; do
-  args+=(-proto "janus/v1alpha1/${p##*/}")
+for p in "$JANUS_PROTO"/janus/v1beta1/*.proto; do
+  args+=(-proto "janus/v1beta1/${p##*/}")
 done
 args+=(-cacert "$JANUS_NODE_CA" -cert "$JANUS_CERT" -key "$JANUS_KEY" -format-error)
 [ -n "${JANUS_SERVERNAME:-}" ] && args+=(-servername "$JANUS_SERVERNAME")
@@ -63,7 +63,7 @@ if [ "${3:-}" = - ]; then
 elif [ $# -ge 3 ]; then
   args+=(-d "$3")
 fi
-exec ${GRPCURL:-grpcurl} "${args[@]}" "$address" "janus.v1alpha1.$method"
+exec ${GRPCURL:-grpcurl} "${args[@]}" "$address" "janus.v1beta1.$method"
 ```
 
 ```sh

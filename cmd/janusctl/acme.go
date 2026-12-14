@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 )
 
@@ -21,7 +21,7 @@ func runACME(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewHAProxyServiceClient(conn)
+	client := janusv1beta1.NewHAProxyServiceClient(conn)
 	c, cancel := ctx()
 	defer cancel()
 	switch args[0] {
@@ -29,7 +29,7 @@ func runACME(conn *grpc.ClientConn, args []string) {
 		resp, err := client.ACMEStatus(c, &emptypb.Empty{})
 		check("ACMEStatus", err)
 		fmt.Println("State:      ", strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "MODULE_STATE_")))
-		if resp.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			return
 		}
 		fmt.Println("CA:         ", resp.GetDirectory())
@@ -83,9 +83,9 @@ func runACME(conn *grpc.ClientConn, args []string) {
 		}
 		data, err := os.ReadFile(fs.Arg(0))
 		check("read", err)
-		cfg := &janusv1alpha1.ACMEConfig{}
+		cfg := &janusv1beta1.ACMEConfig{}
 		check("parse "+fs.Arg(0), protojson.Unmarshal(data, cfg))
-		req := &janusv1alpha1.ACMEApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check"}
+		req := &janusv1beta1.ACMEApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check"}
 		if *keyFile != "" {
 			key, err := os.ReadFile(*keyFile)
 			check("read", err)
@@ -108,17 +108,17 @@ func runACME(conn *grpc.ClientConn, args []string) {
 		passwordFile := fs.String("password-file", "", "proxy: a file holding its password (kept when not given)")
 		caFile := fs.String("ca", "", "proxy: the CA (PEM) of an https:// proxy's certificate; controller: the Controller's identity")
 		parseAnywhere(fs, args[1:])
-		var path *janusv1alpha1.ACMEPath
+		var path *janusv1beta1.ACMEPath
 		switch fs.Arg(0) {
 		case "":
 		case "direct":
-			path = &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT}
+			path = &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT}
 		case "proxy":
 			if fs.NArg() != 2 {
 				fmt.Fprintf(os.Stderr, "usage: janusctl haproxy acme %s proxy URL [-user NAME] [-password-file FILE] [-ca FILE]\n", args[0])
 				os.Exit(2)
 			}
-			path = &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: fs.Arg(1), ProxyUsername: *user}
+			path = &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: fs.Arg(1), ProxyUsername: *user}
 			if *passwordFile != "" {
 				pw, err := os.ReadFile(*passwordFile)
 				check("read", err)
@@ -134,7 +134,7 @@ func runACME(conn *grpc.ClientConn, args []string) {
 				fmt.Fprintf(os.Stderr, "usage: janusctl haproxy acme %s ordered THUMBPRINT (the account the Controller - or your orchestrator - orders with)\n", args[0])
 				os.Exit(2)
 			}
-			path = &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: fs.Arg(1)}
+			path = &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: fs.Arg(1)}
 		case "controller":
 			if fs.NArg() != 2 || *caFile == "" {
 				fmt.Fprintf(os.Stderr, "usage: janusctl haproxy acme %s controller URL -ca FILE (the relay's address and the Controller's identity: its Let's Encrypt tab shows both)\n", args[0])
@@ -142,7 +142,7 @@ func runACME(conn *grpc.ClientConn, args []string) {
 			}
 			ca, err := os.ReadFile(*caFile)
 			check("read", err)
-			path = &janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: fs.Arg(1), ProxyCa: string(ca)}
+			path = &janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY, ProxyUrl: fs.Arg(1), ProxyCa: string(ca)}
 		default:
 			fmt.Fprintf(os.Stderr, "janusctl haproxy acme %s: direct, proxy URL, controller URL or ordered THUMBPRINT, not %q\n", args[0], fs.Arg(0))
 			os.Exit(2)
@@ -151,7 +151,7 @@ func runACME(conn *grpc.ClientConn, args []string) {
 			// Fetching the directory may take the node 45 s.
 			c, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			resp, err := client.ACMECheckPath(c, &janusv1alpha1.ACMECheckPathRequest{Path: path})
+			resp, err := client.ACMECheckPath(c, &janusv1beta1.ACMECheckPathRequest{Path: path})
 			check("ACMECheckPath", err)
 			if !resp.GetOk() {
 				fmt.Printf("%s %s: %s\n", resp.GetDirectory(), resp.GetVia(), resp.GetError())
@@ -169,7 +169,7 @@ func runACME(conn *grpc.ClientConn, args []string) {
 		}
 		// The rest as saved: its secrets come back empty, and empty keeps them.
 		cfg.Path = path
-		resp, err := client.ACMEApplyConfig(c, &janusv1alpha1.ACMEApplyConfigRequest{Config: cfg})
+		resp, err := client.ACMEApplyConfig(c, &janusv1beta1.ACMEApplyConfigRequest{Config: cfg})
 		check("ACMEApplyConfig", err)
 		if !resp.GetAccepted() {
 			printErrors(resp.GetErrors())
@@ -181,7 +181,7 @@ func runACME(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl haproxy acme csr NAME")
 			os.Exit(2)
 		}
-		resp, err := client.ACMECertificateRequest(c, &janusv1alpha1.ACMECertificateRequestRequest{Name: args[1]})
+		resp, err := client.ACMECertificateRequest(c, &janusv1beta1.ACMECertificateRequestRequest{Name: args[1]})
 		check("ACMECertificateRequest", err)
 		fmt.Print(resp.GetCsrPem())
 	case "install":
@@ -191,11 +191,11 @@ func runACME(conn *grpc.ClientConn, args []string) {
 		}
 		chain, err := os.ReadFile(args[2])
 		check("read", err)
-		resp, err := client.ACMEInstallCertificate(c, &janusv1alpha1.ACMEInstallCertificateRequest{Name: args[1], ChainPem: string(chain)})
+		resp, err := client.ACMEInstallCertificate(c, &janusv1beta1.ACMEInstallCertificateRequest{Name: args[1], ChainPem: string(chain)})
 		check("ACMEInstallCertificate", err)
 		fmt.Printf("%s: %s, serial %s, valid until %s\n", resp.GetName(), resp.GetState(), resp.GetSerial(), day(resp.GetNotAfterUnix()))
 	case "renew":
-		resp, err := client.ACMERenew(c, &janusv1alpha1.ACMERenewRequest{Names: args[1:]})
+		resp, err := client.ACMERenew(c, &janusv1beta1.ACMERenewRequest{Names: args[1:]})
 		check("ACMERenew", err)
 		fmt.Println("obtaining:", strings.Join(resp.GetNames(), ", "))
 	default:
@@ -227,14 +227,14 @@ func or(s, def string) string {
 }
 
 // describePath says how the node reaches the CA.
-func describePath(p *janusv1alpha1.ACMEPath) string {
-	if p.GetMode() == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
+func describePath(p *janusv1beta1.ACMEPath) string {
+	if p.GetMode() == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
 		return "through the Controller's relay " + p.GetProxyUrl()
 	}
-	if p.GetMode() == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED {
+	if p.GetMode() == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED {
 		return "by the Controller, which orders the certificates (account " + p.GetAccountThumbprint() + ")"
 	}
-	if p.GetMode() == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY {
+	if p.GetMode() == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY {
 		out := "through the proxy " + p.GetProxyUrl()
 		if p.GetProxyUsername() != "" {
 			out += " (as " + p.GetProxyUsername() + ")"

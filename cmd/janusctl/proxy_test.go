@@ -26,7 +26,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -142,7 +142,7 @@ func TestThroughTheProxy(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(ca.Cert)
 	gs := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{pair}, ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13})))
-	janusv1alpha1.RegisterSystemServiceServer(gs, janusv1alpha1.UnimplementedSystemServiceServer{})
+	janusv1beta1.RegisterSystemServiceServer(gs, janusv1beta1.UnimplementedSystemServiceServer{})
 	gl, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +235,7 @@ func proxyChild(t *testing.T, mode string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	_, nodeErr := janusv1alpha1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{})
+	_, nodeErr := janusv1beta1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{})
 
 	switch mode {
 	case "through", "janus-no-proxy":

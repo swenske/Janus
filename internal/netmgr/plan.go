@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 )
 
@@ -34,7 +34,7 @@ type linkInfo struct {
 // ifPlan is one interface's desired state.
 type ifPlan struct {
 	name       string
-	mode       janusv1alpha1.AddressingMode
+	mode       janusv1beta1.AddressingMode
 	existing   *linkInfo // nil: a VLAN or a dummy to create
 	vlanParent string
 	vlanID     int
@@ -75,7 +75,7 @@ type leaseSet struct {
 // autoMetric is the default-route metric of the interface at position i.
 func autoMetric(i int) int { return 1024 + i }
 
-func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseSet) (*plan, error) {
+func buildPlan(cfg *janusv1beta1.NetworkConfig, links []linkInfo, leases leaseSet) (*plan, error) {
 	if err := netconfig.Validate(cfg); err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 		}
 		if winner == nil {
 			for i, l := range physical {
-				p.ifaces = append(p.ifaces, ifPlan{name: l.name, mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP, existing: l, metric: autoMetric(i)})
+				p.ifaces = append(p.ifaces, ifPlan{name: l.name, mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP, existing: l, metric: autoMetric(i)})
 			}
 			return p, nil
 		}
@@ -169,7 +169,7 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 			metric = autoMetric(i)
 		}
 		switch ifc.GetMode() {
-		case janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP:
+		case janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP:
 			// Up at once; its address, gateway and options come with its
 			// lease - now if one is in hand, else when the client gets it.
 			ip := ifPlan{name: ifc.GetName(), mode: ifc.GetMode(), existing: l, metric: metric, mtu: int(ifc.GetMtu())}
@@ -292,7 +292,7 @@ func buildPlan(cfg *janusv1alpha1.NetworkConfig, links []linkInfo, leases leaseS
 			continue
 		}
 		if parentsUp[l.index] {
-			p.ifaces = append([]ifPlan{{name: l.name, mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_NONE, existing: l}}, p.ifaces...)
+			p.ifaces = append([]ifPlan{{name: l.name, mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_NONE, existing: l}}, p.ifaces...)
 			continue
 		}
 		p.down = append(p.down, *l)
@@ -375,7 +375,7 @@ func leasePlan(lease *Lease, l *linkInfo, name string, metric, mtu int) (ifPlan,
 	if mtu == 0 {
 		mtu = lease.MTU
 	}
-	ip := ifPlan{name: name, mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP, existing: l, addrs: []netip.Prefix{addr}, metric: metric, mtu: mtu}
+	ip := ifPlan{name: name, mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP, existing: l, addrs: []netip.Prefix{addr}, metric: metric, mtu: mtu}
 	if lease.Router != "" {
 		if ip.gw4, err = netip.ParseAddr(lease.Router); err != nil {
 			return ifPlan{}, fmt.Errorf("DHCP lease: router %q: %w", lease.Router, err)
@@ -384,7 +384,7 @@ func leasePlan(lease *Lease, l *linkInfo, name string, metric, mtu int) (ifPlan,
 	return ip, nil
 }
 
-func specPlan(ifc *janusv1alpha1.NetworkInterface, metric int) (ifPlan, error) {
+func specPlan(ifc *janusv1beta1.NetworkInterface, metric int) (ifPlan, error) {
 	ip := ifPlan{name: ifc.GetName(), mode: ifc.GetMode(), metric: metric, mtu: int(ifc.GetMtu())}
 	for _, a := range ifc.GetAddresses() {
 		p, err := netip.ParsePrefix(a)

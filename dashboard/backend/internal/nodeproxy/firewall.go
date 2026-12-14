@@ -12,7 +12,8 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 )
 
 // The firewall (the nftables extension): the node's ruleset applied on
@@ -30,15 +31,15 @@ type firewallApplyResult struct {
 
 func registerFirewallRoutes(mux *http.ServeMux, node *store.Node) {
 	empty := &emptypb.Empty{}
-	net := func(fn func(context.Context, janusv1alpha1.NetworkServiceClient) (any, error)) http.HandlerFunc {
+	net := func(fn func(context.Context, janusv1beta1.NetworkServiceClient) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewNetworkServiceClient(c))
+				return fn(ctx, janusv1beta1.NewNetworkServiceClient(c))
 			})
 		}
 	}
 
-	mux.HandleFunc("GET /api/network/firewall", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/firewall", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.FirewallList(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -51,7 +52,7 @@ func registerFirewallRoutes(mux *http.ServeMux, node *store.Node) {
 			"trial_revert_at_unix": resp.GetTrialRevertAtUnix(),
 		}, nil
 	}))
-	mux.HandleFunc("GET /api/network/firewall/ruleset", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/firewall/ruleset", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.FirewallGetRuleset(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -65,8 +66,8 @@ func registerFirewallRoutes(mux *http.ServeMux, node *store.Node) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
-			resp, err := c.FirewallApplyRuleset(ctx, &janusv1alpha1.FirewallApplyRulesetRequest{Ruleset: []byte(req.Ruleset), ValidateOnly: true})
+		net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
+			resp, err := c.FirewallApplyRuleset(ctx, &janusv1beta1.FirewallApplyRulesetRequest{Ruleset: []byte(req.Ruleset), ValidateOnly: true})
 			if err != nil {
 				return nil, err
 			}
@@ -87,7 +88,7 @@ func registerFirewallRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), unaryTimeout)
-		resp, err := janusv1alpha1.NewNetworkServiceClient(conn).FirewallApplyRuleset(ctx, &janusv1alpha1.FirewallApplyRulesetRequest{
+		resp, err := janusv1beta1.NewNetworkServiceClient(conn).FirewallApplyRuleset(ctx, &janusv1beta1.FirewallApplyRulesetRequest{
 			Ruleset: []byte(req.Ruleset), ConfirmTimeoutSeconds: req.ConfirmTimeoutSeconds,
 		})
 		cancel()
@@ -108,7 +109,7 @@ func registerFirewallRoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		writeJSONBody(w, http.StatusOK, map[string]bool{"confirmed": true})
 	})
-	mux.HandleFunc("GET /api/network/firewall/sets", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/firewall/sets", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		return c.FirewallSets(ctx, empty)
 	}))
 	mux.HandleFunc("POST /api/network/firewall/sets", func(w http.ResponseWriter, r *http.Request) {
@@ -125,11 +126,11 @@ func registerFirewallRoutes(mux *http.ServeMux, node *store.Node) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		out := &janusv1alpha1.FirewallSetUpdateRequest{Family: req.Family, Table: req.Table, Set: req.Set, Delete: req.Delete}
+		out := &janusv1beta1.FirewallSetUpdateRequest{Family: req.Family, Table: req.Table, Set: req.Set, Delete: req.Delete}
 		for _, a := range req.Add {
-			out.Add = append(out.Add, &janusv1alpha1.FirewallSetElement{Value: a.Value, TimeoutSeconds: a.TimeoutSeconds})
+			out.Add = append(out.Add, &janusv1beta1.FirewallSetElement{Value: a.Value, TimeoutSeconds: a.TimeoutSeconds})
 		}
-		net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+		net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 			return c.FirewallSetUpdate(ctx, out)
 		})(w, r)
 	})
@@ -159,14 +160,14 @@ func firewallConfirmFresh(node *store.Node) error {
 	if err != nil {
 		return err
 	}
-	conn, err := grpc.NewClient(node.Addr(), opts...)
+	conn, err := apicompat.NewClient(node.Addr(), opts...)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	if _, err := janusv1alpha1.NewNetworkServiceClient(conn).FirewallConfirm(ctx, &emptypb.Empty{}, grpc.WaitForReady(true)); err != nil {
+	if _, err := janusv1beta1.NewNetworkServiceClient(conn).FirewallConfirm(ctx, &emptypb.Empty{}, grpc.WaitForReady(true)); err != nil {
 		return errors.New(status.Convert(err).Message())
 	}
 	return nil

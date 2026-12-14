@@ -21,7 +21,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -33,7 +33,7 @@ func runState(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewSystemServiceClient(conn)
+	client := janusv1beta1.NewSystemServiceClient(conn)
 	c, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	switch args[0] {
@@ -52,7 +52,7 @@ func runState(conn *grpc.ClientConn, args []string) {
 				log.Fatalf("janusctl: %v", err)
 			}
 			defer kc.Close()
-			client = janusv1alpha1.NewSystemServiceClient(kc)
+			client = janusv1beta1.NewSystemServiceClient(kc)
 		}
 		out := fs.Arg(0)
 		w := io.Writer(os.Stdout)
@@ -69,7 +69,7 @@ func runState(conn *grpc.ClientConn, args []string) {
 			}
 			w = f
 		}
-		stream, err := client.StateExport(c, &janusv1alpha1.StateExportRequest{IncludeIdentity: *identity})
+		stream, err := client.StateExport(c, &janusv1beta1.StateExportRequest{IncludeIdentity: *identity})
 		check("StateExport", err)
 		n := 0
 		for {
@@ -115,7 +115,7 @@ func runState(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl system state import [-identity] [-network | -save-network FILE] [-no-reboot] FILE|- | -from NODE [-kit KIT]")
 			os.Exit(2)
 		}
-		opts := &janusv1alpha1.StateImportOptions{ReuseIdentity: *identity, ApplyNetwork: *network, NoReboot: *noReboot}
+		opts := &janusv1beta1.StateImportOptions{ReuseIdentity: *identity, ApplyNetwork: *network, NoReboot: *noReboot}
 		if *from != "" {
 			resp := importFrom(c, client, opts, *from, *fromAddress, *fromCA, *fromCert, *fromKey, *kit)
 			printImported(resp, *network, *saveNetwork)
@@ -133,12 +133,12 @@ func runState(conn *grpc.ClientConn, args []string) {
 		stream, err := client.StateImport(c)
 		check("StateImport", err)
 		// io.EOF from Send: the node stopped reading - CloseAndRecv says why.
-		if err := stream.Send(&janusv1alpha1.StateImportChunk{Options: opts}); err == nil {
+		if err := stream.Send(&janusv1beta1.StateImportChunk{Options: opts}); err == nil {
 			buf := make([]byte, 64<<10)
 			for {
 				n, rerr := r.Read(buf)
 				if n > 0 {
-					if err := stream.Send(&janusv1alpha1.StateImportChunk{Data: append([]byte(nil), buf[:n]...)}); err != nil {
+					if err := stream.Send(&janusv1beta1.StateImportChunk{Data: append([]byte(nil), buf[:n]...)}); err != nil {
 						break
 					}
 				}
@@ -162,7 +162,7 @@ func runState(conn *grpc.ClientConn, args []string) {
 
 // printImported says what an import staged - saving the held network
 // configuration to saveNetwork when asked.
-func printImported(resp *janusv1alpha1.StateImportResponse, network bool, saveNetwork string) {
+func printImported(resp *janusv1beta1.StateImportResponse, network bool, saveNetwork string) {
 	fmt.Printf("Imported:   %s's state (%s, %d files)\n", resp.GetSourceHostname(), resp.GetSourceVersion(), len(resp.GetFiles()))
 	if resp.GetIdentityReused() {
 		fmt.Printf("Identity:   %s's - its credentials work here once the node restarts; this node's own stop working\n", resp.GetSourceHostname())
@@ -210,7 +210,7 @@ var stateFrom struct {
 // a key and a signing request, the other node signs it for one export
 // (janusctl reaching it with its own credentials), the node pulls. Only
 // a request and a certificate pass through here - no key, no state.
-func importFrom(c context.Context, client janusv1alpha1.SystemServiceClient, opts *janusv1alpha1.StateImportOptions, from, address, caFile, certFile, keyFile, kit string) *janusv1alpha1.StateImportResponse {
+func importFrom(c context.Context, client janusv1beta1.SystemServiceClient, opts *janusv1beta1.StateImportOptions, from, address, caFile, certFile, keyFile, kit string) *janusv1beta1.StateImportResponse {
 	var (
 		conn     *grpc.ClientConn
 		endpoint string
@@ -249,11 +249,11 @@ func importFrom(c context.Context, client janusv1alpha1.SystemServiceClient, opt
 		}
 	}
 	defer conn.Close()
-	csr, err := client.CertificateRequest(c, &janusv1alpha1.CertificateRequestRequest{Purpose: janusv1alpha1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER})
+	csr, err := client.CertificateRequest(c, &janusv1beta1.CertificateRequestRequest{Purpose: janusv1beta1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER})
 	check("CertificateRequest", err)
-	grant, err := janusv1alpha1.NewSystemServiceClient(conn).StateExportGrant(c, &janusv1alpha1.StateExportGrantRequest{Csr: csr.GetCsr(), IncludeIdentity: opts.GetReuseIdentity()})
+	grant, err := janusv1beta1.NewSystemServiceClient(conn).StateExportGrant(c, &janusv1beta1.StateExportGrantRequest{Csr: csr.GetCsr(), IncludeIdentity: opts.GetReuseIdentity()})
 	check("StateExportGrant ("+from+")", err)
-	resp, err := client.StateImportFrom(c, &janusv1alpha1.StateImportFromRequest{
+	resp, err := client.StateImportFrom(c, &janusv1beta1.StateImportFromRequest{
 		Address: cmp.Or(address, endpoint), Ca: grant.GetCa(), Certificate: grant.GetCertificate(), Options: opts,
 	})
 	check("StateImportFrom", err)

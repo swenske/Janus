@@ -22,7 +22,7 @@ import (
 	"golang.org/x/net/bpf"
 	"golang.org/x/sys/unix"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/netconfig"
 )
@@ -545,7 +545,7 @@ var newTransport = func(index int, mac string) dhcpTransport {
 func (m *Manager) syncClientsLocked(p *plan, ls leaseSet) {
 	want := map[string]*linkInfo{}
 	for _, ip := range p.ifaces {
-		if ip.mode == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP && ip.existing != nil && ip.existing.mac != "" {
+		if ip.mode == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP && ip.existing != nil && ip.existing.mac != "" {
 			want[ip.existing.mac] = ip.existing
 		}
 	}
@@ -723,7 +723,7 @@ func BootDHCP(ctx context.Context, resolvConf string) (*Lease, error) {
 	if lease.Domain != "" {
 		search = []string{lease.Domain}
 	}
-	servers, search := netconfig.EffectiveDNS(&janusv1alpha1.NetworkConfig{}, lease.DNS, search)
+	servers, search := netconfig.EffectiveDNS(&janusv1beta1.NetworkConfig{}, lease.DNS, search)
 	if err := writeIfChanged(resolvConf, netconfig.ResolvConf(servers, search)); err != nil {
 		return nil, err
 	}

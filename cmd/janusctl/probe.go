@@ -12,7 +12,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // runProbe runs "system probe KIND TARGET": the node tests the network
@@ -28,13 +28,13 @@ func runProbe(conn *grpc.ClientConn, args []string) {
 	alpn := fs.String("alpn", "", "tls, http: protocols offered, comma-separated")
 	caFile := fs.String("ca-file", "", "tls, http: verify against this CA (PEM) rather than the system's")
 	method := fs.String("method", "", "http: GET, HEAD or OPTIONS")
-	var headers []*janusv1alpha1.ProbeHeader
+	var headers []*janusv1beta1.ProbeHeader
 	fs.Func("H", "http: a header, 'Name: value' (repeatable; Host overrides the Host header)", func(v string) error {
 		name, value, ok := strings.Cut(v, ":")
 		if !ok {
 			return errors.New("'Name: value'")
 		}
-		headers = append(headers, &janusv1alpha1.ProbeHeader{Name: strings.TrimSpace(name), Value: strings.TrimSpace(value)})
+		headers = append(headers, &janusv1beta1.ProbeHeader{Name: strings.TrimSpace(name), Value: strings.TrimSpace(value)})
 		return nil
 	})
 	count := fs.Uint("count", 0, "ping: echo requests (4, 20 at most)")
@@ -49,7 +49,7 @@ func runProbe(conn *grpc.ClientConn, args []string) {
 		fmt.Fprintln(os.Stderr, "usage: janusctl system probe [flags] dns|tcp|tls|http|ping|traceroute TARGET")
 		os.Exit(2)
 	}
-	req := &janusv1alpha1.ProbeRequest{
+	req := &janusv1beta1.ProbeRequest{
 		Kind: fs.Arg(0), Target: fs.Arg(1), Source: *source, RecordType: *recordType, DnsServer: *server,
 		ConnectTo: *connectTo, Sni: *sni, Method: *method, Headers: headers,
 		Count: uint32(*count), IntervalMs: uint32(interval.Milliseconds()), Size: uint32(*size), //nolint:gosec // G115: the node refuses what's out of bounds
@@ -68,7 +68,7 @@ func runProbe(conn *grpc.ClientConn, args []string) {
 
 	c, stop := interruptible()
 	defer stop()
-	stream, err := janusv1alpha1.NewSystemServiceClient(conn).Probe(c, req)
+	stream, err := janusv1beta1.NewSystemServiceClient(conn).Probe(c, req)
 	check("Probe", err)
 	ok := false
 	for {
@@ -89,7 +89,7 @@ func runProbe(conn *grpc.ClientConn, args []string) {
 
 // printProbeEvent prints one step: its stage, ok or failed, how long
 // it took, what it found.
-func printProbeEvent(ev *janusv1alpha1.ProbeEvent, verbose bool) {
+func printProbeEvent(ev *janusv1beta1.ProbeEvent, verbose bool) {
 	state := map[bool]string{true: "ok", false: "FAIL"}[ev.GetOk()]
 	took := fmt.Sprintf("%.1fms", ev.GetElapsedMs())
 	if ev.GetStage() == "done" {
@@ -98,19 +98,19 @@ func printProbeEvent(ev *janusv1alpha1.ProbeEvent, verbose bool) {
 	line := func(what string) { fmt.Printf("%-8s %-5s %9s  %s\n", ev.GetStage(), state, took, what) }
 	sub := func(format string, a ...any) { fmt.Printf("%26s"+format+"\n", append([]any{""}, a...)...) }
 	switch d := ev.GetDetail().(type) {
-	case *janusv1alpha1.ProbeEvent_Dns:
+	case *janusv1beta1.ProbeEvent_Dns:
 		what := fmt.Sprintf("%s %s via %s: %s", d.Dns.GetName(), d.Dns.GetType(), d.Dns.GetServer(), strings.Join(d.Dns.GetRecords(), ", "))
 		if !ev.GetOk() {
 			what = fmt.Sprintf("%s %s via %s: %s", d.Dns.GetName(), d.Dns.GetType(), d.Dns.GetServer(), ev.GetMessage())
 		}
 		line(what)
-	case *janusv1alpha1.ProbeEvent_Connect:
+	case *janusv1beta1.ProbeEvent_Connect:
 		if ev.GetOk() {
 			line(fmt.Sprintf("%s from %s", d.Connect.GetRemote(), d.Connect.GetLocal()))
 		} else {
 			line(fmt.Sprintf("%s: %s", d.Connect.GetRemote(), ev.GetMessage()))
 		}
-	case *janusv1alpha1.ProbeEvent_Tls:
+	case *janusv1beta1.ProbeEvent_Tls:
 		t := d.Tls
 		trust := "certificate verified"
 		if !t.GetVerified() {
@@ -127,7 +127,7 @@ func printProbeEvent(ev *janusv1alpha1.ProbeEvent, verbose bool) {
 			names := strings.Join(append(c.GetDnsNames(), c.GetIps()...), ", ")
 			sub("cert %d: %s (%s) until %s, issuer %s", i, c.GetSubject(), orDash(names), time.Unix(c.GetNotAfterUnix(), 0).UTC().Format("2006-01-02"), c.GetIssuer())
 		}
-	case *janusv1alpha1.ProbeEvent_Http:
+	case *janusv1beta1.ProbeEvent_Http:
 		h := d.Http
 		size := fmt.Sprintf("%d bytes", h.GetBodyBytes())
 		if h.GetBodyTruncated() {
@@ -142,7 +142,7 @@ func printProbeEvent(ev *janusv1alpha1.ProbeEvent, verbose bool) {
 				sub("%s", strings.ReplaceAll(h.GetBodyPreview(), "\n", "\n"+strings.Repeat(" ", 26)))
 			}
 		}
-	case *janusv1alpha1.ProbeEvent_Reply:
+	case *janusv1beta1.ProbeEvent_Reply:
 		r := d.Reply
 		switch r.GetKind() {
 		case "reply":
@@ -162,7 +162,7 @@ func printProbeEvent(ev *janusv1alpha1.ProbeEvent, verbose bool) {
 			}
 			line(what)
 		}
-	case *janusv1alpha1.ProbeEvent_Hop:
+	case *janusv1beta1.ProbeEvent_Hop:
 		h := d.Hop
 		var rtts []string
 		for _, r := range h.GetRttsMs() {
@@ -177,7 +177,7 @@ func printProbeEvent(ev *janusv1alpha1.ProbeEvent, verbose bool) {
 			where += " (" + h.GetName() + ")"
 		}
 		fmt.Printf("%-8s %-5d %9s  %s  %s ms\n", "hop", h.GetTtl(), took, where, strings.Join(rtts, " "))
-	case *janusv1alpha1.ProbeEvent_Summary:
+	case *janusv1beta1.ProbeEvent_Summary:
 		s := d.Summary
 		what := ev.GetMessage()
 		if s.GetReceived() > 0 {

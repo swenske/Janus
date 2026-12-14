@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/bootslot"
 	"github.com/swenske/Janus/internal/espswitch"
 	"github.com/swenske/Janus/internal/events"
@@ -320,7 +320,7 @@ func verifySlot(bc *bootContext, slot string) error {
 // be smaller than a slot. The slot no longer holds its previous release:
 // Rollback refuses it (verifySlot) until an update completes.
 // The caller holds updateMu.
-func (l *Lifecycle) uploadIntoSlot(first *janusv1alpha1.UploadReleaseFileRequest, stream janusv1alpha1.LifecycleService_UploadReleaseFileServer) error {
+func (l *Lifecycle) uploadIntoSlot(first *janusv1beta1.UploadReleaseFileRequest, stream janusv1beta1.LifecycleService_UploadReleaseFileServer) error {
 	bc, err := resolveBootContext()
 	if err != nil {
 		return err
@@ -386,7 +386,7 @@ func (l *Lifecycle) uploadIntoSlot(first *janusv1alpha1.UploadReleaseFileRequest
 	slotWritten(bc.targetSlot, nil, errors.New("holds an uploaded root filesystem, waiting for its update"), false)
 
 	events.Publish("lifecycle.release_file.uploaded", map[string]any{"filename": "rootfs.squashfs", "bytes": written, "slot": bc.targetSlot})
-	return stream.SendAndClose(&janusv1alpha1.UploadReleaseFileResponse{
+	return stream.SendAndClose(&janusv1beta1.UploadReleaseFileResponse{
 		StagingDir:   releaseStagingDir,
 		BytesWritten: uint64(written),
 	})

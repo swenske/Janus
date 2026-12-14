@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // runCluster: the node's membership of a cluster (docs/cluster.md) -
@@ -23,7 +23,7 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewClusterServiceClient(conn)
+	client := janusv1beta1.NewClusterServiceClient(conn)
 	c, cancel := ctx()
 	defer cancel()
 	switch args[0] {
@@ -42,7 +42,7 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl cluster csr [OUT]")
 			os.Exit(2)
 		}
-		resp, err := janusv1alpha1.NewSystemServiceClient(conn).CertificateRequest(c, &janusv1alpha1.CertificateRequestRequest{Purpose: janusv1alpha1.CertificatePurpose_CERTIFICATE_PURPOSE_CLUSTER_MEMBER})
+		resp, err := janusv1beta1.NewSystemServiceClient(conn).CertificateRequest(c, &janusv1beta1.CertificateRequestRequest{Purpose: janusv1beta1.CertificatePurpose_CERTIFICATE_PURPOSE_CLUSTER_MEMBER})
 		check("CertificateRequest", err)
 		if fs.NArg() == 0 {
 			os.Stdout.Write(resp.GetCsr())
@@ -67,7 +67,7 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl cluster set -id UUID -name NAME [-member NAME] [-port N] [-ca FILE] [-cert FILE] MEMBER...  (MEMBER: name=address[,api=host:port])")
 			os.Exit(2)
 		}
-		req := &janusv1alpha1.ClusterSetRequest{Id: *id, Name: *name, MemberName: *member, PeersPort: uint32(*port), ManagedBy: *managedBy}
+		req := &janusv1beta1.ClusterSetRequest{Id: *id, Name: *name, MemberName: *member, PeersPort: uint32(*port), ManagedBy: *managedBy}
 		for _, d := range strings.Split(*managed, ",") {
 			if d = strings.TrimSpace(d); d != "" {
 				req.Managed = append(req.Managed, d)
@@ -99,7 +99,7 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 		check("ClusterLeave", err)
 		printCluster(info)
 	case "release":
-		info, err := client.ClusterRelease(c, &janusv1alpha1.ClusterReleaseRequest{Domains: args[1:]})
+		info, err := client.ClusterRelease(c, &janusv1beta1.ClusterReleaseRequest{Domains: args[1:]})
 		check("ClusterRelease", err)
 		printCluster(info)
 	case "drain":
@@ -109,7 +109,7 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 		cancel()
 		dc, dcancel := context.WithTimeout(context.Background(), time.Duration(*timeout+10)*time.Second)
 		defer dcancel()
-		stream, err := client.ClusterDrain(dc, &janusv1alpha1.ClusterDrainRequest{TimeoutSeconds: uint32(*timeout)})
+		stream, err := client.ClusterDrain(dc, &janusv1beta1.ClusterDrainRequest{TimeoutSeconds: uint32(*timeout)})
 		check("ClusterDrain", err)
 		for {
 			p, err := stream.Recv()
@@ -135,16 +135,16 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintln(os.Stderr, "usage: janusctl cluster pull -from MEMBER [-items LIST]")
 			os.Exit(2)
 		}
-		req := &janusv1alpha1.ClusterPullRequest{From: *from}
+		req := &janusv1beta1.ClusterPullRequest{From: *from}
 		for _, it := range strings.Split(*items, ",") {
 			if it = strings.TrimSpace(it); it == "" {
 				continue
 			}
-			v, ok := janusv1alpha1.ClusterItem_value["CLUSTER_ITEM_"+strings.ToUpper(strings.ReplaceAll(it, "-", "_"))]
+			v, ok := janusv1beta1.ClusterItem_value["CLUSTER_ITEM_"+strings.ToUpper(strings.ReplaceAll(it, "-", "_"))]
 			if !ok {
 				log.Fatalf("unknown item %q", it)
 			}
-			req.Items = append(req.Items, janusv1alpha1.ClusterItem(v))
+			req.Items = append(req.Items, janusv1beta1.ClusterItem(v))
 		}
 		cancel()
 		pc, pcancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -168,7 +168,7 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 		fs := flag.NewFlagSet("cluster rotate-tickets", flag.ExitOnError)
 		renew := fs.Bool("renew", false, "replace every key of the ring at once - no key it held is used or accepted any more")
 		_ = fs.Parse(args[1:])
-		st, err := client.TLSTicketKeysRotate(c, &janusv1alpha1.TLSTicketKeysRotateRequest{Renew: *renew})
+		st, err := client.TLSTicketKeysRotate(c, &janusv1beta1.TLSTicketKeysRotateRequest{Renew: *renew})
 		check("TLSTicketKeysRotate", err)
 		what, took := "rotated", "took the new key"
 		if *renew {
@@ -183,7 +183,7 @@ func runCluster(conn *grpc.ClientConn, args []string) {
 }
 
 // parseMember reads "name=address[,api=host:port]".
-func parseMember(s string) (*janusv1alpha1.ClusterMember, error) {
+func parseMember(s string) (*janusv1beta1.ClusterMember, error) {
 	name, rest, ok := strings.Cut(s, "=")
 	if !ok || name == "" {
 		return nil, fmt.Errorf("name=address expected")
@@ -192,10 +192,10 @@ func parseMember(s string) (*janusv1alpha1.ClusterMember, error) {
 	if address == "" {
 		return nil, fmt.Errorf("no address")
 	}
-	return &janusv1alpha1.ClusterMember{Name: name, Address: address, ApiAddress: api}, nil
+	return &janusv1beta1.ClusterMember{Name: name, Address: address, ApiAddress: api}, nil
 }
 
-func printCluster(info *janusv1alpha1.ClusterInfo) {
+func printCluster(info *janusv1beta1.ClusterInfo) {
 	if !info.GetMember() {
 		fmt.Printf("Cluster:     none - the node is on its own, local peer %s\n", info.GetMemberName())
 	} else {
@@ -258,7 +258,7 @@ func printCluster(info *janusv1alpha1.ClusterInfo) {
 	}
 }
 
-func printClusterStatus(st *janusv1alpha1.ClusterStatusResponse) {
+func printClusterStatus(st *janusv1beta1.ClusterStatusResponse) {
 	printCluster(st.GetInfo())
 	if len(st.GetPeers()) == 0 {
 		return

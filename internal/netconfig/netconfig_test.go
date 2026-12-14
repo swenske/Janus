@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 const full = `{
@@ -33,7 +33,7 @@ func TestParseFullConfig(t *testing.T) {
 	if cfg.GetHostname() != "lb1.example.net" || len(cfg.GetInterfaces()) != 4 {
 		t.Fatalf("parsed %v", cfg)
 	}
-	if dhcp, _ := Parse([]byte(`{"interfaces": [{"name": "eth0"}]}`)); dhcp.GetInterfaces()[0].GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+	if dhcp, _ := Parse([]byte(`{"interfaces": [{"name": "eth0"}]}`)); dhcp.GetInterfaces()[0].GetMode() != janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 		t.Error("an interface without a mode should be DHCP")
 	}
 	// Round trip through the stored form.
@@ -161,7 +161,7 @@ func TestSaveLoad(t *testing.T) {
 	if len(entries) != 1 {
 		t.Errorf("temporary files left behind: %v", entries)
 	}
-	if err := Save(&janusv1alpha1.NetworkConfig{Hostname: "-bad"}); err == nil {
+	if err := Save(&janusv1beta1.NetworkConfig{Hostname: "-bad"}); err == nil {
 		t.Error("an invalid configuration was saved")
 	}
 	if err := os.WriteFile(filepath.Join(Dir, FileName), []byte("{"), 0o644); err != nil {
@@ -178,7 +178,7 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _, err = Load()
-	if err != nil || got.GetHostname() != "lb1" || len(got.GetInterfaces()) != 1 || got.GetInterfaces()[0].GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+	if err != nil || got.GetHostname() != "lb1" || len(got.GetInterfaces()) != 1 || got.GetInterfaces()[0].GetMode() != janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 		t.Errorf("a newer janusd's configuration: %v, %v", got, err)
 	}
 	if _, err := Parse([]byte(newer)); err == nil {
@@ -187,7 +187,7 @@ func TestSaveLoad(t *testing.T) {
 }
 
 func TestEffective(t *testing.T) {
-	empty := &janusv1alpha1.NetworkConfig{}
+	empty := &janusv1beta1.NetworkConfig{}
 	if s, src := EffectiveNTP(empty, nil); !reflect.DeepEqual(s, []string{"pool.ntp.org"}) || src != SourceDefault {
 		t.Errorf("no DHCP: %v %s", s, src)
 	}

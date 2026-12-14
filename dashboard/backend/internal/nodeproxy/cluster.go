@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -66,7 +66,7 @@ type clusterMembership struct {
 	ACMEOrderer string   `json:"acme_orderer,omitempty"`
 }
 
-func membershipOf(in *janusv1alpha1.ClusterInfo) clusterMembership {
+func membershipOf(in *janusv1beta1.ClusterInfo) clusterMembership {
 	m := clusterMembership{
 		Member: in.GetMember(), ID: in.GetId(), Name: in.GetName(), MemberName: in.GetMemberName(),
 		Managed: nonNilStrings(in.GetManaged()), ManagedBy: in.GetManagedBy(), Advisory: in.GetAdvisory(),
@@ -82,10 +82,10 @@ func membershipOf(in *janusv1alpha1.ClusterInfo) clusterMembership {
 // of its locks - an emergency change on a member: the cluster then
 // reports it drifted and takes the domains back with its next apply.
 func registerClusterRoutes(mux *http.ServeMux, node *store.Node) {
-	cl := func(fn func(context.Context, janusv1alpha1.ClusterServiceClient) (any, error)) http.HandlerFunc {
+	cl := func(fn func(context.Context, janusv1beta1.ClusterServiceClient) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewClusterServiceClient(c))
+				return fn(ctx, janusv1beta1.NewClusterServiceClient(c))
 			})
 		}
 	}
@@ -97,7 +97,7 @@ func registerClusterRoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		writeJSONBody(w, http.StatusOK, out)
 	})
-	mux.HandleFunc("GET /api/cluster", cl(func(ctx context.Context, c janusv1alpha1.ClusterServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/cluster", cl(func(ctx context.Context, c janusv1beta1.ClusterServiceClient) (any, error) {
 		in, err := c.ClusterGet(ctx, &emptypb.Empty{})
 		if status.Code(err) == codes.Unimplemented {
 			// A node too old to have clusters is in none - not a 501 the
@@ -117,8 +117,8 @@ func registerClusterRoutes(mux *http.ServeMux, node *store.Node) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		cl(func(ctx context.Context, c janusv1alpha1.ClusterServiceClient) (any, error) {
-			in, err := c.ClusterRelease(ctx, &janusv1alpha1.ClusterReleaseRequest{Domains: req.Domains})
+		cl(func(ctx context.Context, c janusv1beta1.ClusterServiceClient) (any, error) {
+			in, err := c.ClusterRelease(ctx, &janusv1beta1.ClusterReleaseRequest{Domains: req.Domains})
 			if err != nil {
 				return nil, err
 			}

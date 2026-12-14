@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/termui"
 )
 
@@ -41,13 +41,13 @@ tls: no AES-GCM in hardware - HAProxy prefers ChaCha20-Poly1305
 }
 
 func TestPrintCPUMitigations(t *testing.T) {
-	vulns := []*janusv1alpha1.CPUVulnerability{
+	vulns := []*janusv1beta1.CPUVulnerability{
 		{Name: "meltdown", State: "Not affected"},
 		{Name: "retbleed", State: "Mitigation: untrained return thunk; SMT enabled with STIBP protection"},
 		{Name: "spectre_v2", State: "Mitigation: Retpolines; IBPB: conditional; STIBP: always-on; RSB filling"},
 	}
 	var b bytes.Buffer
-	printCPUMitigations(&b, &janusv1alpha1.CPUInfoResponse{Mitigations: janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_ON, Vulnerabilities: vulns})
+	printCPUMitigations(&b, &janusv1beta1.CPUInfoResponse{Mitigations: janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON, Vulnerabilities: vulns})
 	want := `cpu mitigations: on - 2 mitigated, 1 not affected
   retbleed: Mitigation: untrained return thunk; SMT enabled with STIBP protection
   spectre_v2: Mitigation: Retpolines; IBPB: conditional; STIBP: always-on; RSB filling
@@ -57,12 +57,12 @@ func TestPrintCPUMitigations(t *testing.T) {
 	}
 
 	b.Reset()
-	off := []*janusv1alpha1.CPUVulnerability{
+	off := []*janusv1beta1.CPUVulnerability{
 		{Name: "meltdown", State: "Not affected"},
 		{Name: "retbleed", State: "Vulnerable"},
 		{Name: "spectre_v1", State: "Vulnerable: __user pointer sanitization and usercopy barriers only; no swapgs barriers"},
 	}
-	printCPUMitigations(&b, &janusv1alpha1.CPUInfoResponse{Mitigations: janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_OFF, Vulnerabilities: off})
+	printCPUMitigations(&b, &janusv1beta1.CPUInfoResponse{Mitigations: janusv1beta1.CPUMitigations_CPU_MITIGATIONS_OFF, Vulnerabilities: off})
 	want = `cpu mitigations: off (the image's schematic) - 2 vulnerable, 1 not affected
   retbleed: Vulnerable
   spectre_v1: Vulnerable: __user pointer sanitization and usercopy barriers only; no swapgs barriers
@@ -73,21 +73,21 @@ func TestPrintCPUMitigations(t *testing.T) {
 
 	// A node before the field: nothing at all.
 	b.Reset()
-	printCPUMitigations(&b, &janusv1alpha1.CPUInfoResponse{Vulnerabilities: vulns})
+	printCPUMitigations(&b, &janusv1beta1.CPUInfoResponse{Vulnerabilities: vulns})
 	if b.Len() != 0 {
 		t.Errorf("an older node: %q", b.String())
 	}
 }
 
 func TestAESNote(t *testing.T) {
-	ver := &janusv1alpha1.VersionResponse{Arch: "amd64"}
-	if got := aesNote(ver, &janusv1alpha1.CPUInfoResponse{Flags: v3Flags}); got != "no AES-GCM" {
+	ver := &janusv1beta1.VersionResponse{Arch: "amd64"}
+	if got := aesNote(ver, &janusv1beta1.CPUInfoResponse{Flags: v3Flags}); got != "no AES-GCM" {
 		t.Errorf("x86-64-v3: %q", got)
 	}
-	if got := aesNote(ver, &janusv1alpha1.CPUInfoResponse{Flags: append(v3Flags, "pclmulqdq")}); got != "" {
+	if got := aesNote(ver, &janusv1beta1.CPUInfoResponse{Flags: append(v3Flags, "pclmulqdq")}); got != "" {
 		t.Errorf("with PCLMULQDQ: %q", got)
 	}
-	if got := aesNote(ver, &janusv1alpha1.CPUInfoResponse{}); got != "" {
+	if got := aesNote(ver, &janusv1beta1.CPUInfoResponse{}); got != "" {
 		t.Errorf("an older node: %q", got)
 	}
 	if got := aesNote(nil, nil); got != "" {
@@ -103,8 +103,8 @@ func TestCPUTitleKeepsTheNote(t *testing.T) {
 	v := &nodeView{
 		last: point{at: time.Unix(1765000000, 0), cpu: 42, load1: 1.25, load5: 0.75, load15: 0.5},
 		slow: slowInfo{
-			version: &janusv1alpha1.VersionResponse{Arch: "amd64"},
-			cpu:     &janusv1alpha1.CPUInfoResponse{Flags: v3Flags, Cores: 2, Sockets: 2},
+			version: &janusv1beta1.VersionResponse{Arch: "amd64"},
+			cpu:     &janusv1beta1.CPUInfoResponse{Flags: v3Flags, Cores: 2, Sockets: 2},
 		},
 	}
 	title := cpuTitle(v)

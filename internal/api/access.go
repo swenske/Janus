@@ -20,7 +20,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -28,7 +28,7 @@ import (
 // Access is AccessService: the fleet a node trusts besides its own CA
 // (internal/pki/fleet.go).
 type Access struct {
-	janusv1alpha1.UnimplementedAccessServiceServer
+	janusv1beta1.UnimplementedAccessServiceServer
 	Fleet *pki.Fleet
 	// Local is the node's own CA; ServerCert, its server certificate -
 	// both replaced by LocalCARotate.
@@ -36,8 +36,8 @@ type Access struct {
 	ServerCert *pki.ServerCert
 }
 
-func (a *Access) state() *janusv1alpha1.TrustState {
-	st := &janusv1alpha1.TrustState{}
+func (a *Access) state() *janusv1beta1.TrustState {
+	st := &janusv1beta1.TrustState{}
 	if a.Local != nil {
 		st.LocalCaCert = a.Local.CA().CertPEM
 	}
@@ -55,11 +55,11 @@ func (a *Access) state() *janusv1alpha1.TrustState {
 	return st
 }
 
-func (a *Access) TrustGet(context.Context, *emptypb.Empty) (*janusv1alpha1.TrustState, error) {
+func (a *Access) TrustGet(context.Context, *emptypb.Empty) (*janusv1beta1.TrustState, error) {
 	return a.state(), nil
 }
 
-func (a *Access) TrustSet(ctx context.Context, req *janusv1alpha1.TrustSetRequest) (*janusv1alpha1.TrustState, error) {
+func (a *Access) TrustSet(ctx context.Context, req *janusv1beta1.TrustSetRequest) (*janusv1beta1.TrustState, error) {
 	if err := a.Fleet.Set(req.GetRootCert(), req.GetBundle()); err != nil {
 		if errors.Is(err, pki.ErrFleetRootMismatch) {
 			return nil, status.Error(codes.FailedPrecondition, err.Error())
@@ -73,7 +73,7 @@ func (a *Access) TrustSet(ctx context.Context, req *janusv1alpha1.TrustSetReques
 	return st, nil
 }
 
-func (a *Access) TrustReset(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.TrustState, error) {
+func (a *Access) TrustReset(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.TrustState, error) {
 	if !viaLocalCA(ctx, a.Local.CA().Cert.Raw) {
 		return nil, status.Error(codes.PermissionDenied, "only a certificate the node's own CA issued at its console - a rescue certificate (janusctl access rescue) - may forget its fleet")
 	}
@@ -86,7 +86,7 @@ func (a *Access) TrustReset(ctx context.Context, _ *emptypb.Empty) (*janusv1alph
 	return a.state(), nil
 }
 
-func (a *Access) LocalCARotate(ctx context.Context, req *janusv1alpha1.LocalCARotateRequest) (*janusv1alpha1.LocalCARotateResponse, error) {
+func (a *Access) LocalCARotate(ctx context.Context, req *janusv1beta1.LocalCARotateRequest) (*janusv1beta1.LocalCARotateResponse, error) {
 	// The new admin certificate is for the caller's key: a node never
 	// makes one - nor prints one - any more.
 	if len(req.GetAdminPublicKey()) == 0 {
@@ -107,7 +107,7 @@ func (a *Access) LocalCARotate(ctx context.Context, req *janusv1alpha1.LocalCARo
 	caller, _ := CallerFrom(ctx)
 	log.Printf("access: the node's own CA replaced (SHA-256 %s) - every certificate the old one issued stops working - by %s", pki.Fingerprint(r.CA.Cert.Raw), caller)
 	events.Publish("access.local_ca_rotated", map[string]any{"ca": pki.Fingerprint(r.CA.Cert.Raw), "by": caller.String()})
-	return &janusv1alpha1.LocalCARotateResponse{CaCert: r.CA.CertPEM, AdminCert: r.AdminCertPEM}, nil
+	return &janusv1beta1.LocalCARotateResponse{CaCert: r.CA.CertPEM, AdminCert: r.AdminCertPEM}, nil
 }
 
 // parseAdminPublicKey reads a PKIX PEM public key a certificate may be

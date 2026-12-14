@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/schematic"
 
@@ -46,12 +46,12 @@ func (u *upgradeNodes) ResolveBundle(ctx context.Context, version string, sc *sc
 	return u.fakeNodes.ResolveBundle(ctx, version, sc)
 }
 
-func (u *upgradeNodes) Upgrade(ctx context.Context, node *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (u *upgradeNodes) Upgrade(ctx context.Context, node *store.Node, src *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	how, err := u.fakeNodes.Upgrade(ctx, node, src, mode)
 	return u.updated(node, how, err)
 }
 
-func (u *upgradeNodes) RelayUpgrade(ctx context.Context, node *store.Node, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (u *upgradeNodes) RelayUpgrade(ctx context.Context, node *store.Node, src *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	how, err := u.fakeNodes.RelayUpgrade(ctx, node, src, mode)
 	return u.updated(node, how, err)
 }
@@ -100,7 +100,7 @@ func clusterUpgradeApp(t *testing.T) (*app, *clusterFake, *clusters.Cluster, *ma
 	for _, fm := range f.nodes {
 		fm.version, fm.slot, fm.boot, fm.schematic = upgradeFrom, "A", booted, schematic.DefaultID()
 	}
-	u := &upgradeNodes{fakeNodes: &fakeNodes{version: upgradeFrom, schematic: schematic.DefaultID(), cfg: &janusv1alpha1.NetworkConfig{Hostname: "lb-1"}}, f: f,
+	u := &upgradeNodes{fakeNodes: &fakeNodes{version: upgradeFrom, schematic: schematic.DefaultID(), cfg: &janusv1beta1.NetworkConfig{Hostname: "lb-1"}}, f: f,
 		byNode: map[string]string{byName["lb-1"].ID: "lb-1", byName["lb-2"].ID: "lb-2"}}
 	prevNodes, prevPoll, prevBack := nodes, clusterUpgradePoll, clusterUpgradeBack
 	nodes, clusterUpgradePoll, clusterUpgradeBack = u, time.Millisecond, 2*time.Second
@@ -182,7 +182,7 @@ func TestClusterUpgradeThroughTheAPI(t *testing.T) {
 		t.Errorf("updated %v: the VRRP master last", u.upgraded)
 	}
 	for _, mode := range u.modes {
-		if mode != janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC {
+		if mode != janusv1beta1.RebootMode_REBOOT_MODE_KEXEC {
 			t.Errorf("reboot modes %v", u.modes)
 		}
 	}

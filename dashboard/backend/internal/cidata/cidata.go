@@ -11,7 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/nocloud"
 )
@@ -25,7 +25,7 @@ type UserData struct {
 	// ControllerFleetRoot: the Controller's fleet root, once it has one -
 	// the node checks the Controller through it.
 	ControllerFleetRoot string
-	Network             *janusv1alpha1.NetworkConfig
+	Network             *janusv1beta1.NetworkConfig
 }
 
 // MarshalJSON writes the network the way netconfig stores it, so the

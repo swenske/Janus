@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme/acmewire"
 )
 
@@ -32,20 +32,20 @@ import (
 const pathFile = "acme/path.json"
 
 // pathMode is p's mode: unspecified is direct.
-func pathMode(p *janusv1alpha1.ACMEPath) janusv1alpha1.ACMEPathMode {
-	if p == nil || p.Mode == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_UNSPECIFIED {
-		return janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT
+func pathMode(p *janusv1beta1.ACMEPath) janusv1beta1.ACMEPathMode {
+	if p == nil || p.Mode == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_UNSPECIFIED {
+		return janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT
 	}
 	return p.Mode
 }
 
 // normalizePath trims p's fields and drops those its mode doesn't use; a
 // direct path is nil - what's saved when nothing is.
-func normalizePath(p *janusv1alpha1.ACMEPath) *janusv1alpha1.ACMEPath {
-	if pathMode(p) == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT {
+func normalizePath(p *janusv1beta1.ACMEPath) *janusv1beta1.ACMEPath {
+	if pathMode(p) == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT {
 		return nil
 	}
-	p = proto.Clone(p).(*janusv1alpha1.ACMEPath)
+	p = proto.Clone(p).(*janusv1beta1.ACMEPath)
 	p.ProxyUrl = strings.TrimSpace(p.ProxyUrl)
 	p.ProxyUsername = strings.TrimSpace(p.ProxyUsername)
 	p.ProxyCa = strings.TrimSpace(p.ProxyCa)
@@ -53,12 +53,12 @@ func normalizePath(p *janusv1alpha1.ACMEPath) *janusv1alpha1.ACMEPath {
 	return p
 }
 
-func isRelay(p *janusv1alpha1.ACMEPath) bool {
-	return pathMode(p) == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY
+func isRelay(p *janusv1beta1.ACMEPath) bool {
+	return pathMode(p) == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY
 }
 
-func isOrdered(p *janusv1alpha1.ACMEPath) bool {
-	return pathMode(p) == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED
+func isOrdered(p *janusv1beta1.ACMEPath) bool {
+	return pathMode(p) == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED
 }
 
 // thumbprintPattern is an account key's RFC 7638 thumbprint: SHA-256,
@@ -66,12 +66,12 @@ func isOrdered(p *janusv1alpha1.ACMEPath) bool {
 var thumbprintPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
 // validatePath checks p (normalized).
-func validatePath(p *janusv1alpha1.ACMEPath) []string {
+func validatePath(p *janusv1beta1.ACMEPath) []string {
 	switch pathMode(p) {
-	case janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT:
+	case janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT:
 		return nil
-	case janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY:
-	case janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED:
+	case janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY:
+	case janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED:
 		var errs []string
 		if !thumbprintPattern.MatchString(p.AccountThumbprint) {
 			errs = append(errs, fmt.Sprintf("path: account_thumbprint %q: the thumbprint of the account the Controller orders with (43 base64url characters)", p.AccountThumbprint))
@@ -128,7 +128,7 @@ func validatePath(p *janusv1alpha1.ACMEPath) []string {
 
 // mergePathSecret keeps the saved proxy password where p leaves it empty,
 // for the same proxy and username.
-func mergePathSecret(p, saved *janusv1alpha1.ACMEPath) {
+func mergePathSecret(p, saved *janusv1beta1.ACMEPath) {
 	if p == nil || saved == nil || p.ProxyPassword != "" || isRelay(p) || isRelay(saved) {
 		return
 	}
@@ -138,19 +138,19 @@ func mergePathSecret(p, saved *janusv1alpha1.ACMEPath) {
 }
 
 // redactPath is p without its password.
-func redactPath(p *janusv1alpha1.ACMEPath) *janusv1alpha1.ACMEPath {
+func redactPath(p *janusv1beta1.ACMEPath) *janusv1beta1.ACMEPath {
 	if p == nil {
 		return nil
 	}
-	p = proto.Clone(p).(*janusv1alpha1.ACMEPath)
+	p = proto.Clone(p).(*janusv1beta1.ACMEPath)
 	p.ProxyPassword = ""
 	return p
 }
 
 // proxyURL is the proxy janus-acme goes through, its credentials in it;
 // "" when it reaches the CA directly.
-func proxyURL(p *janusv1alpha1.ACMEPath) string {
-	if mode := pathMode(p); mode != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY && mode != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
+func proxyURL(p *janusv1beta1.ACMEPath) string {
+	if mode := pathMode(p); mode != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY && mode != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY {
 		return ""
 	}
 	u, err := url.Parse(p.ProxyUrl)
@@ -164,26 +164,26 @@ func proxyURL(p *janusv1alpha1.ACMEPath) string {
 }
 
 // setPath has req go the way p says.
-func setPath(req *acmewire.Request, p *janusv1alpha1.ACMEPath) {
+func setPath(req *acmewire.Request, p *janusv1beta1.ACMEPath) {
 	req.Proxy, req.ProxyCA, req.Relay = proxyURL(p), p.GetProxyCa(), isRelay(p)
 }
 
 // via says the path in words: "directly", "through the proxy URL",
 // "through the Controller's relay URL".
-func via(p *janusv1alpha1.ACMEPath) string {
+func via(p *janusv1beta1.ACMEPath) string {
 	switch pathMode(p) {
-	case janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY:
+	case janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY:
 		return "through the proxy " + p.ProxyUrl
-	case janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY:
+	case janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_RELAY:
 		return "through the Controller's relay " + p.ProxyUrl
-	case janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED:
+	case janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED:
 		return "not at all: the Controller orders the certificates"
 	}
 	return "directly"
 }
 
 // loadPath reads the saved path; nil (direct) if there's none.
-func loadPath() (*janusv1alpha1.ACMEPath, error) {
+func loadPath() (*janusv1beta1.ACMEPath, error) {
 	data, err := os.ReadFile(filepath.Join(Dir, pathFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -191,7 +191,7 @@ func loadPath() (*janusv1alpha1.ACMEPath, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &janusv1alpha1.ACMEPath{}
+	p := &janusv1beta1.ACMEPath{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(data, p); err != nil {
 		return nil, fmt.Errorf("%s: %w", pathFile, err)
 	}
@@ -199,7 +199,7 @@ func loadPath() (*janusv1alpha1.ACMEPath, error) {
 }
 
 // savePath writes p durably, or removes the file for a direct path.
-func savePath(p *janusv1alpha1.ACMEPath) error {
+func savePath(p *janusv1beta1.ACMEPath) error {
 	path := filepath.Join(Dir, pathFile)
 	if p == nil {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {

@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -62,7 +62,7 @@ func TestLocalCARotateNeedsAKey(t *testing.T) {
 	local := pki.NewLocal(b.CA)
 	a := &Access{Local: local, ServerCert: pki.NewServerCert(b.CA, dir, b.ServerCert)}
 	for _, key := range [][]byte{nil, []byte("-----BEGIN PUBLIC KEY-----\nMFkw\n-----END PUBLIC KEY-----\n")} {
-		_, err := a.LocalCARotate(context.Background(), &janusv1alpha1.LocalCARotateRequest{AdminPublicKey: key})
+		_, err := a.LocalCARotate(context.Background(), &janusv1beta1.LocalCARotateRequest{AdminPublicKey: key})
 		if status.Code(err) != codes.InvalidArgument || local.CA() != b.CA {
 			t.Errorf("key %q: %v, CA replaced %v", key, err, local.CA() != b.CA)
 		}
@@ -75,7 +75,7 @@ func TestLocalCARotateNeedsAKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := a.LocalCARotate(context.Background(), &janusv1alpha1.LocalCARotateRequest{AdminPublicKey: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})})
+	resp, err := a.LocalCARotate(context.Background(), &janusv1beta1.LocalCARotateRequest{AdminPublicKey: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})})
 	if err != nil || len(resp.GetAdminCert()) == 0 || !bytes.Equal(resp.GetCaCert(), local.CA().CertPEM) || local.CA() == b.CA {
 		t.Fatalf("with a key: %v", err)
 	}

@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args []string) {
@@ -21,7 +21,7 @@ func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewNetworkServiceClient(conn)
+	client := janusv1beta1.NewNetworkServiceClient(conn)
 	switch args[0] {
 	case "status":
 		c, cancel := ctx()
@@ -29,7 +29,7 @@ func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		resp, err := client.FirewallList(c, &emptypb.Empty{})
 		check("FirewallList", err)
 		fmt.Println("State:     ", strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "MODULE_STATE_")))
-		if resp.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			return
 		}
 		fmt.Println("Saved:     ", map[bool]string{true: "yes", false: "no - the node has no firewall"}[resp.GetConfigured()])
@@ -56,7 +56,7 @@ func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		check("read", err)
 		c, cancel := ctx()
 		defer cancel()
-		resp, err := client.FirewallApplyRuleset(c, &janusv1alpha1.FirewallApplyRulesetRequest{Ruleset: rs, ValidateOnly: true})
+		resp, err := client.FirewallApplyRuleset(c, &janusv1beta1.FirewallApplyRulesetRequest{Ruleset: rs, ValidateOnly: true})
 		check("FirewallApplyRuleset", err)
 		if !resp.GetAccepted() {
 			printErrors(resp.GetErrors())
@@ -87,10 +87,10 @@ func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 			fmt.Fprintf(os.Stderr, "usage: janusctl network firewall %s FAMILY TABLE SET ELEMENT...\n", args[0])
 			os.Exit(2)
 		}
-		req := &janusv1alpha1.FirewallSetUpdateRequest{Family: fs.Arg(0), Table: fs.Arg(1), Set: fs.Arg(2)}
+		req := &janusv1beta1.FirewallSetUpdateRequest{Family: fs.Arg(0), Table: fs.Arg(1), Set: fs.Arg(2)}
 		for _, v := range fs.Args()[3:] {
 			if args[0] == "set-add" {
-				req.Add = append(req.Add, &janusv1alpha1.FirewallSetElement{Value: v, TimeoutSeconds: uint32(timeout.Seconds())})
+				req.Add = append(req.Add, &janusv1beta1.FirewallSetElement{Value: v, TimeoutSeconds: uint32(timeout.Seconds())})
 			} else {
 				req.Delete = append(req.Delete, v)
 			}
@@ -107,7 +107,7 @@ func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 	}
 }
 
-func runFirewallApply(client janusv1alpha1.NetworkServiceClient, endpoint string, redial redialer, args []string) {
+func runFirewallApply(client janusv1beta1.NetworkServiceClient, endpoint string, redial redialer, args []string) {
 	fs := flag.NewFlagSet("network firewall apply", flag.ExitOnError)
 	timeout := fs.Duration("timeout", 30*time.Second, "how long the node waits for the confirmation before reverting (5s-300s)")
 	noConfirm := fs.Bool("no-confirm", false, "leave the ruleset on trial: confirm it with `network firewall confirm` before the timeout")
@@ -120,7 +120,7 @@ func runFirewallApply(client janusv1alpha1.NetworkServiceClient, endpoint string
 	check("read", err)
 	c, cancel := ctx()
 	defer cancel()
-	resp, err := client.FirewallApplyRuleset(c, &janusv1alpha1.FirewallApplyRulesetRequest{Ruleset: rs, ConfirmTimeoutSeconds: uint32(timeout.Seconds())})
+	resp, err := client.FirewallApplyRuleset(c, &janusv1beta1.FirewallApplyRulesetRequest{Ruleset: rs, ConfirmTimeoutSeconds: uint32(timeout.Seconds())})
 	check("FirewallApplyRuleset", err)
 	if !resp.GetAccepted() {
 		printErrors(resp.GetErrors())
@@ -154,7 +154,7 @@ func firewallConfirmOver(endpoint string, redial redialer) error {
 	defer conn.Close()
 	c, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	if _, err := janusv1alpha1.NewNetworkServiceClient(conn).FirewallConfirm(c, &emptypb.Empty{}); err != nil {
+	if _, err := janusv1beta1.NewNetworkServiceClient(conn).FirewallConfirm(c, &emptypb.Empty{}); err != nil {
 		return errors.New(status.Convert(err).Message())
 	}
 	return nil
@@ -167,7 +167,7 @@ func printErrors(errs []string) {
 	}
 }
 
-func printSet(s *janusv1alpha1.FirewallSet) {
+func printSet(s *janusv1beta1.FirewallSet) {
 	if s == nil {
 		return
 	}

@@ -16,7 +16,7 @@ import (
 	"text/template"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 )
 
@@ -105,7 +105,7 @@ func CheckFiles(files map[string][]byte) error {
 
 // ACMEConfig is version v's Let's Encrypt configuration, nil when it has
 // none.
-func (v *Version) ACMEConfig() (*janusv1alpha1.ACMEConfig, error) {
+func (v *Version) ACMEConfig() (*janusv1beta1.ACMEConfig, error) {
 	data, ok := v.Content[ACMEFile]
 	if !ok {
 		return nil, nil
@@ -227,7 +227,7 @@ type Rendered struct {
 	// ACME: Let's Encrypt's configuration, canonical (acme.Canonical);
 	// ACMEConfig, the same parsed - nil without one.
 	ACME       []byte
-	ACMEConfig *janusv1alpha1.ACMEConfig
+	ACMEConfig *janusv1beta1.ACMEConfig
 }
 
 // Hashes are the SHA-256 of what the member gets, by domain: what drift

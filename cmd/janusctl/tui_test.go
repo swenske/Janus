@@ -13,7 +13,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/pki"
 	"github.com/swenske/Janus/internal/termui"
@@ -50,19 +50,19 @@ func testSamples(t *testing.T) (*sample, *sample) {
 		}
 		return &sample{
 			at:   at,
-			sys:  &janusv1alpha1.SystemStatResponse{BootTimeUnix: boot, CpuTotalTicks: total, CpuIdleTicks: idle, ContextSwitches: 1000, ProcessesCreated: 200},
-			mem:  &janusv1alpha1.MemoryResponse{TotalBytes: 4 << 30, AvailableBytes: 2700 << 20, CachedBytes: 1 << 30},
-			load: &janusv1alpha1.LoadAvgResponse{Load1: 0.42, Load5: 0.38, Load15: 0.35},
-			net: &janusv1alpha1.NetworkDeviceStatsResponse{Devices: []*janusv1alpha1.NetworkDeviceStat{
+			sys:  &janusv1beta1.SystemStatResponse{BootTimeUnix: boot, CpuTotalTicks: total, CpuIdleTicks: idle, ContextSwitches: 1000, ProcessesCreated: 200},
+			mem:  &janusv1beta1.MemoryResponse{TotalBytes: 4 << 30, AvailableBytes: 2700 << 20, CachedBytes: 1 << 30},
+			load: &janusv1beta1.LoadAvgResponse{Load1: 0.42, Load5: 0.38, Load15: 0.35},
+			net: &janusv1beta1.NetworkDeviceStatsResponse{Devices: []*janusv1beta1.NetworkDeviceStat{
 				{Name: "lo", RxBytes: 100, TxBytes: 100}, {Name: "eth0", RxBytes: rx, TxBytes: tx, RxErrors: 0, TxErrors: 0}}},
-			svc: &janusv1alpha1.StatsResponse{Processes: []*janusv1alpha1.ProcessStat{
+			svc: &janusv1beta1.StatsResponse{Processes: []*janusv1beta1.ProcessStat{
 				{Id: "janusd", CpuSeconds: janusd, MemoryBytes: 40 << 20}, {Id: "haproxy", CpuSeconds: haproxy, MemoryBytes: 60 << 20}}},
-			info: &janusv1alpha1.ShowInfoResponse{Version: "3.2.9", UptimeSeconds: 273600, CurrentConnections: 12, MaxConnections: 262144, CumulativeConnections: 5000, CumulativeRequests: reqs, ConnectionRate: 4, SessionRate: 4, IdlePercent: 99},
-			procs: &janusv1alpha1.ProcessesResponse{Processes: []*janusv1alpha1.ProcessInfo{
+			info: &janusv1beta1.ShowInfoResponse{Version: "3.2.9", UptimeSeconds: 273600, CurrentConnections: 12, MaxConnections: 262144, CumulativeConnections: 5000, CumulativeRequests: reqs, ConnectionRate: 4, SessionRate: 4, IdlePercent: 99},
+			procs: &janusv1beta1.ProcessesResponse{Processes: []*janusv1beta1.ProcessInfo{
 				{Pid: 1, Command: "/sbin/init", CpuPercent: 0.1, MemoryBytes: 8 << 20, CpuSeconds: 0.5},
 				{Pid: 42, Command: "/usr/local/sbin/janusd -manage-host", CpuPercent: 1.2, MemoryBytes: 40 << 20, CpuSeconds: janusd},
 				{Pid: 77, Command: "/usr/local/sbin/haproxy -f /etc/haproxy/haproxy.cfg", CpuPercent: 0.4, MemoryBytes: 60 << 20, CpuSeconds: haproxy}}},
-			services: &janusv1alpha1.ServiceListResponse{Services: []*janusv1alpha1.ServiceInfo{
+			services: &janusv1beta1.ServiceListResponse{Services: []*janusv1beta1.ServiceInfo{
 				{Id: "janusd", State: "running", Health: "healthy"}, {Id: "haproxy", State: "running", Health: "healthy"},
 				{Id: "prometheus-node-exporter", State: "waiting", Health: "waiting", Extension: "prometheus-node-exporter"}}},
 			stat: stat,
@@ -77,19 +77,19 @@ func testSamples(t *testing.T) (*sample, *sample) {
 func testSlow() slowInfo {
 	return slowInfo{
 		at: tuiNow,
-		version: &janusv1alpha1.VersionResponse{Version: "v2026.10.08", ActiveSlot: "A", Arch: "amd64", SchematicId: "a055fbb6e1c2d3f4",
-			Extensions: []*janusv1alpha1.ExtensionInfo{{Name: "prometheus-node-exporter", Version: "1.10.2"}},
-			Haproxy:    &janusv1alpha1.ImageComponent{Variant: "3.2", Version: "3.2.9", ReleaseDefault: true}},
+		version: &janusv1beta1.VersionResponse{Version: "v2026.10.08", ActiveSlot: "A", Arch: "amd64", SchematicId: "a055fbb6e1c2d3f4",
+			Extensions: []*janusv1beta1.ExtensionInfo{{Name: "prometheus-node-exporter", Version: "1.10.2"}},
+			Haproxy:    &janusv1beta1.ImageComponent{Variant: "3.2", Version: "3.2.9", ReleaseDefault: true}},
 		hostname: "lgslbpub01",
-		cpu:      &janusv1alpha1.CPUInfoResponse{Cores: 4, Sockets: 1, Cpus: []*janusv1alpha1.CPUInfo{{Processor: 0}, {Processor: 1}, {Processor: 2}, {Processor: 3}}},
-		network: &janusv1alpha1.NetworkStatusResponse{Managed: true, Interfaces: []*janusv1alpha1.NetworkInterfaceStatus{
+		cpu:      &janusv1beta1.CPUInfoResponse{Cores: 4, Sockets: 1, Cpus: []*janusv1beta1.CPUInfo{{Processor: 0}, {Processor: 1}, {Processor: 2}, {Processor: 3}}},
+		network: &janusv1beta1.NetworkStatusResponse{Managed: true, Interfaces: []*janusv1beta1.NetworkInterfaceStatus{
 			{Name: "lo", Kind: "loopback", Up: true, Carrier: true}, {Name: "eth0", Kind: "physical", Up: true, Carrier: true, Addresses: []string{"172.16.1.151/24"}}},
-			Time: &janusv1alpha1.TimeStatus{Synchronized: true}, TrialPending: true, TrialRevertAtUnix: tuiNow.Add(42 * time.Second).Unix()},
-		vrrp: &janusv1alpha1.VRRPStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_RUNNING, Instances: []*janusv1alpha1.VRRPInstance{
+			Time: &janusv1beta1.TimeStatus{Synchronized: true}, TrialPending: true, TrialRevertAtUnix: tuiNow.Add(42 * time.Second).Unix()},
+		vrrp: &janusv1beta1.VRRPStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_RUNNING, Instances: []*janusv1beta1.VRRPInstance{
 			{Name: "VI_1", Role: "MASTER", Interface: "eth0", VirtualRouterId: 51, Priority: 150, EffectivePriority: 150, VirtualIps: []string{"172.16.1.150/24"}}}},
-		bgp:      &janusv1alpha1.BGPStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED},
-		consul:   &janusv1alpha1.ConsulStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED},
-		firewall: &janusv1alpha1.FirewallListResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_RUNNING},
+		bgp:      &janusv1beta1.BGPStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED},
+		consul:   &janusv1beta1.ConsulStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED},
+		firewall: &janusv1beta1.FirewallListResponse{State: janusv1beta1.ModuleState_MODULE_STATE_RUNNING},
 		errs:     map[string]string{},
 	}
 }
@@ -207,7 +207,7 @@ func TestNodeScreenGolden(t *testing.T) {
 		{"janusd.started", `{"version":"v2026.10.08"}`}, {"haproxy.started", `{"pid":77}`}, {"haproxy.config.applied", `{"by":"sebastien","reload":true}`},
 		{"network.trial.started", `{"reverts_in":"2m"}`},
 	} {
-		n.events.add(eventLine(&janusv1alpha1.Event{Id: uint64(i + 1), UnixTimeNs: tuiNow.Add(time.Duration(i-10) * time.Minute).UnixNano(), Type: e.typ, Payload: []byte(e.payload)}))
+		n.events.add(eventLine(&janusv1beta1.Event{Id: uint64(i + 1), UnixTimeNs: tuiNow.Add(time.Duration(i-10) * time.Minute).UnixNano(), Type: e.typ, Payload: []byte(e.payload)}))
 	}
 	n.logs.add(tailLine{at: tuiNow.Add(-time.Minute), text: "api: listening on :9505", tone: logTone("api: listening on :9505")})
 	n.logs.add(tailLine{at: tuiNow.Add(-30 * time.Second), text: "haproxy: reload: WARNING: config: 'option forwardfor' ignored", tone: logTone("WARNING")})
@@ -609,8 +609,8 @@ func TestActions(t *testing.T) {
 
 func TestTailAcceptsReplaysOnce(t *testing.T) {
 	tl := newTail()
-	e := func(id uint64, ns int64) *janusv1alpha1.Event {
-		return &janusv1alpha1.Event{Id: id, UnixTimeNs: ns, Type: "x"}
+	e := func(id uint64, ns int64) *janusv1beta1.Event {
+		return &janusv1beta1.Event{Id: id, UnixTimeNs: ns, Type: "x"}
 	}
 	if !tl.accept(e(1, 100)) || !tl.accept(e(2, 200)) {
 		t.Fatal("new events are kept")
@@ -647,8 +647,8 @@ func TestEventsFromAnotherDay(t *testing.T) {
 	a.samplers = []*sampler{s}
 	n := newNodeScreen(s, false)
 	old, now := tuiNow.Add(-26*time.Hour), tuiNow.Add(-time.Minute)
-	n.events.add(eventLine(&janusv1alpha1.Event{Id: 1, UnixTimeNs: old.UnixNano(), Type: "lifecycle.upgrade"}))
-	n.events.add(eventLine(&janusv1alpha1.Event{Id: 2, UnixTimeNs: now.UnixNano(), Type: "janusd.started"}))
+	n.events.add(eventLine(&janusv1beta1.Event{Id: 1, UnixTimeNs: old.UnixNano(), Type: "lifecycle.upgrade"}))
+	n.events.add(eventLine(&janusv1beta1.Event{Id: 2, UnixTimeNs: now.UnixNano(), Type: "janusd.started"}))
 	a.screen = n
 	f := strings.Join(a.render(120, 40).Lines(), "\n")
 	if !strings.Contains(f, old.Format("02 Jan 15:04")+" lifecycle.upgrade") || !strings.Contains(f, now.Format("15:04:05")+" janusd.started") {

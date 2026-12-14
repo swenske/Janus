@@ -12,7 +12,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 )
 
@@ -53,7 +53,7 @@ func (e *Engine) SyncACME(ctx context.Context, c *Cluster, actor string) error {
 	if err != nil {
 		return fmt.Errorf("%s's Let's Encrypt: %v", src.Name, err)
 	}
-	if ost.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_RUNNING || !ost.GetConfigured() {
+	if ost.GetState() != janusv1beta1.ModuleState_MODULE_STATE_RUNNING || !ost.GetConfigured() {
 		return nil // nothing ordered there
 	}
 	if ost.GetOrderedBy() != "" {
@@ -100,7 +100,7 @@ func (e *Engine) SyncACME(ctx context.Context, c *Cluster, actor string) error {
 			failed = append(failed, fmt.Sprintf("%s: %v", m.Name, err))
 			continue
 		}
-		if mst.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_RUNNING {
+		if mst.GetState() != janusv1beta1.ModuleState_MODULE_STATE_RUNNING {
 			continue // no letsencrypt extension there: it can't serve them
 		}
 		differ := len(mst.GetCertificates()) != len(serials)
@@ -118,7 +118,7 @@ func (e *Engine) SyncACME(ctx context.Context, c *Cluster, actor string) error {
 		}
 		// The configuration with them - unless the cluster's versions
 		// carry it: what the member runs is then the version's.
-		items := []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG, janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CERTS}
+		items := []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG, janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CERTS}
 		if c.Manages("acme") {
 			items = items[1:]
 		}
@@ -172,11 +172,11 @@ func (e *Engine) tellMembers(ctx context.Context, c *Cluster, skip, actor string
 // withKept is want with the certificates have configures and want
 // doesn't: what a member takes before its new haproxy.cfg, which may
 // still use them - they go once it's applied.
-func withKept(want, have *janusv1alpha1.ACMEConfig) *janusv1alpha1.ACMEConfig {
-	out := proto.Clone(want).(*janusv1alpha1.ACMEConfig)
+func withKept(want, have *janusv1beta1.ACMEConfig) *janusv1beta1.ACMEConfig {
+	out := proto.Clone(want).(*janusv1beta1.ACMEConfig)
 	for _, h := range have.GetCertificates() {
-		if !slices.ContainsFunc(out.Certificates, func(c *janusv1alpha1.ACMECertificate) bool { return c.GetName() == h.GetName() }) {
-			out.Certificates = append(out.Certificates, proto.Clone(h).(*janusv1alpha1.ACMECertificate))
+		if !slices.ContainsFunc(out.Certificates, func(c *janusv1beta1.ACMECertificate) bool { return c.GetName() == h.GetName() }) {
+			out.Certificates = append(out.Certificates, proto.Clone(h).(*janusv1beta1.ACMECertificate))
 		}
 	}
 	return out
@@ -189,7 +189,7 @@ func withKept(want, have *janusv1alpha1.ACMEConfig) *janusv1alpha1.ACMEConfig {
 // m has and the version doesn't kept, its haproxy.cfg perhaps still using
 // them. final: the version's, to apply once haproxy.cfg is - nil when
 // nothing was kept; applied: m's configuration changed.
-func (e *Engine) acmeBefore(ctx context.Context, c *Cluster, m Member, r *Rendered) (final *janusv1alpha1.ACMEConfig, applied bool, err error) {
+func (e *Engine) acmeBefore(ctx context.Context, c *Cluster, m Member, r *Rendered) (final *janusv1beta1.ACMEConfig, applied bool, err error) {
 	want := r.ACMEConfig
 	have, err := e.Nodes.ACMEConfig(ctx, m)
 	if err != nil {
@@ -199,7 +199,7 @@ func (e *Engine) acmeBefore(ctx context.Context, c *Cluster, m Member, r *Render
 		return nil, false, nil
 	}
 	if m.Name != c.SecretsFrom && c.Member(c.SecretsFrom) != nil {
-		if _, err := e.Nodes.ClusterPull(ctx, m, c.SecretsFrom, []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG}); err != nil {
+		if _, err := e.Nodes.ClusterPull(ctx, m, c.SecretsFrom, []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG}); err != nil {
 			return nil, false, fmt.Errorf("pulling the Let's Encrypt secrets from %s: %v", c.SecretsFrom, err)
 		}
 		if have, err = e.Nodes.ACMEConfig(ctx, m); err != nil {
@@ -252,7 +252,7 @@ func (e *UnappliedError) Error() string {
 // the cluster's version has cfg already, no new one: the others pull the
 // secrets, a member that doesn't run it takes it again. An account key
 // goes to every member. The version made, 0 if none.
-func (e *Engine) ConfigureACME(ctx context.Context, id string, cfg *janusv1alpha1.ACMEConfig, opts ACMEOptions, actor string) (int, error) {
+func (e *Engine) ConfigureACME(ctx context.Context, id string, cfg *janusv1beta1.ACMEConfig, opts ACMEOptions, actor string) (int, error) {
 	c, ok := e.Store.Get(id)
 	if !ok {
 		return 0, ErrNotFound
@@ -353,7 +353,7 @@ func (e *Engine) ConfigureACME(ctx context.Context, id string, cfg *janusv1alpha
 // nothing - while it's given cfg, and release, called once it was
 // (applied: it took it), reads its account, tells the others, then lets
 // o order.
-func (e *Engine) answerFirst(ctx context.Context, c *Cluster, o Member, cfg *janusv1alpha1.ACMEConfig, accountKey, actor string) (release func(applied bool) error, err error) {
+func (e *Engine) answerFirst(ctx context.Context, c *Cluster, o Member, cfg *janusv1beta1.ACMEConfig, accountKey, actor string) (release func(applied bool) error, err error) {
 	none := func(bool) error { return nil }
 	var other string
 	for _, m := range c.Members {
@@ -423,7 +423,7 @@ func (e *Engine) tellAccount(ctx context.Context, c *Cluster, o Member, thumb, a
 // orderingThumbprint is the thumbprint of the account member o orders
 // with once it has cfg (and accountKey, when given) - "" when it can't
 // be known before.
-func (e *Engine) orderingThumbprint(ctx context.Context, o Member, cfg *janusv1alpha1.ACMEConfig, accountKey string) (string, error) {
+func (e *Engine) orderingThumbprint(ctx context.Context, o Member, cfg *janusv1beta1.ACMEConfig, accountKey string) (string, error) {
 	if accountKey != "" {
 		t, err := acme.AccountThumbprint([]byte(accountKey))
 		if err != nil {
@@ -431,7 +431,7 @@ func (e *Engine) orderingThumbprint(ctx context.Context, o Member, cfg *janusv1a
 		}
 		return t, nil
 	}
-	ordered := janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED
+	ordered := janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED
 	if p := cfg.GetPath(); p.GetMode() == ordered {
 		return strings.TrimSpace(p.GetAccountThumbprint()), nil
 	}
@@ -461,7 +461,7 @@ func (e *Engine) acmeVersion(ctx context.Context, c *Cluster, base *Version, can
 				return 0, e.Apply(ctx, id, c.Desired, nil, actor)
 			}
 		}
-		return 0, e.Pull(ctx, id, nil, []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG}, actor)
+		return 0, e.Pull(ctx, id, nil, []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG}, actor)
 	}
 	files := maps.Clone(base.Content)
 	files[ACMEFile] = canonical
@@ -493,20 +493,20 @@ func (e *Engine) acmeVersion(ctx context.Context, c *Cluster, base *Version, can
 	// A member that ran the configuration already, its secrets aside,
 	// was left alone by the apply: the secrets given to the orderer reach
 	// it now.
-	return v.Version, e.Pull(ctx, id, nil, []janusv1alpha1.ClusterItem{janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG}, actor)
+	return v.Version, e.Pull(ctx, id, nil, []janusv1beta1.ClusterItem{janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG}, actor)
 }
 
 // ACMEPathCheck is one member's answer to a way to the CA tried.
 type ACMEPathCheck struct {
-	Member string                               `json:"member"`
-	Result *janusv1alpha1.ACMECheckPathResponse `json:"result,omitempty"`
-	Error  string                               `json:"error,omitempty"`
+	Member string                              `json:"member"`
+	Result *janusv1beta1.ACMECheckPathResponse `json:"result,omitempty"`
+	Error  string                              `json:"error,omitempty"`
 }
 
 // CheckACMEPath has every member of c fetch the CA's directory the way
 // path says - nil: the way it's set - at once: a member's own secret
 // (a proxy's password) where path leaves it empty.
-func (e *Engine) CheckACMEPath(ctx context.Context, c *Cluster, path *janusv1alpha1.ACMEPath) []ACMEPathCheck {
+func (e *Engine) CheckACMEPath(ctx context.Context, c *Cluster, path *janusv1beta1.ACMEPath) []ACMEPathCheck {
 	out := make([]ACMEPathCheck, len(c.Members))
 	var wg sync.WaitGroup
 	for i, m := range c.Members {

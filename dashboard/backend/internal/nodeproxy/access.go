@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -40,7 +40,7 @@ func viewCert(p []byte) *certView {
 func registerAccessRoutes(mux *http.ServeMux, node *store.Node) {
 	mux.HandleFunc("GET /api/access/trust", func(w http.ResponseWriter, r *http.Request) {
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			st, err := janusv1alpha1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{})
+			st, err := janusv1beta1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{})
 			if err != nil {
 				return nil, err
 			}
@@ -91,7 +91,7 @@ func registerAccessRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, conn *grpc.ClientConn) (any, error) {
-			resp, err := janusv1alpha1.NewAccessServiceClient(conn).LocalCARotate(ctx, &janusv1alpha1.LocalCARotateRequest{AdminPublicKey: []byte(req.AdminPublicKey)})
+			resp, err := janusv1beta1.NewAccessServiceClient(conn).LocalCARotate(ctx, &janusv1beta1.LocalCARotateRequest{AdminPublicKey: []byte(req.AdminPublicKey)})
 			if err != nil {
 				return nil, err
 			}

@@ -17,7 +17,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // signCSR is a CA's answer to csrPEM: a chain for the request's key and
@@ -71,7 +71,7 @@ func TestOrderedByTheController(t *testing.T) {
 	if env := m.Env(); len(env) != 1 || env[0] != ThumbprintEnv+"="+testThumb {
 		t.Errorf("HAProxy's environment: %v", env)
 	}
-	if st := m.Status(); st.AccountThumbprint != testThumb || st.PathMode != janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED || st.AccountUri != "" {
+	if st := m.Status(); st.AccountThumbprint != testThumb || st.PathMode != janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED || st.AccountUri != "" {
 		t.Errorf("status: %q %v %q", st.AccountThumbprint, st.PathMode, st.AccountUri)
 	}
 	for deadline := time.Now().Add(5 * time.Second); hp.reloadCount() == 0; time.Sleep(20 * time.Millisecond) {
@@ -157,7 +157,7 @@ func TestCertificateRequestKeyTypes(t *testing.T) {
 	cfg.Path = orderedPath(testThumb)
 	cfg.Certificates = nil
 	for _, kt := range []string{"ec256", "ec384", "rsa2048"} {
-		cfg.Certificates = append(cfg.Certificates, &janusv1alpha1.ACMECertificate{Name: kt, Domains: []string{kt + ".example.com", long}, KeyType: kt})
+		cfg.Certificates = append(cfg.Certificates, &janusv1beta1.ACMECertificate{Name: kt, Domains: []string{kt + ".example.com", long}, KeyType: kt})
 	}
 	if errs, err := m.Apply(cfg, "", false); err != nil {
 		t.Fatalf("apply: %v %v", errs, err)
@@ -182,8 +182,8 @@ func TestCertificateRequestKeyTypes(t *testing.T) {
 			t.Errorf("%s: installed a %s key", kt, got)
 		}
 	}
-	cfg = proto.Clone(m.Config()).(*janusv1alpha1.ACMEConfig)
-	cfg.Certificates = append(cfg.Certificates, &janusv1alpha1.ACMECertificate{Name: "longcn", Domains: []string{long}})
+	cfg = proto.Clone(m.Config()).(*janusv1beta1.ACMEConfig)
+	cfg.Certificates = append(cfg.Certificates, &janusv1beta1.ACMECertificate{Name: "longcn", Domains: []string{long}})
 	if errs, err := m.Apply(cfg, "", false); err != nil {
 		t.Fatalf("apply: %v %v", errs, err)
 	}
@@ -202,14 +202,14 @@ func TestCertificateRequestKeyTypes(t *testing.T) {
 // thumbprint back.
 func TestOrderedPathValidated(t *testing.T) {
 	for _, c := range []struct {
-		p  *janusv1alpha1.ACMEPath
+		p  *janusv1beta1.ACMEPath
 		ok bool
 	}{
 		{orderedPath(testThumb), true},
 		{orderedPath(""), false},
 		{orderedPath("not a thumbprint"), false},
-		{&janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: testThumb, ProxyUrl: "http://p:3128"}, false},
-		{&janusv1alpha1.ACMEPath{Mode: janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://p:3128", AccountThumbprint: testThumb}, false},
+		{&janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED, AccountThumbprint: testThumb, ProxyUrl: "http://p:3128"}, false},
+		{&janusv1beta1.ACMEPath{Mode: janusv1beta1.ACMEPathMode_ACME_PATH_MODE_PROXY, ProxyUrl: "http://p:3128", AccountThumbprint: testThumb}, false},
 	} {
 		if errs := validatePath(normalizePath(c.p)); (len(errs) == 0) != c.ok {
 			t.Errorf("%v: %v", c.p, errs)
@@ -217,7 +217,7 @@ func TestOrderedPathValidated(t *testing.T) {
 	}
 	m, _ := setup(t)
 	applyOrdered(t, m)
-	cfg := proto.Clone(m.Config()).(*janusv1alpha1.ACMEConfig)
+	cfg := proto.Clone(m.Config()).(*janusv1beta1.ACMEConfig)
 	cfg.Path = nil
 	if errs, err := m.Apply(cfg, "", false); err != nil {
 		t.Fatalf("apply: %v %v", errs, err)

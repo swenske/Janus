@@ -1,7 +1,9 @@
 # Janus — gRPC API catalog
 
-Full contract lives in `api/proto/janus/v1alpha1/*.proto` (generated
-Go code in `gen/janus/v1alpha1`, implementations in `internal/api`).
+Full contract lives in `api/proto/janus/v1beta1/*.proto` (generated
+Go code in `gen/janus/v1beta1`, implementations in `internal/api`;
+`v1alpha1` is the alpha's, frozen, still served by nodes -
+[compatibility](private-cloud/compatibility.md)).
 This is the human-readable index, adapted from Talos's own
 `MachineService`/`LifecycleService` (verified directly against
 `siderolabs/talos`'s `.proto` files on GitHub - `api/machine/machine.proto`,

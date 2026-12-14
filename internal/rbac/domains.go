@@ -193,7 +193,7 @@ func InDomains(method string, domains []string) bool {
 }
 
 func trim(method string) string {
-	const prefix = "/janus.v1alpha1."
+	const prefix = "/janus.v1beta1."
 	if len(method) > len(prefix) && method[:len(prefix)] == prefix {
 		return method[len(prefix):]
 	}

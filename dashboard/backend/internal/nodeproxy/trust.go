@@ -12,29 +12,30 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 )
 
 // TrustGet is the fleet node trusts (AccessService).
-func TrustGet(ctx context.Context, node *store.Node) (*janusv1alpha1.TrustState, error) {
+func TrustGet(ctx context.Context, node *store.Node) (*janusv1beta1.TrustState, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, err
 	}
-	return onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1alpha1.TrustState, error) {
-		return janusv1alpha1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{}, opts...)
+	return onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1beta1.TrustState, error) {
+		return janusv1beta1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{}, opts...)
 	})
 }
 
 // TrustSet has node trust the fleet: its root (PEM) and the bundle it
 // signed.
-func TrustSet(ctx context.Context, node *store.Node, rootPEM, bundle []byte) (*janusv1alpha1.TrustState, error) {
+func TrustSet(ctx context.Context, node *store.Node, rootPEM, bundle []byte) (*janusv1beta1.TrustState, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, err
 	}
-	return onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1alpha1.TrustState, error) {
-		return janusv1alpha1.NewAccessServiceClient(conn).TrustSet(ctx, &janusv1alpha1.TrustSetRequest{RootCert: rootPEM, Bundle: bundle}, opts...)
+	return onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1beta1.TrustState, error) {
+		return janusv1beta1.NewAccessServiceClient(conn).TrustSet(ctx, &janusv1beta1.TrustSetRequest{RootCert: rootPEM, Bundle: bundle}, opts...)
 	})
 }
 
@@ -101,12 +102,12 @@ func ProbeFleet(ctx context.Context, node *store.Node) error {
 	if err != nil {
 		return err
 	}
-	conn, err := grpc.NewClient(node.Addr(), opts...)
+	conn, err := apicompat.NewClient(node.Addr(), opts...)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	_, err = janusv1alpha1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{}, grpc.WaitForReady(true))
+	_, err = janusv1beta1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{}, grpc.WaitForReady(true))
 	return err
 }
 
@@ -121,13 +122,13 @@ func TrustSyncWith(ctx context.Context, node *store.Node, cert *tls.Certificate,
 	if err != nil {
 		return 0, err
 	}
-	conn, err := grpc.NewClient(node.Addr(), opts...)
+	conn, err := apicompat.NewClient(node.Addr(), opts...)
 	if err != nil {
 		return 0, err
 	}
 	defer conn.Close()
-	c := janusv1alpha1.NewAccessServiceClient(conn)
-	st, err := onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1alpha1.TrustState, error) {
+	c := janusv1beta1.NewAccessServiceClient(conn)
+	st, err := onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1beta1.TrustState, error) {
 		return c.TrustGet(ctx, &emptypb.Empty{}, opts...)
 	})
 	if err != nil {
@@ -136,7 +137,7 @@ func TrustSyncWith(ctx context.Context, node *store.Node, cert *tls.Certificate,
 	if st.GetBundleVersion() >= version {
 		return st.GetBundleVersion(), nil
 	}
-	if st, err = c.TrustSet(ctx, &janusv1alpha1.TrustSetRequest{RootCert: rootPEM, Bundle: bundle}); err != nil {
+	if st, err = c.TrustSet(ctx, &janusv1beta1.TrustSetRequest{RootCert: rootPEM, Bundle: bundle}); err != nil {
 		return 0, err
 	}
 	return st.GetBundleVersion(), nil

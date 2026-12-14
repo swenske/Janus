@@ -22,20 +22,20 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 type fakeAccess struct {
-	janusv1alpha1.UnimplementedAccessServiceServer
+	janusv1beta1.UnimplementedAccessServiceServer
 	calls int
 	mu    sync.Mutex
 }
 
-func (f *fakeAccess) TrustGet(context.Context, *emptypb.Empty) (*janusv1alpha1.TrustState, error) {
+func (f *fakeAccess) TrustGet(context.Context, *emptypb.Empty) (*janusv1beta1.TrustState, error) {
 	f.mu.Lock()
 	f.calls++
 	f.mu.Unlock()
-	return &janusv1alpha1.TrustState{BundleVersion: 7}, nil
+	return &janusv1beta1.TrustState{BundleVersion: 7}, nil
 }
 
 // rebootingProxy forwards TCP to upstream. reboot() is what a node's
@@ -123,7 +123,7 @@ func TestOnceMoreAfterANodeReboot(t *testing.T) {
 	}
 	srv := grpc.NewServer()
 	fake := &fakeAccess{}
-	janusv1alpha1.RegisterAccessServiceServer(srv, fake)
+	janusv1beta1.RegisterAccessServiceServer(srv, fake)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 
@@ -133,10 +133,10 @@ func TestOnceMoreAfterANodeReboot(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	client := janusv1alpha1.NewAccessServiceClient(conn)
+	client := janusv1beta1.NewAccessServiceClient(conn)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	call := func(opts ...grpc.CallOption) (*janusv1alpha1.TrustState, error) {
+	call := func(opts ...grpc.CallOption) (*janusv1beta1.TrustState, error) {
 		return client.TrustGet(ctx, &emptypb.Empty{}, opts...)
 	}
 
@@ -236,8 +236,8 @@ func TestRefusedWhenTheAlertIsLost(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	start := time.Now()
-	_, err = onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1alpha1.TrustState, error) {
-		return janusv1alpha1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{}, opts...)
+	_, err = onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1beta1.TrustState, error) {
+		return janusv1beta1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{}, opts...)
 	})
 	t.Logf("after %v: %v", time.Since(start).Round(time.Millisecond), err)
 	if !RefusedCertificate(err) {
@@ -321,8 +321,8 @@ func TestRefusedAfterACutConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	start := time.Now()
-	_, err = onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1alpha1.TrustState, error) {
-		return janusv1alpha1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{}, opts...)
+	_, err = onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1beta1.TrustState, error) {
+		return janusv1beta1.NewAccessServiceClient(conn).TrustGet(ctx, &emptypb.Empty{}, opts...)
 	})
 	t.Logf("after %v: %v", time.Since(start).Round(time.Millisecond), err)
 	if !RefusedCertificate(err) {

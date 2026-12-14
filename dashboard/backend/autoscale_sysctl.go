@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/autoscale"
 	"github.com/swenske/Janus/dashboard/backend/internal/machines"
@@ -72,7 +72,7 @@ func orNone(v string) string {
 // confirmation is the one that set the value it recorded (mine) - or
 // one the node names "auto-scaling": through the Controller's service
 // credential (a node not in the fleet yet) it names the credential.
-func humanSet(history []*janusv1alpha1.SysctlHistoryEntry, mine map[string]machines.SysctlChange) map[string]bool {
+func humanSet(history []*janusv1beta1.SysctlHistoryEntry, mine map[string]machines.SysctlChange) map[string]bool {
 	out := map[string]bool{}
 	seen := map[string]bool{}
 	for _, e := range history {
@@ -97,12 +97,12 @@ func humanSet(history []*janusv1alpha1.SysctlHistoryEntry, mine map[string]machi
 
 // planSysctl is what auto-scaling would change on a node: its
 // suggestions, and what goes back once the machine is at its size.
-func planSysctl(list *janusv1alpha1.SysctlListResponse, human map[string]bool, mine map[string]machines.SysctlChange, atSize bool, now time.Time) []sysctlChange {
+func planSysctl(list *janusv1beta1.SysctlListResponse, human map[string]bool, mine map[string]machines.SysctlChange, atSize bool, now time.Time) []sysctlChange {
 	live := map[string]string{}
 	var out []sysctlChange
 	planned := map[string]bool{}
 	for _, p := range list.GetParameters() {
-		if p.GetClass() != janusv1alpha1.SysctlClass_SYSCTL_CLASS_EDITABLE || p.GetMissing() != "" {
+		if p.GetClass() != janusv1beta1.SysctlClass_SYSCTL_CLASS_EDITABLE || p.GetMissing() != "" {
 			continue
 		}
 		live[p.GetName()] = p.GetValue()
@@ -197,9 +197,9 @@ func (s *autoscaler) applySysctl(ctx context.Context, m *machines.Machine, node 
 		}
 		return "kernel parameters not changed: " + entry.Error
 	}
-	req := &janusv1alpha1.SysctlApplyRequest{ReloadHaproxy: true, ConfirmTimeoutSeconds: sysctlTrial}
+	req := &janusv1beta1.SysctlApplyRequest{ReloadHaproxy: true, ConfirmTimeoutSeconds: sysctlTrial}
 	for _, c := range changes {
-		req.Changes = append(req.Changes, &janusv1alpha1.SysctlChangeRequest{Name: c.name, Value: c.to})
+		req.Changes = append(req.Changes, &janusv1beta1.SysctlChangeRequest{Name: c.name, Value: c.to})
 	}
 	resp, err := nodes.SysctlApply(ctx, node, req)
 	if err != nil {

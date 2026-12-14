@@ -8,11 +8,11 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // runHAProxyFiles handles the file subcommands; false if sub isn't one.
-func runHAProxyFiles(client janusv1alpha1.HAProxyServiceClient, sub string, args []string) bool {
+func runHAProxyFiles(client janusv1beta1.HAProxyServiceClient, sub string, args []string) bool {
 	c, cancel := ctx()
 	defer cancel()
 	switch sub {
@@ -34,7 +34,7 @@ func runHAProxyFiles(client janusv1alpha1.HAProxyServiceClient, sub string, args
 			fmt.Fprintln(os.Stderr, "usage: janusctl haproxy file-get NAME")
 			os.Exit(2)
 		}
-		resp, err := client.FileGet(c, &janusv1alpha1.FileGetRequest{Name: args[0]})
+		resp, err := client.FileGet(c, &janusv1beta1.FileGetRequest{Name: args[0]})
 		check("FileGet", err)
 		os.Stdout.Write(resp.GetContent())
 	case "file-put", "file-delete":
@@ -50,7 +50,7 @@ func runHAProxyFiles(client janusv1alpha1.HAProxyServiceClient, sub string, args
 			}
 			data, err := os.ReadFile(fs.Arg(1))
 			check("read", err)
-			resp, err := client.FilePut(c, &janusv1alpha1.FilePutRequest{Name: fs.Arg(0), Content: data, Reload: *reload})
+			resp, err := client.FilePut(c, &janusv1beta1.FilePutRequest{Name: fs.Arg(0), Content: data, Reload: *reload})
 			check("FilePut", err)
 			accepted, errs = resp.GetAccepted(), resp.GetErrors()
 		} else {
@@ -58,7 +58,7 @@ func runHAProxyFiles(client janusv1alpha1.HAProxyServiceClient, sub string, args
 				fmt.Fprintln(os.Stderr, "usage: janusctl haproxy file-delete [-reload] NAME")
 				os.Exit(2)
 			}
-			resp, err := client.FileDelete(c, &janusv1alpha1.FileDeleteRequest{Name: fs.Arg(0), Reload: *reload})
+			resp, err := client.FileDelete(c, &janusv1beta1.FileDeleteRequest{Name: fs.Arg(0), Reload: *reload})
 			check("FileDelete", err)
 			accepted, errs = resp.GetAccepted(), resp.GetErrors()
 		}

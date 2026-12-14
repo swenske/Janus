@@ -16,7 +16,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	pb "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"

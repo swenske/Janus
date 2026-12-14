@@ -21,7 +21,7 @@ var updateReference = flag.Bool("update", false, "rewrite docs/private-cloud/api
 func TestAPIReferenceDoc(t *testing.T) {
 	const file = "../../docs/private-cloud/api-reference.md"
 	var b bytes.Buffer
-	if err := writeAPIReference(&b, "../../api/proto/janus/v1alpha1"); err != nil {
+	if err := writeAPIReference(&b, "../../api/proto/janus/v1beta1"); err != nil {
 		t.Fatal(err)
 	}
 	if *updateReference {
@@ -150,7 +150,7 @@ func writeAPIReference(w *bytes.Buffer, protoDir string) error {
 Every call of a Janus node's gRPC API, the role and the domain it needs,
 and what it does - generated from the .proto files and the roles the
 node enforces. The messages' fields are in the .proto files themselves
-(`+"`api/proto/janus/v1alpha1`"+`, at the release your nodes run).
+(`+"`api/proto/janus/v1beta1`"+`, at the release your nodes run).
 
 - **Role**: the least role that may make the call - `+"`os:operator`"+` may do
   what `+"`os:reader`"+` may, `+"`os:admin`"+` everything
@@ -159,7 +159,9 @@ node enforces. The messages' fields are in the .proto files themselves
   domains (`+"`janus-as-domains`"+`); `+"`observe`"+` comes with any.
 - A call the role or the domain doesn't allow answers `+"`PermissionDenied`"+`;
   a call to an extension the image doesn't have, `+"`FailedPrecondition`"+`.
-- Every call is `+"`janus.v1alpha1.<Service>/<Call>`"+` - `+"`janus.v1alpha1.HAProxyService/ApplyConfig`"+`.
+- Every call is `+"`janus.v1beta1.<Service>/<Call>`"+` - `+"`janus.v1beta1.HAProxyService/ApplyConfig`"+`.
+  Nodes answer it under its alpha name too (`+"`janus.v1alpha1.`"+`...), for clients
+  built before the beta ([compatibility](compatibility.md)).
 `)
 	for _, svc := range referenceServices {
 		src, err := os.ReadFile(protoDir + "/" + svc.file)
@@ -189,7 +191,7 @@ node enforces. The messages' fields are in the .proto files themselves
 				inTable = true
 			}
 			for _, c := range g.calls {
-				method := "/janus.v1alpha1." + svc.name + "/" + c.name
+				method := "/janus.v1beta1." + svc.name + "/" + c.name
 				if _, ok := Required[method]; !ok {
 					return fmt.Errorf("%s has no role in Required", method)
 				}

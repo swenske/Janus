@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/schematic"
 	"github.com/swenske/Janus/internal/settingscompat"
@@ -26,7 +26,7 @@ func Shutdown(ctx context.Context, node *store.Node) error {
 	if err != nil {
 		return err
 	}
-	_, err = janusv1alpha1.NewSystemServiceClient(conn).Shutdown(ctx, &emptypb.Empty{})
+	_, err = janusv1beta1.NewSystemServiceClient(conn).Shutdown(ctx, &emptypb.Empty{})
 	return err
 }
 
@@ -72,14 +72,14 @@ type FactoryCatalogView = factoryCatalogView
 // address the node is reachable at afterwards, recorded in st if it
 // moved. Unconfirmed, the node goes back to its previous configuration
 // by itself, and this says why.
-func ApplyNetwork(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1alpha1.NetworkConfig) error {
+func ApplyNetwork(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1beta1.NetworkConfig) error {
 	return ApplyNetworkWithin(ctx, node, st, cfg, time.Minute)
 }
 
 // ApplyNetworkWithin is ApplyNetwork, the node waiting window for the
 // confirmation (5 s to 5 min) - confirmations tried until shortly before
 // it ends, each over a new connection.
-func ApplyNetworkWithin(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1alpha1.NetworkConfig, window time.Duration) error {
+func ApplyNetworkWithin(ctx context.Context, node *store.Node, st *store.Store, cfg *janusv1beta1.NetworkConfig, window time.Duration) error {
 	res, _, err := applyNetwork(ctx, node, cfg, uint32(window/time.Second))
 	if err != nil {
 		return err
@@ -99,18 +99,18 @@ func ApplyNetworkWithin(ctx context.Context, node *store.Node, st *store.Store, 
 // into it, the way mode says - confirmed by the node itself once healthy
 // (wait_for_health). It returns the node's last message, which says how
 // it reboots.
-func Upgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func Upgrade(ctx context.Context, node *store.Node, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return "", err
 	}
-	return upgradeFrom(ctx, janusv1alpha1.NewLifecycleServiceClient(conn), source, mode)
+	return upgradeFrom(ctx, janusv1beta1.NewLifecycleServiceClient(conn), source, mode)
 }
 
 // upgradeFrom has the node install the bundle at source, returning
 // what it said last - once it reboots.
-func upgradeFrom(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
-	stream, err := client.Upgrade(ctx, &janusv1alpha1.UpgradeRequest{Source: source, WaitForHealth: true, RebootMode: mode})
+func upgradeFrom(ctx context.Context, client janusv1beta1.LifecycleServiceClient, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
+	stream, err := client.Upgrade(ctx, &janusv1beta1.UpgradeRequest{Source: source, WaitForHealth: true, RebootMode: mode})
 	if err != nil {
 		return "", errors.New(status.Convert(err).Message())
 	}
@@ -179,13 +179,13 @@ type NodeInfo struct {
 // SecureBootName is a node's Secure Boot state as the Controller's API
 // says it: "on", "off", "none" (not a UEFI boot), or "" for a node too
 // old to say.
-func SecureBootName(sb janusv1alpha1.SecureBoot) string {
+func SecureBootName(sb janusv1beta1.SecureBoot) string {
 	switch sb {
-	case janusv1alpha1.SecureBoot_SECURE_BOOT_ON:
+	case janusv1beta1.SecureBoot_SECURE_BOOT_ON:
 		return "on"
-	case janusv1alpha1.SecureBoot_SECURE_BOOT_OFF:
+	case janusv1beta1.SecureBoot_SECURE_BOOT_OFF:
 		return "off"
-	case janusv1alpha1.SecureBoot_SECURE_BOOT_NO_UEFI:
+	case janusv1beta1.SecureBoot_SECURE_BOOT_NO_UEFI:
 		return "none"
 	}
 	return ""
@@ -196,7 +196,7 @@ func GetNodeInfo(ctx context.Context, node *store.Node) (*NodeInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	v, err := janusv1alpha1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{})
+	v, err := janusv1beta1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}
@@ -212,19 +212,19 @@ func GetNodeInfo(ctx context.Context, node *store.Node) (*NodeInfo, error) {
 	}
 	sc := NodeSchematic(v)
 	info.HAProxy, info.Kernel, info.CPUMitigations = sc.HAProxyBranch(), sc.KernelTrack(), sc.Customization.CPUMitigations
-	if cpu, err := janusv1alpha1.NewSystemServiceClient(conn).CPUInfo(ctx, &emptypb.Empty{}); err == nil {
+	if cpu, err := janusv1beta1.NewSystemServiceClient(conn).CPUInfo(ctx, &emptypb.Empty{}); err == nil {
 		info.CPU = cpufeatures.Check(v.GetArch(), cpu.GetFlags())
 	}
 	return info, nil
 }
 
 // NetworkConfig is node's network configuration as it keeps it.
-func NetworkConfig(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkConfig, error) {
+func NetworkConfig(ctx context.Context, node *store.Node) (*janusv1beta1.NetworkConfig, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkConfigGet(ctx, &emptypb.Empty{})
+	resp, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkConfigGet(ctx, &emptypb.Empty{})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}
@@ -232,12 +232,12 @@ func NetworkConfig(ctx context.Context, node *store.Node) (*janusv1alpha1.Networ
 }
 
 // NetworkStatus is node's network as it is: interfaces and addresses.
-func NetworkStatus(ctx context.Context, node *store.Node) (*janusv1alpha1.NetworkStatusResponse, error) {
+func NetworkStatus(ctx context.Context, node *store.Node) (*janusv1beta1.NetworkStatusResponse, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := janusv1alpha1.NewNetworkServiceClient(conn).NetworkStatus(ctx, &emptypb.Empty{})
+	resp, err := janusv1beta1.NewNetworkServiceClient(conn).NetworkStatus(ctx, &emptypb.Empty{})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}

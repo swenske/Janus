@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 )
 
@@ -32,7 +32,7 @@ func leasesOf(leases ...*Lease) leaseSet {
 	return ls
 }
 
-func mustCfg(t *testing.T, doc string) *janusv1alpha1.NetworkConfig {
+func mustCfg(t *testing.T, doc string) *janusv1beta1.NetworkConfig {
 	t.Helper()
 	cfg, err := netconfig.Parse([]byte(doc))
 	if err != nil {
@@ -51,7 +51,7 @@ func names(ifs []ifPlan) string {
 
 func TestPlanDefault(t *testing.T) {
 	links := append(testLinks(), linkInfo{name: "old.10", index: 9, kind: kindVLAN, parent: 2, vlanID: 10})
-	p, err := buildPlan(&janusv1alpha1.NetworkConfig{}, links, leasesOf(testLease))
+	p, err := buildPlan(&janusv1beta1.NetworkConfig{}, links, leasesOf(testLease))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestPlanDefault(t *testing.T) {
 	}
 
 	// No lease yet: every physical interface asks.
-	p, err = buildPlan(&janusv1alpha1.NetworkConfig{}, testLinks(), leasesOf())
+	p, err = buildPlan(&janusv1beta1.NetworkConfig{}, testLinks(), leasesOf())
 	if err != nil || names(p.ifaces) != "eth0:DHCP,eth1:DHCP,eth2:DHCP" || p.dhcp != "" || len(p.down) != 0 {
 		t.Fatalf("no lease: %v %v", p, err)
 	}
@@ -81,7 +81,7 @@ func TestPlanDefault(t *testing.T) {
 
 	// The first to get one wins, whichever it is.
 	eth2 := &Lease{Interface: "eth2", MAC: "52:54:00:00:00:03", Address: "10.9.0.5/24", MTU: 1400}
-	p, err = buildPlan(&janusv1alpha1.NetworkConfig{}, testLinks(), leasesOf(eth2))
+	p, err = buildPlan(&janusv1beta1.NetworkConfig{}, testLinks(), leasesOf(eth2))
 	if err != nil || names(p.ifaces) != "eth2:DHCP" || p.dhcp != "eth2" || len(p.down) != 2 || p.ifaces[0].mtu != 1400 {
 		t.Fatalf("eth2's lease: %v %v", p, err)
 	}
@@ -256,7 +256,7 @@ func TestPlanRefuses(t *testing.T) {
 		"invalid":         {`{"interfaces": [{"name": "eth0", "mode": "ADDRESSING_MODE_STATIC"}]}`, testLease, "static mode needs at least one address"},
 	}
 	for name, c := range cases {
-		cfg := &janusv1alpha1.NetworkConfig{}
+		cfg := &janusv1beta1.NetworkConfig{}
 		if err := protojsonUnmarshal(c.doc, cfg); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -269,12 +269,12 @@ func TestPlanRefuses(t *testing.T) {
 
 // protojsonUnmarshal decodes without validating, so buildPlan's own
 // validation is what's exercised.
-func protojsonUnmarshal(doc string, cfg *janusv1alpha1.NetworkConfig) error {
+func protojsonUnmarshal(doc string, cfg *janusv1beta1.NetworkConfig) error {
 	return protojson.Unmarshal([]byte(doc), cfg)
 }
 
 func TestMainAddresses(t *testing.T) {
-	main := func(cfg *janusv1alpha1.NetworkConfig, lease *Lease) string {
+	main := func(cfg *janusv1beta1.NetworkConfig, lease *Lease) string {
 		t.Helper()
 		p, err := buildPlan(cfg, testLinks(), leasesOf(lease))
 		if err != nil {

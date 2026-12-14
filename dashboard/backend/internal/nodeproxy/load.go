@@ -8,7 +8,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/nodemetrics"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
@@ -38,8 +38,8 @@ func ReadLoad(ctx context.Context, node *store.Node) (*Load, error) {
 	if err != nil {
 		return nil, err
 	}
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
-	hap := janusv1alpha1.NewHAProxyServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
+	hap := janusv1beta1.NewHAProxyServiceClient(conn)
 	l := &Load{IdlePercent: -1}
 	var (
 		wg   sync.WaitGroup
@@ -104,8 +104,8 @@ func ReadCounters(ctx context.Context, node *store.Node) (*nodemetrics.Counters,
 	if err != nil {
 		return nil, err
 	}
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
-	hap := janusv1alpha1.NewHAProxyServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
+	hap := janusv1beta1.NewHAProxyServiceClient(conn)
 	c := &nodemetrics.Counters{}
 	var (
 		wg   sync.WaitGroup
@@ -162,7 +162,7 @@ func HAProxyConfig(ctx context.Context, node *store.Node) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := janusv1alpha1.NewHAProxyServiceClient(conn).GetConfig(ctx, &emptypb.Empty{})
+	resp, err := janusv1beta1.NewHAProxyServiceClient(conn).GetConfig(ctx, &emptypb.Empty{})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}

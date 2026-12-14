@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // relayFiles are a release bundle's files, in the order they're pushed.
@@ -78,7 +78,7 @@ type relayRequest struct {
 	AllowSchematicChange       bool   `json:"allow_schematic_change"`
 	RebootMode                 string `json:"reboot_mode"`
 	// mode is RebootMode read (rebootMode).
-	mode janusv1alpha1.RebootMode
+	mode janusv1beta1.RebootMode
 }
 
 func handleUpgradeRelay(w http.ResponseWriter, r *http.Request, node *store.Node) {
@@ -98,7 +98,7 @@ func handleUpgradeRelay(w http.ResponseWriter, r *http.Request, node *store.Node
 	// download as a blind request from the Controller's network position
 	// (an SSRF oracle) - security review 2026-11-05 #11, JANUS-2026-014.
 	u := userOf(r.Context())
-	if !u.Allows(janusv1alpha1.LifecycleService_Upgrade_FullMethodName) || !u.Allows(janusv1alpha1.LifecycleService_UploadReleaseFile_FullMethodName) {
+	if !u.Allows(janusv1beta1.LifecycleService_Upgrade_FullMethodName) || !u.Allows(janusv1beta1.LifecycleService_UploadReleaseFile_FullMethodName) {
 		http.Error(w, "you may not upgrade this node", http.StatusForbidden)
 		return
 	}
@@ -117,12 +117,12 @@ func handleUpgradeRelay(w http.ResponseWriter, r *http.Request, node *store.Node
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
-	relayUpgrade(ctx, janusv1alpha1.NewLifecycleServiceClient(conn), base.String(), req, newProgressWriter(w))
+	relayUpgrade(ctx, janusv1beta1.NewLifecycleServiceClient(conn), base.String(), req, newProgressWriter(w))
 }
 
 // relayUpgrade pushes the bundle under base to the node, then installs
 // it, reporting every step to out - an "error" or a "done" line last.
-func relayUpgrade(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, base string, req relayRequest, out *progressWriter) {
+func relayUpgrade(ctx context.Context, client janusv1beta1.LifecycleServiceClient, base string, req relayRequest, out *progressWriter) {
 	fail := func(format string, args ...any) {
 		out.send(relayProgress{Stage: "error", Message: fmt.Sprintf(format, args...)})
 	}
@@ -144,8 +144,8 @@ func relayUpgrade(ctx context.Context, client janusv1alpha1.LifecycleServiceClie
 		return
 	}
 
-	stream, err := client.Upgrade(ctx, &janusv1alpha1.UpgradeRequest{
-		Source:               &janusv1alpha1.ImageSource{Reference: stagingDir, Sha256: squashfsSHA, InsecureSkipSignatureCheck: req.InsecureSkipSignatureCheck, AllowSchematicChange: req.AllowSchematicChange},
+	stream, err := client.Upgrade(ctx, &janusv1beta1.UpgradeRequest{
+		Source:               &janusv1beta1.ImageSource{Reference: stagingDir, Sha256: squashfsSHA, InsecureSkipSignatureCheck: req.InsecureSkipSignatureCheck, AllowSchematicChange: req.AllowSchematicChange},
 		WaitForHealth:        req.WaitForHealth,
 		HealthTimeoutSeconds: req.HealthTimeoutSeconds,
 		RebootMode:           req.mode,
@@ -154,7 +154,7 @@ func relayUpgrade(ctx context.Context, client janusv1alpha1.LifecycleServiceClie
 		fail("Upgrade: %v", err)
 		return
 	}
-	var last *janusv1alpha1.UpgradeResponse
+	var last *janusv1beta1.UpgradeResponse
 	for {
 		msg, err := stream.Recv()
 		if err == io.EOF {
@@ -180,7 +180,7 @@ func relayUpgrade(ctx context.Context, client janusv1alpha1.LifecycleServiceClie
 // the bundle at source's base URL, pushes it to node and has the node
 // install it from there, checking it as ever. It returns what the node
 // said last, as Upgrade.
-func RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	base, err := url.Parse(strings.TrimRight(source.GetReference(), "/"))
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
 		return "", fmt.Errorf("%q isn't a bundle's http(s):// base URL", source.GetReference())
@@ -189,11 +189,11 @@ func RelayUpgrade(ctx context.Context, node *store.Node, source *janusv1alpha1.I
 	if err != nil {
 		return "", err
 	}
-	return relayTo(ctx, janusv1alpha1.NewLifecycleServiceClient(conn), base.String(), source, mode)
+	return relayTo(ctx, janusv1beta1.NewLifecycleServiceClient(conn), base.String(), source, mode)
 }
 
 // relayTo is RelayUpgrade on the node client talks to.
-func relayTo(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, base string, source *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func relayTo(ctx context.Context, client janusv1beta1.LifecycleServiceClient, base string, source *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	var stagingDir, squashfsSHA string
 	for _, name := range relayFiles {
 		dir, sum, err := pushFile(ctx, client, base+"/"+name, name, name == "rootfs.squashfs", noProgress{})
@@ -208,14 +208,14 @@ func relayTo(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, b
 	if want := strings.ToLower(strings.TrimSpace(source.GetSha256())); want != "" && want != squashfsSHA {
 		return "", fmt.Errorf("rootfs.squashfs's sha256 is %s, not %s - the bundle isn't the one expected", squashfsSHA, want)
 	}
-	staged := &janusv1alpha1.ImageSource{Reference: stagingDir, Sha256: squashfsSHA, InsecureSkipSignatureCheck: source.GetInsecureSkipSignatureCheck(), AllowSchematicChange: source.GetAllowSchematicChange()}
+	staged := &janusv1beta1.ImageSource{Reference: stagingDir, Sha256: squashfsSHA, InsecureSkipSignatureCheck: source.GetInsecureSkipSignatureCheck(), AllowSchematicChange: source.GetAllowSchematicChange()}
 	return upgradeFrom(ctx, client, staged, mode)
 }
 
 // pushFile downloads one bundle file and streams it to the node as it
 // arrives, reporting progress; with sum, it also returns the file's
 // sha256.
-func pushFile(ctx context.Context, client janusv1alpha1.LifecycleServiceClient, src, name string, sum bool, out progressSink) (stagingDir, sha string, err error) {
+func pushFile(ctx context.Context, client janusv1beta1.LifecycleServiceClient, src, name string, sum bool, out progressSink) (stagingDir, sha string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
 	if err != nil {
 		return "", "", err

@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // TestConnOpened checks ConnStats over a real gRPC server: every RPC of
@@ -26,7 +26,7 @@ func TestConnOpened(t *testing.T) {
 		mu.Unlock()
 		return h(ctx, req)
 	}))
-	janusv1alpha1.RegisterSystemServiceServer(srv, &System{BuildVersion: "test"})
+	janusv1beta1.RegisterSystemServiceServer(srv, &System{BuildVersion: "test"})
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestConnOpened(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := janusv1alpha1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{}); err != nil {
+		if _, err := janusv1beta1.NewSystemServiceClient(conn).Version(ctx, &emptypb.Empty{}); err != nil {
 			t.Fatal(err)
 		}
 	}

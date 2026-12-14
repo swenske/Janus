@@ -23,9 +23,10 @@ import (
 	"google.golang.org/grpc/backoff"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/rbac"
 	"github.com/swenske/Janus/internal/webstatic"
 )
@@ -156,7 +157,7 @@ func dialNode(node *store.Node) (*grpc.ClientConn, error) {
 	// coming back, not after gRPC's default backoff (up to 2 minutes).
 	backoffCfg := backoff.DefaultConfig
 	backoffCfg.MaxDelay = 5 * time.Second
-	c, err := grpc.NewClient(node.Addr(), append(opts,
+	c, err := apicompat.NewClient(node.Addr(), append(opts,
 		grpc.WithConnectParams(grpc.ConnectParams{Backoff: backoffCfg, MinConnectTimeout: 5 * time.Second}))...)
 	if err != nil {
 		return nil, err
@@ -219,7 +220,7 @@ func handleInfo(w http.ResponseWriter, r *http.Request, node *store.Node) {
 		return
 	}
 
-	client := janusv1alpha1.NewSystemServiceClient(conn)
+	client := janusv1beta1.NewSystemServiceClient(conn)
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 

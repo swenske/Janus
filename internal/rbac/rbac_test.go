@@ -19,7 +19,7 @@ func TestAllowing(t *testing.T) {
 	var nobody []string
 	for m, roles := range Required {
 		if !slices.Contains(roles, pki.RoleAdmin) {
-			nobody = append(nobody, strings.TrimPrefix(m, "/janus.v1alpha1."))
+			nobody = append(nobody, strings.TrimPrefix(m, "/janus.v1beta1."))
 		}
 	}
 	slices.Sort(nobody)
@@ -59,7 +59,7 @@ func TestDomainsCoverEveryRPC(t *testing.T) {
 		}
 	}
 	for m, d := range Domain {
-		if _, ok := Required["/janus.v1alpha1."+m]; !ok {
+		if _, ok := Required["/janus.v1beta1."+m]; !ok {
 			t.Errorf("Domain has a stale entry %s", m)
 		}
 		if d != DomainObserve && !slices.Contains(NodeDomains, d) {
@@ -75,7 +75,7 @@ func TestDomainsCoverEveryRPC(t *testing.T) {
 		ok      bool
 	}{
 		{"HAProxyService/ApplyConfig", []string{DomainHAProxy}, true},
-		{"/janus.v1alpha1.HAProxyService/ApplyConfig", []string{DomainHAProxy}, true},
+		{"/janus.v1beta1.HAProxyService/ApplyConfig", []string{DomainHAProxy}, true},
 		{"SystemService/Reboot", []string{DomainHAProxy}, false},
 		{"SystemService/Stats", []string{DomainHAProxy}, true},
 		{"NetworkService/NetworkConfigApply", nil, true},

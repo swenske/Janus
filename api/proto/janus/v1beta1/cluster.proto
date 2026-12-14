@@ -1,0 +1,410 @@
+syntax = "proto3";
+
+package janus.v1beta1;
+
+import "google/protobuf/empty.proto";
+import "janus/v1beta1/common.proto";
+
+option go_package = "github.com/swenske/Janus/gen/janus/v1beta1;janusv1beta1";
+
+// ClusterService: the node as a member of a cluster (docs/cluster.md) -
+// several nodes serving the same traffic with one configuration, whose
+// HAProxy processes replicate their stick tables over a "peers" section
+// janusd generates from the composition, and which carry their secrets
+// to one another. The orchestrator - the Controller, or janusctl
+// cluster - sets the composition on every member and keeps the shared
+// configuration; members talk to each other only over HAProxy's peers
+// protocol and ClusterExport. A node that isn't a member still answers:
+// it is a cluster of one, its hostname the local peer name.
+service ClusterService {
+  // ClusterGet returns what this node knows of its cluster: its id and
+  // name, this node's member name, the members and their addresses, the
+  // domains the cluster manages here, the peers section janusd
+  // generated - nothing secret.
+  rpc ClusterGet(google.protobuf.Empty) returns (ClusterInfo);
+
+  // ClusterSet installs or updates the membership: the cluster's CA,
+  // this node's member certificate (for the key
+  // SystemService.CertificateRequest made here), the members. janusd
+  // writes it on STATE, regenerates the peers section and reloads
+  // HAProxy; a certificate alone is swapped at runtime, no reload. The
+  // first ClusterSet makes a standalone node a member; a later one must
+  // name the same cluster.
+  rpc ClusterSet(ClusterSetRequest) returns (ClusterInfo);
+
+  // ClusterLeave forgets the membership: the peers section goes back to
+  // the local peer alone (HAProxy reloads), the member certificate and
+  // the cluster's CA are deleted, the managed domains unlocked. It
+  // doesn't drain: ClusterDrain first, when the node serves. A drained
+  // node stays drained until it is undrained or reboots: the drain kept
+  // on STATE goes with the membership.
+  rpc ClusterLeave(google.protobuf.Empty) returns (ClusterInfo);
+
+  // ClusterRelease lets this member's own configuration be changed again,
+  // by domain - haproxy, files, vrrp, bgp, firewall, acme; none named: all -,
+  // for an emergency change on one node while its cluster manages it.
+  // The orchestrator then reports the member as drifted, and takes the
+  // domains back with its next apply.
+  rpc ClusterRelease(ClusterReleaseRequest) returns (ClusterInfo);
+
+  // ClusterStatus reads HAProxy's "show peers": each peer connected or
+  // not, its last handshake, and for each table whether this node has
+  // taught the peer every local update. It carries this node's clock,
+  // for the orchestrator's skew check.
+  rpc ClusterStatus(google.protobuf.Empty) returns (ClusterStatusResponse);
+
+  // ClusterDrain takes this member out of service without stopping it:
+  // HAProxy is marked unhealthy for keepalived and BIRD - the virtual
+  // IPs move to a peer, the haproxy_* routes are withdrawn - while it
+  // keeps serving what still arrives. The stream reports each step and
+  // ends once VRRP shows BACKUP and BGP shows the routes gone, or the
+  // timeout. The drain holds until ClusterUndrain or ClusterLeave, across
+  // HAProxy reloads and reboots: it is kept on STATE, and janusd puts it
+  // back before keepalived or BIRD can announce anything.
+  rpc ClusterDrain(ClusterDrainRequest) returns (stream ClusterDrainProgress);
+
+  // ClusterUndrain puts the member back: HAProxy's health is its own
+  // again, and the drain kept on STATE is gone.
+  rpc ClusterUndrain(google.protobuf.Empty) returns (ClusterInfo);
+
+  // ClusterPull makes this node fetch secrets from another member, over
+  // mTLS with its member certificate: HAProxy's uploaded certificates,
+  // its files, the ACME certificates, the TLS ticket key ring. What
+  // arrives is written durably where it lives on this node and loaded
+  // into HAProxy. The stream says what was pulled, never its content.
+  rpc ClusterPull(ClusterPullRequest) returns (stream ClusterPullProgress);
+
+  // ClusterExport serves ClusterPull: a tar of the items asked for. Only
+  // a member certificate of this node's own cluster opens it - no user
+  // role does.
+  rpc ClusterExport(ClusterExportRequest) returns (stream Data);
+
+  // ClusterFlows streams this member's open TCP connections whose local
+  // address is one of those asked for - the addresses every member holds,
+  // an anycast cluster's -, and the addresses its peers copy their packets
+  // to. It serves ClusterHandoff: only a member certificate of this
+  // node's own cluster opens it - no user role does.
+  rpc ClusterFlows(ClusterFlowsRequest) returns (stream ClusterFlowsChunk);
+
+  // ClusterHandoff makes this member copy the packets of another member's
+  // open connections to it (docs/guide/clusters.md "Handing connections
+  // over"): it reads them from that member (ClusterFlows, over mTLS with
+  // its member certificate), and nftables copies each packet of one of
+  // them that reaches it to that member, dropping its own copy - instead
+  // of resetting a connection it never had. That member keeps serving
+  // its connections once its routes are withdrawn (drained), and this
+  // one's once it is back (the router spreads the traffic again). The
+  // list is read again every few seconds until it expires; asking again
+  // reads it at once and moves the end. Needs the nftables extension and
+  // a kernel with nft's dup statement (ClusterInfo.handoff_unavailable).
+  rpc ClusterHandoff(ClusterHandoffRequest) returns (ClusterHandoffResponse);
+
+  // TLSTicketKeysRotate adds a key to the node's TLS ticket key ring - or,
+  // with renew, replaces all of them - and hands it to HAProxy without a
+  // reload. The other members pull the ring afterwards (ClusterPull), so
+  // a session resumes on any of them.
+  rpc TLSTicketKeysRotate(TLSTicketKeysRotateRequest) returns (TLSTicketKeysState);
+}
+
+// ClusterMember is one node of the cluster, as every member knows it.
+message ClusterMember {
+  // A DNS label, unique in the cluster: HAProxy's peer name.
+  string name = 1;
+  // The IP address its peers listener binds and the others connect to.
+  string address = 2;
+  // Its API for ClusterPull, host:port; empty: the address, port 9505.
+  string api_address = 3;
+}
+
+message ClusterInfo {
+  // False: the node isn't a member. The other fields then say what it
+  // is on its own - member_name its hostname, members itself alone.
+  bool member = 1;
+  // The cluster's UUID.
+  string id = 2;
+  string name = 3;
+  // This node's member name: the local peer name HAProxy runs with.
+  string member_name = 4;
+  repeated ClusterMember members = 5;
+  // The TCP port of every member's peers listener.
+  uint32 peers_port = 6;
+  // The configuration domains the cluster manages on this node, locked
+  // to the orchestrator's calls: haproxy, files, vrrp, bgp, firewall,
+  // acme (the letsencrypt extension's configuration).
+  repeated string managed = 7;
+  // Who set the composition last (free text the orchestrator writes).
+  string managed_by = 8;
+  int64 updated_unix = 9;
+  // The cluster's CA certificate(s) this node pins, PEM.
+  bytes ca_cert = 10;
+  // When this node's member certificate expires; 0 without one.
+  int64 member_cert_not_after_unix = 11;
+  // ClusterDrain is in effect.
+  bool drained = 12;
+  // The peers section as janusd generated it for HAProxy.
+  string peers_config = 13;
+  // The TLS ticket key ring (TLSTicketKeysRotate).
+  TLSTicketKeysState tls_ticket_keys = 14;
+  // The locks are advisory (ClusterSetRequest.advisory).
+  bool advisory = 15;
+  // ClusterSetRequest's: who orders the cluster's Let's Encrypt
+  // certificates, and the thumbprint the others answer HTTP-01 with.
+  string acme_orderer = 16;
+  string acme_thumbprint = 17;
+  // When ClusterUndrain last put the member back in service since janusd
+  // started; 0: not since. An orchestrator that drained the member and
+  // finds it in service tells an undrain on the node itself (this set)
+  // from a drain a reboot ended - a release that kept no drain across one
+  // (0).
+  int64 undrained_unix = 18;
+  // Why this node can't hand connections over (ClusterHandoff): no
+  // nftables extension, a kernel without nft's dup statement, a janusd
+  // that doesn't manage its host; empty: it can.
+  string handoff_unavailable = 19;
+  // The handoffs in effect: whose connections this node copies to them.
+  repeated ClusterHandoffState handoffs = 20;
+  // When the handoff's hold and refusal end (ClusterHandoffRequest); 0:
+  // none in effect.
+  int64 handoff_hold_until_unix = 21;
+  int64 handoff_refuse_until_unix = 22;
+  // This node's release has ClusterHandoff - handoff_unavailable then
+  // says whether it can now. False: a release before it, which says
+  // nothing (handoff_unavailable empty) and can't.
+  bool handoff_supported = 23;
+  // The domains this node's release can lock - what managed may name. An
+  // orchestrator tells a release that can't lock a domain from one that
+  // can before asking it to; empty: a release before this field, which
+  // locks haproxy, files, vrrp, bgp and firewall.
+  repeated string lockable = 24;
+}
+
+message ClusterFlowsRequest {
+  // The local addresses whose connections are listed; at least one.
+  repeated string addresses = 1;
+}
+
+message ClusterFlowsChunk {
+  // The connections, back to back, big endian: the remote address and
+  // port, then the local address and port - 12 bytes each for IPv4, 36
+  // for IPv6.
+  bytes flows4 = 1;
+  bytes flows6 = 2;
+  // Where a peer copies their packets to - this member's own address on
+  // the link that holds the addresses asked for, one per family (an IPv6
+  // one may be link-local); empty: none in that family. In the first
+  // chunk only.
+  string reach4 = 3;
+  string reach6 = 4;
+}
+
+message ClusterHandoffRequest {
+  // The member whose connections are copied to it; empty with
+  // hold_seconds or refuse_seconds alone.
+  string owner = 1;
+  // The addresses the connections are on - addresses this node holds too.
+  repeated string addresses = 2;
+  // How long the copies last, from now: 1 to 86400.
+  uint32 seconds = 3;
+  // Ends the handoff to owner now - owner empty: the hold and the
+  // refusal (the other fields unused).
+  bool stop = 4;
+  // For that long, the packets of TCP connections on the addresses this
+  // member has no trace of - not its own, tracked from their SYN, nor
+  // ones it copies - are dropped rather than reset: their senders send
+  // them again, and a reading copies them meanwhile. For a member back
+  // from a reboot, whose readings of the others' connections lag behind
+  // the router sending it part of them. At most 3600.
+  uint32 hold_seconds = 5;
+  // For that long, new connections' SYNs on the addresses are dropped:
+  // their senders try again a second later - by then on another member.
+  // For a member about to be drained, whose connections the others read
+  // once it takes no new one. At most 3600.
+  uint32 refuse_seconds = 6;
+}
+
+message ClusterHandoffResponse {
+  // owner's handoff, when one was named.
+  ClusterHandoffState state = 1;
+  // When the hold and the refusal end; 0: none.
+  int64 hold_until_unix = 2;
+  int64 refuse_until_unix = 3;
+}
+
+message ClusterHandoffState {
+  string owner = 1;
+  // The connections copied to it, as last read from it.
+  uint32 flows = 2;
+  int64 until_unix = 3;
+  // When its connections were last read; the last reading's failure
+  // (the copies then follow the reading before it).
+  int64 read_unix = 4;
+  string error = 5;
+  // Packets copied to it since the handoff began.
+  uint64 packets = 6;
+}
+
+message ClusterSetRequest {
+  string id = 1;
+  string name = 2;
+  string member_name = 3;
+  repeated ClusterMember members = 4;
+  // 0: 10057.
+  uint32 peers_port = 5;
+  // PEM, one or two CA certificates (two while the cluster's CA is
+  // replaced). Empty: unchanged.
+  bytes ca_cert = 6;
+  // PEM, the member certificate and its chain, for the key of the last
+  // CertificateRequest(CLUSTER_MEMBER) - or of the current member
+  // certificate, when renewing. Empty: unchanged.
+  bytes member_cert = 7;
+  repeated string managed = 8;
+  string managed_by = 9;
+  // The locks are advisory: an orchestrator without a Controller
+  // (janusctl cluster) writes through them with an admin certificate
+  // and the cluster's id in janus-cluster-apply. False: only the
+  // Controller's certificate gets through.
+  bool advisory = 10;
+  // The member whose letsencrypt extension orders the cluster's
+  // certificates - the one the others pull their secrets from. The
+  // others order nothing: they serve what they pull and answer HTTP-01
+  // challenges with acme_thumbprint, the orderer's account's. Empty:
+  // each member orders its own (an orchestrator before v2026.10.26).
+  string acme_orderer = 11;
+  string acme_thumbprint = 12;
+}
+
+message ClusterReleaseRequest {
+  repeated string domains = 1;
+}
+
+message ClusterStatusResponse {
+  ClusterInfo info = 1;
+  repeated ClusterPeer peers = 2;
+  // This node's clock.
+  int64 now_unix = 3;
+  // HAProxy has learnt the stick tables since it started - from the
+  // process it replaced, or from a peer (its resync flags). A process
+  // reloaded among remote peers learns from them once its resync
+  // timeout (5 s) passes, its tables empty until then: an orchestrator
+  // waits for it on each member before reloading the next.
+  bool tables_learnt = 4;
+}
+
+// ClusterPeer is one peer as HAProxy's "show peers" reports it.
+message ClusterPeer {
+  string name = 1;
+  string address = 2;
+  // This node itself.
+  bool local = 3;
+  // Connected: HAProxy's last status is ESTA.
+  bool up = 4;
+  // HAProxy's words: last_status (NONE, HSHK, ESTA, ERR...), app_state,
+  // learn_state.
+  string last_status = 5;
+  string app_state = 6;
+  string learn_state = 7;
+  // The last handshake, as HAProxy prints it ("3s", "<NEVER>").
+  string last_handshake = 8;
+  uint64 new_connections = 9;
+  uint64 protocol_errors = 10;
+  repeated ClusterPeerTable tables = 11;
+}
+
+// ClusterPeerTable is one stick table as seen from one peer: HAProxy's
+// update counters, and whether this node has taught the peer every
+// update made here.
+message ClusterPeerTable {
+  string name = 1;
+  // HAProxy's counters for this peer (src/peers.c): last_get is the
+  // peer's last update this node received, last_acked the last this
+  // node acknowledged to it, last_pushed this node's last update sent
+  // to it.
+  uint64 last_acked = 2;
+  uint64 last_pushed = 3;
+  uint64 last_get = 4;
+  uint64 teaching_origin = 5;
+  // The table's local update counter, and the last update id it knows
+  // (from anywhere).
+  uint64 local_update = 6;
+  uint64 update = 7;
+  // The peer acknowledged every local update: true for a remote peer
+  // once its acknowledgement of this node's updates (HAProxy's "update"
+  // for the peer - not last_acked, the other way) reaches local_update.
+  bool synced = 8;
+}
+
+message ClusterDrainRequest {
+  // How long to wait for VRRP and BGP to show the node out of service;
+  // 0: 60 s. The drain stays in effect either way.
+  uint32 timeout_seconds = 1;
+}
+
+message ClusterDrainProgress {
+  // What happened: "marked", "vrrp", "bgp", "done", "timeout".
+  string stage = 1;
+  string message = 2;
+  // The VRRP instances all BACKUP (or no VRRP), the haproxy_* BGP
+  // protocols all down (or no BGP).
+  bool vrrp_released = 3;
+  bool bgp_withdrawn = 4;
+  bool done = 5;
+}
+
+// ClusterItem is one kind of secret members carry to one another.
+enum ClusterItem {
+  CLUSTER_ITEM_UNSPECIFIED = 0;
+  // HAProxy's certificates CertificateUpload loaded (runtime-certs).
+  CLUSTER_ITEM_RUNTIME_CERTS = 1;
+  // HAProxy's files (FilePut): error pages, maps, certificates.
+  CLUSTER_ITEM_FILES = 2;
+  // The certificates the letsencrypt extension obtained.
+  CLUSTER_ITEM_ACME_CERTS = 3;
+  // The TLS ticket key ring.
+  CLUSTER_ITEM_TLS_TICKET_KEYS = 4;
+  // The letsencrypt extension's configuration: its certificates, the
+  // account's settings, the DNS providers with their credentials, how it
+  // reaches the CA - not the account key: a member that becomes the
+  // orderer orders with its own.
+  CLUSTER_ITEM_ACME_CONFIG = 5;
+}
+
+message ClusterPullRequest {
+  // The member to pull from, by name.
+  string from = 1;
+  // Empty: every item.
+  repeated ClusterItem items = 2;
+}
+
+message ClusterPullProgress {
+  ClusterItem item = 1;
+  // The file or certificate pulled, by name; empty for a whole item.
+  string name = 2;
+  string message = 3;
+  bool done = 4;
+}
+
+message ClusterExportRequest {
+  // Empty: every item.
+  repeated ClusterItem items = 1;
+}
+
+message TLSTicketKeysRotateRequest {
+  // Replace every key of the ring at once instead of adding one: no key
+  // the ring held is used or accepted any more - what a member's
+  // departure takes, since it knew them all. Sessions resume no more
+  // once: each client makes one full handshake.
+  bool renew = 1;
+}
+
+message TLSTicketKeysState {
+  // Keys in the ring.
+  uint32 keys = 1;
+  // When the ring last changed.
+  int64 rotated_unix = 2;
+  // HAProxy took the new key at runtime (the configuration names the
+  // ring on a bind line); false: nothing uses the ring yet.
+  bool loaded = 3;
+  // The ring's SHA-256, to compare members by: the same on every
+  // member once pulled.
+  string sha256 = 4;
+}

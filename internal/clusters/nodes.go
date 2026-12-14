@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // Nodes is what the engine asks of a member's node (docs/cluster.md
@@ -22,7 +22,7 @@ import (
 // (GRPC); the tests fake it. The context says for which cluster the
 // orchestrator acts - what lets the writes through the members' locks.
 type Nodes interface {
-	Version(ctx context.Context, m Member) (*janusv1alpha1.VersionResponse, error)
+	Version(ctx context.Context, m Member) (*janusv1beta1.VersionResponse, error)
 	Healthy(ctx context.Context, m Member) error
 	// Probe: m reaches target (host:port) over TCP; a *ProbeError when it
 	// can't connect.
@@ -30,48 +30,48 @@ type Nodes interface {
 	CertificateRequest(ctx context.Context, m Member) ([]byte, error)
 	// ACMEStatus: m's letsencrypt extension - its certificates, the
 	// thumbprint it answers HTTP-01 with.
-	ACMEStatus(ctx context.Context, m Member) (*janusv1alpha1.ACMEStatusResponse, error)
+	ACMEStatus(ctx context.Context, m Member) (*janusv1beta1.ACMEStatusResponse, error)
 	// ACMEConfig: m's letsencrypt configuration, its secrets empty;
 	// ACMEApply replaces it - an empty secret keeps m's; accountKey, PEM,
 	// an account key to use from now on, "" to keep m's -, its refusal
 	// worded as the node gives it.
-	ACMEConfig(ctx context.Context, m Member) (*janusv1alpha1.ACMEConfig, error)
-	ACMEApply(ctx context.Context, m Member, cfg *janusv1alpha1.ACMEConfig, accountKey string, validateOnly bool) error
+	ACMEConfig(ctx context.Context, m Member) (*janusv1beta1.ACMEConfig, error)
+	ACMEApply(ctx context.Context, m Member, cfg *janusv1beta1.ACMEConfig, accountKey string, validateOnly bool) error
 	// ACMECheckPath: m fetches the CA's directory the way path says (nil:
 	// its own); ACMERenew: m obtains names (none: every certificate) now.
-	ACMECheckPath(ctx context.Context, m Member, path *janusv1alpha1.ACMEPath) (*janusv1alpha1.ACMECheckPathResponse, error)
+	ACMECheckPath(ctx context.Context, m Member, path *janusv1beta1.ACMEPath) (*janusv1beta1.ACMECheckPathResponse, error)
 	ACMERenew(ctx context.Context, m Member, names []string) ([]string, error)
 	// A node-to-node state transfer's steps (Seed): a signing request
 	// for m's transfer key; m's grant of one export to it - never the
 	// identity; m pulling from addr with it.
 	StateTransferRequest(ctx context.Context, m Member) ([]byte, error)
 	StateExportGrant(ctx context.Context, m Member, csr []byte) (cert, ca []byte, err error)
-	StateImportFrom(ctx context.Context, m Member, addr string, ca, cert []byte) (*janusv1alpha1.StateImportResponse, error)
-	ClusterGet(ctx context.Context, m Member) (*janusv1alpha1.ClusterInfo, error)
-	ClusterSet(ctx context.Context, m Member, req *janusv1alpha1.ClusterSetRequest) (*janusv1alpha1.ClusterInfo, error)
+	StateImportFrom(ctx context.Context, m Member, addr string, ca, cert []byte) (*janusv1beta1.StateImportResponse, error)
+	ClusterGet(ctx context.Context, m Member) (*janusv1beta1.ClusterInfo, error)
+	ClusterSet(ctx context.Context, m Member, req *janusv1beta1.ClusterSetRequest) (*janusv1beta1.ClusterInfo, error)
 	ClusterLeave(ctx context.Context, m Member) error
-	ClusterStatus(ctx context.Context, m Member) (*janusv1alpha1.ClusterStatusResponse, error)
+	ClusterStatus(ctx context.Context, m Member) (*janusv1beta1.ClusterStatusResponse, error)
 	ClusterDrain(ctx context.Context, m Member, timeout time.Duration) (string, error)
 	ClusterUndrain(ctx context.Context, m Member) error
 	// ClusterPull: what came, one line each.
-	ClusterPull(ctx context.Context, m Member, from string, items []janusv1alpha1.ClusterItem) ([]string, error)
+	ClusterPull(ctx context.Context, m Member, from string, items []janusv1beta1.ClusterItem) ([]string, error)
 	RotateTickets(ctx context.Context, m Member, renew bool) error
 	HAProxyConfig(ctx context.Context, m Member) ([]byte, error)
 	HAProxyValidate(ctx context.Context, m Member, cfg []byte) error
 	HAProxyApply(ctx context.Context, m Member, cfg []byte) error
-	Files(ctx context.Context, m Member) ([]*janusv1alpha1.HAProxyFile, error)
+	Files(ctx context.Context, m Member) ([]*janusv1beta1.HAProxyFile, error)
 	FileGet(ctx context.Context, m Member, name string) ([]byte, error)
 	FilePut(ctx context.Context, m Member, name string, data []byte) error
 	FileDelete(ctx context.Context, m Member, name string) error
-	CertificateUpload(ctx context.Context, m Member, req *janusv1alpha1.CertificateUploadRequest) error
+	CertificateUpload(ctx context.Context, m Member, req *janusv1beta1.CertificateUploadRequest) error
 	// ModuleConfig and ModuleApply: vrrp, bgp, firewall - the firewall's
 	// on trial, confirmed.
 	ModuleConfig(ctx context.Context, m Member, domain string) ([]byte, error)
 	ModuleApply(ctx context.Context, m Member, domain string, cfg []byte, validateOnly bool) error
 	// NetworkConfig and NetworkStatus: m's network configuration, and
 	// what its interfaces hold (Readdress).
-	NetworkConfig(ctx context.Context, m Member) (*janusv1alpha1.NetworkConfig, error)
-	NetworkStatus(ctx context.Context, m Member) (*janusv1alpha1.NetworkStatusResponse, error)
+	NetworkConfig(ctx context.Context, m Member) (*janusv1beta1.NetworkConfig, error)
+	NetworkStatus(ctx context.Context, m Member) (*janusv1beta1.NetworkStatusResponse, error)
 	// Addresses: every address on m's interfaces, link-local ones too -
 	// a router's route through m names one of them (RouterRoles).
 	Addresses(ctx context.Context, m Member) ([]netip.Addr, error)
@@ -91,8 +91,8 @@ type Nodes interface {
 	Announcing(ctx context.Context, m Member) (string, error)
 	// ClusterHandoff has m copy another member's connections to it, or
 	// stop - read again at once when it does already -, and holds or
-	// refuses connections (janusv1alpha1.ClusterHandoffRequest).
-	ClusterHandoff(ctx context.Context, m Member, req *janusv1alpha1.ClusterHandoffRequest) (*janusv1alpha1.ClusterHandoffResponse, error)
+	// refuses connections (janusv1beta1.ClusterHandoffRequest).
+	ClusterHandoff(ctx context.Context, m Member, req *janusv1beta1.ClusterHandoffRequest) (*janusv1beta1.ClusterHandoffResponse, error)
 }
 
 // GRPC is Nodes over each member's gRPC connection.
@@ -133,44 +133,44 @@ func onceMore[T any](call func(opts ...grpc.CallOption) (T, error)) (T, error) {
 	return call(grpc.WaitForReady(true))
 }
 
-func (g GRPC) system(ctx context.Context, m Member) (janusv1alpha1.SystemServiceClient, error) {
+func (g GRPC) system(ctx context.Context, m Member) (janusv1beta1.SystemServiceClient, error) {
 	conn, err := g.Conn(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	return janusv1alpha1.NewSystemServiceClient(conn), nil
+	return janusv1beta1.NewSystemServiceClient(conn), nil
 }
 
-func (g GRPC) haproxy(ctx context.Context, m Member) (janusv1alpha1.HAProxyServiceClient, error) {
+func (g GRPC) haproxy(ctx context.Context, m Member) (janusv1beta1.HAProxyServiceClient, error) {
 	conn, err := g.Conn(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	return janusv1alpha1.NewHAProxyServiceClient(conn), nil
+	return janusv1beta1.NewHAProxyServiceClient(conn), nil
 }
 
-func (g GRPC) network(ctx context.Context, m Member) (janusv1alpha1.NetworkServiceClient, error) {
+func (g GRPC) network(ctx context.Context, m Member) (janusv1beta1.NetworkServiceClient, error) {
 	conn, err := g.Conn(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	return janusv1alpha1.NewNetworkServiceClient(conn), nil
+	return janusv1beta1.NewNetworkServiceClient(conn), nil
 }
 
-func (g GRPC) cluster(ctx context.Context, m Member) (janusv1alpha1.ClusterServiceClient, error) {
+func (g GRPC) cluster(ctx context.Context, m Member) (janusv1beta1.ClusterServiceClient, error) {
 	conn, err := g.Conn(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	return janusv1alpha1.NewClusterServiceClient(conn), nil
+	return janusv1beta1.NewClusterServiceClient(conn), nil
 }
 
-func (g GRPC) Version(ctx context.Context, m Member) (*janusv1alpha1.VersionResponse, error) {
+func (g GRPC) Version(ctx context.Context, m Member) (*janusv1beta1.VersionResponse, error) {
 	c, err := g.system(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	v, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.VersionResponse, error) {
+	v, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.VersionResponse, error) {
 		return c.Version(ctx, &emptypb.Empty{}, opts...)
 	})
 	return v, nodeError(err)
@@ -181,7 +181,7 @@ func (g GRPC) Healthy(ctx context.Context, m Member) error {
 	if err != nil {
 		return err
 	}
-	_, err = onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ShowInfoResponse, error) {
+	_, err = onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ShowInfoResponse, error) {
 		return c.ShowInfo(ctx, &emptypb.Empty{}, opts...)
 	})
 	return nodeError(err)
@@ -192,7 +192,7 @@ func (g GRPC) Probe(ctx context.Context, m Member, target string) error {
 	if err != nil {
 		return err
 	}
-	stream, err := c.Probe(ctx, &janusv1alpha1.ProbeRequest{Kind: "tcp", Target: target})
+	stream, err := c.Probe(ctx, &janusv1beta1.ProbeRequest{Kind: "tcp", Target: target})
 	if err != nil {
 		return nodeError(err)
 	}
@@ -229,47 +229,47 @@ func (g GRPC) CertificateRequest(ctx context.Context, m Member) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.CertificateRequest(ctx, &janusv1alpha1.CertificateRequestRequest{Purpose: janusv1alpha1.CertificatePurpose_CERTIFICATE_PURPOSE_CLUSTER_MEMBER})
+	resp, err := c.CertificateRequest(ctx, &janusv1beta1.CertificateRequestRequest{Purpose: janusv1beta1.CertificatePurpose_CERTIFICATE_PURPOSE_CLUSTER_MEMBER})
 	if err != nil {
 		return nil, nodeError(err)
 	}
 	return resp.GetCsr(), nil
 }
 
-func (g GRPC) ACMEStatus(ctx context.Context, m Member) (*janusv1alpha1.ACMEStatusResponse, error) {
+func (g GRPC) ACMEStatus(ctx context.Context, m Member) (*janusv1beta1.ACMEStatusResponse, error) {
 	c, err := g.haproxy(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ACMEStatusResponse, error) {
+	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ACMEStatusResponse, error) {
 		return c.ACMEStatus(ctx, &emptypb.Empty{}, opts...)
 	})
 	return st, nodeError(err)
 }
 
-func (g GRPC) ACMEConfig(ctx context.Context, m Member) (*janusv1alpha1.ACMEConfig, error) {
+func (g GRPC) ACMEConfig(ctx context.Context, m Member) (*janusv1beta1.ACMEConfig, error) {
 	c, err := g.haproxy(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ACMEGetConfigResponse, error) {
+	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ACMEGetConfigResponse, error) {
 		return c.ACMEGetConfig(ctx, &emptypb.Empty{}, opts...)
 	})
 	if err != nil {
 		return nil, nodeError(err)
 	}
 	if resp.GetConfig() == nil {
-		return &janusv1alpha1.ACMEConfig{}, nil
+		return &janusv1beta1.ACMEConfig{}, nil
 	}
 	return resp.GetConfig(), nil
 }
 
-func (g GRPC) ACMEApply(ctx context.Context, m Member, cfg *janusv1alpha1.ACMEConfig, accountKey string, validateOnly bool) error {
+func (g GRPC) ACMEApply(ctx context.Context, m Member, cfg *janusv1beta1.ACMEConfig, accountKey string, validateOnly bool) error {
 	c, err := g.haproxy(ctx, m)
 	if err != nil {
 		return err
 	}
-	resp, err := c.ACMEApplyConfig(ctx, &janusv1alpha1.ACMEApplyConfigRequest{Config: cfg, AccountKey: accountKey, ValidateOnly: validateOnly})
+	resp, err := c.ACMEApplyConfig(ctx, &janusv1beta1.ACMEApplyConfigRequest{Config: cfg, AccountKey: accountKey, ValidateOnly: validateOnly})
 	if err != nil {
 		return nodeError(err)
 	}
@@ -279,12 +279,12 @@ func (g GRPC) ACMEApply(ctx context.Context, m Member, cfg *janusv1alpha1.ACMECo
 	return nil
 }
 
-func (g GRPC) ACMECheckPath(ctx context.Context, m Member, path *janusv1alpha1.ACMEPath) (*janusv1alpha1.ACMECheckPathResponse, error) {
+func (g GRPC) ACMECheckPath(ctx context.Context, m Member, path *janusv1beta1.ACMEPath) (*janusv1beta1.ACMECheckPathResponse, error) {
 	c, err := g.haproxy(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.ACMECheckPath(ctx, &janusv1alpha1.ACMECheckPathRequest{Path: path})
+	resp, err := c.ACMECheckPath(ctx, &janusv1beta1.ACMECheckPathRequest{Path: path})
 	return resp, nodeError(err)
 }
 
@@ -293,7 +293,7 @@ func (g GRPC) ACMERenew(ctx context.Context, m Member, names []string) ([]string
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.ACMERenew(ctx, &janusv1alpha1.ACMERenewRequest{Names: names})
+	resp, err := c.ACMERenew(ctx, &janusv1beta1.ACMERenewRequest{Names: names})
 	return resp.GetNames(), nodeError(err)
 }
 
@@ -302,7 +302,7 @@ func (g GRPC) StateTransferRequest(ctx context.Context, m Member) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.CertificateRequest(ctx, &janusv1alpha1.CertificateRequestRequest{Purpose: janusv1alpha1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER})
+	resp, err := c.CertificateRequest(ctx, &janusv1beta1.CertificateRequestRequest{Purpose: janusv1beta1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER})
 	if err != nil {
 		return nil, nodeError(err)
 	}
@@ -314,39 +314,39 @@ func (g GRPC) StateExportGrant(ctx context.Context, m Member, csr []byte) ([]byt
 	if err != nil {
 		return nil, nil, err
 	}
-	resp, err := c.StateExportGrant(ctx, &janusv1alpha1.StateExportGrantRequest{Csr: csr})
+	resp, err := c.StateExportGrant(ctx, &janusv1beta1.StateExportGrantRequest{Csr: csr})
 	if err != nil {
 		return nil, nil, nodeError(err)
 	}
 	return resp.GetCertificate(), resp.GetCa(), nil
 }
 
-func (g GRPC) StateImportFrom(ctx context.Context, m Member, addr string, ca, cert []byte) (*janusv1alpha1.StateImportResponse, error) {
+func (g GRPC) StateImportFrom(ctx context.Context, m Member, addr string, ca, cert []byte) (*janusv1beta1.StateImportResponse, error) {
 	c, err := g.system(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.StateImportFrom(ctx, &janusv1alpha1.StateImportFromRequest{Address: addr, Ca: ca, Certificate: cert, Options: &janusv1alpha1.StateImportOptions{}})
+	resp, err := c.StateImportFrom(ctx, &janusv1beta1.StateImportFromRequest{Address: addr, Ca: ca, Certificate: cert, Options: &janusv1beta1.StateImportOptions{}})
 	return resp, nodeError(err)
 }
 
-func (g GRPC) ClusterGet(ctx context.Context, m Member) (*janusv1alpha1.ClusterInfo, error) {
+func (g GRPC) ClusterGet(ctx context.Context, m Member) (*janusv1beta1.ClusterInfo, error) {
 	c, err := g.cluster(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	info, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ClusterInfo, error) {
+	info, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ClusterInfo, error) {
 		return c.ClusterGet(ctx, &emptypb.Empty{}, opts...)
 	})
 	return info, nodeError(err)
 }
 
-func (g GRPC) ClusterSet(ctx context.Context, m Member, req *janusv1alpha1.ClusterSetRequest) (*janusv1alpha1.ClusterInfo, error) {
+func (g GRPC) ClusterSet(ctx context.Context, m Member, req *janusv1beta1.ClusterSetRequest) (*janusv1beta1.ClusterInfo, error) {
 	c, err := g.cluster(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	info, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ClusterInfo, error) {
+	info, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ClusterInfo, error) {
 		return c.ClusterSet(ctx, req, opts...)
 	})
 	return info, nodeError(err)
@@ -361,12 +361,12 @@ func (g GRPC) ClusterLeave(ctx context.Context, m Member) error {
 	return nodeError(err)
 }
 
-func (g GRPC) ClusterStatus(ctx context.Context, m Member) (*janusv1alpha1.ClusterStatusResponse, error) {
+func (g GRPC) ClusterStatus(ctx context.Context, m Member) (*janusv1beta1.ClusterStatusResponse, error) {
 	c, err := g.cluster(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ClusterStatusResponse, error) {
+	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ClusterStatusResponse, error) {
 		return c.ClusterStatus(ctx, &emptypb.Empty{}, opts...)
 	})
 	return st, nodeError(err)
@@ -377,12 +377,12 @@ func (g GRPC) ClusterDrain(ctx context.Context, m Member, timeout time.Duration)
 	if err != nil {
 		return "", err
 	}
-	last, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ClusterDrainProgress, error) {
-		stream, err := c.ClusterDrain(ctx, &janusv1alpha1.ClusterDrainRequest{TimeoutSeconds: uint32(timeout.Seconds())}, opts...)
+	last, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ClusterDrainProgress, error) {
+		stream, err := c.ClusterDrain(ctx, &janusv1beta1.ClusterDrainRequest{TimeoutSeconds: uint32(timeout.Seconds())}, opts...)
 		if err != nil {
 			return nil, err
 		}
-		var last *janusv1alpha1.ClusterDrainProgress
+		var last *janusv1beta1.ClusterDrainProgress
 		for {
 			p, err := stream.Recv()
 			if err == io.EOF {
@@ -415,29 +415,29 @@ func (g GRPC) ClusterUndrain(ctx context.Context, m Member) error {
 	if err != nil {
 		return err
 	}
-	_, err = onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ClusterInfo, error) {
+	_, err = onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ClusterInfo, error) {
 		return c.ClusterUndrain(ctx, &emptypb.Empty{}, opts...)
 	})
 	return nodeError(err)
 }
 
-func (g GRPC) ClusterHandoff(ctx context.Context, m Member, req *janusv1alpha1.ClusterHandoffRequest) (*janusv1alpha1.ClusterHandoffResponse, error) {
+func (g GRPC) ClusterHandoff(ctx context.Context, m Member, req *janusv1beta1.ClusterHandoffRequest) (*janusv1beta1.ClusterHandoffResponse, error) {
 	c, err := g.cluster(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.ClusterHandoffResponse, error) {
+	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.ClusterHandoffResponse, error) {
 		return c.ClusterHandoff(ctx, req, opts...)
 	})
 	return resp, nodeError(err)
 }
 
-func (g GRPC) ClusterPull(ctx context.Context, m Member, from string, items []janusv1alpha1.ClusterItem) ([]string, error) {
+func (g GRPC) ClusterPull(ctx context.Context, m Member, from string, items []janusv1beta1.ClusterItem) ([]string, error) {
 	c, err := g.cluster(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	stream, err := c.ClusterPull(ctx, &janusv1alpha1.ClusterPullRequest{From: from, Items: items})
+	stream, err := c.ClusterPull(ctx, &janusv1beta1.ClusterPullRequest{From: from, Items: items})
 	if err != nil {
 		return nil, nodeError(err)
 	}
@@ -463,7 +463,7 @@ func (g GRPC) RotateTickets(ctx context.Context, m Member, renew bool) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.TLSTicketKeysRotate(ctx, &janusv1alpha1.TLSTicketKeysRotateRequest{Renew: renew})
+	_, err = c.TLSTicketKeysRotate(ctx, &janusv1beta1.TLSTicketKeysRotateRequest{Renew: renew})
 	return nodeError(err)
 }
 
@@ -472,7 +472,7 @@ func (g GRPC) HAProxyConfig(ctx context.Context, m Member) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.GetConfigResponse, error) {
+	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.GetConfigResponse, error) {
 		return c.GetConfig(ctx, &emptypb.Empty{}, opts...)
 	})
 	if err != nil {
@@ -489,7 +489,7 @@ func (g GRPC) HAProxyValidate(ctx context.Context, m Member, cfg []byte) error {
 	if err != nil {
 		return err
 	}
-	resp, err := c.ValidateConfig(ctx, &janusv1alpha1.ValidateConfigRequest{Config: cfg})
+	resp, err := c.ValidateConfig(ctx, &janusv1beta1.ValidateConfigRequest{Config: cfg})
 	if err != nil {
 		return nodeError(err)
 	}
@@ -504,7 +504,7 @@ func (g GRPC) HAProxyApply(ctx context.Context, m Member, cfg []byte) error {
 	if err != nil {
 		return err
 	}
-	stream, err := c.ApplyConfig(ctx, &janusv1alpha1.ApplyConfigRequest{Config: cfg})
+	stream, err := c.ApplyConfig(ctx, &janusv1beta1.ApplyConfigRequest{Config: cfg})
 	if err != nil {
 		return nodeError(err)
 	}
@@ -528,12 +528,12 @@ func (g GRPC) HAProxyApply(ctx context.Context, m Member, cfg []byte) error {
 	}
 }
 
-func (g GRPC) Files(ctx context.Context, m Member) ([]*janusv1alpha1.HAProxyFile, error) {
+func (g GRPC) Files(ctx context.Context, m Member) ([]*janusv1beta1.HAProxyFile, error) {
 	c, err := g.haproxy(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.FileListResponse, error) {
+	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.FileListResponse, error) {
 		return c.FileList(ctx, &emptypb.Empty{}, opts...)
 	})
 	if err != nil {
@@ -547,8 +547,8 @@ func (g GRPC) FileGet(ctx context.Context, m Member, name string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.FileGetResponse, error) {
-		return c.FileGet(ctx, &janusv1alpha1.FileGetRequest{Name: name}, opts...)
+	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.FileGetResponse, error) {
+		return c.FileGet(ctx, &janusv1beta1.FileGetRequest{Name: name}, opts...)
 	})
 	if err != nil {
 		return nil, nodeError(err)
@@ -561,7 +561,7 @@ func (g GRPC) FilePut(ctx context.Context, m Member, name string, data []byte) e
 	if err != nil {
 		return err
 	}
-	_, err = c.FilePut(ctx, &janusv1alpha1.FilePutRequest{Name: name, Content: data})
+	_, err = c.FilePut(ctx, &janusv1beta1.FilePutRequest{Name: name, Content: data})
 	return nodeError(err)
 }
 
@@ -570,11 +570,11 @@ func (g GRPC) FileDelete(ctx context.Context, m Member, name string) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.FileDelete(ctx, &janusv1alpha1.FileDeleteRequest{Name: name})
+	_, err = c.FileDelete(ctx, &janusv1beta1.FileDeleteRequest{Name: name})
 	return nodeError(err)
 }
 
-func (g GRPC) CertificateUpload(ctx context.Context, m Member, req *janusv1alpha1.CertificateUploadRequest) error {
+func (g GRPC) CertificateUpload(ctx context.Context, m Member, req *janusv1beta1.CertificateUploadRequest) error {
 	c, err := g.haproxy(ctx, m)
 	if err != nil {
 		return err
@@ -613,19 +613,19 @@ func (g GRPC) ModuleApply(ctx context.Context, m Member, domain string, cfg []by
 	// members ran no VRRP at all (the Proxmox proof of #515, 2026-11-15).
 	switch domain {
 	case "vrrp":
-		resp, err := c.VRRPApplyConfig(ctx, &janusv1alpha1.VRRPApplyConfigRequest{Config: cfg, ValidateOnly: validateOnly})
+		resp, err := c.VRRPApplyConfig(ctx, &janusv1beta1.VRRPApplyConfigRequest{Config: cfg, ValidateOnly: validateOnly})
 		if err != nil {
 			return nodeError(err)
 		}
 		return refused("keepalived.conf", resp.GetAccepted(), resp.GetErrors())
 	case "bgp":
-		resp, err := c.BGPApplyConfig(ctx, &janusv1alpha1.BGPApplyConfigRequest{Config: cfg, ValidateOnly: validateOnly})
+		resp, err := c.BGPApplyConfig(ctx, &janusv1beta1.BGPApplyConfigRequest{Config: cfg, ValidateOnly: validateOnly})
 		if err != nil {
 			return nodeError(err)
 		}
 		return refused("bird.conf", resp.GetAccepted(), resp.GetErrors())
 	case "firewall":
-		resp, err := c.FirewallApplyRuleset(ctx, &janusv1alpha1.FirewallApplyRulesetRequest{Ruleset: cfg, ValidateOnly: validateOnly})
+		resp, err := c.FirewallApplyRuleset(ctx, &janusv1beta1.FirewallApplyRulesetRequest{Ruleset: cfg, ValidateOnly: validateOnly})
 		if err != nil {
 			return nodeError(err)
 		}
@@ -667,12 +667,12 @@ func (g GRPC) Addresses(ctx context.Context, m Member) ([]netip.Addr, error) {
 	return out, nil
 }
 
-func (g GRPC) NetworkConfig(ctx context.Context, m Member) (*janusv1alpha1.NetworkConfig, error) {
+func (g GRPC) NetworkConfig(ctx context.Context, m Member) (*janusv1beta1.NetworkConfig, error) {
 	c, err := g.network(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.NetworkConfigGetResponse, error) {
+	resp, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.NetworkConfigGetResponse, error) {
 		return c.NetworkConfigGet(ctx, &emptypb.Empty{}, opts...)
 	})
 	if err != nil {
@@ -681,12 +681,12 @@ func (g GRPC) NetworkConfig(ctx context.Context, m Member) (*janusv1alpha1.Netwo
 	return resp.GetConfig(), nil
 }
 
-func (g GRPC) NetworkStatus(ctx context.Context, m Member) (*janusv1alpha1.NetworkStatusResponse, error) {
+func (g GRPC) NetworkStatus(ctx context.Context, m Member) (*janusv1beta1.NetworkStatusResponse, error) {
 	c, err := g.network(ctx, m)
 	if err != nil {
 		return nil, err
 	}
-	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.NetworkStatusResponse, error) {
+	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.NetworkStatusResponse, error) {
 		return c.NetworkStatus(ctx, &emptypb.Empty{}, opts...)
 	})
 	return st, nodeError(err)
@@ -730,7 +730,7 @@ func (g GRPC) VRRPMasters(ctx context.Context, m Member) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.VRRPStatusResponse, error) {
+	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.VRRPStatusResponse, error) {
 		return c.VRRPStatus(ctx, &emptypb.Empty{}, opts...)
 	})
 	if err != nil {
@@ -753,7 +753,7 @@ func (g GRPC) Announcing(ctx context.Context, m Member) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1alpha1.BGPStatusResponse, error) {
+	st, err := onceMore(func(opts ...grpc.CallOption) (*janusv1beta1.BGPStatusResponse, error) {
 		return c.BGPStatus(ctx, &emptypb.Empty{}, opts...)
 	})
 	if err != nil {
@@ -767,8 +767,8 @@ func (g GRPC) Announcing(ctx context.Context, m Member) (string, error) {
 
 // announcing is why a node whose BGP status is st announces nothing,
 // "" when it does or has nothing to announce (Nodes.Announcing).
-func announcing(st *janusv1alpha1.BGPStatusResponse) string {
-	if st.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_RUNNING {
+func announcing(st *janusv1beta1.BGPStatusResponse) string {
+	if st.GetState() != janusv1beta1.ModuleState_MODULE_STATE_RUNNING {
 		return ""
 	}
 	gated, sessions, exporting := false, 0, false

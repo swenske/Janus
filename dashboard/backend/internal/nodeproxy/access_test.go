@@ -74,12 +74,12 @@ func TestPermFor(t *testing.T) {
 		ok     bool
 		role   string
 	}{
-		{"/janus.v1alpha1.HAProxyService/ApplyConfig", true, "os:operator"},
-		{"/janus.v1alpha1.SystemService/Stats", true, "os:operator"},
-		{"/janus.v1alpha1.NetworkService/NetworkConfigGet", true, "os:reader"},
+		{"/janus.v1beta1.HAProxyService/ApplyConfig", true, "os:operator"},
+		{"/janus.v1beta1.SystemService/Stats", true, "os:operator"},
+		{"/janus.v1beta1.NetworkService/NetworkConfigGet", true, "os:reader"},
 		// The reader's reaches every domain: the node refuses its role.
-		{"/janus.v1alpha1.SystemService/Reboot", true, "os:reader"},
-		{"/janus.v1alpha1.NetworkService/NetworkConfigApply", true, "os:reader"},
+		{"/janus.v1beta1.SystemService/Reboot", true, "os:reader"},
+		{"/janus.v1beta1.NetworkService/NetworkConfigApply", true, "os:reader"},
 	} {
 		ctx := WithUser(context.Background(), u)
 		out, err := actingFor(ctx, c.method)
@@ -103,13 +103,13 @@ func TestPermFor(t *testing.T) {
 	}
 	// No permission's domains reach it: refused here.
 	haproxyOnly := User{Name: "tf", Perms: []Perm{{Role: "os:operator", Domains: []string{"haproxy"}}}}
-	if _, err := actingFor(WithUser(context.Background(), haproxyOnly), "/janus.v1alpha1.SystemService/Reboot"); err == nil {
+	if _, err := actingFor(WithUser(context.Background(), haproxyOnly), "/janus.v1beta1.SystemService/Reboot"); err == nil {
 		t.Error("a reboot outside the domains left")
 	}
 	// The role, the node judges: an operator issuing a certificate goes
 	// to the node as such.
 	op := User{Name: "olga", Perms: []Perm{{Role: "os:operator"}}}
-	if _, err := actingFor(WithUser(context.Background(), op), "/janus.v1alpha1.SystemService/GenerateClientConfiguration"); err != nil {
+	if _, err := actingFor(WithUser(context.Background(), op), "/janus.v1beta1.SystemService/GenerateClientConfiguration"); err != nil {
 		t.Errorf("an operator's call left for the node to judge: %v", err)
 	}
 }

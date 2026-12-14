@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/api"
 )
 
@@ -92,7 +92,7 @@ func followedStreamEnds(t *testing.T, opts []grpc.ServerOption, wait time.Durati
 			close(ended)
 			return err
 		}))...)
-	janusv1alpha1.RegisterSystemServiceServer(srv, &api.System{})
+	janusv1beta1.RegisterSystemServiceServer(srv, &api.System{})
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 
@@ -102,7 +102,7 @@ func followedStreamEnds(t *testing.T, opts []grpc.ServerOption, wait time.Durati
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	if _, err := janusv1alpha1.NewSystemServiceClient(conn).Events(context.Background(), &janusv1alpha1.EventsRequest{}); err != nil {
+	if _, err := janusv1beta1.NewSystemServiceClient(conn).Events(context.Background(), &janusv1beta1.EventsRequest{}); err != nil {
 		t.Fatal(err)
 	}
 	select {

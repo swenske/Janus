@@ -7,13 +7,13 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/consolelimit"
 	"github.com/swenske/Janus/internal/events"
 )
 
 // ConsoleBudgetGet reports the services' share of the console.
-func (s *System) ConsoleBudgetGet(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.ConsoleBudgetResponse, error) {
+func (s *System) ConsoleBudgetGet(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ConsoleBudgetResponse, error) {
 	if s.Console == nil {
 		return nil, status.Error(codes.Unavailable, "this janusd doesn't manage the node's console")
 	}
@@ -22,7 +22,7 @@ func (s *System) ConsoleBudgetGet(_ context.Context, _ *emptypb.Empty) (*janusv1
 
 // ConsoleBudgetSet changes it, at once and for good - or back to the
 // default.
-func (s *System) ConsoleBudgetSet(ctx context.Context, req *janusv1alpha1.ConsoleBudget) (*janusv1alpha1.ConsoleBudgetResponse, error) {
+func (s *System) ConsoleBudgetSet(ctx context.Context, req *janusv1beta1.ConsoleBudget) (*janusv1beta1.ConsoleBudgetResponse, error) {
 	if s.Console == nil {
 		return nil, status.Error(codes.Unavailable, "this janusd doesn't manage the node's console")
 	}
@@ -47,7 +47,7 @@ func (s *System) ConsoleBudgetSet(ctx context.Context, req *janusv1alpha1.Consol
 	return s.consoleBudgetResponse(), nil
 }
 
-func (s *System) consoleBudgetResponse() *janusv1alpha1.ConsoleBudgetResponse {
+func (s *System) consoleBudgetResponse() *janusv1beta1.ConsoleBudgetResponse {
 	rate, burst := s.Console.Settings()
 	_, isDefault, _ := consolelimit.Load()
 	def := consolelimit.DefaultConfig()
@@ -55,10 +55,10 @@ func (s *System) consoleBudgetResponse() *janusv1alpha1.ConsoleBudgetResponse {
 	for _, n := range s.Console.LeftOut() {
 		leftOut += n
 	}
-	return &janusv1alpha1.ConsoleBudgetResponse{
-		Config:            &janusv1alpha1.ConsoleBudget{RateBytesPerSecond: uint32(rate), BurstBytes: uint32(burst)},
+	return &janusv1beta1.ConsoleBudgetResponse{
+		Config:            &janusv1beta1.ConsoleBudget{RateBytesPerSecond: uint32(rate), BurstBytes: uint32(burst)},
 		IsDefault:         isDefault,
-		Default:           &janusv1alpha1.ConsoleBudget{RateBytesPerSecond: uint32(def.RateBytesPerSecond), BurstBytes: uint32(def.BurstBytes)},
+		Default:           &janusv1beta1.ConsoleBudget{RateBytesPerSecond: uint32(def.RateBytesPerSecond), BurstBytes: uint32(def.BurstBytes)},
 		LinesLeftOutTotal: leftOut,
 	}
 }

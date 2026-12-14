@@ -13,29 +13,29 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fakeSystem counts a node's Version calls (a read) and Reboot calls (a
 // change).
 type fakeSystem struct {
-	janusv1alpha1.UnimplementedSystemServiceServer
+	janusv1beta1.UnimplementedSystemServiceServer
 	mu              sync.Mutex
 	versions, boots int
 }
 
-func (f *fakeSystem) Version(context.Context, *emptypb.Empty) (*janusv1alpha1.VersionResponse, error) {
+func (f *fakeSystem) Version(context.Context, *emptypb.Empty) (*janusv1beta1.VersionResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.versions++
-	return &janusv1alpha1.VersionResponse{Version: "v2026.12.11-2"}, nil
+	return &janusv1beta1.VersionResponse{Version: "v2026.12.11-2"}, nil
 }
 
-func (f *fakeSystem) Reboot(context.Context, *janusv1alpha1.RebootRequest) (*janusv1alpha1.RebootResponse, error) {
+func (f *fakeSystem) Reboot(context.Context, *janusv1beta1.RebootRequest) (*janusv1beta1.RebootResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.boots++
-	return &janusv1alpha1.RebootResponse{}, nil
+	return &janusv1beta1.RebootResponse{}, nil
 }
 
 func (f *fakeSystem) counts() (int, int) {
@@ -47,7 +47,7 @@ func (f *fakeSystem) counts() (int, int) {
 // poweredNode is a node behind a rebootingProxy - its power cycle leaves
 // the client's connection dead until its next bytes come back as a reset
 // - and a client calling it with opts.
-func poweredNode(t *testing.T, opts ...grpc.DialOption) (*fakeSystem, *rebootingProxy, janusv1alpha1.SystemServiceClient) {
+func poweredNode(t *testing.T, opts ...grpc.DialOption) (*fakeSystem, *rebootingProxy, janusv1beta1.SystemServiceClient) {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -55,7 +55,7 @@ func poweredNode(t *testing.T, opts ...grpc.DialOption) (*fakeSystem, *rebooting
 	}
 	srv := grpc.NewServer()
 	fake := &fakeSystem{}
-	janusv1alpha1.RegisterSystemServiceServer(srv, fake)
+	janusv1beta1.RegisterSystemServiceServer(srv, fake)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	proxy := newRebootingProxy(t, lis.Addr().String())
@@ -64,7 +64,7 @@ func poweredNode(t *testing.T, opts ...grpc.DialOption) (*fakeSystem, *rebooting
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return fake, proxy, janusv1alpha1.NewSystemServiceClient(conn)
+	return fake, proxy, janusv1beta1.NewSystemServiceClient(conn)
 }
 
 // TestReadAfterAPowerCycle: the first read on the shared connection to a
@@ -123,7 +123,7 @@ func TestReadAfterAPowerCycle(t *testing.T) {
 	// A change isn't sent again: its first try met the reset, and a reset
 	// doesn't say whether the node got it.
 	proxy.reboot()
-	_, err := client.Reboot(ctx, &janusv1alpha1.RebootRequest{})
+	_, err := client.Reboot(ctx, &janusv1beta1.RebootRequest{})
 	_, boots := fake.counts()
 	switch {
 	case err == nil && boots != 1:
@@ -138,8 +138,8 @@ func TestReadAfterAPowerCycle(t *testing.T) {
 // TestReadOnceMoreLeavesTheRest: a refused certificate, another code, a
 // cancelled caller are answered as they are, in one try.
 func TestReadOnceMoreLeavesTheRest(t *testing.T) {
-	const read = "/janus.v1alpha1.SystemService/Version"
-	const change = "/janus.v1alpha1.SystemService/Reboot"
+	const read = "/janus.v1beta1.SystemService/Version"
+	const change = "/janus.v1beta1.SystemService/Reboot"
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, c := range []struct {

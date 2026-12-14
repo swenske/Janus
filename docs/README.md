@@ -144,6 +144,7 @@ Contribute to Janus, or integrate it into your private cloud.
 - [First contact](private-cloud/first-contact.md)
 - [Driving nodes](private-cloud/driving-nodes.md)
 - [Node API reference](private-cloud/api-reference.md)
+- [Compatibility](private-cloud/compatibility.md)
 
 #### Your own builds
 

@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
-	pb "github.com/swenske/Janus/gen/janus/v1alpha1"
+	pb "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // DocResult is a documentation section a doc tool returns: what a

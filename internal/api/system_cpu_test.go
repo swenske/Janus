@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/cpufeatures"
 )
 
@@ -75,7 +75,7 @@ func TestARMCoreName(t *testing.T) {
 }
 
 func TestCPUTopology(t *testing.T) {
-	cpus := []*janusv1alpha1.CPUInfo{{Processor: 0}, {Processor: 1}, {Processor: 2}, {Processor: 3}}
+	cpus := []*janusv1beta1.CPUInfo{{Processor: 0}, {Processor: 1}, {Processor: 2}, {Processor: 3}}
 	// Two packages of one core with two threads each (SMT).
 	smt := fstest.MapFS{}
 	for i, pc := range [][2]string{{"0", "0"}, {"0", "0"}, {"1", "0"}, {"1", "0"}} {
@@ -94,7 +94,7 @@ func TestCPUTopology(t *testing.T) {
 }
 
 func TestFillMaxMHz(t *testing.T) {
-	cpus := []*janusv1alpha1.CPUInfo{{Processor: 0}, {Processor: 1, Mhz: 2400}, {Processor: 2}}
+	cpus := []*janusv1beta1.CPUInfo{{Processor: 0}, {Processor: 1, Mhz: 2400}, {Processor: 2}}
 	fillMaxMHz(fstest.MapFS{
 		"cpu0/cpufreq/cpuinfo_max_freq": {Data: []byte("1800000\n")},
 		"cpu1/cpufreq/cpuinfo_max_freq": {Data: []byte("1500000\n")},
@@ -148,8 +148,8 @@ func TestCPUVulnerabilities(t *testing.T) {
 }
 
 func TestCmdlineMitigations(t *testing.T) {
-	on, off := janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_ON, janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_OFF
-	for cmdline, want := range map[string]janusv1alpha1.CPUMitigations{
+	on, off := janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON, janusv1beta1.CPUMitigations_CPU_MITIGATIONS_OFF
+	for cmdline, want := range map[string]janusv1beta1.CPUMitigations{
 		"console=tty0 console=ttyS0 panic=-1 ro":                                 on,
 		"console=tty0 panic=-1 ro mitigations=off enforcing=1 janus.schematic=x": off,
 		"mitigations=off mitigations=auto":                                       on, // the kernel takes the last

@@ -11,7 +11,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // What janusctl asks in a terminal instead of failing (pick.go): the
@@ -142,7 +142,7 @@ func pickArg(c *command, kind argKind, prior []string, conn *grpc.ClientConn) (s
 		if conn == nil {
 			return "", false
 		}
-		v, err := pickRemote(janusv1alpha1.NewSystemServiceClient(conn), c.name != "cat")
+		v, err := pickRemote(janusv1beta1.NewSystemServiceClient(conn), c.name != "cat")
 		exitIfCancelled(err)
 		return v, true
 	default:
@@ -172,7 +172,7 @@ func pickArg(c *command, kind argKind, prior []string, conn *grpc.ClientConn) (s
 
 // pickRemote browses the node's files: Enter opens a directory, picks a
 // file - or, with dirs, the directory shown (".").
-func pickRemote(sys janusv1alpha1.SystemServiceClient, dirs bool) (string, error) {
+func pickRemote(sys janusv1beta1.SystemServiceClient, dirs bool) (string, error) {
 	dir := "/"
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), pickTimeout)

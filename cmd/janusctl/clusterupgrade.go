@@ -17,7 +17,7 @@ import (
 
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/slotimage"
 )
@@ -93,7 +93,7 @@ func runClusterUpgrade(globalCtx string, args []string) {
 		order = strings.Split(*members, ",")
 	}
 	mode := rebootMode(*kexec)
-	src := &janusv1alpha1.ImageSource{Reference: base, Sha256: *sum, InsecureSkipSignatureCheck: *insecure, AllowSchematicChange: *allowSchematic}
+	src := &janusv1beta1.ImageSource{Reference: base, Sha256: *sum, InsecureSkipSignatureCheck: *insecure, AllowSchematicChange: *allowSchematic}
 	opts := clusters.UpgradeOptions{
 		Release: target, Schematic: schematicID, Members: order, BackTimeout: *timeout,
 		WaitBalancer: *waitBalancer, Settle: *settle,
@@ -118,12 +118,12 @@ func runClusterUpgrade(globalCtx string, args []string) {
 // upgradeNode has member m's node update itself from src - checked, and
 // reverted unless HAProxy confirms healthy on the new slot -, and
 // returns what it says as it reboots.
-func (o *clusterCtl) upgradeNode(ctx context.Context, m clusters.Member, src *janusv1alpha1.ImageSource, mode janusv1alpha1.RebootMode) (string, error) {
+func (o *clusterCtl) upgradeNode(ctx context.Context, m clusters.Member, src *janusv1beta1.ImageSource, mode janusv1beta1.RebootMode) (string, error) {
 	conn, err := o.conn(ctx, m)
 	if err != nil {
 		return "", err
 	}
-	stream, err := janusv1alpha1.NewLifecycleServiceClient(conn).Upgrade(ctx, &janusv1alpha1.UpgradeRequest{Source: src, WaitForHealth: true, RebootMode: mode})
+	stream, err := janusv1beta1.NewLifecycleServiceClient(conn).Upgrade(ctx, &janusv1beta1.UpgradeRequest{Source: src, WaitForHealth: true, RebootMode: mode})
 	if err != nil {
 		return "", errors.New(status.Convert(err).Message())
 	}

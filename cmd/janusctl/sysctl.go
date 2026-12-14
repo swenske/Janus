@@ -14,14 +14,14 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // runSysctl is `system sysctl`: the node's kernel parameters
 // (docs/guide/kernel-tuning.md) - the whitelist HAProxy depends on,
 // changed on trial, and the CIS benchmark's, read-only.
 func runSysctl(conn *grpc.ClientConn, endpoint string, redial redialer, args []string) {
-	client := janusv1alpha1.NewSystemServiceClient(conn)
+	client := janusv1beta1.NewSystemServiceClient(conn)
 	if len(args) == 0 {
 		usage()
 		os.Exit(2)
@@ -67,14 +67,14 @@ func runSysctl(conn *grpc.ClientConn, endpoint string, redial redialer, args []s
 		noConfirm := fs.Bool("no-confirm", false, sysctlNoConfirmHelp)
 		noReload := fs.Bool("no-reload", false, sysctlNoReloadHelp)
 		parseAnywhere(fs, args[1:])
-		req := &janusv1alpha1.SysctlApplyRequest{}
+		req := &janusv1beta1.SysctlApplyRequest{}
 		for _, a := range fs.Args() {
 			name, value, ok := strings.Cut(a, "=")
 			if !ok {
 				fmt.Fprintf(os.Stderr, "%q: NAME=VALUE expected\n", a)
 				os.Exit(2)
 			}
-			req.Changes = append(req.Changes, &janusv1alpha1.SysctlChangeRequest{Name: strings.TrimSpace(name), Value: value})
+			req.Changes = append(req.Changes, &janusv1beta1.SysctlChangeRequest{Name: strings.TrimSpace(name), Value: value})
 		}
 		if len(req.Changes) == 0 {
 			fmt.Fprintln(os.Stderr, "usage: janusctl system sysctl set [-timeout 10m] [-no-confirm] [-no-reload] NAME=VALUE...")
@@ -89,9 +89,9 @@ func runSysctl(conn *grpc.ClientConn, endpoint string, redial redialer, args []s
 		noReload := fs.Bool("no-reload", false, sysctlNoReloadHelp)
 		all := fs.Bool("all", false, "every parameter back to its default")
 		parseAnywhere(fs, args[1:])
-		req := &janusv1alpha1.SysctlApplyRequest{ResetAll: *all}
+		req := &janusv1beta1.SysctlApplyRequest{ResetAll: *all}
 		for _, name := range fs.Args() {
-			req.Changes = append(req.Changes, &janusv1alpha1.SysctlChangeRequest{Name: name, ToDefault: true})
+			req.Changes = append(req.Changes, &janusv1beta1.SysctlChangeRequest{Name: name, ToDefault: true})
 		}
 		if len(req.Changes) == 0 && !*all {
 			fmt.Fprintln(os.Stderr, "usage: janusctl system sysctl reset [-timeout 10m] [-no-confirm] [-no-reload] NAME... | -all")
@@ -122,7 +122,7 @@ func runSysctl(conn *grpc.ClientConn, endpoint string, redial redialer, args []s
 		_ = fs.Parse(args[1:])
 		c, cancel := ctx()
 		defer cancel()
-		resp, err := client.SysctlHistory(c, &janusv1alpha1.SysctlHistoryRequest{Limit: uint32(*n)})
+		resp, err := client.SysctlHistory(c, &janusv1beta1.SysctlHistoryRequest{Limit: uint32(*n)})
 		check("SysctlHistory", err)
 		for _, e := range resp.GetEntries() {
 			fmt.Printf("%s  %-12s %s\n", time.Unix(e.GetTimeUnix(), 0).Format(time.RFC3339), e.GetAction(), actorString(e.GetActor()))
@@ -160,7 +160,7 @@ const (
 // runSysctlApply puts set's or reset's changes on trial, then confirms
 // them over a new connection - unless noConfirm leaves them on trial, to
 // look at first.
-func runSysctlApply(client janusv1alpha1.SystemServiceClient, endpoint string, redial redialer, req *janusv1alpha1.SysctlApplyRequest, timeout time.Duration, noConfirm, noReload bool) {
+func runSysctlApply(client janusv1beta1.SystemServiceClient, endpoint string, redial redialer, req *janusv1beta1.SysctlApplyRequest, timeout time.Duration, noConfirm, noReload bool) {
 	req.ConfirmTimeoutSeconds = uint32(timeout.Seconds())
 	req.ReloadHaproxy = !noReload
 	c, cancel := ctx()
@@ -203,7 +203,7 @@ func runSysctlApply(client janusv1alpha1.SystemServiceClient, endpoint string, r
 
 // sysctlConfirmOver confirms over a connection of its own, opened after
 // the apply - as the node requires.
-func sysctlConfirmOver(endpoint string, redial redialer) (*janusv1alpha1.SysctlTrial, error) {
+func sysctlConfirmOver(endpoint string, redial redialer) (*janusv1beta1.SysctlTrial, error) {
 	conn, err := redial(endpoint)
 	if err != nil {
 		return nil, err
@@ -211,22 +211,22 @@ func sysctlConfirmOver(endpoint string, redial redialer) (*janusv1alpha1.SysctlT
 	defer conn.Close()
 	c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).SysctlConfirm(c, &emptypb.Empty{})
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).SysctlConfirm(c, &emptypb.Empty{})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}
 	return resp.GetTrial(), nil
 }
 
-func printSysctlList(resp *janusv1alpha1.SysctlListResponse, withCIS bool) {
+func printSysctlList(resp *janusv1beta1.SysctlListResponse, withCIS bool) {
 	if !resp.GetManaged() {
 		fmt.Println("(this janusd doesn't run a Janus node: nothing can be changed)")
 	}
 	tw := table("PARAMETER", "VALUE", "DEFAULT", "STATE", "SUGGESTED")
-	var readOnly []*janusv1alpha1.SysctlParameter
+	var readOnly []*janusv1beta1.SysctlParameter
 	suggested := 0
 	for _, p := range resp.GetParameters() {
-		if p.GetClass() != janusv1alpha1.SysctlClass_SYSCTL_CLASS_EDITABLE {
+		if p.GetClass() != janusv1beta1.SysctlClass_SYSCTL_CLASS_EDITABLE {
 			readOnly = append(readOnly, p)
 			continue
 		}
@@ -268,11 +268,11 @@ func printSysctlList(resp *janusv1alpha1.SysctlListResponse, withCIS bool) {
 	}
 }
 
-func printSysctlParameter(p *janusv1alpha1.SysctlParameter) {
+func printSysctlParameter(p *janusv1beta1.SysctlParameter) {
 	fmt.Printf("%s = %s\n", p.GetName(), valueOrMissing(p))
 	fmt.Println(p.GetSummary())
 	switch p.GetClass() {
-	case janusv1alpha1.SysctlClass_SYSCTL_CLASS_EDITABLE:
+	case janusv1beta1.SysctlClass_SYSCTL_CLASS_EDITABLE:
 		def := shown(p.GetDefaultValue())
 		if p.GetDefaultDynamic() {
 			def += " (the kernel's own, at boot)"
@@ -283,10 +283,10 @@ func printSysctlParameter(p *janusv1alpha1.SysctlParameter) {
 		}
 		fmt.Printf("State:    %s\n", sysctlState(p))
 		fmt.Printf("Allowed:  %s\n", sysctlAllowed(p))
-		fmt.Printf("Applies:  %s\n", map[janusv1alpha1.SysctlApplies]string{
-			janusv1alpha1.SysctlApplies_SYSCTL_APPLIES_IMMEDIATELY:     "at once",
-			janusv1alpha1.SysctlApplies_SYSCTL_APPLIES_NEW_CONNECTIONS: "to new connections",
-			janusv1alpha1.SysctlApplies_SYSCTL_APPLIES_HAPROXY_RELOAD:  "when HAProxy opens its listeners: at its next reload",
+		fmt.Printf("Applies:  %s\n", map[janusv1beta1.SysctlApplies]string{
+			janusv1beta1.SysctlApplies_SYSCTL_APPLIES_IMMEDIATELY:     "at once",
+			janusv1beta1.SysctlApplies_SYSCTL_APPLIES_NEW_CONNECTIONS: "to new connections",
+			janusv1beta1.SysctlApplies_SYSCTL_APPLIES_HAPROXY_RELOAD:  "when HAProxy opens its listeners: at its next reload",
 		}[p.GetApplies()])
 		fmt.Printf("HAProxy:  %s\n", p.GetEffect())
 		fmt.Printf("Risk:     %s\n", p.GetRisk())
@@ -317,7 +317,7 @@ func printSysctlParameter(p *janusv1alpha1.SysctlParameter) {
 }
 
 // printSysctlObserved prints what the node observed for its suggestions.
-func printSysctlObserved(o *janusv1alpha1.SysctlObservation, verbose bool) {
+func printSysctlObserved(o *janusv1beta1.SysctlObservation, verbose bool) {
 	if o == nil {
 		fmt.Println("(this janusd doesn't run a Janus node: it observes nothing)")
 		return
@@ -340,15 +340,15 @@ func printSysctlObserved(o *janusv1alpha1.SysctlObservation, verbose bool) {
 }
 
 // sysctlAllowed describes the values a parameter may take.
-func sysctlAllowed(p *janusv1alpha1.SysctlParameter) string {
+func sysctlAllowed(p *janusv1beta1.SysctlParameter) string {
 	var parts []string
 	switch p.GetKind() {
-	case janusv1alpha1.SysctlKind_SYSCTL_KIND_ENUM:
+	case janusv1beta1.SysctlKind_SYSCTL_KIND_ENUM:
 		for _, v := range p.GetAllowed() {
 			parts = append(parts, fmt.Sprint(v))
 		}
 		return strings.Join(parts, ", ")
-	case janusv1alpha1.SysctlKind_SYSCTL_KIND_PORTS:
+	case janusv1beta1.SysctlKind_SYSCTL_KIND_PORTS:
 		b := p.GetBounds()[0]
 		return fmt.Sprintf("up to %d ports or ranges between %d and %d, comma-separated", p.GetMaxItems(), b.GetMin(), b.GetMax())
 	}
@@ -362,7 +362,7 @@ func sysctlAllowed(p *janusv1alpha1.SysctlParameter) string {
 	return s
 }
 
-func sysctlState(p *janusv1alpha1.SysctlParameter) string {
+func sysctlState(p *janusv1beta1.SysctlParameter) string {
 	switch {
 	case p.GetMissing() != "":
 		return "absent"
@@ -376,7 +376,7 @@ func sysctlState(p *janusv1alpha1.SysctlParameter) string {
 	return "default"
 }
 
-func printSysctlChanges(changes []*janusv1alpha1.SysctlChange) {
+func printSysctlChanges(changes []*janusv1beta1.SysctlChange) {
 	for _, ch := range changes {
 		note := ""
 		if ch.GetToDefault() {
@@ -388,13 +388,13 @@ func printSysctlChanges(changes []*janusv1alpha1.SysctlChange) {
 
 // printSysctlChangesBack prints a cancelled trial's changes as they went:
 // from the trial's value back to the one before it.
-func printSysctlChangesBack(changes []*janusv1alpha1.SysctlChange) {
+func printSysctlChangesBack(changes []*janusv1beta1.SysctlChange) {
 	for _, ch := range changes {
 		fmt.Printf("  %s: %s → %s\n", ch.GetName(), shown(ch.GetNewValue()), shown(ch.GetOldValue()))
 	}
 }
 
-func valueOrMissing(p *janusv1alpha1.SysctlParameter) string {
+func valueOrMissing(p *janusv1beta1.SysctlParameter) string {
 	if p.GetMissing() != "" {
 		return "(" + p.GetMissing() + ")"
 	}
@@ -416,7 +416,7 @@ func compliance(ok bool) string {
 	return "NOT compliant"
 }
 
-func actorString(a *janusv1alpha1.SysctlActor) string {
+func actorString(a *janusv1beta1.SysctlActor) string {
 	s := a.GetName()
 	if len(a.GetRoles()) > 0 {
 		s += " (" + strings.Join(a.GetRoles(), ", ") + ")"

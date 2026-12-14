@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -19,11 +19,11 @@ import (
 type probeEvents struct {
 	grpc.ServerStream
 	ctx    context.Context
-	events []*janusv1alpha1.ProbeEvent
+	events []*janusv1beta1.ProbeEvent
 }
 
 func (p *probeEvents) Context() context.Context { return p.ctx }
-func (p *probeEvents) Send(e *janusv1alpha1.ProbeEvent) error {
+func (p *probeEvents) Send(e *janusv1beta1.ProbeEvent) error {
 	p.events = append(p.events, e)
 	return nil
 }
@@ -51,10 +51,10 @@ func TestProbeLocalNeedsHAProxyRights(t *testing.T) {
 	as := func(domains string) context.Context {
 		return metadata.NewIncomingContext(ctl, metadata.Pairs(pki.AsUserKey, "net-op", pki.AsRolesKey, pki.RoleOperator, pki.AsDomainsKey, domains))
 	}
-	connect := func(ctx context.Context) *janusv1alpha1.ProbeEvent {
+	connect := func(ctx context.Context) *janusv1beta1.ProbeEvent {
 		t.Helper()
 		st := &probeEvents{ctx: ctx}
-		if err := (&System{}).Probe(&janusv1alpha1.ProbeRequest{Kind: "tcp", Target: ln.Addr().String(), TimeoutMs: 1000}, st); err != nil {
+		if err := (&System{}).Probe(&janusv1beta1.ProbeRequest{Kind: "tcp", Target: ln.Addr().String(), TimeoutMs: 1000}, st); err != nil {
 			t.Fatal(err)
 		}
 		for _, e := range st.events {

@@ -152,6 +152,7 @@ topics:
               - { file: docs/private-cloud/first-contact.md, label: First contact }
               - { file: docs/private-cloud/driving-nodes.md, label: Driving nodes }
               - { file: docs/private-cloud/api-reference.md, label: Node API reference }
+              - { file: docs/private-cloud/compatibility.md, label: Compatibility }
           - label: Your own builds
             pages:
               - { file: docs/private-cloud/own-builds.md, label: Building and signing Janus }

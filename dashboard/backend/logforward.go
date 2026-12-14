@@ -26,7 +26,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/logforward"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/logship"
 )
 
@@ -221,7 +221,7 @@ func (a *app) ensureLogProfile(ctx context.Context, n *store.Node, set logforwar
 	if err != nil {
 		return nodeLogState{State: "error", Error: err.Error()}
 	}
-	c := janusv1alpha1.NewSystemServiceClient(conn)
+	c := janusv1beta1.NewSystemServiceClient(conn)
 	cur, err := c.LogForwardingGet(ctx, &emptypb.Empty{})
 	if status.Code(err) == codes.Unimplemented {
 		return nodeLogState{State: "unsupported", Error: "this node's release can't send its logs: update it"}
@@ -235,7 +235,7 @@ func (a *app) ensureLogProfile(ctx context.Context, n *store.Node, set logforwar
 		if !mine {
 			return nodeLogState{State: "unmanaged"}
 		}
-		if _, err := c.LogForwardingSet(ctx, &janusv1alpha1.LogForwardingConfig{}); err != nil {
+		if _, err := c.LogForwardingSet(ctx, &janusv1beta1.LogForwardingConfig{}); err != nil {
 			return nodeLogState{State: "error", Error: status.Convert(err).Message()}
 		}
 		log.Printf("node %s (%s): no log forwarding profile picks it any more - this Controller's taken off", n.Name, n.ID)
@@ -431,7 +431,7 @@ func (a *app) handleLogForwardingTest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).LogForwardingTest(nodeproxy.WithUser(ctx, nodeproxy.Automation), logship.TargetToProto(*target))
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).LogForwardingTest(nodeproxy.WithUser(ctx, nodeproxy.Automation), logship.TargetToProto(*target))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, status.Convert(err).Message())
 		return

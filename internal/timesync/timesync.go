@@ -23,7 +23,7 @@ import (
 	"github.com/beevik/ntp"
 	"golang.org/x/sys/unix"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 const (
@@ -228,10 +228,10 @@ func (s *Service) syncOnce() error {
 
 // Status reports the synchronization. "synchronized" is the kernel's own
 // view (adjtimex), not just this Service's last success.
-func (s *Service) Status() *janusv1alpha1.TimeStatus {
+func (s *Service) Status() *janusv1beta1.TimeStatus {
 	servers, source := s.opts.Servers()
 	s.mu.Lock()
-	st := &janusv1alpha1.TimeStatus{
+	st := &janusv1beta1.TimeStatus{
 		Servers: servers, Source: source, LastServer: s.lastServer,
 		OffsetNs: int64(s.offset), Stratum: uint32(s.stratum), Error: s.lastErr,
 	}

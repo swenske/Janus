@@ -8,7 +8,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/haproxy"
 )
@@ -27,32 +27,32 @@ func fileError(err error) error {
 	return status.Error(codes.Internal, err.Error())
 }
 
-func (h *HAProxy) FileList(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.FileListResponse, error) {
+func (h *HAProxy) FileList(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.FileListResponse, error) {
 	files, err := h.Manager.Files()
 	if err != nil {
 		return nil, fileError(err)
 	}
-	resp := &janusv1alpha1.FileListResponse{Dir: h.Manager.FilesDir}
+	resp := &janusv1beta1.FileListResponse{Dir: h.Manager.FilesDir}
 	for _, f := range files {
-		resp.Files = append(resp.Files, &janusv1alpha1.HAProxyFile{Name: f.Name, Path: f.Path, Size: uint64(f.Size),
+		resp.Files = append(resp.Files, &janusv1beta1.HAProxyFile{Name: f.Name, Path: f.Path, Size: uint64(f.Size),
 			Sha256: f.SHA256, ModifiedUnix: f.Modified.Unix(), Secret: f.Secret})
 	}
 	return resp, nil
 }
 
-func (h *HAProxy) FileGet(_ context.Context, req *janusv1alpha1.FileGetRequest) (*janusv1alpha1.FileGetResponse, error) {
+func (h *HAProxy) FileGet(_ context.Context, req *janusv1beta1.FileGetRequest) (*janusv1beta1.FileGetResponse, error) {
 	data, err := h.Manager.FileRead(req.GetName())
 	if err != nil {
 		return nil, fileError(err)
 	}
-	return &janusv1alpha1.FileGetResponse{Content: data}, nil
+	return &janusv1beta1.FileGetResponse{Content: data}, nil
 }
 
-func (h *HAProxy) FilePut(_ context.Context, req *janusv1alpha1.FilePutRequest) (*janusv1alpha1.FilePutResponse, error) {
+func (h *HAProxy) FilePut(_ context.Context, req *janusv1beta1.FilePutRequest) (*janusv1beta1.FilePutResponse, error) {
 	errs, err := h.Manager.FilePut(req.GetName(), req.GetContent())
 	if err != nil {
 		if len(errs) > 0 {
-			return &janusv1alpha1.FilePutResponse{Errors: errs}, nil
+			return &janusv1beta1.FilePutResponse{Errors: errs}, nil
 		}
 		return nil, fileError(err)
 	}
@@ -62,14 +62,14 @@ func (h *HAProxy) FilePut(_ context.Context, req *janusv1alpha1.FilePutRequest) 
 			return nil, status.Errorf(codes.Internal, "the file is saved, but HAProxy didn't reload: %v", err)
 		}
 	}
-	return &janusv1alpha1.FilePutResponse{Accepted: true}, nil
+	return &janusv1beta1.FilePutResponse{Accepted: true}, nil
 }
 
-func (h *HAProxy) FileDelete(_ context.Context, req *janusv1alpha1.FileDeleteRequest) (*janusv1alpha1.FileDeleteResponse, error) {
+func (h *HAProxy) FileDelete(_ context.Context, req *janusv1beta1.FileDeleteRequest) (*janusv1beta1.FileDeleteResponse, error) {
 	errs, err := h.Manager.FileDelete(req.GetName())
 	if err != nil {
 		if len(errs) > 0 {
-			return &janusv1alpha1.FileDeleteResponse{Errors: errs}, nil
+			return &janusv1beta1.FileDeleteResponse{Errors: errs}, nil
 		}
 		return nil, fileError(err)
 	}
@@ -79,5 +79,5 @@ func (h *HAProxy) FileDelete(_ context.Context, req *janusv1alpha1.FileDeleteReq
 			return nil, status.Errorf(codes.Internal, "the file is removed, but HAProxy didn't reload: %v", err)
 		}
 	}
-	return &janusv1alpha1.FileDeleteResponse{Accepted: true}, nil
+	return &janusv1beta1.FileDeleteResponse{Accepted: true}, nil
 }

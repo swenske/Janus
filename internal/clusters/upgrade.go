@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // Updating a cluster in place (docs/guide/clusters.md "Updating a
@@ -109,7 +109,7 @@ func (e *NotBackError) Unwrap() error { return e.Err }
 
 // OnTarget reports whether v - a member's node's version - is the
 // update's target.
-func (o UpgradeOptions) OnTarget(v *janusv1alpha1.VersionResponse) bool {
+func (o UpgradeOptions) OnTarget(v *janusv1beta1.VersionResponse) bool {
 	return v.GetVersion() == o.Release && (o.Schematic == "" || v.GetSchematicId() == o.Schematic)
 }
 
@@ -459,7 +459,7 @@ func (e *Engine) upgradeMember(ctx context.Context, c *Cluster, m Member, opts U
 // release it was drained on kept no drain across a reboot - is drained
 // again at once, until its tables are learnt - after each boot: a revert
 // is two.
-func (e *Engine) waitBack(ctx context.Context, c *Cluster, m Member, opts UpgradeOptions, v0 *janusv1alpha1.VersionResponse, boot0 time.Time, actor string) (*janusv1alpha1.VersionResponse, error) {
+func (e *Engine) waitBack(ctx context.Context, c *Cluster, m Member, opts UpgradeOptions, v0 *janusv1beta1.VersionResponse, boot0 time.Time, actor string) (*janusv1beta1.VersionResponse, error) {
 	timeout, poll := opts.BackTimeout, opts.Poll
 	if timeout <= 0 {
 		timeout = UpgradeTimeout
@@ -535,7 +535,7 @@ func (e *Engine) waitBack(ctx context.Context, c *Cluster, m Member, opts Upgrad
 
 // back is member m's version once it is back from its reboot: janusd
 // answering, HAProxy healthy, every peer connected.
-func (e *Engine) back(ctx context.Context, c *Cluster, m Member) (*janusv1alpha1.VersionResponse, error) {
+func (e *Engine) back(ctx context.Context, c *Cluster, m Member) (*janusv1beta1.VersionResponse, error) {
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	v, err := e.Nodes.Version(cctx, m)

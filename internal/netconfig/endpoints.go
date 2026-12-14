@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // A NetworkConfigApply whose configuration takes away the address the
@@ -30,7 +30,7 @@ const ApplyGrace = 5 * time.Second
 // DropsEndpoint reports whether cfg takes endpoint's address (host:port,
 // or a bare IP) away from the node: cfg gives it to no interface as a
 // static address and leaves none to DHCP (which may well give it back).
-func DropsEndpoint(cfg *janusv1alpha1.NetworkConfig, endpoint string) bool {
+func DropsEndpoint(cfg *janusv1beta1.NetworkConfig, endpoint string) bool {
 	host := endpoint
 	if h, _, err := net.SplitHostPort(endpoint); err == nil {
 		host = h
@@ -39,7 +39,7 @@ func DropsEndpoint(cfg *janusv1alpha1.NetworkConfig, endpoint string) bool {
 		return false
 	}
 	for _, iface := range cfg.GetInterfaces() {
-		if iface.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+		if iface.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 			return false
 		}
 	}
@@ -54,7 +54,7 @@ func DropsEndpoint(cfg *janusv1alpha1.NetworkConfig, endpoint string) bool {
 // endpoint goes last unless cfg keeps its address statically - it most
 // likely left the node, and a confirmation tried there first cost its 4 s
 // timeout every round.
-func ConfirmEndpoints(endpoint string, cfg *janusv1alpha1.NetworkConfig, reported []string, lost bool) []string {
+func ConfirmEndpoints(endpoint string, cfg *janusv1beta1.NetworkConfig, reported []string, lost bool) []string {
 	_, port, err := net.SplitHostPort(endpoint)
 	if err != nil {
 		port = "9505"
@@ -88,7 +88,7 @@ func ConfirmEndpoints(endpoint string, cfg *janusv1alpha1.NetworkConfig, reporte
 
 // KeepsStatically reports whether cfg gives endpoint's host (host:port,
 // or a bare IP) to one of its interfaces as a static address.
-func KeepsStatically(cfg *janusv1alpha1.NetworkConfig, endpoint string) bool {
+func KeepsStatically(cfg *janusv1beta1.NetworkConfig, endpoint string) bool {
 	host := endpoint
 	if h, _, err := net.SplitHostPort(endpoint); err == nil {
 		host = h

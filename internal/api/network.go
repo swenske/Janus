@@ -1,7 +1,7 @@
 package api
 
 import (
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/bgp"
 	"github.com/swenske/Janus/internal/consul"
 	"github.com/swenske/Janus/internal/extensions"
@@ -11,7 +11,7 @@ import (
 	"github.com/swenske/Janus/internal/vrrp"
 )
 
-// Network implements janusv1alpha1.NetworkServiceServer for the optional
+// Network implements janusv1beta1.NetworkServiceServer for the optional
 // modules - extensions chosen when the image is built (docs/image-
 // factory.md). A module is enabled by its daemon being in the node's
 // image at all, not by a runtime switch: without it, status RPCs report
@@ -20,7 +20,7 @@ import (
 // It also serves the node's own network configuration (netconfig.go),
 // through Net and Time.
 type Network struct {
-	janusv1alpha1.UnimplementedNetworkServiceServer
+	janusv1beta1.UnimplementedNetworkServiceServer
 	Net  *netmgr.Manager
 	Time *timesync.Service
 	// Firewall manages the nftables extension's ruleset (firewall.go).

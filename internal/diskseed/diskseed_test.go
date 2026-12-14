@@ -11,7 +11,7 @@ import (
 	"github.com/diskfs/go-diskfs/filesystem"
 	"github.com/diskfs/go-diskfs/partition/gpt"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -150,7 +150,7 @@ func TestSeedNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := SeedNetwork(path, &janusv1alpha1.NetworkConfig{Hostname: "-bad-"}); err == nil {
+	if err := SeedNetwork(path, &janusv1beta1.NetworkConfig{Hostname: "-bad-"}); err == nil {
 		t.Error("an invalid configuration was seeded")
 	}
 	if err := SeedNetwork(path, cfg); err != nil {

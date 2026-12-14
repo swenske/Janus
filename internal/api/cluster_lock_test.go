@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -48,7 +48,7 @@ func TestClusterLock(t *testing.T) {
 		}
 		return with(ctl, kv...)
 	}
-	const apply, filePut, vrrp, bgp = "/janus.v1alpha1.HAProxyService/ApplyConfig", "/janus.v1alpha1.HAProxyService/FilePut", "/janus.v1alpha1.NetworkService/VRRPApplyConfig", "/janus.v1alpha1.NetworkService/BGPApplyConfig"
+	const apply, filePut, vrrp, bgp = "/janus.v1beta1.HAProxyService/ApplyConfig", "/janus.v1beta1.HAProxyService/FilePut", "/janus.v1beta1.NetworkService/VRRPApplyConfig", "/janus.v1beta1.NetworkService/BGPApplyConfig"
 	for _, c := range []struct {
 		name   string
 		ctx    context.Context
@@ -62,10 +62,10 @@ func TestClusterLock(t *testing.T) {
 		{"the Controller for another cluster", controller("00000000-0000-4000-8000-000000000000"), apply, nil, codes.FailedPrecondition},
 		{"the Controller for this cluster", controller(id), apply, nil, codes.OK},
 		{"an admin, a domain not managed", admin, filePut, nil, codes.OK},
-		{"an admin, another domain not managed", admin, bgp, &janusv1alpha1.BGPApplyConfigRequest{}, codes.OK},
-		{"an admin, a managed domain, validating only", admin, vrrp, &janusv1alpha1.VRRPApplyConfigRequest{ValidateOnly: true}, codes.OK},
-		{"an admin, a managed domain, applying", admin, vrrp, &janusv1alpha1.VRRPApplyConfigRequest{}, codes.FailedPrecondition},
-		{"an admin, what isn't a write", admin, "/janus.v1alpha1.HAProxyService/Reload", nil, codes.OK},
+		{"an admin, another domain not managed", admin, bgp, &janusv1beta1.BGPApplyConfigRequest{}, codes.OK},
+		{"an admin, a managed domain, validating only", admin, vrrp, &janusv1beta1.VRRPApplyConfigRequest{ValidateOnly: true}, codes.OK},
+		{"an admin, a managed domain, applying", admin, vrrp, &janusv1beta1.VRRPApplyConfigRequest{}, codes.FailedPrecondition},
+		{"an admin, what isn't a write", admin, "/janus.v1beta1.HAProxyService/Reload", nil, codes.OK},
 	} {
 		caller, err := authorize(c.ctx, c.method)
 		if err == nil {
@@ -93,7 +93,7 @@ func TestClusterLockAdvisory(t *testing.T) {
 	with := func(ctx context.Context, pairs ...string) context.Context {
 		return metadata.NewIncomingContext(ctx, metadata.Pairs(pairs...))
 	}
-	const apply = "/janus.v1alpha1.HAProxyService/ApplyConfig"
+	const apply = "/janus.v1beta1.HAProxyService/ApplyConfig"
 	for _, c := range []struct {
 		name string
 		ctx  context.Context
@@ -121,16 +121,16 @@ func TestClusterLockACME(t *testing.T) {
 	defer func(prev func(string) (string, string, bool, bool)) { ClusterLock = prev }(ClusterLock)
 	ClusterLock = func(domain string) (string, string, bool, bool) { return id, "edge", domain == "acme", false }
 	admin := peerWith(&x509.Certificate{Subject: pkix.Name{CommonName: "admin", Organization: []string{pki.RoleAdmin}}})
-	const apply, renew = "/janus.v1alpha1.HAProxyService/ACMEApplyConfig", "/janus.v1alpha1.HAProxyService/ACMERenew"
+	const apply, renew = "/janus.v1beta1.HAProxyService/ACMEApplyConfig", "/janus.v1beta1.HAProxyService/ACMERenew"
 	for _, c := range []struct {
 		name   string
 		method string
 		req    any
 		want   codes.Code
 	}{
-		{"applying", apply, &janusv1alpha1.ACMEApplyConfigRequest{}, codes.FailedPrecondition},
-		{"checking", apply, &janusv1alpha1.ACMEApplyConfigRequest{ValidateOnly: true}, codes.OK},
-		{"a renewal", renew, &janusv1alpha1.ACMERenewRequest{}, codes.OK},
+		{"applying", apply, &janusv1beta1.ACMEApplyConfigRequest{}, codes.FailedPrecondition},
+		{"checking", apply, &janusv1beta1.ACMEApplyConfigRequest{ValidateOnly: true}, codes.OK},
+		{"a renewal", renew, &janusv1beta1.ACMERenewRequest{}, codes.OK},
 	} {
 		caller, err := authorize(admin, c.method)
 		if err == nil {

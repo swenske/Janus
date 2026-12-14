@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -361,7 +361,7 @@ func (c *Clients) List() []ClientInfo {
 // connection whole but for the users a Controller acts for (counted,
 // the caller's own alone listed), the other clients without their
 // names and addresses.
-func (s *System) ClientList(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.ClientListResponse, error) {
+func (s *System) ClientList(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.ClientListResponse, error) {
 	if s.Clients == nil {
 		return nil, status.Error(codes.Unavailable, "this janusd keeps no list of its clients")
 	}
@@ -371,10 +371,10 @@ func (s *System) ClientList(ctx context.Context, _ *emptypb.Empty) (*janusv1alph
 	if cl, ok := ctx.Value(clientKey{}).(*client); ok {
 		self = cl.id
 	}
-	resp := &janusv1alpha1.ClientListResponse{}
+	resp := &janusv1beta1.ClientListResponse{}
 	for _, c := range s.Clients.List() {
 		mine := c.ID == self
-		pc := &janusv1alpha1.ClientConnection{
+		pc := &janusv1beta1.ClientConnection{
 			Id: c.ID, Controller: c.Controller, Fleet: c.Fleet,
 			LocalAddress: c.Local, Interface: targetInterface(c.Local, c.Remote),
 			OpenedUnixNs: unixNano(c.Opened), Calls: c.Calls, OpenStreams: uint32(max(c.Streams, 0)), //nolint:gosec // G115: a count, never negative
@@ -389,7 +389,7 @@ func (s *System) ClientList(ctx context.Context, _ *emptypb.Empty) (*janusv1alph
 			if !admin && !you {
 				continue
 			}
-			pc.Users = append(pc.Users, &janusv1alpha1.ClientUser{
+			pc.Users = append(pc.Users, &janusv1beta1.ClientUser{
 				Name: u.Name, Roles: u.Roles, Calls: u.Calls, OpenStreams: uint32(max(u.Streams, 0)), //nolint:gosec // G115: a count, never negative
 				LastCallUnixNs: unixNano(u.LastCall), Self: you,
 			})

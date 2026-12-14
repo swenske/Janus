@@ -7,7 +7,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
@@ -48,7 +48,7 @@ func Status(ctx context.Context, node *store.Node) NodeStatus {
 	if err != nil {
 		return NodeStatus{Error: err.Error()}
 	}
-	c := janusv1alpha1.NewSystemServiceClient(conn)
+	c := janusv1beta1.NewSystemServiceClient(conn)
 	empty := &emptypb.Empty{}
 
 	var (

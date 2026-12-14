@@ -25,7 +25,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 	"github.com/swenske/Janus/internal/termui"
 )
@@ -660,17 +660,17 @@ func snapshot(ctx context.Context, targets []tuiTarget, opts tuiOptions, w, h in
 // readOnce fills the tails for a snapshot: the events held, the last
 // lines of a log.
 func readOnce(ctx context.Context, conn *grpc.ClientConn, events, logs *tail, logID string) {
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
 	ectx, cancel := context.WithTimeout(ctx, 700*time.Millisecond)
 	defer cancel()
-	if stream, err := sys.Events(ectx, &janusv1alpha1.EventsRequest{}); err == nil {
+	if stream, err := sys.Events(ectx, &janusv1beta1.EventsRequest{}); err == nil {
 		if err := readEvents(stream, events); status.Code(err) == codes.PermissionDenied {
 			events.setErr("events: " + status.Convert(err).Message())
 		}
 	}
 	lctx, lcancel := context.WithTimeout(ctx, tuiFetchTimeout)
 	defer lcancel()
-	stream, err := sys.Logs(lctx, &janusv1alpha1.LogsRequest{Id: logID, TailLines: 40})
+	stream, err := sys.Logs(lctx, &janusv1beta1.LogsRequest{Id: logID, TailLines: 40})
 	if err == nil {
 		err = readLogs(stream, logs)
 	}

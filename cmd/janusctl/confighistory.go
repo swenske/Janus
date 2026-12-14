@@ -9,20 +9,20 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // applyConfig streams an ApplyConfig - a file's configuration, or a
 // version of the history (config-revert) - printing each stage; the exit
 // status is 1 when HAProxy refused it.
-func applyConfig(client janusv1alpha1.HAProxyServiceClient, req *janusv1alpha1.ApplyConfigRequest) {
+func applyConfig(client janusv1beta1.HAProxyServiceClient, req *janusv1beta1.ApplyConfigRequest) {
 	c, cancel := ctx()
 	defer cancel()
 	stream, err := client.ApplyConfig(c, req)
 	if err != nil {
 		log.Fatalf("ApplyConfig: %v", err)
 	}
-	var last *janusv1alpha1.ApplyConfigResponse
+	var last *janusv1beta1.ApplyConfigResponse
 	for {
 		resp, err := stream.Recv()
 		if err == io.EOF {
@@ -42,19 +42,19 @@ func applyConfig(client janusv1alpha1.HAProxyServiceClient, req *janusv1alpha1.A
 
 // runConfigHistory prints "haproxy config-history": the versions, newest
 // first.
-func runConfigHistory(client janusv1alpha1.HAProxyServiceClient, args []string) {
+func runConfigHistory(client janusv1beta1.HAProxyServiceClient, args []string) {
 	fs := flag.NewFlagSet("haproxy config-history", flag.ExitOnError)
 	limit := fs.Uint("limit", 0, "the newest N only")
 	parseAnywhere(fs, args)
 	c, cancel := ctx()
 	defer cancel()
-	resp, err := client.ConfigHistory(c, &janusv1alpha1.ConfigHistoryRequest{Limit: uint32(*limit)}) //nolint:gosec // G115: a count typed on the command line
+	resp, err := client.ConfigHistory(c, &janusv1beta1.ConfigHistoryRequest{Limit: uint32(*limit)}) //nolint:gosec // G115: a count typed on the command line
 	check("ConfigHistory", err)
 	printConfigHistory(os.Stdout, resp, time.Local)
 }
 
 // printConfigHistory prints the versions with their times in loc.
-func printConfigHistory(out io.Writer, resp *janusv1alpha1.ConfigHistoryResponse, loc *time.Location) {
+func printConfigHistory(out io.Writer, resp *janusv1beta1.ConfigHistoryResponse, loc *time.Location) {
 	if len(resp.GetVersions()) == 0 {
 		fmt.Fprintln(out, "no configuration applied since this node began keeping a history")
 		return

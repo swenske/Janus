@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -76,17 +76,17 @@ func acmeChanged() {
 
 func registerACMERoutes(mux *http.ServeMux, node *store.Node) {
 	empty := &emptypb.Empty{}
-	hapWithin := func(timeout time.Duration, fn func(context.Context, janusv1alpha1.HAProxyServiceClient) (any, error)) http.HandlerFunc {
+	hapWithin := func(timeout time.Duration, fn func(context.Context, janusv1beta1.HAProxyServiceClient) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, timeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewHAProxyServiceClient(c))
+				return fn(ctx, janusv1beta1.NewHAProxyServiceClient(c))
 			})
 		}
 	}
-	hap := func(fn func(context.Context, janusv1alpha1.HAProxyServiceClient) (any, error)) http.HandlerFunc {
+	hap := func(fn func(context.Context, janusv1beta1.HAProxyServiceClient) (any, error)) http.HandlerFunc {
 		return hapWithin(unaryTimeout, fn)
 	}
-	mux.HandleFunc("GET /api/haproxy/acme", hap(func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/haproxy/acme", hap(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 		resp, err := c.ACMEStatus(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -119,7 +119,7 @@ func registerACMERoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		writeJSONBody(w, http.StatusOK, out)
 	})
-	mux.HandleFunc("GET /api/haproxy/acme/config", hap(func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/haproxy/acme/config", hap(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
 		resp, err := c.ACMEGetConfig(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -140,15 +140,15 @@ func registerACMERoutes(mux *http.ServeMux, node *store.Node) {
 			if !decodeJSON(w, r, &req) {
 				return
 			}
-			cfg := &janusv1alpha1.ACMEConfig{}
+			cfg := &janusv1beta1.ACMEConfig{}
 			if len(req.Config) > 0 {
 				if err := protojson.Unmarshal(req.Config, cfg); err != nil {
 					writeJSONBody(w, http.StatusOK, moduleConfigResult{Errors: []string{"the configuration: " + err.Error()}})
 					return
 				}
 			}
-			hap(func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-				resp, err := c.ACMEApplyConfig(ctx, &janusv1alpha1.ACMEApplyConfigRequest{Config: cfg, AccountKey: req.AccountKey, ValidateOnly: validate})
+			hap(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+				resp, err := c.ACMEApplyConfig(ctx, &janusv1beta1.ACMEApplyConfigRequest{Config: cfg, AccountKey: req.AccountKey, ValidateOnly: validate})
 				if err != nil {
 					return nil, err
 				}
@@ -168,17 +168,17 @@ func registerACMERoutes(mux *http.ServeMux, node *store.Node) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		var path *janusv1alpha1.ACMEPath
+		var path *janusv1beta1.ACMEPath
 		if len(req.Path) > 0 && string(req.Path) != "null" {
-			path = &janusv1alpha1.ACMEPath{}
+			path = &janusv1beta1.ACMEPath{}
 			if err := protojson.Unmarshal(req.Path, path); err != nil {
 				writeJSONBody(w, http.StatusOK, map[string]any{"ok": false, "error": "the path: " + err.Error()})
 				return
 			}
 		}
 		// The node gives fetching the directory 45 s.
-		hapWithin(time.Minute, func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			return c.ACMECheckPath(ctx, &janusv1alpha1.ACMECheckPathRequest{Path: path, Directory: req.Directory, DirectoryCa: req.DirectoryCA})
+		hapWithin(time.Minute, func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			return c.ACMECheckPath(ctx, &janusv1beta1.ACMECheckPathRequest{Path: path, Directory: req.Directory, DirectoryCa: req.DirectoryCA})
 		})(w, r)
 	})
 	mux.HandleFunc("POST /api/haproxy/acme/renew", func(w http.ResponseWriter, r *http.Request) {
@@ -188,8 +188,8 @@ func registerACMERoutes(mux *http.ServeMux, node *store.Node) {
 		if !decodeJSON(w, r, &req) {
 			return
 		}
-		hap(func(ctx context.Context, c janusv1alpha1.HAProxyServiceClient) (any, error) {
-			resp, err := c.ACMERenew(ctx, &janusv1alpha1.ACMERenewRequest{Names: req.Names})
+		hap(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			resp, err := c.ACMERenew(ctx, &janusv1beta1.ACMERenewRequest{Names: req.Names})
 			if err != nil {
 				return nil, err
 			}

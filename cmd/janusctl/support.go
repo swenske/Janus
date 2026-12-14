@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/rbac"
 	"github.com/swenske/Janus/internal/support"
 )
@@ -37,7 +37,7 @@ func runSupport(conn *grpc.ClientConn, args []string) {
 	defer cancel()
 	host := ""
 	hctx, hcancel := context.WithTimeout(c, 10*time.Second)
-	if h, err := janusv1alpha1.NewSystemServiceClient(conn).Hostname(hctx, &emptypb.Empty{}); err == nil {
+	if h, err := janusv1beta1.NewSystemServiceClient(conn).Hostname(hctx, &emptypb.Empty{}); err == nil {
 		host = h.GetHostname()
 	}
 	hcancel()
@@ -80,7 +80,7 @@ func allowedFor(role string) func(string) bool {
 		return nil
 	}
 	return func(method string) bool {
-		return rbac.Allowed("/janus.v1alpha1."+strings.TrimPrefix(method, "/janus.v1alpha1."), []string{role})
+		return rbac.Allowed("/janus.v1beta1."+strings.TrimPrefix(method, "/janus.v1beta1."), []string{role})
 	}
 }
 

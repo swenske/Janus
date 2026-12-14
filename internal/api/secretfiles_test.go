@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -102,8 +102,8 @@ func TestCopyLeavesSecretsOut(t *testing.T) {
 	s := &System{}
 	root, _, certPEM := secretTree(t)
 
-	st := &fakeStream[janusv1alpha1.Data]{}
-	if err := s.Copy(&janusv1alpha1.CopyRequest{RootPath: root}, st); err != nil {
+	st := &fakeStream[janusv1beta1.Data]{}
+	if err := s.Copy(&janusv1beta1.CopyRequest{RootPath: root}, st); err != nil {
 		t.Fatal(err)
 	}
 	var archive bytes.Buffer
@@ -146,7 +146,7 @@ func TestCopyLeavesSecretsOut(t *testing.T) {
 	}
 
 	for _, p := range []string{filepath.Join(root, "pki"), filepath.Join(root, "pki/token"), filepath.Join(root, "public/combined.pem")} {
-		if err := s.Copy(&janusv1alpha1.CopyRequest{RootPath: p}, &fakeStream[janusv1alpha1.Data]{}); status.Code(err) != codes.PermissionDenied {
+		if err := s.Copy(&janusv1beta1.CopyRequest{RootPath: p}, &fakeStream[janusv1beta1.Data]{}); status.Code(err) != codes.PermissionDenied {
 			t.Errorf("Copy(%s) = %v, want PermissionDenied", p, err)
 		}
 	}

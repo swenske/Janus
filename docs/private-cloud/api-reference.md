@@ -5,7 +5,7 @@
 Every call of a Janus node's gRPC API, the role and the domain it needs,
 and what it does - generated from the .proto files and the roles the
 node enforces. The messages' fields are in the .proto files themselves
-(`api/proto/janus/v1alpha1`, at the release your nodes run).
+(`api/proto/janus/v1beta1`, at the release your nodes run).
 
 - **Role**: the least role that may make the call - `os:operator` may do
   what `os:reader` may, `os:admin` everything
@@ -14,7 +14,9 @@ node enforces. The messages' fields are in the .proto files themselves
   domains (`janus-as-domains`); `observe` comes with any.
 - A call the role or the domain doesn't allow answers `PermissionDenied`;
   a call to an extension the image doesn't have, `FailedPrecondition`.
-- Every call is `janus.v1alpha1.<Service>/<Call>` - `janus.v1alpha1.HAProxyService/ApplyConfig`.
+- Every call is `janus.v1beta1.<Service>/<Call>` - `janus.v1beta1.HAProxyService/ApplyConfig`.
+  Nodes answer it under its alpha name too (`janus.v1alpha1.`...), for clients
+  built before the beta ([compatibility](compatibility.md)).
 
 ## HAProxyService
 

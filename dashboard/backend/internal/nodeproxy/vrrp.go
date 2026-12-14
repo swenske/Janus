@@ -9,7 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // The keepalived extension (VRRP): its state and keepalived.conf.
@@ -22,14 +22,14 @@ type moduleConfigResult struct {
 
 func registerVRRPRoutes(mux *http.ServeMux, node *store.Node) {
 	empty := &emptypb.Empty{}
-	net := func(fn func(context.Context, janusv1alpha1.NetworkServiceClient) (any, error)) http.HandlerFunc {
+	net := func(fn func(context.Context, janusv1beta1.NetworkServiceClient) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewNetworkServiceClient(c))
+				return fn(ctx, janusv1beta1.NewNetworkServiceClient(c))
 			})
 		}
 	}
-	mux.HandleFunc("GET /api/network/vrrp", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/vrrp", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.VRRPStatus(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -60,7 +60,7 @@ func registerVRRPRoutes(mux *http.ServeMux, node *store.Node) {
 		out["instances"] = instances
 		return out, nil
 	}))
-	mux.HandleFunc("GET /api/network/vrrp/config", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/vrrp/config", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.VRRPGetConfig(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -76,8 +76,8 @@ func registerVRRPRoutes(mux *http.ServeMux, node *store.Node) {
 			if !decodeJSON(w, r, &req) {
 				return
 			}
-			net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
-				resp, err := c.VRRPApplyConfig(ctx, &janusv1alpha1.VRRPApplyConfigRequest{Config: []byte(req.Config), ValidateOnly: validate})
+			net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
+				resp, err := c.VRRPApplyConfig(ctx, &janusv1beta1.VRRPApplyConfigRequest{Config: []byte(req.Config), ValidateOnly: validate})
 				if err != nil {
 					return nil, err
 				}

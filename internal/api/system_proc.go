@@ -20,7 +20,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/sockdiag"
 )
 
@@ -28,17 +28,17 @@ import (
 // the kernel ABI on every architecture Janus builds for (x86_64, arm64).
 const userHZ = 100
 
-func (s *System) Hostname(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.HostnameResponse, error) {
+func (s *System) Hostname(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.HostnameResponse, error) {
 	h, err := os.Hostname()
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "hostname: %v", err)
 	}
-	return &janusv1alpha1.HostnameResponse{Hostname: h}, nil
+	return &janusv1beta1.HostnameResponse{Hostname: h}, nil
 }
 
 // --- SystemStat ---
 
-func (s *System) SystemStat(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.SystemStatResponse, error) {
+func (s *System) SystemStat(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.SystemStatResponse, error) {
 	data, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read /proc/stat: %v", err)
@@ -46,8 +46,8 @@ func (s *System) SystemStat(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1
 	return parseProcStat(string(data)), nil
 }
 
-func parseProcStat(content string) *janusv1alpha1.SystemStatResponse {
-	resp := &janusv1alpha1.SystemStatResponse{}
+func parseProcStat(content string) *janusv1beta1.SystemStatResponse {
+	resp := &janusv1beta1.SystemStatResponse{}
 	for _, line := range strings.Split(content, "\n") {
 		// Only "cpu " and the two-field counters are read: "intr" holds
 		// one count per IRQ (thousands of fields), "softirq" and each
@@ -93,18 +93,18 @@ func parseProcStat(content string) *janusv1alpha1.SystemStatResponse {
 
 // --- NetworkDeviceStats ---
 
-func (s *System) NetworkDeviceStats(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.NetworkDeviceStatsResponse, error) {
+func (s *System) NetworkDeviceStats(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.NetworkDeviceStatsResponse, error) {
 	data, err := os.ReadFile("/proc/net/dev")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read /proc/net/dev: %v", err)
 	}
-	return &janusv1alpha1.NetworkDeviceStatsResponse{Devices: parseNetDev(string(data))}, nil
+	return &janusv1beta1.NetworkDeviceStatsResponse{Devices: parseNetDev(string(data))}, nil
 }
 
 // parseNetDev reads /proc/net/dev: two header lines, then
 // "name: 8 receive counters 8 transmit counters".
-func parseNetDev(content string) []*janusv1alpha1.NetworkDeviceStat {
-	var out []*janusv1alpha1.NetworkDeviceStat
+func parseNetDev(content string) []*janusv1beta1.NetworkDeviceStat {
+	var out []*janusv1beta1.NetworkDeviceStat
 	for _, line := range strings.Split(content, "\n") {
 		name, rest, ok := strings.Cut(line, ":")
 		if !ok {
@@ -115,7 +115,7 @@ func parseNetDev(content string) []*janusv1alpha1.NetworkDeviceStat {
 			continue
 		}
 		n := func(i int) uint64 { v, _ := strconv.ParseUint(f[i], 10, 64); return v }
-		out = append(out, &janusv1alpha1.NetworkDeviceStat{
+		out = append(out, &janusv1beta1.NetworkDeviceStat{
 			Name:     strings.TrimSpace(name),
 			RxBytes:  n(0),
 			RxErrors: n(2),
@@ -132,8 +132,8 @@ func parseNetDev(content string) []*janusv1alpha1.NetworkDeviceStat {
 // its byte counters, a single snapshot, no line formatted per socket -
 // or, should the kernel refuse it, from /proc/net/tcp{,6} without them;
 // the UDP ones from /proc/net/udp{,6}.
-func (s *System) Netstat(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.NetstatResponse, error) {
-	resp := &janusv1alpha1.NetstatResponse{}
+func (s *System) Netstat(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.NetstatResponse, error) {
+	resp := &janusv1beta1.NetstatResponse{}
 	tcp, err := tcpConnections()
 	if err != nil {
 		tcp = nil
@@ -158,7 +158,7 @@ func (s *System) Netstat(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Ne
 
 // procNet reads /proc/net/<name>: nothing when it isn't there (e.g. no
 // IPv6 in this kernel).
-func procNet(name string) ([]*janusv1alpha1.Connection, error) {
+func procNet(name string) ([]*janusv1beta1.Connection, error) {
 	data, err := os.ReadFile("/proc/net/" + name)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -175,8 +175,8 @@ func procNet(name string) ([]*janusv1alpha1.Connection, error) {
 
 // tcpConnections lists the TCP sockets /proc/net/tcp{,6} would, through
 // sock_diag, with each connection's byte counters.
-func tcpConnections() ([]*janusv1alpha1.Connection, error) {
-	var out []*janusv1alpha1.Connection
+func tcpConnections() ([]*janusv1beta1.Connection, error) {
+	var out []*janusv1beta1.Connection
 	for _, f := range []struct {
 		family uint8
 		name   string
@@ -203,8 +203,8 @@ var diagStates = [...]string{
 
 // diagConnection is a sock_diag socket as Netstat says it: its counters
 // only for a connection (a listener's are zeros).
-func diagConnection(name string, s sockdiag.Socket) *janusv1alpha1.Connection {
-	c := &janusv1alpha1.Connection{LocalAddress: formatAddrPort(s.Src), RemoteAddress: formatAddrPort(s.Dst), Protocol: name}
+func diagConnection(name string, s sockdiag.Socket) *janusv1beta1.Connection {
+	c := &janusv1beta1.Connection{LocalAddress: formatAddrPort(s.Src), RemoteAddress: formatAddrPort(s.Dst), Protocol: name}
 	if int(s.State) < len(diagStates) {
 		c.State = diagStates[s.State]
 	}
@@ -229,8 +229,8 @@ var tcpStates = map[string]string{
 
 // parseProcNet reads /proc/net/{tcp,tcp6,udp,udp6}: a header line, then
 // "sl local rem st ..." with hex addresses.
-func parseProcNet(proto, content string) ([]*janusv1alpha1.Connection, error) {
-	var out []*janusv1alpha1.Connection
+func parseProcNet(proto, content string) ([]*janusv1beta1.Connection, error) {
+	var out []*janusv1beta1.Connection
 	lines := strings.Split(content, "\n")
 	for _, line := range lines[1:] {
 		f := strings.Fields(line)
@@ -253,7 +253,7 @@ func parseProcNet(proto, content string) ([]*janusv1alpha1.Connection, error) {
 				state = "ESTABLISHED"
 			}
 		}
-		out = append(out, &janusv1alpha1.Connection{LocalAddress: local, RemoteAddress: remote, State: state, Protocol: proto})
+		out = append(out, &janusv1beta1.Connection{LocalAddress: local, RemoteAddress: remote, State: state, Protocol: proto})
 	}
 	return out, nil
 }
@@ -286,7 +286,7 @@ func decodeProcNetAddr(s string) (string, error) {
 
 // --- Mounts ---
 
-func (s *System) Mounts(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.MountsResponse, error) {
+func (s *System) Mounts(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.MountsResponse, error) {
 	data, err := os.ReadFile("/proc/self/mounts")
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read /proc/self/mounts: %v", err)
@@ -299,13 +299,13 @@ func (s *System) Mounts(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Mou
 			m.AvailableBytes = st.Bavail * uint64(st.Bsize)
 		}
 	}
-	return &janusv1alpha1.MountsResponse{Mounts: mounts}, nil
+	return &janusv1beta1.MountsResponse{Mounts: mounts}, nil
 }
 
 // parseMounts reads /proc/self/mounts ("source target fstype options 0 0",
 // with spaces and other specials octal-escaped as \040).
-func parseMounts(content string) []*janusv1alpha1.MountStat {
-	var out []*janusv1alpha1.MountStat
+func parseMounts(content string) []*janusv1beta1.MountStat {
+	var out []*janusv1beta1.MountStat
 	for _, line := range strings.Split(content, "\n") {
 		f := strings.Fields(line)
 		if len(f) < 4 {
@@ -317,7 +317,7 @@ func parseMounts(content string) []*janusv1alpha1.MountStat {
 				readOnly = true
 			}
 		}
-		out = append(out, &janusv1alpha1.MountStat{
+		out = append(out, &janusv1beta1.MountStat{
 			Filesystem: unescapeMountField(f[0]) + " (" + f[2] + ")",
 			MountedOn:  unescapeMountField(f[1]),
 			ReadOnly:   readOnly,
@@ -355,14 +355,14 @@ type procInfo struct {
 	rssBytes   uint64
 }
 
-func (s *System) Processes(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.ProcessesResponse, error) {
+func (s *System) Processes(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ProcessesResponse, error) {
 	procs, err := readProcesses(true)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read processes: %v", err)
 	}
-	resp := &janusv1alpha1.ProcessesResponse{}
+	resp := &janusv1beta1.ProcessesResponse{}
 	for _, p := range procs {
-		resp.Processes = append(resp.Processes, &janusv1alpha1.ProcessInfo{
+		resp.Processes = append(resp.Processes, &janusv1beta1.ProcessInfo{
 			Pid: p.pid, Command: p.command, CpuPercent: p.cpuPercent, MemoryBytes: p.rssBytes, CpuSeconds: p.cpuSeconds,
 		})
 	}
@@ -371,26 +371,26 @@ func (s *System) Processes(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.
 
 // Stats sums Processes per managed service - a reload briefly leaves an
 // old haproxy process finishing its connections next to the new one.
-func (s *System) Stats(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.StatsResponse, error) {
+func (s *System) Stats(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.StatsResponse, error) {
 	procs, err := readProcesses(false)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "read processes: %v", err)
 	}
-	byID := map[string]*janusv1alpha1.ProcessStat{}
+	byID := map[string]*janusv1beta1.ProcessStat{}
 	for _, p := range procs {
 		if p.comm != "janusd" && p.comm != "haproxy" {
 			continue
 		}
 		st, ok := byID[p.comm]
 		if !ok {
-			st = &janusv1alpha1.ProcessStat{Id: p.comm}
+			st = &janusv1beta1.ProcessStat{Id: p.comm}
 			byID[p.comm] = st
 		}
 		st.CpuPercent += p.cpuPercent
 		st.CpuSeconds += p.cpuSeconds
 		st.MemoryBytes += p.rssBytes
 	}
-	resp := &janusv1alpha1.StatsResponse{}
+	resp := &janusv1beta1.StatsResponse{}
 	for _, id := range []string{"janusd", "haproxy"} {
 		if st, ok := byID[id]; ok {
 			resp.Processes = append(resp.Processes, st)

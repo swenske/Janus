@@ -26,7 +26,7 @@ import (
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 	"github.com/swenske/Janus/dashboard/updater/updaterapi"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/schematic"
 )
 
@@ -129,7 +129,7 @@ func registerUpdateRoutes(mux *http.ServeMux, node *store.Node) {
 	mux.HandleFunc("GET /api/update-check", func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(RefreshAsked(r)) // ?refresh: "Refresh now", a release just published
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-			v, err := janusv1alpha1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
+			v, err := janusv1beta1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
 			if err != nil {
 				return nil, err
 			}
@@ -140,7 +140,7 @@ func registerUpdateRoutes(mux *http.ServeMux, node *store.Node) {
 		// The catalog of the version an image change builds for this
 		// node (imageCatalog): its version decides.
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-			v, err := janusv1alpha1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
+			v, err := janusv1beta1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
 			if err != nil {
 				return nil, err
 			}
@@ -168,7 +168,7 @@ func registerUpdateRoutes(mux *http.ServeMux, node *store.Node) {
 			return
 		}
 		unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-			v, err := janusv1alpha1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
+			v, err := janusv1beta1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
 			if err != nil {
 				return nil, err
 			}
@@ -207,7 +207,7 @@ func registerUpdateRoutes(mux *http.ServeMux, node *store.Node) {
 		// factory busy reading GitHub and came back "unavailable" when the
 		// 10 s every short call has were spent.
 		unary(w, r, node, prepareTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-			v, err := janusv1alpha1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
+			v, err := janusv1beta1.NewSystemServiceClient(c).Version(ctx, &emptypb.Empty{})
 			if err != nil {
 				return nil, err
 			}
@@ -220,7 +220,7 @@ func registerUpdateRoutes(mux *http.ServeMux, node *store.Node) {
 // release version built for the node running v - from GitHub for the
 // default schematic, else asking the image factory to build it when it
 // doesn't exist yet.
-func preparePrerelease(ctx context.Context, v *janusv1alpha1.VersionResponse, version string) (*releaseOffer, error) {
+func preparePrerelease(ctx context.Context, v *janusv1beta1.VersionResponse, version string) (*releaseOffer, error) {
 	rel, err := getLatestRelease(ctx)
 	if err != nil {
 		return nil, status.Errorf(codes.Unavailable, "newest release: %v", err)
@@ -245,7 +245,7 @@ func preparePrerelease(ctx context.Context, v *janusv1alpha1.VersionResponse, ve
 	return offer, nil
 }
 
-func checkUpdate(ctx context.Context, v *janusv1alpha1.VersionResponse) *updateCheck {
+func checkUpdate(ctx context.Context, v *janusv1beta1.VersionResponse) *updateCheck {
 	uc := nodeUpdateCheck(v)
 	resolveUpdate(ctx, uc)
 	uc.Support = EndOfSupport(ctx, uc.HAProxy)
@@ -271,7 +271,7 @@ func checkUpdate(ctx context.Context, v *janusv1alpha1.VersionResponse) *updateC
 
 // nodeUpdateCheck is the node's part of an update check: its version,
 // architecture and schematic.
-func nodeUpdateCheck(v *janusv1alpha1.VersionResponse) *updateCheck {
+func nodeUpdateCheck(v *janusv1beta1.VersionResponse) *updateCheck {
 	uc := &updateCheck{Version: v.GetVersion(), Arch: v.GetArch(), SchematicID: v.GetSchematicId(), Extensions: []string{}}
 	for _, e := range v.GetExtensions() {
 		uc.Extensions = append(uc.Extensions, e.GetName())
@@ -293,7 +293,7 @@ func nodeUpdateCheck(v *janusv1alpha1.VersionResponse) *updateCheck {
 // its image reports (VersionResponse.schematic), checked against the ID
 // its signed command line names; a node whose image doesn't report it -
 // built before images did - only ever had extensions.
-func NodeSchematic(v *janusv1alpha1.VersionResponse) *schematic.Schematic {
+func NodeSchematic(v *janusv1beta1.VersionResponse) *schematic.Schematic {
 	if doc := v.GetSchematic(); doc != "" {
 		if sc, err := schematic.Parse([]byte(doc)); err == nil && (v.GetSchematicId() == "" || sc.ID() == v.GetSchematicId()) {
 			return sc
@@ -397,7 +397,7 @@ type extensionsUpdate struct {
 // its pre-release track (prereleaseTrack): changing a lab node's
 // extensions doesn't take it back to the release. An image factory
 // builds it if it doesn't exist yet - State says so.
-func updateFor(ctx context.Context, v *janusv1alpha1.VersionResponse, sc *schematic.Schematic) *extensionsUpdate {
+func updateFor(ctx context.Context, v *janusv1beta1.VersionResponse, sc *schematic.Schematic) *extensionsUpdate {
 	node := nodeUpdateCheck(v)
 	exts := sc.Extensions()
 	if exts == nil {

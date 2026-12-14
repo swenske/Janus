@@ -143,6 +143,6 @@ The pcap file format is the classic libpcap one (little-endian, version
 2.4, microsecond timestamps), split across the stream's `Data` messages:
 concatenating their bytes gives the file.
 
-With other gRPC clients, call `janus.v1alpha1.SystemService/PacketCapture`
+With other gRPC clients, call `janus.v1beta1.SystemService/PacketCapture`
 with `interface`, `bpf_filter`, `promiscuous`, `snap_len`,
 `duration_seconds` and `include_own_stream`, and write every received `Data.bytes` to a file in order.

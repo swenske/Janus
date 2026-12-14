@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // Shell completion: `janusctl completion bash|zsh|fish` prints a script
@@ -402,9 +402,9 @@ func (nodeSource) online(g globals, kind argKind, prior []string, cur string) ([
 }
 
 func onlineCandidates(c context.Context, conn *grpc.ClientConn, kind argKind, prior []string, cur string) ([]candidate, []string) {
-	sys := janusv1alpha1.NewSystemServiceClient(conn)
-	hap := janusv1alpha1.NewHAProxyServiceClient(conn)
-	net := janusv1alpha1.NewNetworkServiceClient(conn)
+	sys := janusv1beta1.NewSystemServiceClient(conn)
+	hap := janusv1beta1.NewHAProxyServiceClient(conn)
+	net := janusv1beta1.NewNetworkServiceClient(conn)
 	var out []candidate
 	switch kind {
 	case argService:
@@ -427,7 +427,7 @@ func onlineCandidates(c context.Context, conn *grpc.ClientConn, kind argKind, pr
 		if len(prior) == 0 {
 			return nil, nil
 		}
-		resp, err := hap.MapGet(c, &janusv1alpha1.MapGetRequest{Map: prior[len(prior)-1]})
+		resp, err := hap.MapGet(c, &janusv1beta1.MapGetRequest{Map: prior[len(prior)-1]})
 		if err != nil {
 			return nil, nil
 		}
@@ -543,7 +543,7 @@ func onlineCandidates(c context.Context, conn *grpc.ClientConn, kind argKind, pr
 			return nil, nil
 		}
 		for _, p := range resp.GetParameters() {
-			if p.GetClass() != janusv1alpha1.SysctlClass_SYSCTL_CLASS_EDITABLE {
+			if p.GetClass() != janusv1beta1.SysctlClass_SYSCTL_CLASS_EDITABLE {
 				continue
 			}
 			value := p.GetName()
@@ -560,14 +560,14 @@ func onlineCandidates(c context.Context, conn *grpc.ClientConn, kind argKind, pr
 
 // remoteEntries completes a path on the node: what's in the directory
 // cur names so far - directories with their "/", no space after them.
-func remoteEntries(c context.Context, sys janusv1alpha1.SystemServiceClient, cur string) ([]candidate, []string) {
+func remoteEntries(c context.Context, sys janusv1beta1.SystemServiceClient, cur string) ([]candidate, []string) {
 	dir := "/"
 	if i := strings.LastIndex(cur, "/"); i >= 0 {
 		dir = cur[:i+1]
 	} else if cur != "" {
 		return nil, nil // paths on the node are absolute
 	}
-	stream, err := sys.List(c, &janusv1alpha1.ListRequest{Root: dir})
+	stream, err := sys.List(c, &janusv1beta1.ListRequest{Root: dir})
 	if err != nil {
 		return nil, nil
 	}

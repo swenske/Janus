@@ -18,29 +18,29 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fakeReboots plays the node's Reboot: it records the modes asked for,
 // and refuses kexec when told to, as a node with Secure Boot on and an
 // image not signed by Janus does.
 type fakeReboots struct {
-	janusv1alpha1.UnimplementedSystemServiceServer
+	janusv1beta1.UnimplementedSystemServiceServer
 	mu       sync.Mutex
-	modes    []janusv1alpha1.RebootMode
+	modes    []janusv1beta1.RebootMode
 	noKexec  bool
 	rebooted int
 }
 
-func (f *fakeReboots) Reboot(_ context.Context, req *janusv1alpha1.RebootRequest) (*janusv1alpha1.RebootResponse, error) {
+func (f *fakeReboots) Reboot(_ context.Context, req *janusv1beta1.RebootRequest) (*janusv1beta1.RebootResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.modes = append(f.modes, req.GetMode())
-	if f.noKexec && req.GetMode() == janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC {
+	if f.noKexec && req.GetMode() == janusv1beta1.RebootMode_REBOOT_MODE_KEXEC {
 		return nil, status.Error(codes.FailedPrecondition, "kexec: Secure Boot is on and the UKI isn't signed by a Janus release certificate - reboot through the firmware instead")
 	}
 	f.rebooted++
-	return &janusv1alpha1.RebootResponse{}, nil
+	return &janusv1beta1.RebootResponse{}, nil
 }
 
 // The node page's updates and reboot pass the reboot mode on to the node:
@@ -51,8 +51,8 @@ func TestRebootModeReachesTheNode(t *testing.T) {
 	srv := grpc.NewServer()
 	life := &fakeLifecycle{files: map[string][]byte{}}
 	reboots := &fakeReboots{}
-	janusv1alpha1.RegisterLifecycleServiceServer(srv, life)
-	janusv1alpha1.RegisterSystemServiceServer(srv, reboots)
+	janusv1beta1.RegisterLifecycleServiceServer(srv, life)
+	janusv1beta1.RegisterSystemServiceServer(srv, reboots)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	conn, err := grpc.NewClient("passthrough:///bufnet",
@@ -105,10 +105,10 @@ func TestRebootModeReachesTheNode(t *testing.T) {
 		}},
 	}
 	for _, u := range updates {
-		for mode, want := range map[string]janusv1alpha1.RebootMode{
-			"":         janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT,
-			"firmware": janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT,
-			"kexec":    janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC,
+		for mode, want := range map[string]janusv1beta1.RebootMode{
+			"":         janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT,
+			"firmware": janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT,
+			"kexec":    janusv1beta1.RebootMode_REBOOT_MODE_KEXEC,
 		} {
 			before := len(life.upgrades)
 			if code, body := u.send(mode); code != http.StatusOK {
@@ -144,7 +144,7 @@ func TestRebootModeReachesTheNode(t *testing.T) {
 	if code, body := power(`{"action":"reboot","mode":"kexec"}`); code != http.StatusBadRequest || !strings.Contains(body, "reboot through the firmware instead") {
 		t.Errorf("kexec refused by the node: %d %s", code, body)
 	}
-	want := []janusv1alpha1.RebootMode{janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT, janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC, janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC}
+	want := []janusv1beta1.RebootMode{janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT, janusv1beta1.RebootMode_REBOOT_MODE_KEXEC, janusv1beta1.RebootMode_REBOOT_MODE_KEXEC}
 	if len(reboots.modes) != len(want) || reboots.rebooted != 2 {
 		t.Fatalf("the node was asked %v, rebooted %d times", reboots.modes, reboots.rebooted)
 	}

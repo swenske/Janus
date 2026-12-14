@@ -20,7 +20,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/haproxy"
 )
@@ -52,13 +52,13 @@ const (
 	maxClusterItem   = 4 << 20
 )
 
-var allItems = []janusv1alpha1.ClusterItem{
-	janusv1alpha1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS, janusv1alpha1.ClusterItem_CLUSTER_ITEM_FILES,
-	janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG, janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CERTS,
-	janusv1alpha1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS,
+var allItems = []janusv1beta1.ClusterItem{
+	janusv1beta1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS, janusv1beta1.ClusterItem_CLUSTER_ITEM_FILES,
+	janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG, janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CERTS,
+	janusv1beta1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS,
 }
 
-func itemsOf(req []janusv1alpha1.ClusterItem) ([]janusv1alpha1.ClusterItem, error) {
+func itemsOf(req []janusv1beta1.ClusterItem) ([]janusv1beta1.ClusterItem, error) {
 	if len(req) == 0 {
 		return allItems, nil
 	}
@@ -71,13 +71,13 @@ func itemsOf(req []janusv1alpha1.ClusterItem) ([]janusv1alpha1.ClusterItem, erro
 }
 
 // ClusterExport streams the items to a member of this node's cluster.
-func (c *Cluster) ClusterExport(req *janusv1alpha1.ClusterExportRequest, stream janusv1alpha1.ClusterService_ClusterExportServer) error {
+func (c *Cluster) ClusterExport(req *janusv1beta1.ClusterExportRequest, stream janusv1beta1.ClusterService_ClusterExportServer) error {
 	caller, _ := CallerFrom(stream.Context())
 	items, err := itemsOf(req.GetItems())
 	if err != nil {
 		return status.Error(codes.InvalidArgument, err.Error())
 	}
-	w := &dataWriter{send: func(b []byte) error { return stream.Send(&janusv1alpha1.Data{Bytes: b}) }}
+	w := &dataWriter{send: func(b []byte) error { return stream.Send(&janusv1beta1.Data{Bytes: b}) }}
 	tw := tar.NewWriter(w)
 	add := func(name string, data []byte) error {
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(data)), ModTime: time.Now()}); err != nil {
@@ -114,20 +114,20 @@ func (c *Cluster) ClusterExport(req *janusv1alpha1.ClusterExportRequest, stream 
 	}
 	for _, it := range items {
 		switch it {
-		case janusv1alpha1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS:
+		case janusv1beta1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS:
 			err = addDir(exportRuntimeCerts, c.HAProxy.CertStoreDir, nil)
-		case janusv1alpha1.ClusterItem_CLUSTER_ITEM_FILES:
+		case janusv1beta1.ClusterItem_CLUSTER_ITEM_FILES:
 			err = addDir(exportFiles, c.HAProxy.FilesDir, nil)
-		case janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG:
+		case janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG:
 			if c.ACME != nil && c.ACME.Available() {
 				var data []byte
 				if data, err = c.ACME.ExportConfig(); err == nil && data != nil {
 					err = add(exportACMEConfig, data)
 				}
 			}
-		case janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CERTS:
+		case janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CERTS:
 			err = addDir(exportACME, c.ACMECertDir, func(rel string) bool { return strings.HasSuffix(rel, ".pem") && !strings.Contains(rel, "/") })
-		case janusv1alpha1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS:
+		case janusv1beta1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS:
 			data, rerr := os.ReadFile(c.Store.TicketKeysPath())
 			if rerr == nil {
 				err = add(exportTicketKeys, data)
@@ -149,7 +149,7 @@ func (c *Cluster) ClusterExport(req *janusv1alpha1.ClusterExportRequest, stream 
 	return nil
 }
 
-func itemNames(items []janusv1alpha1.ClusterItem) string {
+func itemNames(items []janusv1beta1.ClusterItem) string {
 	var out []string
 	for _, it := range items {
 		out = append(out, strings.ToLower(strings.TrimPrefix(it.String(), "CLUSTER_ITEM_")))
@@ -158,7 +158,7 @@ func itemNames(items []janusv1alpha1.ClusterItem) string {
 }
 
 // ClusterPull fetches the items from another member and installs them.
-func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janusv1alpha1.ClusterService_ClusterPullServer) error {
+func (c *Cluster) ClusterPull(req *janusv1beta1.ClusterPullRequest, stream janusv1beta1.ClusterService_ClusterPullServer) error {
 	caller, _ := CallerFrom(stream.Context())
 	items, err := itemsOf(req.GetItems())
 	if err != nil {
@@ -182,7 +182,7 @@ func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janu
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(stream.Context(), 5*time.Minute)
 	defer cancel()
-	exp, err := janusv1alpha1.NewClusterServiceClient(conn).ClusterExport(ctx, &janusv1alpha1.ClusterExportRequest{Items: items})
+	exp, err := janusv1beta1.NewClusterServiceClient(conn).ClusterExport(ctx, &janusv1beta1.ClusterExportRequest{Items: items})
 	if err != nil {
 		return status.Errorf(codes.Unavailable, "member %s: %v", from.Name, err)
 	}
@@ -203,8 +203,8 @@ func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janu
 		}
 		archive.Write(chunk.GetBytes())
 	}
-	send := func(item janusv1alpha1.ClusterItem, name, msg string) error {
-		return stream.Send(&janusv1alpha1.ClusterPullProgress{Item: item, Name: name, Message: msg})
+	send := func(item janusv1beta1.ClusterItem, name, msg string) error {
+		return stream.Send(&janusv1beta1.ClusterPullProgress{Item: item, Name: name, Message: msg})
 	}
 	var certIndex []byte
 	certFiles := map[string][]byte{}
@@ -237,10 +237,10 @@ func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janu
 		case strings.HasPrefix(name, exportFiles):
 			file := strings.TrimPrefix(name, exportFiles)
 			if errs, err := c.HAProxy.FilePut(file, data); err != nil {
-				if err := send(janusv1alpha1.ClusterItem_CLUSTER_ITEM_FILES, file, "refused: "+err.Error()+" "+joinLines(errs)); err != nil {
+				if err := send(janusv1beta1.ClusterItem_CLUSTER_ITEM_FILES, file, "refused: "+err.Error()+" "+joinLines(errs)); err != nil {
 					return err
 				}
-			} else if err := send(janusv1alpha1.ClusterItem_CLUSTER_ITEM_FILES, file, "written"); err != nil {
+			} else if err := send(janusv1beta1.ClusterItem_CLUSTER_ITEM_FILES, file, "written"); err != nil {
 				return err
 			}
 		case name == exportACMEConfig:
@@ -250,7 +250,7 @@ func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janu
 			} else if err := c.ACME.InstallPulledConfig(data); err != nil {
 				msg = "refused: " + err.Error()
 			}
-			if err := send(janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG, "", msg); err != nil {
+			if err := send(janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG, "", msg); err != nil {
 				return err
 			}
 		case strings.HasPrefix(name, exportACME):
@@ -261,7 +261,7 @@ func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janu
 			} else if err := c.ACME.InstallPulled(cn, data); err != nil {
 				msg = "refused: " + err.Error()
 			}
-			if err := send(janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CERTS, cn, msg); err != nil {
+			if err := send(janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CERTS, cn, msg); err != nil {
 				return err
 			}
 		case name == exportTicketKeys:
@@ -276,7 +276,7 @@ func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janu
 			} else {
 				msg = "installed and handed to HAProxy"
 			}
-			if err := send(janusv1alpha1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS, "", msg); err != nil {
+			if err := send(janusv1beta1.ClusterItem_CLUSTER_ITEM_TLS_TICKET_KEYS, "", msg); err != nil {
 				return err
 			}
 		}
@@ -299,14 +299,14 @@ func (c *Cluster) ClusterPull(req *janusv1alpha1.ClusterPullRequest, stream janu
 			} else if err := c.HAProxy.CertificateUpload(e.Name, data, e.CrtList, e.SNI); err != nil {
 				msg = "refused: " + err.Error()
 			}
-			if err := send(janusv1alpha1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS, e.Name, msg); err != nil {
+			if err := send(janusv1beta1.ClusterItem_CLUSTER_ITEM_RUNTIME_CERTS, e.Name, msg); err != nil {
 				return err
 			}
 		}
 	}
 	log.Printf("cluster: secrets pulled from member %s (%s) - by %s", from.Name, itemNames(items), caller)
 	events.Publish("cluster.secrets_pulled", map[string]any{"from": from.Name, "items": itemNames(items), "by": caller.String()})
-	return stream.Send(&janusv1alpha1.ClusterPullProgress{Message: "pulled from " + from.Name, Done: true})
+	return stream.Send(&janusv1beta1.ClusterPullProgress{Message: "pulled from " + from.Name, Done: true})
 }
 
 // pushTicketKeys hands HAProxy the ring, oldest key first: its own ring
@@ -329,7 +329,7 @@ func (c *Cluster) pushTicketKeys(keys []string) (loaded bool, err error) {
 
 // TLSTicketKeysRotate adds a key to the ring - or replaces them all -
 // and hands it to HAProxy.
-func (c *Cluster) TLSTicketKeysRotate(ctx context.Context, req *janusv1alpha1.TLSTicketKeysRotateRequest) (*janusv1alpha1.TLSTicketKeysState, error) {
+func (c *Cluster) TLSTicketKeysRotate(ctx context.Context, req *janusv1beta1.TLSTicketKeysRotateRequest) (*janusv1beta1.TLSTicketKeysState, error) {
 	caller, _ := CallerFrom(ctx)
 	if _, err := c.Store.EnsureTicketKeys(); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -375,10 +375,10 @@ func (c *Cluster) loadTicketKeys(keys []string) (loaded bool, err error) {
 	return true, nil
 }
 
-func (c *Cluster) ticketKeysState() *janusv1alpha1.TLSTicketKeysState {
+func (c *Cluster) ticketKeysState() *janusv1beta1.TLSTicketKeysState {
 	st := c.Store.TicketKeysState()
 	if st.Keys == 0 {
 		return nil
 	}
-	return &janusv1alpha1.TLSTicketKeysState{Keys: uint32(st.Keys), RotatedUnix: st.Changed.Unix(), Sha256: st.SHA256}
+	return &janusv1beta1.TLSTicketKeysState{Keys: uint32(st.Keys), RotatedUnix: st.Changed.Unix(), Sha256: st.SHA256}
 }

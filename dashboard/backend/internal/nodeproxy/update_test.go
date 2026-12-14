@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/schematic"
 )
 
@@ -46,14 +46,14 @@ func fakeFactory(t *testing.T, updateCalls *atomic.Int32, updateStatus int, upda
 	return srv
 }
 
-func nodeWith(exts ...string) *janusv1alpha1.VersionResponse {
+func nodeWith(exts ...string) *janusv1beta1.VersionResponse {
 	sc := &schematic.Schematic{Customization: schematic.Customization{Extensions: exts}}
 	if err := sc.Normalize(); err != nil {
 		panic(err)
 	}
-	v := &janusv1alpha1.VersionResponse{Version: "v1", Arch: "amd64", SchematicId: sc.ID()}
+	v := &janusv1beta1.VersionResponse{Version: "v1", Arch: "amd64", SchematicId: sc.ID()}
 	for _, e := range exts {
-		v.Extensions = append(v.Extensions, &janusv1alpha1.ExtensionInfo{Name: e})
+		v.Extensions = append(v.Extensions, &janusv1beta1.ExtensionInfo{Name: e})
 	}
 	return v
 }
@@ -134,7 +134,7 @@ func TestCheckUpdateMismatchedSchematic(t *testing.T) {
 	resetFactory(t, srv.URL)
 
 	node := nodeWith("node-exporter")
-	node.Extensions = append(node.Extensions, &janusv1alpha1.ExtensionInfo{Name: "qemu-guest-agent"})
+	node.Extensions = append(node.Extensions, &janusv1beta1.ExtensionInfo{Name: "qemu-guest-agent"})
 	uc := checkUpdate(context.Background(), node)
 	if uc.State != "unavailable" || !strings.Contains(uc.Message, "don't make up its schematic") || calls.Load() != 0 {
 		t.Fatalf("update check = %+v (factory calls %d)", uc, calls.Load())
@@ -169,7 +169,7 @@ func TestCheckUpdateDefaultSchematicUsesGitHub(t *testing.T) {
 	seedRelease(t, &ReleaseInfo{TagName: "v1", BundleBaseURL: "https://github.invalid/download/v1", SHA256: "def"})
 
 	// A node older than schematics and VersionResponse.arch.
-	uc := checkUpdate(context.Background(), &janusv1alpha1.VersionResponse{Version: "v1"})
+	uc := checkUpdate(context.Background(), &janusv1beta1.VersionResponse{Version: "v1"})
 	if uc.Source != "github" || uc.State != "ready" || uc.UpdateAvailable || !uc.Default || uc.Arch != "amd64" {
 		t.Fatalf("update check = %+v", uc)
 	}
@@ -534,8 +534,8 @@ func TestCheckUpdateVariantSchematic(t *testing.T) {
 	t.Cleanup(srv.Close)
 	resetFactory(t, srv.URL)
 
-	node := &janusv1alpha1.VersionResponse{Version: "v1", Arch: "amd64", SchematicId: sc.ID(), Schematic: string(sc.Canonical()),
-		Extensions: []*janusv1alpha1.ExtensionInfo{{Name: "node-exporter"}}}
+	node := &janusv1beta1.VersionResponse{Version: "v1", Arch: "amd64", SchematicId: sc.ID(), Schematic: string(sc.Canonical()),
+		Extensions: []*janusv1beta1.ExtensionInfo{{Name: "node-exporter"}}}
 	uc := checkUpdate(context.Background(), node)
 	if uc.State != "ready" || uc.HAProxy != "3.2" || posted.Load() != string(sc.Canonical()) {
 		t.Fatalf("update check = %+v, posted %v", uc, posted.Load())

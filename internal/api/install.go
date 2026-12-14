@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/bootslot"
 	"github.com/swenske/Janus/internal/diskimage"
 	"github.com/swenske/Janus/internal/espswitch"
@@ -60,7 +60,7 @@ import (
 // node is itself currently booted from (repartitioning that out from
 // under a running system would be catastrophic, and it's Upgrade's
 // territory anyway).
-func (l *Lifecycle) Install(req *janusv1alpha1.InstallRequest, stream janusv1alpha1.LifecycleService_InstallServer) error {
+func (l *Lifecycle) Install(req *janusv1beta1.InstallRequest, stream janusv1beta1.LifecycleService_InstallServer) error {
 	diskPath := req.GetDisk()
 	if diskPath == "" {
 		return status.Errorf(codes.InvalidArgument, "disk is required")
@@ -88,7 +88,7 @@ func (l *Lifecycle) Install(req *janusv1alpha1.InstallRequest, stream janusv1alp
 	}
 
 	send := func(stage string, progress float64, message string) error {
-		return stream.Send(&janusv1alpha1.InstallResponse{Stage: stage, Progress: progress, Message: message})
+		return stream.Send(&janusv1beta1.InstallResponse{Stage: stage, Progress: progress, Message: message})
 	}
 
 	if err := send("verifying", 0.05, fmt.Sprintf("checking %s and reading release bundle at %s", diskPath, bundleDir)); err != nil {
@@ -412,7 +412,7 @@ func writeFSFile(fs filesystem.FileSystem, path string, data []byte) error {
 // new STATE filesystem, at network/config.json - where rootfs/init
 // bind-mounts internal/netconfig.Dir from, so janusd applies it from the
 // node's first boot. Nil writes nothing: the defaults (kernel boot DHCP).
-func writeNetworkConfig(fs filesystem.FileSystem, cfg *janusv1alpha1.NetworkConfig) error {
+func writeNetworkConfig(fs filesystem.FileSystem, cfg *janusv1beta1.NetworkConfig) error {
 	if cfg == nil {
 		return nil
 	}
@@ -466,7 +466,7 @@ func writeFleet(fs filesystem.FileSystem, rootPEM, signed []byte) error {
 // consume them. A blank controller_address (the common case - most
 // installs have no Controller at all) writes nothing, same as every
 // install before this field existed.
-func writeControllerConfig(fs filesystem.FileSystem, req *janusv1alpha1.InstallRequest) error {
+func writeControllerConfig(fs filesystem.FileSystem, req *janusv1beta1.InstallRequest) error {
 	addr := req.GetControllerAddress()
 	if addr == "" {
 		return nil

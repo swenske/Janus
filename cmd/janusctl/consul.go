@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 type fileFlags map[string]string
@@ -33,7 +33,7 @@ func runConsul(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewNetworkServiceClient(conn)
+	client := janusv1beta1.NewNetworkServiceClient(conn)
 	c, cancel := ctx()
 	defer cancel()
 	switch args[0] {
@@ -41,7 +41,7 @@ func runConsul(conn *grpc.ClientConn, args []string) {
 		resp, err := client.ConsulStatus(c, &emptypb.Empty{})
 		check("ConsulStatus", err)
 		fmt.Println("State:     ", strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "MODULE_STATE_")))
-		if resp.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			return
 		}
 		fmt.Println("Saved:     ", map[bool]string{true: "yes", false: "no"}[resp.GetConfigured()])
@@ -87,7 +87,7 @@ func runConsul(conn *grpc.ClientConn, args []string) {
 		}
 		cfg, err := os.ReadFile(fs.Arg(0))
 		check("read", err)
-		req := &janusv1alpha1.ConsulApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check", Files: map[string][]byte{}}
+		req := &janusv1beta1.ConsulApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check", Files: map[string][]byte{}}
 		if !*only {
 			saved, err := client.ConsulGetConfig(c, &emptypb.Empty{})
 			check("ConsulGetConfig", err)
@@ -114,7 +114,7 @@ func runConsul(conn *grpc.ClientConn, args []string) {
 	case "managed":
 		resp, err := client.ConsulManagedGet(c, &emptypb.Empty{})
 		check("ConsulManagedGet", err)
-		if resp.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			fmt.Println("State:      not enabled")
 			return
 		}
@@ -170,7 +170,7 @@ func runConsul(conn *grpc.ClientConn, args []string) {
 	case "services":
 		resp, err := client.ConsulStatus(c, &emptypb.Empty{})
 		check("ConsulStatus", err)
-		if resp.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			fmt.Println("State:      not enabled")
 			return
 		}

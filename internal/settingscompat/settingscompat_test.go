@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 func TestProtoKeys(t *testing.T) {
-	keys := ProtoKeys((&janusv1alpha1.NetworkConfig{}).ProtoReflect().Descriptor())
+	keys := ProtoKeys((&janusv1beta1.NetworkConfig{}).ProtoReflect().Descriptor())
 	for _, want := range []string{"hostname", "interfaces", "interfaces.dummy", "interfaces.vlan.id", "interfaces.mode=ADDRESSING_MODE_STATIC", "dns.servers", "ntp.servers"} {
 		if !slices.Contains(keys, want) {
 			t.Errorf("no %q in %v", want, keys)
@@ -28,12 +28,12 @@ func TestProtoKeys(t *testing.T) {
 }
 
 func TestProtoUsed(t *testing.T) {
-	cfg := &janusv1alpha1.NetworkConfig{
+	cfg := &janusv1beta1.NetworkConfig{
 		Hostname: "lb1",
-		Interfaces: []*janusv1alpha1.NetworkInterface{
+		Interfaces: []*janusv1beta1.NetworkInterface{
 			{Name: "eth0"}, // DHCP: the mode unset
-			{Name: "vip0", Dummy: true, Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"192.0.2.7/32"}},
-			{Name: "eth0.20", Vlan: &janusv1alpha1.NetworkVLAN{Parent: "eth0", Id: 20}, Mode: janusv1alpha1.AddressingMode(42)},
+			{Name: "vip0", Dummy: true, Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"192.0.2.7/32"}},
+			{Name: "eth0.20", Vlan: &janusv1beta1.NetworkVLAN{Parent: "eth0", Id: 20}, Mode: janusv1beta1.AddressingMode(42)},
 		},
 	}
 	got := ProtoUsed(cfg.ProtoReflect())
@@ -60,7 +60,7 @@ func TestMissing(t *testing.T) {
 	if !reflect.DeepEqual(got, map[string][]string{"network": {"interfaces.kind"}}) {
 		t.Errorf("missing = %v", got)
 	}
-	if got := Missing(used, Schema{"network": ProtoKeys((&janusv1alpha1.NetworkConfig{}).ProtoReflect().Descriptor()), "metrics": {"address"}}); len(got["metrics"]) != 0 {
+	if got := Missing(used, Schema{"network": ProtoKeys((&janusv1beta1.NetworkConfig{}).ProtoReflect().Descriptor()), "metrics": {"address"}}); len(got["metrics"]) != 0 {
 		t.Errorf("a known key is missing: %v", got)
 	}
 	if s := Describe(map[string][]string{"network": {"interfaces.dummy"}, "metrics": {"address", "port"}}, strings.ToUpper); s != "METRICS: address, port; NETWORK: interfaces.dummy" {
@@ -149,9 +149,9 @@ func TestHistory(t *testing.T) {
 func TestHistoryAgainstTheProtos(t *testing.T) {
 	h := TheHistory()
 	messages := map[string][]string{
-		"network":     ProtoKeys((&janusv1alpha1.NetworkConfig{}).ProtoReflect().Descriptor()),
-		"letsencrypt": ProtoKeys((&janusv1alpha1.ACMEConfig{}).ProtoReflect().Descriptor()),
-		"acme-path":   ProtoKeys((&janusv1alpha1.ACMEPath{}).ProtoReflect().Descriptor()),
+		"network":     ProtoKeys((&janusv1beta1.NetworkConfig{}).ProtoReflect().Descriptor()),
+		"letsencrypt": ProtoKeys((&janusv1beta1.ACMEConfig{}).ProtoReflect().Descriptor()),
+		"acme-path":   ProtoKeys((&janusv1beta1.ACMEPath{}).ProtoReflect().Descriptor()),
 	}
 	if len(h.Documents) != len(messages) {
 		t.Errorf("history documents %d, want %d", len(h.Documents), len(messages))

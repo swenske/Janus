@@ -17,15 +17,15 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/api"
 	"github.com/swenske/Janus/internal/logship"
 	"github.com/swenske/Janus/internal/tlstrust"
 )
 
 func TestSetPaused(t *testing.T) {
-	cfg := func() *janusv1alpha1.LogForwardingConfig {
-		return &janusv1alpha1.LogForwardingConfig{Targets: []*janusv1alpha1.LogTarget{{Name: "nas"}, {Name: "elastic", Disabled: true}}}
+	cfg := func() *janusv1beta1.LogForwardingConfig {
+		return &janusv1beta1.LogForwardingConfig{Targets: []*janusv1beta1.LogTarget{{Name: "nas"}, {Name: "elastic", Disabled: true}}}
 	}
 	c := cfg()
 	if changed, err := setPaused(c, "nas", true); err != nil || !changed || !c.GetTargets()[0].GetDisabled() || !c.GetTargets()[1].GetDisabled() {
@@ -41,7 +41,7 @@ func TestSetPaused(t *testing.T) {
 	if _, err := setPaused(cfg(), "syslog", true); err == nil || !strings.Contains(err.Error(), "nas, elastic") {
 		t.Errorf("an unknown target: %v", err)
 	}
-	if _, err := setPaused(&janusv1alpha1.LogForwardingConfig{}, "nas", true); err == nil || !strings.Contains(err.Error(), "nowhere") {
+	if _, err := setPaused(&janusv1beta1.LogForwardingConfig{}, "nas", true); err == nil || !strings.Contains(err.Error(), "nowhere") {
 		t.Errorf("no target at all: %v", err)
 	}
 	managed := cfg()
@@ -62,7 +62,7 @@ func TestPauseTargetKeepsTheSecrets(t *testing.T) {
 	defer ship.Close()
 	sys := &api.System{LogShip: ship, LogShipDir: dir}
 	gs := grpc.NewServer()
-	janusv1alpha1.RegisterSystemServiceServer(gs, sys)
+	janusv1beta1.RegisterSystemServiceServer(gs, sys)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestPauseTargetKeepsTheSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	client := janusv1alpha1.NewSystemServiceClient(conn)
+	client := janusv1beta1.NewSystemServiceClient(conn)
 	c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -104,7 +104,7 @@ func TestPauseTargetKeepsTheSecrets(t *testing.T) {
 	if _, err := client.LogForwardingSet(c, logship.ToProto(full)); err != nil {
 		t.Fatal(err)
 	}
-	stateOf := func(resp *janusv1alpha1.LogForwardingResponse, name string) string {
+	stateOf := func(resp *janusv1beta1.LogForwardingResponse, name string) string {
 		for _, st := range resp.GetTargets() {
 			if st.GetName() == name {
 				return st.GetState()

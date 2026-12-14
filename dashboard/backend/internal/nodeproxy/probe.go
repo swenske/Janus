@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // probeTimeout covers a whole probe (60 s on the node) and the way there.
@@ -26,7 +26,7 @@ const probeTimeout = 75 * time.Second
 // it again on its own once it ends.
 func registerProbeRoutes(mux *http.ServeMux, node *store.Node) {
 	mux.HandleFunc("POST /api/system/probe", func(w http.ResponseWriter, r *http.Request) {
-		req := &janusv1alpha1.ProbeRequest{}
+		req := &janusv1beta1.ProbeRequest{}
 		if !decodeProto(w, r, req) {
 			return
 		}
@@ -37,8 +37,8 @@ func registerProbeRoutes(mux *http.ServeMux, node *store.Node) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), probeTimeout)
 		defer cancel()
-		stream, err := janusv1alpha1.NewSystemServiceClient(conn).Probe(ctx, req)
-		var first *janusv1alpha1.ProbeEvent
+		stream, err := janusv1beta1.NewSystemServiceClient(conn).Probe(ctx, req)
+		var first *janusv1beta1.ProbeEvent
 		if err == nil {
 			first, err = stream.Recv()
 		}

@@ -33,7 +33,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/kmsgwatch"
 	"github.com/swenske/Janus/internal/scrub"
@@ -202,14 +202,14 @@ type unary struct {
 
 var empty = &emptypb.Empty{}
 
-func sys(c *grpc.ClientConn) janusv1alpha1.SystemServiceClient {
-	return janusv1alpha1.NewSystemServiceClient(c)
+func sys(c *grpc.ClientConn) janusv1beta1.SystemServiceClient {
+	return janusv1beta1.NewSystemServiceClient(c)
 }
-func hap(c *grpc.ClientConn) janusv1alpha1.HAProxyServiceClient {
-	return janusv1alpha1.NewHAProxyServiceClient(c)
+func hap(c *grpc.ClientConn) janusv1beta1.HAProxyServiceClient {
+	return janusv1beta1.NewHAProxyServiceClient(c)
 }
-func netw(c *grpc.ClientConn) janusv1alpha1.NetworkServiceClient {
-	return janusv1alpha1.NewNetworkServiceClient(c)
+func netw(c *grpc.ClientConn) janusv1beta1.NetworkServiceClient {
+	return janusv1beta1.NewNetworkServiceClient(c)
 }
 
 // unaries are the sections one call answers, written as JSON.
@@ -228,7 +228,7 @@ var unaries = []unary{
 	}},
 	{"system/sysctl.json", "SystemService/SysctlList", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) { return sys(c).SysctlList(x, empty) }},
 	{"system/sysctl-history.json", "SystemService/SysctlHistory", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) {
-		return sys(c).SysctlHistory(x, &janusv1alpha1.SysctlHistoryRequest{})
+		return sys(c).SysctlHistory(x, &janusv1beta1.SysctlHistoryRequest{})
 	}},
 	{"system/log-boots.json", "SystemService/LogBoots", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) { return sys(c).LogBoots(x, empty) }},
 	{"system/log-forwarding.json", "SystemService/LogForwardingGet", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) {
@@ -244,7 +244,7 @@ var unaries = []unary{
 		return netw(c).NetworkConfigGet(x, empty)
 	}},
 	{"network/neighbors.json", "NetworkService/NeighborList", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) {
-		return netw(c).NeighborList(x, &janusv1alpha1.NeighborListRequest{})
+		return netw(c).NeighborList(x, &janusv1beta1.NeighborListRequest{})
 	}},
 	{"network/netdev.json", "SystemService/NetworkDeviceStats", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) {
 		return sys(c).NetworkDeviceStats(x, empty)
@@ -266,7 +266,7 @@ var unaries = []unary{
 	{"haproxy/info.json", "HAProxyService/ShowInfo", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) { return hap(c).ShowInfo(x, empty) }},
 	// The history's list - who applied what, when - not the versions.
 	{"haproxy/config-history.json", "HAProxyService/ConfigHistory", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) {
-		return hap(c).ConfigHistory(x, &janusv1alpha1.ConfigHistoryRequest{})
+		return hap(c).ConfigHistory(x, &janusv1beta1.ConfigHistoryRequest{})
 	}},
 	{"haproxy/backends.json", "HAProxyService/BackendList", func(x context.Context, c *grpc.ClientConn) (proto.Message, error) {
 		return hap(c).BackendList(x, empty)
@@ -349,16 +349,16 @@ func (b *bundle) events(ctx context.Context) error {
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, b.timeout())
-		var stream grpc.ServerStreamingClient[janusv1alpha1.Event]
+		var stream grpc.ServerStreamingClient[janusv1beta1.Event]
 		var err error
 		if s.method == "SystemService/Events" {
-			stream, err = sys(b.c.Conn).Events(cctx, &janusv1alpha1.EventsRequest{})
+			stream, err = sys(b.c.Conn).Events(cctx, &janusv1beta1.EventsRequest{})
 		} else {
-			stream, err = sys(b.c.Conn).Audit(cctx, &janusv1alpha1.EventsRequest{})
+			stream, err = sys(b.c.Conn).Audit(cctx, &janusv1beta1.EventsRequest{})
 		}
 		var out bytes.Buffer
 		if err == nil {
-			err = drain(stream, func(e *janusv1alpha1.Event) {
+			err = drain(stream, func(e *janusv1beta1.Event) {
 				line, _ := protojson.MarshalOptions{UseProtoNames: true}.Marshal(e)
 				out.Write(append(line, '\n'))
 			})
@@ -439,7 +439,7 @@ func (b *bundle) logs(ctx context.Context) error {
 		for _, id := range services {
 			name := fmt.Sprintf("logs/%s%s.log", id, bootSuffix(boot))
 			cctx, cancel := context.WithTimeout(ctx, b.timeout())
-			stream, err := sys(b.c.Conn).Logs(cctx, &janusv1alpha1.LogsRequest{Id: id, Boot: boot})
+			stream, err := sys(b.c.Conn).Logs(cctx, &janusv1beta1.LogsRequest{Id: id, Boot: boot})
 			var data []byte
 			truncated := false
 			if err == nil {
@@ -499,7 +499,7 @@ func (b *bundle) kernel(ctx context.Context) error {
 	for _, boot := range b.boots(ctx) {
 		name := fmt.Sprintf("kernel/dmesg%s.log", bootSuffix(boot))
 		cctx, cancel := context.WithTimeout(ctx, b.timeout())
-		stream, err := sys(b.c.Conn).Dmesg(cctx, &janusv1alpha1.DmesgRequest{Boot: boot})
+		stream, err := sys(b.c.Conn).Dmesg(cctx, &janusv1beta1.DmesgRequest{Boot: boot})
 		var data []byte
 		truncated := false
 		if err == nil {
@@ -523,7 +523,7 @@ func (b *bundle) kernel(ctx context.Context) error {
 }
 
 // readData reads a Data stream, keeping its end past MaxFile.
-func (b *bundle) readData(stream grpc.ServerStreamingClient[janusv1alpha1.Data]) ([]byte, bool, error) {
+func (b *bundle) readData(stream grpc.ServerStreamingClient[janusv1beta1.Data]) ([]byte, bool, error) {
 	var out []byte
 	cut := false
 	for {

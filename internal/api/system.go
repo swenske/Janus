@@ -1,5 +1,5 @@
 // Package api implements the Janus gRPC control-plane services
-// declared in api/proto/janus/v1alpha1. Every service is registered
+// declared in api/proto/janus/v1beta1. Every service is registered
 // from day one (see cmd/janusd); a method not implemented yet returns
 // codes.Unimplemented (see docs/api-routes.md).
 package api
@@ -20,7 +20,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/bootslot"
 	"github.com/swenske/Janus/internal/cluster"
 	"github.com/swenske/Janus/internal/consolelimit"
@@ -38,11 +38,11 @@ import (
 	"github.com/swenske/Janus/internal/sysctl"
 )
 
-// System implements janusv1alpha1.SystemServiceServer. Every method it
+// System implements janusv1beta1.SystemServiceServer. Every method it
 // doesn't override falls through to UnimplementedSystemServiceServer's
 // generated codes.Unimplemented response.
 type System struct {
-	janusv1alpha1.UnimplementedSystemServiceServer
+	janusv1beta1.UnimplementedSystemServiceServer
 
 	// BuildVersion is the daemon build version, set by cmd/janusd
 	// from build-time ldflags.
@@ -108,8 +108,8 @@ type System struct {
 	transfer transferKey
 }
 
-func (s *System) Version(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.VersionResponse, error) {
-	resp := &janusv1alpha1.VersionResponse{
+func (s *System) Version(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.VersionResponse, error) {
+	resp := &janusv1beta1.VersionResponse{
 		Version:       s.BuildVersion,
 		GoVersion:     runtime.Version(),
 		KernelVersion: KernelVersion(),
@@ -126,7 +126,7 @@ func (s *System) Version(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Ve
 	}
 	if s.Extensions != nil {
 		for _, m := range s.Extensions.Manifests() {
-			resp.Extensions = append(resp.Extensions, &janusv1alpha1.ExtensionInfo{Name: m.Name, Version: m.Version, Description: m.Description})
+			resp.Extensions = append(resp.Extensions, &janusv1beta1.ExtensionInfo{Name: m.Name, Version: m.Version, Description: m.Description})
 		}
 	}
 	resp.InactiveSlot = InactiveSlotImage()
@@ -145,27 +145,27 @@ func (s *System) Version(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.Ve
 	if s.HAProxy != nil {
 		if info, err := s.HAProxy.ShowInfo(); err == nil {
 			v := HAProxyVersion(info.Version)
-			resp.Haproxy = &janusv1alpha1.ImageComponent{Version: v, Variant: haproxyBranch(v)}
+			resp.Haproxy = &janusv1beta1.ImageComponent{Version: v, Variant: haproxyBranch(v)}
 		}
 	}
 	return resp, nil
 }
 
 // secureBootState is internal/secureboot's state as the API says it.
-func secureBootState(s secureboot.State) janusv1alpha1.SecureBoot {
+func secureBootState(s secureboot.State) janusv1beta1.SecureBoot {
 	switch s {
 	case secureboot.StateNoUEFI:
-		return janusv1alpha1.SecureBoot_SECURE_BOOT_NO_UEFI
+		return janusv1beta1.SecureBoot_SECURE_BOOT_NO_UEFI
 	case secureboot.StateOff:
-		return janusv1alpha1.SecureBoot_SECURE_BOOT_OFF
+		return janusv1beta1.SecureBoot_SECURE_BOOT_OFF
 	case secureboot.StateOn:
-		return janusv1alpha1.SecureBoot_SECURE_BOOT_ON
+		return janusv1beta1.SecureBoot_SECURE_BOOT_ON
 	}
-	return janusv1alpha1.SecureBoot_SECURE_BOOT_UNSPECIFIED
+	return janusv1beta1.SecureBoot_SECURE_BOOT_UNSPECIFIED
 }
 
-func imageComponent(c schematic.ImageComponent) *janusv1alpha1.ImageComponent {
-	return &janusv1alpha1.ImageComponent{Variant: c.Variant, Version: c.Version, Pinned: c.Pinned, ReleaseDefault: c.Default}
+func imageComponent(c schematic.ImageComponent) *janusv1beta1.ImageComponent {
+	return &janusv1beta1.ImageComponent{Variant: c.Variant, Version: c.Version, Pinned: c.Pinned, ReleaseDefault: c.Default}
 }
 
 // HAProxyVersion is the release in show info's Version ("3.4.6-56332c5":
@@ -277,10 +277,10 @@ var clientNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._@:+-]{0,63}
 // CertificateRequest makes a new key on the node for the given purpose
 // and returns a signing request for it: the caller brings the
 // certificate back.
-func (s *System) CertificateRequest(ctx context.Context, req *janusv1alpha1.CertificateRequestRequest) (*janusv1alpha1.CertificateRequestResponse, error) {
+func (s *System) CertificateRequest(ctx context.Context, req *janusv1beta1.CertificateRequestRequest) (*janusv1beta1.CertificateRequestResponse, error) {
 	caller, _ := CallerFrom(ctx)
 	switch req.GetPurpose() {
-	case janusv1alpha1.CertificatePurpose_CERTIFICATE_PURPOSE_CLUSTER_MEMBER:
+	case janusv1beta1.CertificatePurpose_CERTIFICATE_PURPOSE_CLUSTER_MEMBER:
 		if s.Cluster == nil {
 			return nil, status.Error(codes.Unimplemented, "this janusd keeps no cluster membership")
 		}
@@ -289,8 +289,8 @@ func (s *System) CertificateRequest(ctx context.Context, req *janusv1alpha1.Cert
 			return nil, status.Errorf(codes.Internal, "the member key: %v", err)
 		}
 		log.Printf("cluster: a signing request made for the member certificate - by %s", caller)
-		return &janusv1alpha1.CertificateRequestResponse{Csr: csr}, nil
-	case janusv1alpha1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER:
+		return &janusv1beta1.CertificateRequestResponse{Csr: csr}, nil
+	case janusv1beta1.CertificatePurpose_CERTIFICATE_PURPOSE_STATE_TRANSFER:
 		if err := s.transferAllowed(caller, false); err != nil { // a signing request: its key stays here
 			return nil, err
 		}
@@ -302,12 +302,12 @@ func (s *System) CertificateRequest(ctx context.Context, req *janusv1alpha1.Cert
 			return nil, status.Errorf(codes.Internal, "the state transfer key: %v", err)
 		}
 		log.Printf("state: a signing request made to pull another node's state - by %s", caller)
-		return &janusv1alpha1.CertificateRequestResponse{Csr: csr}, nil
+		return &janusv1beta1.CertificateRequestResponse{Csr: csr}, nil
 	}
 	return nil, status.Errorf(codes.InvalidArgument, "purpose %s: unknown", req.GetPurpose())
 }
 
-func (s *System) GenerateClientConfiguration(_ context.Context, req *janusv1alpha1.GenerateClientConfigurationRequest) (*janusv1alpha1.GenerateClientConfigurationResponse, error) {
+func (s *System) GenerateClientConfiguration(_ context.Context, req *janusv1beta1.GenerateClientConfigurationRequest) (*janusv1beta1.GenerateClientConfigurationResponse, error) {
 	roles := req.GetRoles()
 	if len(roles) == 0 {
 		roles = []string{pki.RoleAdmin}
@@ -351,7 +351,7 @@ func (s *System) GenerateClientConfiguration(_ context.Context, req *janusv1alph
 		return nil, status.Errorf(codes.Internal, "issue client certificate: %v", err)
 	}
 
-	return &janusv1alpha1.GenerateClientConfigurationResponse{
+	return &janusv1beta1.GenerateClientConfigurationResponse{
 		Ca:  s.LocalCA().CertPEM,
 		Crt: certPEM,
 		Key: keyPEM,

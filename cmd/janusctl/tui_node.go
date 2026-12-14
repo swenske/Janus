@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/termui"
 )
@@ -567,7 +567,7 @@ func cpuTitle(v *nodeView) string {
 // hardware - HAProxy's TLS then prefers ChaCha20-Poly1305
 // (internal/cpufeatures) -, else "": nothing to say, or a node that
 // doesn't report its flags.
-func aesNote(ver *janusv1alpha1.VersionResponse, cpu *janusv1alpha1.CPUInfoResponse) string {
+func aesNote(ver *janusv1beta1.VersionResponse, cpu *janusv1beta1.CPUInfoResponse) string {
 	feats := cpufeatures.Check(ver.GetArch(), cpu.GetFlags())
 	if feats == nil || cpufeatures.Present(feats, cpufeatures.AESGCM) {
 		return ""
@@ -577,7 +577,7 @@ func aesNote(ver *janusv1alpha1.VersionResponse, cpu *janusv1alpha1.CPUInfoRespo
 
 // compactTopology is "4 cores", or "8 cores, 2 sockets" when there are
 // several.
-func compactTopology(cpu *janusv1alpha1.CPUInfoResponse) string {
+func compactTopology(cpu *janusv1beta1.CPUInfoResponse) string {
 	switch {
 	case cpu.GetCores() == 0:
 		return ""
@@ -627,7 +627,7 @@ func (n *nodeScreen) renderNetwork(f *termui.Frame, r termui.Rect, v *nodeView) 
 	if in.Empty() || len(names) == 0 {
 		return
 	}
-	status := map[string]*janusv1alpha1.NetworkInterfaceStatus{}
+	status := map[string]*janusv1beta1.NetworkInterfaceStatus{}
 	for _, i := range v.slow.network.GetInterfaces() {
 		status[i.GetName()] = i
 	}
@@ -707,7 +707,7 @@ func (n *nodeScreen) renderServices(f *termui.Frame, r termui.Rect, v *nodeView)
 // sessions, Consul, the firewall - only what the image has.
 func moduleLines(v *nodeView) []moduleLine {
 	var out []moduleLine
-	if vr := v.slow.vrrp; vr != nil && vr.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+	if vr := v.slow.vrrp; vr != nil && vr.GetState() != janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 		if len(vr.GetInstances()) == 0 {
 			out = append(out, moduleLine{"VRRP", strings.ToLower(moduleState(vr.GetState())), toneOf(moduleState(vr.GetState()))})
 		}
@@ -715,7 +715,7 @@ func moduleLines(v *nodeView) []moduleLine {
 			out = append(out, moduleLine{"VRRP " + i.GetName(), fmt.Sprintf("%s on %s (%d) %s", i.GetRole(), i.GetInterface(), i.GetEffectivePriority(), strings.Join(i.GetVirtualIps(), " ")), toneOf(i.GetRole())})
 		}
 	}
-	if b := v.slow.bgp; b != nil && b.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+	if b := v.slow.bgp; b != nil && b.GetState() != janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 		if len(b.GetProtocols()) == 0 {
 			out = append(out, moduleLine{"BGP", strings.ToLower(moduleState(b.GetState())), toneOf(moduleState(b.GetState()))})
 		}
@@ -724,10 +724,10 @@ func moduleLines(v *nodeView) []moduleLine {
 			out = append(out, moduleLine{"BGP " + p.GetName(), fmt.Sprintf("%s  %s AS%d", state, p.GetNeighborAddress(), p.GetNeighborAs()), toneOf(state)})
 		}
 	}
-	if c := v.slow.consul; c != nil && c.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+	if c := v.slow.consul; c != nil && c.GetState() != janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 		out = append(out, moduleLine{"Consul", fmt.Sprintf("%s  %s dc %s  %d members", strings.ToLower(moduleState(c.GetState())), c.GetNodeName(), c.GetDatacenter(), len(c.GetMembers())), toneOf(moduleState(c.GetState()))})
 	}
-	if fw := v.slow.firewall; fw != nil && fw.GetState() != janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+	if fw := v.slow.firewall; fw != nil && fw.GetState() != janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 		s := strings.ToLower(moduleState(fw.GetState()))
 		if fw.GetTrialPending() {
 			s += ", trial pending"
@@ -742,13 +742,13 @@ type moduleLine struct {
 	tone       termui.Style
 }
 
-func moduleState(s janusv1alpha1.ModuleState) string {
+func moduleState(s janusv1beta1.ModuleState) string {
 	switch s {
-	case janusv1alpha1.ModuleState_MODULE_STATE_RUNNING:
+	case janusv1beta1.ModuleState_MODULE_STATE_RUNNING:
 		return "running"
-	case janusv1alpha1.ModuleState_MODULE_STATE_STOPPED:
+	case janusv1beta1.ModuleState_MODULE_STATE_STOPPED:
 		return "stopped"
-	case janusv1alpha1.ModuleState_MODULE_STATE_ERROR:
+	case janusv1beta1.ModuleState_MODULE_STATE_ERROR:
 		return "error"
 	}
 	return "not enabled"

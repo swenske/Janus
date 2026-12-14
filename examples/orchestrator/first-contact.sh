@@ -20,8 +20,8 @@ want=$(grep -ao "pki: this node's CA: SHA-256 [0-9a-f]\{64\}" "$console" | tail 
 # The first call can't check the node yet: nothing the answer says is
 # believed before its hash matches the console's.
 ${GRPCURL:-grpcurl} -insecure -cert "$JANUS_CERT" -key "$JANUS_KEY" \
-  -import-path "$JANUS_PROTO" -proto janus/v1alpha1/access.proto -format-error \
-  "$address" janus.v1alpha1.AccessService/TrustGet > "$out.trust.json"
+  -import-path "$JANUS_PROTO" -proto janus/v1beta1/access.proto -format-error \
+  "$address" janus.v1beta1.AccessService/TrustGet > "$out.trust.json"
 # bytes fields are base64 in JSON.
 jq -r '.localCaCert' "$out.trust.json" | base64 -d > "$out.candidate"
 got=$(openssl x509 -in "$out.candidate" -outform DER | sha256sum | awk '{print $1}')

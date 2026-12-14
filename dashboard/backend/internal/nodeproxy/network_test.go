@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // A real move (lgslbpub01, 2026-10-02): the node's "applying" message was
@@ -90,12 +90,12 @@ func TestConnectionLost(t *testing.T) {
 // - nothing until the call is cancelled (a connection to an address the
 // node dropped), or the end.
 type silentApplyStream struct {
-	msgs     []*janusv1alpha1.NetworkConfigApplyResponse
+	msgs     []*janusv1beta1.NetworkConfigApplyResponse
 	silent   bool
 	canceled chan struct{}
 }
 
-func (s *silentApplyStream) Recv() (*janusv1alpha1.NetworkConfigApplyResponse, error) {
+func (s *silentApplyStream) Recv() (*janusv1beta1.NetworkConfigApplyResponse, error) {
 	if len(s.msgs) > 0 {
 		m := s.msgs[0]
 		s.msgs = s.msgs[1:]
@@ -116,11 +116,11 @@ func (s *silentApplyStream) Recv() (*janusv1alpha1.NetworkConfigApplyResponse, e
 func TestReadApplyGivesUpASilentStream(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		msgs  []*janusv1alpha1.NetworkConfigApplyResponse
+		msgs  []*janusv1beta1.NetworkConfigApplyResponse
 		stage string
 	}{
 		{"nothing arrived", nil, "checking whether the node applied it"},
-		{"after applying", []*janusv1alpha1.NetworkConfigApplyResponse{{Stage: "validating"}, {Stage: "applying", RevertAtUnix: 1234}}, "connection lost while applying"},
+		{"after applying", []*janusv1beta1.NetworkConfigApplyResponse{{Stage: "validating"}, {Stage: "applying", RevertAtUnix: 1234}}, "connection lost while applying"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &silentApplyStream{silent: true, canceled: make(chan struct{}), msgs: tc.msgs}
@@ -144,7 +144,7 @@ func TestReadApplyGivesUpASilentStream(t *testing.T) {
 // addresses, read to the end - the grace never cuts it.
 func TestReadApplyReadsTheLastMessage(t *testing.T) {
 	cancelled := false
-	s := &silentApplyStream{msgs: []*janusv1alpha1.NetworkConfigApplyResponse{
+	s := &silentApplyStream{msgs: []*janusv1beta1.NetworkConfigApplyResponse{
 		{Stage: "validating"},
 		{Stage: "applying", RevertAtUnix: 1234},
 		{Stage: "awaiting-confirmation", Addresses: []string{"192.0.2.10/24"}, RevertAtUnix: 1235},
@@ -169,10 +169,10 @@ func TestReadApplyRefused(t *testing.T) {
 
 type refusingStream struct{ sent bool }
 
-func (s *refusingStream) Recv() (*janusv1alpha1.NetworkConfigApplyResponse, error) {
+func (s *refusingStream) Recv() (*janusv1beta1.NetworkConfigApplyResponse, error) {
 	if !s.sent {
 		s.sent = true
-		return &janusv1alpha1.NetworkConfigApplyResponse{Stage: "validating"}, nil
+		return &janusv1beta1.NetworkConfigApplyResponse{Stage: "validating"}, nil
 	}
 	return nil, status.Error(codes.InvalidArgument, "interfaces[0]: no such MAC")
 }

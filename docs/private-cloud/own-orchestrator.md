@@ -60,7 +60,7 @@ endpoint your orchestrator serves ([first contact](first-contact.md#the-node-ann
 
 | Contract | Specified by | Read with |
 |---|---|---|
-| The node's API | the `.proto` files in `api/proto/janus/v1alpha1`, at the release your nodes run | any gRPC implementation: generate the stubs for your language with `protoc` or `buf`; `grpcurl` for scripts |
+| The node's API | the `.proto` files in `api/proto/janus/v1beta1`, at the release your nodes run | any gRPC implementation: generate the stubs for your language with `protoc` or `buf`; `grpcurl` for scripts |
 | Who may call it | X.509 client certificates: the role in the subject's Organization | any TLS 1.3 client |
 | The fleet's trust | a JSON bundle signed with ECDSA over SHA-256 | `openssl`, an HSM, a KMS |
 | First contact | a line on the serial console; or JSON over HTTPS | your hypervisor's console; any HTTPS server |
@@ -95,13 +95,17 @@ confirmed, an update to the other slot.
 
 ## Stability
 
-Janus is alpha, and its API is `v1alpha1`: a release may change a
-message or a call, and there's no compatibility promise yet. What an
-integration can count on today:
+The node's API is `v1beta1`, and these pages' contracts are under the
+beta's [compatibility promise](compatibility.md): a release adds calls,
+fields and values, and removes one only after a deprecation announced
+two stable releases before. What it means for an orchestrator:
 
-- **The `.proto` files are versioned with each release**: generate your
-  stubs from the tag your nodes run, and update them with the nodes.
-- **Each release's notes say what changed** - in the API too.
+- **Generate your stubs from `api/proto/janus/v1beta1`** at any release
+  since the beta's first: a newer node answers them. Stubs generated
+  from `v1alpha1` keep working too - nodes answer both names
+  ([the API's two names](compatibility.md#the-apis-two-names)).
+- **Each release's notes say what changed** - additions, and under
+  "⚠️ Deprecated" what goes away later and what replaces it.
 - **The contracts on these pages are tested**: the console line, the
   registration protocol, the bundle format and the certificate profile
   are what `make qemu-orchestrator-test` and the nodes' own tests

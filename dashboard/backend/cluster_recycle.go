@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/machines"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
@@ -303,7 +303,7 @@ func (a *app) forgetReleased(ctx context.Context, m clusters.Member) error {
 // member m's node, confirmed where it answers then - the Controller
 // follows it there (its record's address), and reads a machine's
 // interfaces back into its record.
-func (a *app) moveMemberNetwork(ctx context.Context, m clusters.Member, cfg *janusv1alpha1.NetworkConfig) error {
+func (a *app) moveMemberNetwork(ctx context.Context, m clusters.Member, cfg *janusv1beta1.NetworkConfig) error {
 	n, err := a.memberNode(m)
 	if err != nil {
 		return err

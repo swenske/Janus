@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxyflow"
 	"github.com/swenske/Janus/internal/termui"
 )
@@ -80,7 +80,7 @@ type flowNode struct {
 	servers        []*flowNode
 	hidden         []serverRow // a "+N more"'s
 	down           int         // a backend's servers down
-	status         *janusv1alpha1.NetworkInterfaceStatus
+	status         *janusv1beta1.NetworkInterfaceStatus
 	up             int      // an interface: 1 up, 0 down, -1 unknown
 	binds, answers []string // a frontend's, from the configuration
 	mode           string   // a frontend's or backend's: http, tcp
@@ -276,7 +276,7 @@ func buildFlow(v *nodeView, top *haproxyflow.Topology, maps map[string]map[strin
 	internal := func(name string) bool { return strings.HasPrefix(name, "<") } // HAProxy's own: <HTTPCLIENT>...
 
 	// The interfaces but the loopback, with their state when known.
-	status := map[string]*janusv1alpha1.NetworkInterfaceStatus{}
+	status := map[string]*janusv1beta1.NetworkInterfaceStatus{}
 	seen := map[string]bool{}
 	var names []string
 	for _, i := range v.slow.network.GetInterfaces() {

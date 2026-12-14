@@ -4,21 +4,21 @@ import (
 	"os"
 	"time"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // Status is the extension's state: the account, and each certificate's.
-func (m *Manager) Status() *janusv1alpha1.ACMEStatusResponse {
-	out := &janusv1alpha1.ACMEStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED}
+func (m *Manager) Status() *janusv1beta1.ACMEStatusResponse {
+	out := &janusv1beta1.ACMEStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED}
 	if !m.Available() {
 		return out
 	}
-	out.State = janusv1alpha1.ModuleState_MODULE_STATE_RUNNING
+	out.State = janusv1beta1.ModuleState_MODULE_STATE_RUNNING
 	out.Http01Rule = HTTP01Rule
 	out.CertificatesDir = CertDir
 	_, err := os.Stat(CertDir)
 	if err != nil {
-		out.State = janusv1alpha1.ModuleState_MODULE_STATE_ERROR
+		out.State = janusv1beta1.ModuleState_MODULE_STATE_ERROR
 	}
 
 	m.mu.Lock()
@@ -45,9 +45,9 @@ func (m *Manager) Status() *janusv1alpha1.ACMEStatusResponse {
 }
 
 // certStatusLocked is c's status. Called with mu held.
-func (m *Manager) certStatusLocked(c *janusv1alpha1.ACMECertificate, dir string, now time.Time) *janusv1alpha1.ACMECertificateStatus {
+func (m *Manager) certStatusLocked(c *janusv1beta1.ACMECertificate, dir string, now time.Time) *janusv1beta1.ACMECertificateStatus {
 	cs := m.certState(c.Name)
-	s := &janusv1alpha1.ACMECertificateStatus{
+	s := &janusv1beta1.ACMECertificateStatus{
 		Name: c.Name, Domains: c.Domains, Path: certPath(c.Name), State: "pending",
 		InProgress: m.inProgress == c.Name || m.forced[c.Name],
 		LastError:  cs.LastError, Failures: uint32(cs.Failures),

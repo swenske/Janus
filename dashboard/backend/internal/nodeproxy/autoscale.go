@@ -7,7 +7,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
@@ -22,12 +22,12 @@ var AutoScaling = User{Name: "auto-scaling", Perms: []Perm{{Role: pki.RoleAdmin}
 // its confirmation. The caller's context says who acts (WithUser).
 
 // SysctlList is node's parameters, their suggestions and its trial.
-func SysctlList(ctx context.Context, node *store.Node) (*janusv1alpha1.SysctlListResponse, error) {
+func SysctlList(ctx context.Context, node *store.Node) (*janusv1beta1.SysctlListResponse, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).SysctlList(ctx, &emptypb.Empty{})
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).SysctlList(ctx, &emptypb.Empty{})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}
@@ -35,12 +35,12 @@ func SysctlList(ctx context.Context, node *store.Node) (*janusv1alpha1.SysctlLis
 }
 
 // SysctlHistory is node's newest limit sysctl changes, the newest first.
-func SysctlHistory(ctx context.Context, node *store.Node, limit uint32) ([]*janusv1alpha1.SysctlHistoryEntry, error) {
+func SysctlHistory(ctx context.Context, node *store.Node, limit uint32) ([]*janusv1beta1.SysctlHistoryEntry, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).SysctlHistory(ctx, &janusv1alpha1.SysctlHistoryRequest{Limit: limit})
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).SysctlHistory(ctx, &janusv1beta1.SysctlHistoryRequest{Limit: limit})
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}
@@ -48,12 +48,12 @@ func SysctlHistory(ctx context.Context, node *store.Node, limit uint32) ([]*janu
 }
 
 // SysctlApply puts changes on trial on node.
-func SysctlApply(ctx context.Context, node *store.Node, req *janusv1alpha1.SysctlApplyRequest) (*janusv1alpha1.SysctlApplyResponse, error) {
+func SysctlApply(ctx context.Context, node *store.Node, req *janusv1beta1.SysctlApplyRequest) (*janusv1beta1.SysctlApplyResponse, error) {
 	conn, err := dialNode(node)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).SysctlApply(ctx, req)
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).SysctlApply(ctx, req)
 	if err != nil {
 		return nil, errors.New(status.Convert(err).Message())
 	}

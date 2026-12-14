@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/pki"
 )
 
@@ -22,14 +22,14 @@ import (
 
 func registerConsulRoutes(mux *http.ServeMux, node *store.Node) {
 	empty := &emptypb.Empty{}
-	net := func(fn func(context.Context, janusv1alpha1.NetworkServiceClient) (any, error)) http.HandlerFunc {
+	net := func(fn func(context.Context, janusv1beta1.NetworkServiceClient) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-				return fn(ctx, janusv1alpha1.NewNetworkServiceClient(c))
+				return fn(ctx, janusv1beta1.NewNetworkServiceClient(c))
 			})
 		}
 	}
-	mux.HandleFunc("GET /api/network/consul", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/consul", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.ConsulStatus(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -47,7 +47,7 @@ func registerConsulRoutes(mux *http.ServeMux, node *store.Node) {
 	}))
 	// The layer a Controller manages, its secrets left out (has_*), and
 	// how the registration of the node's own services stands.
-	mux.HandleFunc("GET /api/network/consul/managed", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/consul/managed", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.ConsulManagedGet(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -63,7 +63,7 @@ func registerConsulRoutes(mux *http.ServeMux, node *store.Node) {
 		out["state"] = strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "MODULE_STATE_"))
 		return out, nil
 	}))
-	mux.HandleFunc("GET /api/network/consul/config", net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
+	mux.HandleFunc("GET /api/network/consul/config", net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
 		resp, err := c.ConsulGetConfig(ctx, empty)
 		if err != nil {
 			return nil, err
@@ -88,8 +88,8 @@ func registerConsulRoutes(mux *http.ServeMux, node *store.Node) {
 			for n, content := range req.Files {
 				files[n] = []byte(content)
 			}
-			net(func(ctx context.Context, c janusv1alpha1.NetworkServiceClient) (any, error) {
-				resp, err := c.ConsulApplyConfig(ctx, &janusv1alpha1.ConsulApplyConfigRequest{Config: []byte(req.Config), Files: files, ValidateOnly: validate})
+			net(func(ctx context.Context, c janusv1beta1.NetworkServiceClient) (any, error) {
+				resp, err := c.ConsulApplyConfig(ctx, &janusv1beta1.ConsulApplyConfigRequest{Config: []byte(req.Config), Files: files, ValidateOnly: validate})
 				if err != nil {
 					return nil, err
 				}

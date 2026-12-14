@@ -19,7 +19,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/clusters"
 )
@@ -28,7 +28,7 @@ import (
 type fakeMember struct {
 	schematic string
 	healthy   bool
-	info      *janusv1alpha1.ClusterInfo
+	info      *janusv1beta1.ClusterInfo
 	cfg       []byte
 	files     map[string][]byte
 	secret    map[string]bool
@@ -53,8 +53,8 @@ type fakeMember struct {
 	announceAfter, downFor int
 	// acme: its letsencrypt extension; nil: not in its image. acmeCfg:
 	// its configuration, secrets and all.
-	acme    *janusv1alpha1.ACMEStatusResponse
-	acmeCfg *janusv1alpha1.ACMEConfig
+	acme    *janusv1beta1.ACMEStatusResponse
+	acmeCfg *janusv1beta1.ACMEConfig
 	// acmeKey: the account key it was given; renewed: what ACMERenew
 	// asked of it; answeredWhenOrders: what the other nodes answered
 	// HTTP-01 with when it could last order with a configuration given -
@@ -65,7 +65,7 @@ type fakeMember struct {
 	answeredWhenOrders map[string]string
 	heldConfig         bool
 	// set: what the last ClusterSet said.
-	set *janusv1alpha1.ClusterSetRequest
+	set *janusv1beta1.ClusterSetRequest
 	// addrs: the addresses on its interfaces besides its member address
 	// (a link-local one, as a router's IPv6 route names).
 	addrs []netip.Addr
@@ -79,7 +79,7 @@ type fakeMember struct {
 	handoffs   map[string]time.Time
 	// netcfg: its network configuration; nil: its member address,
 	// static, on "lan" (fakeNetwork).
-	netcfg *janusv1alpha1.NetworkConfig
+	netcfg *janusv1beta1.NetworkConfig
 	// leases: what DHCP gave its interfaces, by name; an interface left
 	// out holds its member address (NetworkStatus).
 	leases map[string]string
@@ -115,7 +115,7 @@ func (f *clusterFake) node(m clusters.Member) *fakeMember {
 	return f.nodes[m.Name]
 }
 
-func (f *clusterFake) Version(_ context.Context, m clusters.Member) (*janusv1alpha1.VersionResponse, error) {
+func (f *clusterFake) Version(_ context.Context, m clusters.Member) (*janusv1beta1.VersionResponse, error) {
 	if err := f.call(m, "Version", ""); err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (f *clusterFake) Version(_ context.Context, m clusters.Member) (*janusv1alp
 	if fm.down {
 		return nil, errors.New("connection refused")
 	}
-	return &janusv1alpha1.VersionResponse{SchematicId: fm.schematic, Version: fm.version, ActiveSlot: fm.slot, SettingsUsed: fm.settingsUsed}, nil
+	return &janusv1beta1.VersionResponse{SchematicId: fm.schematic, Version: fm.version, ActiveSlot: fm.slot, SettingsUsed: fm.settingsUsed}, nil
 }
 
 func (f *clusterFake) BootTime(_ context.Context, m clusters.Member) (time.Time, error) {
@@ -216,7 +216,7 @@ func (f *clusterFake) StateExportGrant(_ context.Context, m clusters.Member, csr
 
 // StateImportFrom copies the node at addr's configuration and files onto
 // m, as the pull and the restart into it would.
-func (f *clusterFake) StateImportFrom(_ context.Context, m clusters.Member, addr string, ca, cert []byte) (*janusv1alpha1.StateImportResponse, error) {
+func (f *clusterFake) StateImportFrom(_ context.Context, m clusters.Member, addr string, ca, cert []byte) (*janusv1beta1.StateImportResponse, error) {
 	if err := f.call(m, "StateImportFrom", addr+" "+string(cert)); err != nil {
 		return nil, err
 	}
@@ -233,10 +233,10 @@ func (f *clusterFake) StateImportFrom(_ context.Context, m clusters.Member, addr
 		to.files[k] = slices.Clone(v)
 		names = append(names, "haproxy/files/"+k)
 	}
-	return &janusv1alpha1.StateImportResponse{Files: append(names, "haproxy/haproxy.cfg"), Rebooting: true}, nil
+	return &janusv1beta1.StateImportResponse{Files: append(names, "haproxy/haproxy.cfg"), Rebooting: true}, nil
 }
 
-func (f *clusterFake) ClusterGet(_ context.Context, m clusters.Member) (*janusv1alpha1.ClusterInfo, error) {
+func (f *clusterFake) ClusterGet(_ context.Context, m clusters.Member) (*janusv1beta1.ClusterInfo, error) {
 	if err := f.call(m, "ClusterGet", ""); err != nil {
 		return nil, err
 	}
@@ -248,15 +248,15 @@ func (f *clusterFake) ClusterGet(_ context.Context, m clusters.Member) (*janusv1
 		lockable = nil
 	}
 	if fm.info == nil {
-		return &janusv1alpha1.ClusterInfo{Drained: fm.drained, UndrainedUnix: fm.undrained, HandoffUnavailable: fm.noHandoff, HandoffSupported: !fm.oldRelease, Lockable: lockable}, nil
+		return &janusv1beta1.ClusterInfo{Drained: fm.drained, UndrainedUnix: fm.undrained, HandoffUnavailable: fm.noHandoff, HandoffSupported: !fm.oldRelease, Lockable: lockable}, nil
 	}
-	info := proto.Clone(fm.info).(*janusv1alpha1.ClusterInfo)
+	info := proto.Clone(fm.info).(*janusv1beta1.ClusterInfo)
 	info.MemberCertNotAfterUnix = f.notAfter.Unix()
 	info.Drained, info.UndrainedUnix, info.HandoffUnavailable, info.HandoffSupported, info.Lockable = fm.drained, fm.undrained, fm.noHandoff, !fm.oldRelease, lockable
 	return info, nil
 }
 
-func (f *clusterFake) ClusterHandoff(_ context.Context, m clusters.Member, req *janusv1alpha1.ClusterHandoffRequest) (*janusv1alpha1.ClusterHandoffResponse, error) {
+func (f *clusterFake) ClusterHandoff(_ context.Context, m clusters.Member, req *janusv1beta1.ClusterHandoffRequest) (*janusv1beta1.ClusterHandoffResponse, error) {
 	owner := req.GetOwner()
 	detail := owner
 	switch {
@@ -280,7 +280,7 @@ func (f *clusterFake) ClusterHandoff(_ context.Context, m clusters.Member, req *
 	}
 	if req.GetStop() {
 		delete(fm.handoffs, owner)
-		return &janusv1alpha1.ClusterHandoffResponse{State: &janusv1alpha1.ClusterHandoffState{Owner: owner}}, nil
+		return &janusv1beta1.ClusterHandoffResponse{State: &janusv1beta1.ClusterHandoffState{Owner: owner}}, nil
 	}
 	if fm.noHandoff != "" {
 		return nil, errors.New(fm.noHandoff)
@@ -289,7 +289,7 @@ func (f *clusterFake) ClusterHandoff(_ context.Context, m clusters.Member, req *
 		return nil, errors.New("no address")
 	}
 	if owner == "" {
-		return &janusv1alpha1.ClusterHandoffResponse{}, nil
+		return &janusv1beta1.ClusterHandoffResponse{}, nil
 	}
 	of := f.nodes[owner]
 	fm.handoffs[owner] = time.Now().Add(time.Duration(req.GetSeconds()) * time.Second)
@@ -297,10 +297,10 @@ func (f *clusterFake) ClusterHandoff(_ context.Context, m clusters.Member, req *
 	if of.drained && of.flows > 0 {
 		of.flows-- // a drained member's connections end, one a reading
 	}
-	return &janusv1alpha1.ClusterHandoffResponse{State: &janusv1alpha1.ClusterHandoffState{Owner: owner, Flows: uint32(n), UntilUnix: fm.handoffs[owner].Unix()}}, nil
+	return &janusv1beta1.ClusterHandoffResponse{State: &janusv1beta1.ClusterHandoffState{Owner: owner, Flows: uint32(n), UntilUnix: fm.handoffs[owner].Unix()}}, nil
 }
 
-func (f *clusterFake) ClusterSet(_ context.Context, m clusters.Member, req *janusv1alpha1.ClusterSetRequest) (*janusv1alpha1.ClusterInfo, error) {
+func (f *clusterFake) ClusterSet(_ context.Context, m clusters.Member, req *janusv1beta1.ClusterSetRequest) (*janusv1beta1.ClusterInfo, error) {
 	var names []string
 	for _, m := range req.GetMembers() {
 		names = append(names, m.GetName())
@@ -316,8 +316,8 @@ func (f *clusterFake) ClusterSet(_ context.Context, m clusters.Member, req *janu
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	drained := fm.info != nil && fm.info.GetDrained()
-	fm.info = &janusv1alpha1.ClusterInfo{Member: true, Id: req.GetId(), Name: req.GetName(), MemberName: req.GetMemberName(), Managed: slices.Clone(req.GetManaged()), Drained: drained}
-	fm.set = proto.Clone(req).(*janusv1alpha1.ClusterSetRequest)
+	fm.info = &janusv1beta1.ClusterInfo{Member: true, Id: req.GetId(), Name: req.GetName(), MemberName: req.GetMemberName(), Managed: slices.Clone(req.GetManaged()), Drained: drained}
+	fm.set = proto.Clone(req).(*janusv1beta1.ClusterSetRequest)
 	if fm.heldConfig && (req.GetAcmeOrderer() == "" || req.GetAcmeOrderer() == m.Name) {
 		fm.heldConfig = false // it orders now, with what it was given
 		fm.answeredWhenOrders = f.answersLocked(m.Name)
@@ -335,7 +335,7 @@ func (f *clusterFake) ClusterLeave(_ context.Context, m clusters.Member) error {
 	return nil
 }
 
-func (f *clusterFake) ClusterStatus(_ context.Context, m clusters.Member) (*janusv1alpha1.ClusterStatusResponse, error) {
+func (f *clusterFake) ClusterStatus(_ context.Context, m clusters.Member) (*janusv1beta1.ClusterStatusResponse, error) {
 	if err := f.call(m, "ClusterStatus", ""); err != nil {
 		return nil, err
 	}
@@ -347,8 +347,8 @@ func (f *clusterFake) ClusterStatus(_ context.Context, m clusters.Member) (*janu
 			fm.learning = false
 		}
 	}
-	return &janusv1alpha1.ClusterStatusResponse{TablesLearnt: !fm.learning,
-		Peers: []*janusv1alpha1.ClusterPeer{{Name: "x", Up: !fm.alone, Tables: []*janusv1alpha1.ClusterPeerTable{{Synced: true}}}}}, nil
+	return &janusv1beta1.ClusterStatusResponse{TablesLearnt: !fm.learning,
+		Peers: []*janusv1beta1.ClusterPeer{{Name: "x", Up: !fm.alone, Tables: []*janusv1beta1.ClusterPeerTable{{Synced: true}}}}}, nil
 }
 
 func (f *clusterFake) ClusterDrain(_ context.Context, m clusters.Member, _ time.Duration) (string, error) {
@@ -372,7 +372,7 @@ func (f *clusterFake) ClusterUndrain(_ context.Context, m clusters.Member) error
 	return nil
 }
 
-func (f *clusterFake) ClusterPull(_ context.Context, m clusters.Member, from string, items []janusv1alpha1.ClusterItem) ([]string, error) {
+func (f *clusterFake) ClusterPull(_ context.Context, m clusters.Member, from string, items []janusv1beta1.ClusterItem) ([]string, error) {
 	detail := from // "lb-1", "lb-1 runtime_certs" for some items only
 	for _, it := range items {
 		detail += " " + strings.ToLower(strings.TrimPrefix(it.String(), "CLUSTER_ITEM_"))
@@ -383,14 +383,14 @@ func (f *clusterFake) ClusterPull(_ context.Context, m clusters.Member, from str
 	// The ACME configuration, secrets and all: the source's - but a
 	// certificate the member's haproxy.cfg uses stays (the node's
 	// InstallPulledConfig).
-	if slices.Contains(items, janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG) || len(items) == 0 {
+	if slices.Contains(items, janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CONFIG) || len(items) == 0 {
 		f.mu.Lock()
 		if src, to := f.nodes[from], f.nodes[m.Name]; src != nil && to != nil && src.acme != nil && to.acme != nil && src.acmeCfg != nil {
-			next := proto.Clone(src.acmeCfg).(*janusv1alpha1.ACMEConfig)
+			next := proto.Clone(src.acmeCfg).(*janusv1beta1.ACMEConfig)
 			for _, c := range to.acmeCfg.GetCertificates() {
-				gone := !slices.ContainsFunc(next.Certificates, func(n *janusv1alpha1.ACMECertificate) bool { return n.Name == c.Name })
+				gone := !slices.ContainsFunc(next.Certificates, func(n *janusv1beta1.ACMECertificate) bool { return n.Name == c.Name })
 				if gone && strings.Contains(string(to.cfg), "acme/"+c.Name+".pem") {
-					next.Certificates = append(next.Certificates, proto.Clone(c).(*janusv1alpha1.ACMECertificate))
+					next.Certificates = append(next.Certificates, proto.Clone(c).(*janusv1beta1.ACMECertificate))
 				}
 			}
 			to.acmeCfg = next
@@ -398,12 +398,12 @@ func (f *clusterFake) ClusterPull(_ context.Context, m clusters.Member, from str
 		f.mu.Unlock()
 	}
 	// The ACME certificates: the source's, as the pull would install them.
-	if slices.Contains(items, janusv1alpha1.ClusterItem_CLUSTER_ITEM_ACME_CERTS) || len(items) == 0 {
+	if slices.Contains(items, janusv1beta1.ClusterItem_CLUSTER_ITEM_ACME_CERTS) || len(items) == 0 {
 		f.mu.Lock()
 		if src, to := f.nodes[from], f.nodes[m.Name]; src != nil && to != nil && src.acme != nil && to.acme != nil {
 			to.acme.Certificates = nil
 			for _, c := range src.acme.Certificates {
-				to.acme.Certificates = append(to.acme.Certificates, proto.Clone(c).(*janusv1alpha1.ACMECertificateStatus))
+				to.acme.Certificates = append(to.acme.Certificates, proto.Clone(c).(*janusv1beta1.ACMECertificateStatus))
 			}
 		}
 		f.mu.Unlock()
@@ -411,18 +411,18 @@ func (f *clusterFake) ClusterPull(_ context.Context, m clusters.Member, from str
 	return []string{"pulled"}, nil
 }
 
-func (f *clusterFake) ACMEStatus(_ context.Context, m clusters.Member) (*janusv1alpha1.ACMEStatusResponse, error) {
+func (f *clusterFake) ACMEStatus(_ context.Context, m clusters.Member) (*janusv1beta1.ACMEStatusResponse, error) {
 	if err := f.call(m, "ACMEStatus", ""); err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if a := f.nodes[m.Name].acme; a != nil {
-		out := proto.Clone(a).(*janusv1alpha1.ACMEStatusResponse)
+		out := proto.Clone(a).(*janusv1beta1.ACMEStatusResponse)
 		if cfg := f.nodes[m.Name].acmeCfg; cfg != nil {
 			out.Configured, out.PathMode = true, cfg.GetPath().GetMode()
-			if out.PathMode == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_UNSPECIFIED {
-				out.PathMode = janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_DIRECT
+			if out.PathMode == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_UNSPECIFIED {
+				out.PathMode = janusv1beta1.ACMEPathMode_ACME_PATH_MODE_DIRECT
 			}
 		}
 		if s := f.nodes[m.Name].set; s != nil && s.GetAcmeOrderer() != "" && s.GetAcmeOrderer() != m.Name {
@@ -431,10 +431,10 @@ func (f *clusterFake) ACMEStatus(_ context.Context, m clusters.Member) (*janusv1
 		out.AccountThumbprint = f.answerLocked(m.Name)
 		return out, nil
 	}
-	return &janusv1alpha1.ACMEStatusResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED}, nil
+	return &janusv1beta1.ACMEStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED}, nil
 }
 
-func (f *clusterFake) ACMEConfig(_ context.Context, m clusters.Member) (*janusv1alpha1.ACMEConfig, error) {
+func (f *clusterFake) ACMEConfig(_ context.Context, m clusters.Member) (*janusv1beta1.ACMEConfig, error) {
 	if err := f.call(m, "ACMEConfig", ""); err != nil {
 		return nil, err
 	}
@@ -445,14 +445,14 @@ func (f *clusterFake) ACMEConfig(_ context.Context, m clusters.Member) (*janusv1
 		return nil, errors.New("the letsencrypt extension isn't in this image")
 	}
 	if fm.acmeCfg == nil {
-		return &janusv1alpha1.ACMEConfig{}, nil
+		return &janusv1beta1.ACMEConfig{}, nil
 	}
 	return acme.Redacted(fm.acmeCfg), nil
 }
 
 // ACMEApply is the node's: an empty secret keeps the saved one; a
 // certificate haproxy.cfg uses (acme/<name>.pem in it) can't go.
-func (f *clusterFake) ACMEApply(_ context.Context, m clusters.Member, cfg *janusv1alpha1.ACMEConfig, accountKey string, validateOnly bool) error {
+func (f *clusterFake) ACMEApply(_ context.Context, m clusters.Member, cfg *janusv1beta1.ACMEConfig, accountKey string, validateOnly bool) error {
 	detail := strings.ToLower(strings.TrimPrefix(cfg.GetPath().GetMode().String(), "ACME_PATH_MODE_"))
 	if accountKey != "" {
 		detail += " +key"
@@ -472,7 +472,7 @@ func (f *clusterFake) ACMEApply(_ context.Context, m clusters.Member, cfg *janus
 	if fm.acme == nil {
 		return errors.New("the letsencrypt extension isn't in this image")
 	}
-	next := proto.Clone(cfg).(*janusv1alpha1.ACMEConfig)
+	next := proto.Clone(cfg).(*janusv1beta1.ACMEConfig)
 	if old := fm.acmeCfg; old != nil {
 		if p := next.GetPath(); p != nil && p.ProxyPassword == "" && old.GetPath().GetProxyUrl() == p.ProxyUrl {
 			p.ProxyPassword = old.GetPath().GetProxyPassword()
@@ -490,7 +490,7 @@ func (f *clusterFake) ACMEApply(_ context.Context, m clusters.Member, cfg *janus
 			}
 		}
 		for _, c := range old.Certificates {
-			gone := !slices.ContainsFunc(next.Certificates, func(n *janusv1alpha1.ACMECertificate) bool { return n.Name == c.Name })
+			gone := !slices.ContainsFunc(next.Certificates, func(n *janusv1beta1.ACMECertificate) bool { return n.Name == c.Name })
 			if gone && strings.Contains(string(fm.cfg), "acme/"+c.Name+".pem") {
 				return fmt.Errorf("letsencrypt.json: haproxy.cfg doesn't load without the certificates removed here - take them out of it first: %s", c.Name)
 			}
@@ -544,20 +544,20 @@ func (f *clusterFake) answerLocked(name string) string {
 	if s := fm.set; s != nil && s.GetAcmeOrderer() != "" && s.GetAcmeOrderer() != name && s.GetAcmeThumbprint() != "" {
 		return s.GetAcmeThumbprint()
 	}
-	if p := fm.acmeCfg.GetPath(); p.GetMode() == janusv1alpha1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED {
+	if p := fm.acmeCfg.GetPath(); p.GetMode() == janusv1beta1.ACMEPathMode_ACME_PATH_MODE_CONTROLLER_ORDERED {
 		return p.GetAccountThumbprint()
 	}
 	return fm.acme.GetAccountThumbprint()
 }
 
-func (f *clusterFake) ACMECheckPath(_ context.Context, m clusters.Member, path *janusv1alpha1.ACMEPath) (*janusv1alpha1.ACMECheckPathResponse, error) {
+func (f *clusterFake) ACMECheckPath(_ context.Context, m clusters.Member, path *janusv1beta1.ACMEPath) (*janusv1beta1.ACMECheckPathResponse, error) {
 	if err := f.call(m, "ACMECheckPath", strings.ToLower(strings.TrimPrefix(path.GetMode().String(), "ACME_PATH_MODE_"))); err != nil {
 		return nil, err
 	}
 	if path.GetProxyUrl() == "http://unreachable:3128" {
-		return &janusv1alpha1.ACMECheckPathResponse{Via: "through the proxy " + path.GetProxyUrl(), Error: "connection refused"}, nil
+		return &janusv1beta1.ACMECheckPathResponse{Via: "through the proxy " + path.GetProxyUrl(), Error: "connection refused"}, nil
 	}
-	return &janusv1alpha1.ACMECheckPathResponse{Ok: true, Directory: "https://ca.test/dir", Via: "directly", Milliseconds: 12}, nil
+	return &janusv1beta1.ACMECheckPathResponse{Ok: true, Directory: "https://ca.test/dir", Via: "directly", Milliseconds: 12}, nil
 }
 
 func (f *clusterFake) ACMERenew(_ context.Context, m clusters.Member, names []string) ([]string, error) {
@@ -603,16 +603,16 @@ func (f *clusterFake) HAProxyApply(_ context.Context, m clusters.Member, cfg []b
 	return nil
 }
 
-func (f *clusterFake) Files(_ context.Context, m clusters.Member) ([]*janusv1alpha1.HAProxyFile, error) {
+func (f *clusterFake) Files(_ context.Context, m clusters.Member) ([]*janusv1beta1.HAProxyFile, error) {
 	if err := f.call(m, "Files", ""); err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fm := f.nodes[m.Name]
-	var out []*janusv1alpha1.HAProxyFile
+	var out []*janusv1beta1.HAProxyFile
 	for name, b := range fm.files {
-		out = append(out, &janusv1alpha1.HAProxyFile{Name: name, Sha256: clusters.Sum(b), Secret: fm.secret[name]})
+		out = append(out, &janusv1beta1.HAProxyFile{Name: name, Sha256: clusters.Sum(b), Secret: fm.secret[name]})
 	}
 	return out, nil
 }
@@ -646,7 +646,7 @@ func (f *clusterFake) FileDelete(_ context.Context, m clusters.Member, name stri
 	return nil
 }
 
-func (f *clusterFake) CertificateUpload(_ context.Context, m clusters.Member, req *janusv1alpha1.CertificateUploadRequest) error {
+func (f *clusterFake) CertificateUpload(_ context.Context, m clusters.Member, req *janusv1beta1.CertificateUploadRequest) error {
 	return f.call(m, "CertificateUpload", req.GetName())
 }
 
@@ -839,7 +839,7 @@ func TestClusterCreateRefusals(t *testing.T) {
 		{"another image", func(f *clusterFake, _ *app, _ map[string]*store.Node) { f.nodes["lb-2"].schematic = "s2" }, "another image"},
 		{"HAProxy down", func(f *clusterFake, _ *app, _ map[string]*store.Node) { f.nodes["lb-2"].healthy = false }, "HAProxy doesn't answer"},
 		{"a member another cluster has", func(f *clusterFake, _ *app, _ map[string]*store.Node) {
-			f.nodes["lb-2"].info = &janusv1alpha1.ClusterInfo{Member: true, Id: "other", Name: "core"}
+			f.nodes["lb-2"].info = &janusv1beta1.ClusterInfo{Member: true, Id: "other", Name: "core"}
 		}, "member of cluster core"},
 		{"no way between them", func(f *clusterFake, _ *app, _ map[string]*store.Node) { f.unreach[[2]string{"lb-2", "lb-1"}] = true }, "doesn't reach lb-1's API"},
 	} {
@@ -1352,13 +1352,13 @@ func TestClusterKeepsTheDrain(t *testing.T) {
 // takes over.
 func TestClusterLetsEncrypt(t *testing.T) {
 	a, f, nodes := clusterApp(t, "lb-1", "lb-2", "lb-3")
-	cert := func(name, serial string) *janusv1alpha1.ACMECertificateStatus {
-		return &janusv1alpha1.ACMECertificateStatus{Name: name, State: "valid", Serial: serial}
+	cert := func(name, serial string) *janusv1beta1.ACMECertificateStatus {
+		return &janusv1beta1.ACMECertificateStatus{Name: name, State: "valid", Serial: serial}
 	}
-	running := janusv1alpha1.ModuleState_MODULE_STATE_RUNNING
+	running := janusv1beta1.ModuleState_MODULE_STATE_RUNNING
 	f.mu.Lock()
-	f.nodes["lb-1"].acme = &janusv1alpha1.ACMEStatusResponse{State: running, Configured: true, AccountThumbprint: "thumb-1", Certificates: []*janusv1alpha1.ACMECertificateStatus{cert("site", "01"), cert("wild", "02")}}
-	f.nodes["lb-2"].acme = &janusv1alpha1.ACMEStatusResponse{State: running, AccountThumbprint: "thumb-2"}
+	f.nodes["lb-1"].acme = &janusv1beta1.ACMEStatusResponse{State: running, Configured: true, AccountThumbprint: "thumb-1", Certificates: []*janusv1beta1.ACMECertificateStatus{cert("site", "01"), cert("wild", "02")}}
+	f.nodes["lb-2"].acme = &janusv1beta1.ACMEStatusResponse{State: running, AccountThumbprint: "thumb-2"}
 	f.mu.Unlock() // lb-3: no letsencrypt extension
 	c := newCluster(t, a, nodes, "lb-1", "lb-2", "lb-3")
 	ctx := context.Background()
@@ -1484,15 +1484,15 @@ func (f *clusterFake) Prefixes(_ context.Context, m clusters.Member) ([]netip.Pr
 
 // fakeNetwork is m's network configuration: its own, or its member
 // address static on "lan".
-func (f *clusterFake) fakeNetwork(m clusters.Member) *janusv1alpha1.NetworkConfig {
+func (f *clusterFake) fakeNetwork(m clusters.Member) *janusv1beta1.NetworkConfig {
 	if cfg := f.node(m).netcfg; cfg != nil {
-		return proto.Clone(cfg).(*janusv1alpha1.NetworkConfig)
+		return proto.Clone(cfg).(*janusv1beta1.NetworkConfig)
 	}
-	return &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "lan", Mac: "52:54:00:aa:00:01",
-		Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{m.Address + "/24"}, Gateway: "10.0.0.254"}}}
+	return &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "lan", Mac: "52:54:00:aa:00:01",
+		Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{m.Address + "/24"}, Gateway: "10.0.0.254"}}}
 }
 
-func (f *clusterFake) NetworkConfig(_ context.Context, m clusters.Member) (*janusv1alpha1.NetworkConfig, error) {
+func (f *clusterFake) NetworkConfig(_ context.Context, m clusters.Member) (*janusv1beta1.NetworkConfig, error) {
 	if err := f.call(m, "NetworkConfig", ""); err != nil {
 		return nil, err
 	}
@@ -1501,14 +1501,14 @@ func (f *clusterFake) NetworkConfig(_ context.Context, m clusters.Member) (*janu
 
 // NetworkStatus: its configuration's interfaces, a DHCP one holding the
 // member address.
-func (f *clusterFake) NetworkStatus(_ context.Context, m clusters.Member) (*janusv1alpha1.NetworkStatusResponse, error) {
+func (f *clusterFake) NetworkStatus(_ context.Context, m clusters.Member) (*janusv1beta1.NetworkStatusResponse, error) {
 	if err := f.call(m, "NetworkStatus", ""); err != nil {
 		return nil, err
 	}
-	st := &janusv1alpha1.NetworkStatusResponse{Managed: true, DnsServers: []string{"10.0.0.53"}}
+	st := &janusv1beta1.NetworkStatusResponse{Managed: true, DnsServers: []string{"10.0.0.53"}}
 	for _, i := range f.fakeNetwork(m).GetInterfaces() {
-		is := &janusv1alpha1.NetworkInterfaceStatus{Name: i.GetName(), Kind: "physical", Mac: i.GetMac(), Mode: i.GetMode(), Addresses: i.GetAddresses()}
-		if i.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+		is := &janusv1beta1.NetworkInterfaceStatus{Name: i.GetName(), Kind: "physical", Mac: i.GetMac(), Mode: i.GetMode(), Addresses: i.GetAddresses()}
+		if i.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 			is.Addresses = []string{m.Address + "/24"}
 			if l := f.node(m).leases[i.GetName()]; l != "" {
 				is.Addresses = []string{l}

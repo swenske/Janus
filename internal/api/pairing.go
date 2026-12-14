@@ -9,7 +9,6 @@ import (
 	"log"
 	"net"
 	"regexp"
-	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +17,8 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/pairing"
 	"github.com/swenske/Janus/internal/pki"
@@ -28,7 +28,7 @@ import (
 // served on its own port by its own server - never the API's, which
 // asks every caller for a certificate.
 type Pairing struct {
-	janusv1alpha1.UnimplementedPairingServiceServer
+	janusv1beta1.UnimplementedPairingServiceServer
 	Window *pairing.Window
 	// Access applies the fleet - as TrustSet does - and answers with the
 	// node's trust.
@@ -43,13 +43,13 @@ type Pairing struct {
 	// answer lost on the way, gets the same answer for a while.
 	done struct {
 		key  [32]byte
-		resp *janusv1alpha1.PairResponse
+		resp *janusv1beta1.PairResponse
 		at   time.Time
 	}
 	// rescued is Rescue's done.
 	rescued struct {
 		key  [32]byte
-		resp *janusv1alpha1.RescueResponse
+		resp *janusv1beta1.RescueResponse
 		at   time.Time
 	}
 }
@@ -89,7 +89,7 @@ func (p *Pairing) check(ctx context.Context, secret []byte) error {
 	return status.Error(codes.FailedPrecondition, err.Error())
 }
 
-func (p *Pairing) Pair(ctx context.Context, req *janusv1alpha1.PairRequest) (*janusv1alpha1.PairResponse, error) {
+func (p *Pairing) Pair(ctx context.Context, req *janusv1beta1.PairRequest) (*janusv1beta1.PairResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := callKey(req.GetSecret(), req.GetRootCert(), req.GetBundle())
@@ -112,7 +112,7 @@ func (p *Pairing) Pair(ctx context.Context, req *janusv1alpha1.PairRequest) (*ja
 	root := pki.Fingerprint(p.Access.Fleet.Root().Raw)
 	log.Printf("pairing: paired from %s - the node trusts the fleet of root %s, bundle version %d (%d issuing CAs)", peerAddr(ctx), root, st.BundleVersion, len(st.IssuingCas))
 	events.Publish("access.paired", map[string]any{"root": root, "bundle_version": st.BundleVersion, "from": peerAddr(ctx)})
-	resp := &janusv1alpha1.PairResponse{CaCert: p.Access.Local.CA().CertPEM, Trust: st}
+	resp := &janusv1beta1.PairResponse{CaCert: p.Access.Local.CA().CertPEM, Trust: st}
 	p.done.key, p.done.resp, p.done.at = key, resp, time.Now()
 	return resp, nil
 }
@@ -121,7 +121,7 @@ func (p *Pairing) Pair(ctx context.Context, req *janusv1alpha1.PairRequest) (*ja
 // rescue:<name> - logged and audited by the node for every call it makes.
 var rescueName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,62}$`)
 
-func (p *Pairing) Rescue(ctx context.Context, req *janusv1alpha1.RescueRequest) (*janusv1alpha1.RescueResponse, error) {
+func (p *Pairing) Rescue(ctx context.Context, req *janusv1beta1.RescueRequest) (*janusv1beta1.RescueResponse, error) {
 	if !p.RescueVolume {
 		// Count it against the source: a repeated Rescue on a pairing
 		// window would otherwise be audited without limit and evict the
@@ -165,7 +165,7 @@ func (p *Pairing) Rescue(ctx context.Context, req *janusv1alpha1.RescueRequest) 
 	if p.OnRescue != nil {
 		p.OnRescue()
 	}
-	resp := &janusv1alpha1.RescueResponse{CaCert: ca.CertPEM, Cert: certPEM}
+	resp := &janusv1beta1.RescueResponse{CaCert: ca.CertPEM, Cert: certPEM}
 	p.rescued.key, p.rescued.resp, p.rescued.at = key, resp, time.Now()
 	return resp, nil
 }
@@ -184,7 +184,7 @@ func PairingInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo
 		if err != nil {
 			e.Error = st.Message()
 		}
-		AuditLog.Publish(strings.TrimPrefix(info.FullMethod, "/janus.v1alpha1."), e)
+		AuditLog.Publish(apicompat.Short(info.FullMethod), e)
 	}
 	return resp, err
 }

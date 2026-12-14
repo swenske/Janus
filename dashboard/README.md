@@ -73,7 +73,7 @@ This builds a single, self-contained image (`janus-controller`,
 `FROM scratch` plus a CA bundle for GitHub release detection - see
 `Dockerfile`'s own comment). It does **not** rebuild the frontend from
 source: both pages' builds are committed (same convention
-`gen/janus/v1alpha1` uses), so this build needs no Node.js toolchain.
+`gen/janus/v1beta1` uses), so this build needs no Node.js toolchain.
 
 `dashboard/frontend` holds both pages: the node list (`index.html`,
 `src/App.jsx`, built into `dashboard/backend/static`) and each node's own

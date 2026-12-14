@@ -13,7 +13,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // A member's address (docs/cluster.md "Recycling members", docs/guide/
@@ -108,13 +108,13 @@ func (a Addressing) String() string {
 // the interface holding addr - the member's address first: what a
 // replacement takes over. An address cfg doesn't list - one DHCP gives -
 // is an error: the node's own configuration doesn't hold it.
-func AddressingOf(cfg *janusv1alpha1.NetworkConfig, addr string) (Addressing, error) {
+func AddressingOf(cfg *janusv1beta1.NetworkConfig, addr string) (Addressing, error) {
 	want, err := netip.ParseAddr(addr)
 	if err != nil {
 		return Addressing{}, fmt.Errorf("%q isn't an IP address", addr)
 	}
 	for _, iface := range cfg.GetInterfaces() {
-		if iface.GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC {
+		if iface.GetMode() != janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC {
 			continue
 		}
 		var first string
@@ -139,7 +139,7 @@ func AddressingOf(cfg *janusv1alpha1.NetworkConfig, addr string) (Addressing, er
 // other interfaces, VLANs, MTUs, metrics, the hostname - stays; an
 // interface that was DHCP's keeps the DNS servers it used, when cfg
 // names none.
-func Readdressed(cfg *janusv1alpha1.NetworkConfig, st *janusv1alpha1.NetworkStatusResponse, from string, to Addressing) (*janusv1alpha1.NetworkConfig, error) {
+func Readdressed(cfg *janusv1beta1.NetworkConfig, st *janusv1beta1.NetworkStatusResponse, from string, to Addressing) (*janusv1beta1.NetworkConfig, error) {
 	if err := to.Check(); err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func Readdressed(cfg *janusv1alpha1.NetworkConfig, st *janusv1alpha1.NetworkStat
 	if err != nil {
 		return nil, fmt.Errorf("%q isn't an IP address", from)
 	}
-	var holder *janusv1alpha1.NetworkInterfaceStatus
+	var holder *janusv1beta1.NetworkInterfaceStatus
 	for _, i := range st.GetInterfaces() {
 		for _, a := range i.GetAddresses() {
 			if p, err := netip.ParsePrefix(a); err == nil && p.Addr().Unmap() == fromIP.Unmap() {
@@ -158,11 +158,11 @@ func Readdressed(cfg *janusv1alpha1.NetworkConfig, st *janusv1alpha1.NetworkStat
 	if holder == nil {
 		return nil, fmt.Errorf("no interface of the node holds %s", from)
 	}
-	out := &janusv1alpha1.NetworkConfig{}
+	out := &janusv1beta1.NetworkConfig{}
 	if cfg != nil {
-		out = proto.Clone(cfg).(*janusv1alpha1.NetworkConfig)
+		out = proto.Clone(cfg).(*janusv1beta1.NetworkConfig)
 	}
-	var target *janusv1alpha1.NetworkInterface
+	var target *janusv1beta1.NetworkInterface
 	for _, iface := range out.GetInterfaces() {
 		if iface.GetName() == holder.GetName() || (holder.GetKind() == "physical" && iface.GetMac() != "" && strings.EqualFold(iface.GetMac(), holder.GetMac())) {
 			target = iface
@@ -173,16 +173,16 @@ func Readdressed(cfg *janusv1alpha1.NetworkConfig, st *janusv1alpha1.NetworkStat
 		// A configuration left to DHCP lists nothing: the interface listed
 		// now, by its MAC when physical - the others, DHCP's default, had
 		// no lease anyway (one interface keeps it).
-		target = &janusv1alpha1.NetworkInterface{Name: holder.GetName()}
+		target = &janusv1beta1.NetworkInterface{Name: holder.GetName()}
 		switch {
 		case holder.GetKind() == "vlan":
-			target.Vlan = &janusv1alpha1.NetworkVLAN{Parent: holder.GetVlanParent(), Id: holder.GetVlanId()}
+			target.Vlan = &janusv1beta1.NetworkVLAN{Parent: holder.GetVlanParent(), Id: holder.GetVlanId()}
 		case holder.GetMac() != "":
 			target.Mac = strings.ToLower(holder.GetMac())
 		}
 		out.Interfaces = append(out.Interfaces, target)
 	}
-	wasDHCP := target.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP
+	wasDHCP := target.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP
 	// None of to's addresses may stay on another interface.
 	for _, iface := range out.GetInterfaces() {
 		if iface == target {
@@ -200,12 +200,12 @@ func Readdressed(cfg *janusv1alpha1.NetworkConfig, st *janusv1alpha1.NetworkStat
 			}
 		}
 	}
-	target.Mode = janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC
+	target.Mode = janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC
 	target.Addresses = slices.Clone(to.Addresses)
 	target.Gateway, target.Gateway6 = to.Gateway, to.Gateway6
 	if wasDHCP && len(out.GetDns().GetServers()) == 0 && len(st.GetDnsServers()) > 0 {
 		if out.Dns == nil {
-			out.Dns = &janusv1alpha1.NetworkDNS{}
+			out.Dns = &janusv1beta1.NetworkDNS{}
 		}
 		out.Dns.Servers = slices.Clone(st.GetDnsServers())
 		if len(out.Dns.GetSearch()) == 0 {

@@ -14,7 +14,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/cluster"
 	"github.com/swenske/Janus/internal/pki"
@@ -318,7 +318,7 @@ func TestVersionLetsEncrypt(t *testing.T) {
 		t.Errorf("rendered: %s", r1.ACME)
 	}
 	// What a member holds - its token, its saved form - hashes the same.
-	held := proto.Clone(r1.ACMEConfig).(*janusv1alpha1.ACMEConfig)
+	held := proto.Clone(r1.ACMEConfig).(*janusv1beta1.ACMEConfig)
 	held.DnsProviders[0].Settings["GANDIV5_PERSONAL_ACCESS_TOKEN"] = "its-token"
 	held.Certificates[0].KeyType, held.Certificates[0].Challenge = "ec256", "http-01"
 	b, _ := acme.Canonical(held)

@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/logvol"
 )
@@ -24,13 +24,13 @@ const followPollInterval = 250 * time.Millisecond
 // after since_id, then new events as they happen, until the client
 // cancels. On a node the log is kept on STATE: IDs go on across janusd
 // restarts, reboots and updates.
-func (s *System) Events(req *janusv1alpha1.EventsRequest, stream janusv1alpha1.SystemService_EventsServer) error {
+func (s *System) Events(req *janusv1beta1.EventsRequest, stream janusv1beta1.SystemService_EventsServer) error {
 	return streamLog(stream.Context(), nil, req.GetSinceId(), stream.Send)
 }
 
 // streamLog sends what l holds after since, then new events as they
 // come, until ctx ends; l nil is the event log.
-func streamLog(ctx context.Context, l *events.Log, since uint64, send func(*janusv1alpha1.Event) error) error {
+func streamLog(ctx context.Context, l *events.Log, since uint64, send func(*janusv1beta1.Event) error) error {
 	sinceFn, changedFn := events.Since, events.Changed
 	if l != nil {
 		sinceFn, changedFn = l.Since, l.Changed
@@ -41,7 +41,7 @@ func streamLog(ctx context.Context, l *events.Log, since uint64, send func(*janu
 		evs, n := sinceFn(next)
 		next = n
 		for _, e := range evs {
-			if err := send(&janusv1alpha1.Event{Id: e.ID, UnixTimeNs: e.Time.UnixNano(), Type: e.Type, Payload: e.Payload}); err != nil {
+			if err := send(&janusv1beta1.Event{Id: e.ID, UnixTimeNs: e.Time.UnixNano(), Type: e.Type, Payload: e.Payload}); err != nil {
 				return nil
 			}
 		}
@@ -60,11 +60,11 @@ func streamLog(ctx context.Context, l *events.Log, since uint64, send func(*janu
 // HAProxy's stdout/stderr. This boot's is kept in memory (the last few
 // thousand lines); a previous boot's (boot < 0) comes from the LOGS
 // partition.
-func (s *System) Logs(req *janusv1alpha1.LogsRequest, stream janusv1alpha1.SystemService_LogsServer) error {
+func (s *System) Logs(req *janusv1beta1.LogsRequest, stream janusv1beta1.SystemService_LogsServer) error {
 	// The kernel log is Dmesg's, admin-only: Logs (operators) must not
 	// serve it under the id "kernel" (security review 2026-11-05 #20).
 	if req.GetId() == "kernel" {
-		if err := checkRole(stream.Context(), janusv1alpha1.SystemService_Dmesg_FullMethodName); err != nil {
+		if err := checkRole(stream.Context(), janusv1beta1.SystemService_Dmesg_FullMethodName); err != nil {
 			return err
 		}
 	}
@@ -83,7 +83,7 @@ func (s *System) Logs(req *janusv1alpha1.LogsRequest, stream janusv1alpha1.Syste
 	lines, next := buf.Last(int(req.GetTailLines()))
 	for {
 		if len(lines) > 0 {
-			if err := stream.Send(&janusv1alpha1.Data{Bytes: []byte(strings.Join(lines, "\n") + "\n")}); err != nil {
+			if err := stream.Send(&janusv1beta1.Data{Bytes: []byte(strings.Join(lines, "\n") + "\n")}); err != nil {
 				return nil
 			}
 		}
@@ -110,19 +110,19 @@ func (s *System) logIDs() []string {
 }
 
 // LogBoots lists the boots the LOGS partition holds logs of.
-func (s *System) LogBoots(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.LogBootsResponse, error) {
+func (s *System) LogBoots(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.LogBootsResponse, error) {
 	v := s.LogVolume
 	if v == nil {
-		return &janusv1alpha1.LogBootsResponse{}, nil
+		return &janusv1beta1.LogBootsResponse{}, nil
 	}
 	st := v.Stats()
-	resp := &janusv1alpha1.LogBootsResponse{
+	resp := &janusv1beta1.LogBootsResponse{
 		Available: true, Device: s.LogDevice, SizeBytes: uint64(st.SizeBytes),
 		RecordsWritten: st.Records, RecordsDropped: st.Dropped,
 	}
 	boots, offsets := bootOffsets(v)
 	for i, b := range boots {
-		resp.Boots = append(resp.Boots, &janusv1alpha1.LogBoot{
+		resp.Boots = append(resp.Boots, &janusv1beta1.LogBoot{
 			Offset: offsets[i], Number: b.Number, BootId: uuidString(b.BootID),
 			StartedUnixNs: b.Started.UnixNano(), Mebibytes: uint32(b.Segments),
 		})
@@ -170,7 +170,7 @@ func (s *System) bootNumber(offset int32) (uint32, error) {
 // into memory at once.
 const maxPreviousTail = 500_000
 
-func (s *System) sendPrevious(offset int32, service string, tail int, send func(*janusv1alpha1.Data) error) error {
+func (s *System) sendPrevious(offset int32, service string, tail int, send func(*janusv1beta1.Data) error) error {
 	boot, err := s.bootNumber(offset)
 	if err != nil {
 		return err
@@ -189,7 +189,7 @@ func (s *System) sendPrevious(offset int32, service string, tail int, send func(
 		if len(batch) == 0 {
 			return nil
 		}
-		err := send(&janusv1alpha1.Data{Bytes: batch})
+		err := send(&janusv1beta1.Data{Bytes: batch})
 		batch = nil
 		return err
 	}
@@ -224,7 +224,7 @@ func uuidString(b [16]byte) string {
 // dmesg(1): "[seconds.micros] message". Without follow it stops at the
 // end of the buffer. A previous boot's (boot < 0) comes from the LOGS
 // partition.
-func (s *System) Dmesg(req *janusv1alpha1.DmesgRequest, stream janusv1alpha1.SystemService_DmesgServer) error {
+func (s *System) Dmesg(req *janusv1beta1.DmesgRequest, stream janusv1beta1.SystemService_DmesgServer) error {
 	if req.GetBoot() != 0 {
 		if req.GetFollow() {
 			return status.Error(codes.InvalidArgument, "follow is for this boot's kernel messages only")
@@ -244,7 +244,7 @@ func (s *System) Dmesg(req *janusv1alpha1.DmesgRequest, stream janusv1alpha1.Sys
 		if len(batch) == 0 {
 			return nil
 		}
-		err := stream.Send(&janusv1alpha1.Data{Bytes: batch})
+		err := stream.Send(&janusv1beta1.Data{Bytes: batch})
 		batch = nil
 		return err
 	}

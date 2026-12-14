@@ -16,7 +16,7 @@ import (
 
 	"github.com/swenske/Janus/dashboard/backend/internal/audit"
 	"github.com/swenske/Janus/dashboard/backend/internal/auth"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/pki"
@@ -732,7 +732,7 @@ func (a *app) handleClusterCertificate(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	up := &janusv1alpha1.CertificateUploadRequest{Name: req.Name, PemBundle: []byte(req.PEM), CrtList: req.CrtList, Sni: req.SNI}
+	up := &janusv1beta1.CertificateUploadRequest{Name: req.Name, PemBundle: []byte(req.PEM), CrtList: req.CrtList, Sni: req.SNI}
 	actor := requestPrincipal(r).User
 	a.runCluster(w, c, "uploading certificate "+req.Name, actor, func(ctx context.Context) error {
 		return a.clusters.UploadCertificate(ctx, c.ID, up, actor)

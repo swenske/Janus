@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/firewall"
 )
 
@@ -23,9 +23,9 @@ func (n *Network) firewall() (*firewall.Manager, error) {
 	return n.Firewall, nil
 }
 
-func (n *Network) FirewallList(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.FirewallListResponse, error) {
+func (n *Network) FirewallList(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.FirewallListResponse, error) {
 	if !firewall.Available() {
-		return &janusv1alpha1.FirewallListResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED}, nil
+		return &janusv1beta1.FirewallListResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED}, nil
 	}
 	fw, err := n.firewall()
 	if err != nil {
@@ -33,21 +33,21 @@ func (n *Network) FirewallList(_ context.Context, _ *emptypb.Empty) (*janusv1alp
 	}
 	live, err := firewall.Live()
 	if err != nil {
-		return &janusv1alpha1.FirewallListResponse{State: janusv1alpha1.ModuleState_MODULE_STATE_ERROR}, status.Error(codes.Internal, err.Error())
+		return &janusv1beta1.FirewallListResponse{State: janusv1beta1.ModuleState_MODULE_STATE_ERROR}, status.Error(codes.Internal, err.Error())
 	}
 	_, isDefault, err := firewall.Saved()
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	pending, revertAt := fw.Trial()
-	resp := &janusv1alpha1.FirewallListResponse{
-		State:        janusv1alpha1.ModuleState_MODULE_STATE_STOPPED,
+	resp := &janusv1beta1.FirewallListResponse{
+		State:        janusv1beta1.ModuleState_MODULE_STATE_STOPPED,
 		Ruleset:      []byte(live),
 		Configured:   !isDefault,
 		TrialPending: pending,
 	}
 	if !isDefault || pending {
-		resp.State = janusv1alpha1.ModuleState_MODULE_STATE_RUNNING
+		resp.State = janusv1beta1.ModuleState_MODULE_STATE_RUNNING
 	}
 	if pending {
 		resp.TrialRevertAtUnix = revertAt.Unix()
@@ -55,7 +55,7 @@ func (n *Network) FirewallList(_ context.Context, _ *emptypb.Empty) (*janusv1alp
 	return resp, nil
 }
 
-func (n *Network) FirewallGetRuleset(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.FirewallGetRulesetResponse, error) {
+func (n *Network) FirewallGetRuleset(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.FirewallGetRulesetResponse, error) {
 	if _, err := n.firewall(); err != nil {
 		return nil, err
 	}
@@ -63,10 +63,10 @@ func (n *Network) FirewallGetRuleset(_ context.Context, _ *emptypb.Empty) (*janu
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &janusv1alpha1.FirewallGetRulesetResponse{Ruleset: []byte(rs), IsDefault: isDefault}, nil
+	return &janusv1beta1.FirewallGetRulesetResponse{Ruleset: []byte(rs), IsDefault: isDefault}, nil
 }
 
-func (n *Network) FirewallApplyRuleset(_ context.Context, req *janusv1alpha1.FirewallApplyRulesetRequest) (*janusv1alpha1.FirewallApplyRulesetResponse, error) {
+func (n *Network) FirewallApplyRuleset(_ context.Context, req *janusv1beta1.FirewallApplyRulesetRequest) (*janusv1beta1.FirewallApplyRulesetResponse, error) {
 	fw, err := n.firewall()
 	if err != nil {
 		return nil, err
@@ -74,7 +74,7 @@ func (n *Network) FirewallApplyRuleset(_ context.Context, req *janusv1alpha1.Fir
 	rs := string(req.GetRuleset())
 	if req.GetValidateOnly() {
 		errs, err := firewall.Check(rs)
-		return &janusv1alpha1.FirewallApplyRulesetResponse{Accepted: err == nil, Errors: errs}, nil
+		return &janusv1beta1.FirewallApplyRulesetResponse{Accepted: err == nil, Errors: errs}, nil
 	}
 	timeout := time.Duration(req.GetConfirmTimeoutSeconds()) * time.Second
 	if timeout != 0 && (timeout < firewall.MinTrial || timeout > firewall.MaxTrial) {
@@ -83,14 +83,14 @@ func (n *Network) FirewallApplyRuleset(_ context.Context, req *janusv1alpha1.Fir
 	revertAt, errs, err := fw.ApplyTrial(rs, timeout)
 	if err != nil {
 		if len(errs) > 0 {
-			return &janusv1alpha1.FirewallApplyRulesetResponse{Accepted: false, Errors: errs}, nil
+			return &janusv1beta1.FirewallApplyRulesetResponse{Accepted: false, Errors: errs}, nil
 		}
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &janusv1alpha1.FirewallApplyRulesetResponse{Accepted: true, RevertAtUnix: revertAt.Unix()}, nil
+	return &janusv1beta1.FirewallApplyRulesetResponse{Accepted: true, RevertAtUnix: revertAt.Unix()}, nil
 }
 
-func (n *Network) FirewallConfirm(ctx context.Context, _ *emptypb.Empty) (*janusv1alpha1.FirewallConfirmResponse, error) {
+func (n *Network) FirewallConfirm(ctx context.Context, _ *emptypb.Empty) (*janusv1beta1.FirewallConfirmResponse, error) {
 	fw, err := n.firewall()
 	if err != nil {
 		return nil, err
@@ -101,10 +101,10 @@ func (n *Network) FirewallConfirm(ctx context.Context, _ *emptypb.Empty) (*janus
 	case err != nil:
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &janusv1alpha1.FirewallConfirmResponse{}, nil
+	return &janusv1beta1.FirewallConfirmResponse{}, nil
 }
 
-func (n *Network) FirewallSets(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.FirewallSetsResponse, error) {
+func (n *Network) FirewallSets(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.FirewallSetsResponse, error) {
 	fw, err := n.firewall()
 	if err != nil {
 		return nil, err
@@ -113,14 +113,14 @@ func (n *Network) FirewallSets(_ context.Context, _ *emptypb.Empty) (*janusv1alp
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	resp := &janusv1alpha1.FirewallSetsResponse{}
+	resp := &janusv1beta1.FirewallSetsResponse{}
 	for _, s := range sets {
 		resp.Sets = append(resp.Sets, firewallSetProto(s))
 	}
 	return resp, nil
 }
 
-func (n *Network) FirewallSetUpdate(_ context.Context, req *janusv1alpha1.FirewallSetUpdateRequest) (*janusv1alpha1.FirewallSetUpdateResponse, error) {
+func (n *Network) FirewallSetUpdate(_ context.Context, req *janusv1beta1.FirewallSetUpdateRequest) (*janusv1beta1.FirewallSetUpdateResponse, error) {
 	fw, err := n.firewall()
 	if err != nil {
 		return nil, err
@@ -149,16 +149,16 @@ func (n *Network) FirewallSetUpdate(_ context.Context, req *janusv1alpha1.Firewa
 	}
 	for _, s := range sets {
 		if s.Family == req.GetFamily() && s.Table == req.GetTable() && s.Name == req.GetSet() {
-			return &janusv1alpha1.FirewallSetUpdateResponse{Set: firewallSetProto(s)}, nil
+			return &janusv1beta1.FirewallSetUpdateResponse{Set: firewallSetProto(s)}, nil
 		}
 	}
-	return &janusv1alpha1.FirewallSetUpdateResponse{}, nil
+	return &janusv1beta1.FirewallSetUpdateResponse{}, nil
 }
 
-func firewallSetProto(s firewall.Set) *janusv1alpha1.FirewallSet {
-	out := &janusv1alpha1.FirewallSet{Family: s.Family, Table: s.Table, Name: s.Name, Type: s.Type, Flags: s.Flags}
+func firewallSetProto(s firewall.Set) *janusv1beta1.FirewallSet {
+	out := &janusv1beta1.FirewallSet{Family: s.Family, Table: s.Table, Name: s.Name, Type: s.Type, Flags: s.Flags}
 	for _, e := range s.Elements {
-		out.Elements = append(out.Elements, &janusv1alpha1.FirewallSetElement{
+		out.Elements = append(out.Elements, &janusv1beta1.FirewallSetElement{
 			Value:          e.Value,
 			TimeoutSeconds: uint32(e.Timeout / time.Second),
 			ExpiresSeconds: uint32(e.Expires / time.Second),

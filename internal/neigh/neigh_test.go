@@ -8,7 +8,7 @@ import (
 
 	"github.com/vishvananda/netlink"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 func TestConvert(t *testing.T) {
@@ -24,13 +24,13 @@ func TestConvert(t *testing.T) {
 	got := Convert(entries, map[int]string{2: "eth0", 3: "eth1"})
 	want := []struct {
 		iface, addr, mac string
-		state            janusv1alpha1.NeighborState
+		state            janusv1beta1.NeighborState
 	}{
-		{"eth0", "10.0.2.2", "52:55:0a:00:02:02", janusv1alpha1.NeighborState_NEIGHBOR_STATE_REACHABLE},
-		{"eth0", "10.0.2.10", "", janusv1alpha1.NeighborState_NEIGHBOR_STATE_FAILED},
-		{"eth0", "fe80::2", "", janusv1alpha1.NeighborState_NEIGHBOR_STATE_INCOMPLETE},
-		{"eth1", "fe80::1", "52:54:00:00:00:fe", janusv1alpha1.NeighborState_NEIGHBOR_STATE_STALE},
-		{"if9", "192.0.2.1", "", janusv1alpha1.NeighborState_NEIGHBOR_STATE_PERMANENT},
+		{"eth0", "10.0.2.2", "52:55:0a:00:02:02", janusv1beta1.NeighborState_NEIGHBOR_STATE_REACHABLE},
+		{"eth0", "10.0.2.10", "", janusv1beta1.NeighborState_NEIGHBOR_STATE_FAILED},
+		{"eth0", "fe80::2", "", janusv1beta1.NeighborState_NEIGHBOR_STATE_INCOMPLETE},
+		{"eth1", "fe80::1", "52:54:00:00:00:fe", janusv1beta1.NeighborState_NEIGHBOR_STATE_STALE},
+		{"if9", "192.0.2.1", "", janusv1beta1.NeighborState_NEIGHBOR_STATE_PERMANENT},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d entries, want %d: %v", len(got), len(want), got)
@@ -42,7 +42,7 @@ func TestConvert(t *testing.T) {
 		}
 	}
 	// The IPv4 entry reads as IPv4 (not ::ffff:10.0.2.2), its family set.
-	if got[0].GetFamily() != janusv1alpha1.NeighborFamily_NEIGHBOR_FAMILY_IPV4 || got[3].GetFamily() != janusv1alpha1.NeighborFamily_NEIGHBOR_FAMILY_IPV6 {
+	if got[0].GetFamily() != janusv1beta1.NeighborFamily_NEIGHBOR_FAMILY_IPV4 || got[3].GetFamily() != janusv1beta1.NeighborFamily_NEIGHBOR_FAMILY_IPV6 {
 		t.Errorf("families: %s, %s", got[0].GetFamily(), got[3].GetFamily())
 	}
 	r := got[3]
@@ -55,17 +55,17 @@ func TestConvert(t *testing.T) {
 }
 
 func TestState(t *testing.T) {
-	for nud, want := range map[int]janusv1alpha1.NeighborState{
-		netlink.NUD_NONE:                          janusv1alpha1.NeighborState_NEIGHBOR_STATE_NONE,
-		netlink.NUD_INCOMPLETE:                    janusv1alpha1.NeighborState_NEIGHBOR_STATE_INCOMPLETE,
-		netlink.NUD_REACHABLE:                     janusv1alpha1.NeighborState_NEIGHBOR_STATE_REACHABLE,
-		netlink.NUD_STALE:                         janusv1alpha1.NeighborState_NEIGHBOR_STATE_STALE,
-		netlink.NUD_DELAY:                         janusv1alpha1.NeighborState_NEIGHBOR_STATE_DELAY,
-		netlink.NUD_PROBE:                         janusv1alpha1.NeighborState_NEIGHBOR_STATE_PROBE,
-		netlink.NUD_FAILED:                        janusv1alpha1.NeighborState_NEIGHBOR_STATE_FAILED,
-		netlink.NUD_NOARP:                         janusv1alpha1.NeighborState_NEIGHBOR_STATE_NOARP,
-		netlink.NUD_PERMANENT:                     janusv1alpha1.NeighborState_NEIGHBOR_STATE_PERMANENT,
-		netlink.NUD_PERMANENT | netlink.NUD_NOARP: janusv1alpha1.NeighborState_NEIGHBOR_STATE_PERMANENT,
+	for nud, want := range map[int]janusv1beta1.NeighborState{
+		netlink.NUD_NONE:                          janusv1beta1.NeighborState_NEIGHBOR_STATE_NONE,
+		netlink.NUD_INCOMPLETE:                    janusv1beta1.NeighborState_NEIGHBOR_STATE_INCOMPLETE,
+		netlink.NUD_REACHABLE:                     janusv1beta1.NeighborState_NEIGHBOR_STATE_REACHABLE,
+		netlink.NUD_STALE:                         janusv1beta1.NeighborState_NEIGHBOR_STATE_STALE,
+		netlink.NUD_DELAY:                         janusv1beta1.NeighborState_NEIGHBOR_STATE_DELAY,
+		netlink.NUD_PROBE:                         janusv1beta1.NeighborState_NEIGHBOR_STATE_PROBE,
+		netlink.NUD_FAILED:                        janusv1beta1.NeighborState_NEIGHBOR_STATE_FAILED,
+		netlink.NUD_NOARP:                         janusv1beta1.NeighborState_NEIGHBOR_STATE_NOARP,
+		netlink.NUD_PERMANENT:                     janusv1beta1.NeighborState_NEIGHBOR_STATE_PERMANENT,
+		netlink.NUD_PERMANENT | netlink.NUD_NOARP: janusv1beta1.NeighborState_NEIGHBOR_STATE_PERMANENT,
 	} {
 		if got := State(nud); got != want {
 			t.Errorf("State(%#x) = %s, want %s", nud, got, want)
@@ -118,17 +118,17 @@ func TestInNetns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	byAddr := map[string]*janusv1alpha1.Neighbor{}
+	byAddr := map[string]*janusv1beta1.Neighbor{}
 	for _, n := range got {
 		if n.GetInterface() != "eth0" {
 			t.Errorf("List(eth0) returned %s's %s", n.GetInterface(), n.GetAddress())
 		}
 		byAddr[n.GetAddress()] = n
 	}
-	if n := byAddr["192.0.2.99"]; n == nil || n.GetState() != janusv1alpha1.NeighborState_NEIGHBOR_STATE_PERMANENT || n.GetLinkAddress() != "02:00:00:00:00:99" {
+	if n := byAddr["192.0.2.99"]; n == nil || n.GetState() != janusv1beta1.NeighborState_NEIGHBOR_STATE_PERMANENT || n.GetLinkAddress() != "02:00:00:00:00:99" {
 		t.Errorf("192.0.2.99: %v", n)
 	}
-	if n := byAddr["192.0.2.2"]; n == nil || n.GetState() != janusv1alpha1.NeighborState_NEIGHBOR_STATE_REACHABLE || n.GetLinkAddress() != peer.Attrs().HardwareAddr.String() {
+	if n := byAddr["192.0.2.2"]; n == nil || n.GetState() != janusv1beta1.NeighborState_NEIGHBOR_STATE_REACHABLE || n.GetLinkAddress() != peer.Attrs().HardwareAddr.String() {
 		t.Errorf("192.0.2.2: %v (peer0 is %s)", n, peer.Attrs().HardwareAddr)
 	}
 	if all, err := List(""); err != nil || len(all) < len(got) {

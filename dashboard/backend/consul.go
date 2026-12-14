@@ -26,7 +26,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/labels"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/consul"
 )
 
@@ -47,26 +47,26 @@ const (
 
 // consulNodes is how the loop reaches a node - a fake in the tests.
 type consulNodes interface {
-	ManagedGet(ctx context.Context, n *store.Node) (*janusv1alpha1.ConsulManagedGetResponse, error)
-	ManagedSet(ctx context.Context, n *store.Node, m *janusv1alpha1.ConsulManaged) (*janusv1alpha1.ConsulManagedSetResponse, error)
+	ManagedGet(ctx context.Context, n *store.Node) (*janusv1beta1.ConsulManagedGetResponse, error)
+	ManagedSet(ctx context.Context, n *store.Node, m *janusv1beta1.ConsulManaged) (*janusv1beta1.ConsulManagedSetResponse, error)
 }
 
 type grpcConsulNodes struct{}
 
-func (grpcConsulNodes) ManagedGet(ctx context.Context, n *store.Node) (*janusv1alpha1.ConsulManagedGetResponse, error) {
+func (grpcConsulNodes) ManagedGet(ctx context.Context, n *store.Node) (*janusv1beta1.ConsulManagedGetResponse, error) {
 	conn, err := nodeproxy.Conn(n)
 	if err != nil {
 		return nil, err
 	}
-	return janusv1alpha1.NewNetworkServiceClient(conn).ConsulManagedGet(nodeproxy.WithUser(ctx, nodeproxy.ConsulUser), &emptypb.Empty{})
+	return janusv1beta1.NewNetworkServiceClient(conn).ConsulManagedGet(nodeproxy.WithUser(ctx, nodeproxy.ConsulUser), &emptypb.Empty{})
 }
 
-func (grpcConsulNodes) ManagedSet(ctx context.Context, n *store.Node, m *janusv1alpha1.ConsulManaged) (*janusv1alpha1.ConsulManagedSetResponse, error) {
+func (grpcConsulNodes) ManagedSet(ctx context.Context, n *store.Node, m *janusv1beta1.ConsulManaged) (*janusv1beta1.ConsulManagedSetResponse, error) {
 	conn, err := nodeproxy.Conn(n)
 	if err != nil {
 		return nil, err
 	}
-	return janusv1alpha1.NewNetworkServiceClient(conn).ConsulManagedSet(nodeproxy.WithUser(ctx, nodeproxy.ConsulUser), m)
+	return janusv1beta1.NewNetworkServiceClient(conn).ConsulManagedSet(nodeproxy.WithUser(ctx, nodeproxy.ConsulUser), m)
 }
 
 type consulMgmt struct {
@@ -226,7 +226,7 @@ func advertiseOf(addr string) string {
 // consulManagedBy is the managed_by of the layer this Controller gives a
 // node: who, and a hash of the layer - secrets included, so a new token
 // or gossip key is another layer.
-func (a *app) consulManagedBy(m *janusv1alpha1.ConsulManaged) string {
+func (a *app) consulManagedBy(m *janusv1beta1.ConsulManaged) string {
 	b, _ := json.Marshal(struct {
 		Datacenter, NodeName, Advertise, Encrypt, Token, CA string
 		Join                                                []string
@@ -418,7 +418,7 @@ func (a *app) consulNode(ctx context.Context, n *store.Node, set consulctl.Setti
 		st.State, st.Error = "error", status.Convert(err).Message()
 		return st
 	}
-	if !old && cur.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+	if !old && cur.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 		st.State = "no extension"
 	}
 	have := cur.GetManaged().GetManagedBy()
@@ -430,7 +430,7 @@ func (a *app) consulNode(ctx context.Context, n *store.Node, set consulctl.Setti
 
 	if !wanted {
 		if mine {
-			if _, err := c.nodes.ManagedSet(ctx, n, &janusv1alpha1.ConsulManaged{}); err != nil {
+			if _, err := c.nodes.ManagedSet(ctx, n, &janusv1beta1.ConsulManaged{}); err != nil {
 				st.State, st.Error = "error", "taking the layer off: "+status.Convert(err).Message()
 				return st
 			}
@@ -534,10 +534,10 @@ func (a *app) consulNode(ctx context.Context, n *store.Node, set consulctl.Setti
 	}
 	st.TokenAccessor = tok.AccessorID
 
-	want := &janusv1alpha1.ConsulManaged{
+	want := &janusv1beta1.ConsulManaged{
 		Datacenter: cl.Datacenter, NodeName: name, RetryJoin: cl.Servers, AdvertiseAddr: advertiseOf(n.Addr()),
 		Encrypt: cl.GossipKey, AgentToken: tok.SecretID, CaPem: set.RPCCAPEM, NodeMeta: a.consulMeta(n, set),
-		Services: &janusv1alpha1.ConsulManagedServices{Janus: set.Services.Janus, Exporters: set.Services.Exporters,
+		Services: &janusv1beta1.ConsulManagedServices{Janus: set.Services.Janus, Exporters: set.Services.Exporters,
 			Frontends: set.Services.Frontends, Urls: set.Services.URLs},
 		Scope: st.Scope,
 	}
@@ -579,7 +579,7 @@ func (a *app) consulNodeRemoved(n *store.Node) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if cur, err := c.nodes.ManagedGet(ctx, n); err == nil && strings.HasPrefix(cur.GetManaged().GetManagedBy(), consulManagedByPrefix(a.controllerID)) {
-		if _, err := c.nodes.ManagedSet(ctx, n, &janusv1alpha1.ConsulManaged{}); err != nil {
+		if _, err := c.nodes.ManagedSet(ctx, n, &janusv1beta1.ConsulManaged{}); err != nil {
 			log.Printf("node %s (%s): its Consul layer stays: %v", n.Name, n.ID, err)
 		}
 	}

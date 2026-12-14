@@ -21,7 +21,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/secrets"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/api"
 	"github.com/swenske/Janus/internal/pki"
 )
@@ -48,7 +48,7 @@ func realFleetNode(t *testing.T, a *app, name string) (*store.Node, *pki.Fleet) 
 		t.Fatal(err)
 	}
 	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(pki.NodeTLSConfig(local.CA, sc, fl, nil))), grpc.UnaryInterceptor(api.UnaryAuthInterceptor))
-	janusv1alpha1.RegisterAccessServiceServer(srv, &api.Access{Fleet: fl, Local: local, ServerCert: sc})
+	janusv1beta1.RegisterAccessServiceServer(srv, &api.Access{Fleet: fl, Local: local, ServerCert: sc})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

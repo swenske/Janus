@@ -32,15 +32,15 @@ var ClusterLock func(domain string) (id, name string, locked, advisory bool)
 
 // lockDomains are the writes each managed domain covers.
 var lockDomains = map[string]string{
-	"/janus.v1alpha1.HAProxyService/ApplyConfig":          "haproxy",
-	"/janus.v1alpha1.HAProxyService/FilePut":              "files",
-	"/janus.v1alpha1.HAProxyService/FileDelete":           "files",
-	"/janus.v1alpha1.HAProxyService/CertificateUpload":    "files",
-	"/janus.v1alpha1.HAProxyService/CertificateDelete":    "files",
-	"/janus.v1alpha1.NetworkService/VRRPApplyConfig":      "vrrp",
-	"/janus.v1alpha1.NetworkService/BGPApplyConfig":       "bgp",
-	"/janus.v1alpha1.NetworkService/FirewallApplyRuleset": "firewall",
-	"/janus.v1alpha1.HAProxyService/ACMEApplyConfig":      "acme",
+	"/janus.v1beta1.HAProxyService/ApplyConfig":          "haproxy",
+	"/janus.v1beta1.HAProxyService/FilePut":              "files",
+	"/janus.v1beta1.HAProxyService/FileDelete":           "files",
+	"/janus.v1beta1.HAProxyService/CertificateUpload":    "files",
+	"/janus.v1beta1.HAProxyService/CertificateDelete":    "files",
+	"/janus.v1beta1.NetworkService/VRRPApplyConfig":      "vrrp",
+	"/janus.v1beta1.NetworkService/BGPApplyConfig":       "bgp",
+	"/janus.v1beta1.NetworkService/FirewallApplyRuleset": "firewall",
+	"/janus.v1beta1.HAProxyService/ACMEApplyConfig":      "acme",
 }
 
 var domainWords = map[string]string{

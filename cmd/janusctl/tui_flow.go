@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/haproxyflow"
 	"github.com/swenske/Janus/internal/haproxystat"
 	"github.com/swenske/Janus/internal/termui"
@@ -197,7 +197,7 @@ func (fv *flowView) read(ctx context.Context) {
 		fv.set(func(c *flowConfig) { c.err = err.Error() })
 		return
 	}
-	hap := janusv1alpha1.NewHAProxyServiceClient(conn)
+	hap := janusv1beta1.NewHAProxyServiceClient(conn)
 	cctx, cancel := context.WithTimeout(ctx, tuiFetchTimeout)
 	defer cancel()
 	resp, err := hap.GetConfig(cctx, &emptypb.Empty{})
@@ -213,7 +213,7 @@ func (fv *flowView) read(ctx context.Context) {
 	top := haproxyflow.Parse(string(resp.GetConfig()))
 	maps, errs := map[string]map[string]string{}, map[string]string{}
 	for _, path := range top.Maps {
-		m, err := hap.MapGet(cctx, &janusv1alpha1.MapGetRequest{Map: path})
+		m, err := hap.MapGet(cctx, &janusv1beta1.MapGetRequest{Map: path})
 		if err != nil {
 			errs[path] = status.Convert(err).Message()
 			continue

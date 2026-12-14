@@ -8,7 +8,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 func runBGP(conn *grpc.ClientConn, args []string) {
@@ -16,7 +16,7 @@ func runBGP(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewNetworkServiceClient(conn)
+	client := janusv1beta1.NewNetworkServiceClient(conn)
 	c, cancel := ctx()
 	defer cancel()
 	switch args[0] {
@@ -24,7 +24,7 @@ func runBGP(conn *grpc.ClientConn, args []string) {
 		resp, err := client.BGPStatus(c, &emptypb.Empty{})
 		check("BGPStatus", err)
 		fmt.Println("State:    ", strings.ToLower(strings.TrimPrefix(resp.GetState().String(), "MODULE_STATE_")))
-		if resp.GetState() == janusv1alpha1.ModuleState_MODULE_STATE_NOT_ENABLED {
+		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			return
 		}
 		fmt.Println("Saved:    ", map[bool]string{true: "yes", false: "no"}[resp.GetConfigured()])
@@ -71,7 +71,7 @@ func runBGP(conn *grpc.ClientConn, args []string) {
 		}
 		cfg, err := os.ReadFile(args[1])
 		check("read", err)
-		resp, err := client.BGPApplyConfig(c, &janusv1alpha1.BGPApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check"})
+		resp, err := client.BGPApplyConfig(c, &janusv1beta1.BGPApplyConfigRequest{Config: cfg, ValidateOnly: args[0] == "check"})
 		check("BGPApplyConfig", err)
 		if !resp.GetAccepted() {
 			printErrors(resp.GetErrors())

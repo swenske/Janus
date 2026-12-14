@@ -1,5 +1,5 @@
 // Package netconfig is the node's network configuration document -
-// janus.v1alpha1.NetworkConfig (hostname, interfaces, VLANs and dummies, DNS,
+// janus.v1beta1.NetworkConfig (hostname, interfaces, VLANs and dummies, DNS,
 // NTP) - as stored on the persistent STATE partition and given at node
 // creation (Install, `janusctl image seed`, NoCloud user-data): parsing,
 // validation, defaults and persistence. Pure logic and file I/O only;
@@ -23,7 +23,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // Dir is where rootfs/init bind-mounts STATE's network/ subdirectory - a
@@ -52,10 +52,10 @@ const (
 
 // Load returns the persisted configuration, or an empty one and
 // isDefault=true when none was ever saved.
-func Load() (cfg *janusv1alpha1.NetworkConfig, isDefault bool, err error) {
+func Load() (cfg *janusv1beta1.NetworkConfig, isDefault bool, err error) {
 	data, err := os.ReadFile(filepath.Join(Dir, FileName))
 	if errors.Is(err, os.ErrNotExist) {
-		return &janusv1alpha1.NetworkConfig{}, true, nil
+		return &janusv1beta1.NetworkConfig{}, true, nil
 	}
 	if err != nil {
 		return nil, false, err
@@ -76,7 +76,7 @@ func Exists() bool {
 // Save persists cfg atomically: written to a temporary file, synced,
 // renamed over the previous one, and the directory synced - a power cut
 // leaves either the old or the new configuration, never a torn one.
-func Save(cfg *janusv1alpha1.NetworkConfig) error {
+func Save(cfg *janusv1beta1.NetworkConfig) error {
 	if err := Validate(cfg); err != nil {
 		return err
 	}
@@ -125,12 +125,12 @@ func Save(cfg *janusv1alpha1.NetworkConfig) error {
 // saved, read after a rollback, leaves out what it doesn't know rather
 // than the whole configuration - a rollback refuses to go back below an
 // option the node uses anyway (internal/settingscompat), unless told to.
-func Parse(data []byte) (*janusv1alpha1.NetworkConfig, error) {
+func Parse(data []byte) (*janusv1beta1.NetworkConfig, error) {
 	return parse(data, protojson.UnmarshalOptions{})
 }
 
-func parse(data []byte, opts protojson.UnmarshalOptions) (*janusv1alpha1.NetworkConfig, error) {
-	cfg := &janusv1alpha1.NetworkConfig{}
+func parse(data []byte, opts protojson.UnmarshalOptions) (*janusv1beta1.NetworkConfig, error) {
+	cfg := &janusv1beta1.NetworkConfig{}
 	if err := opts.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("parse network configuration: %w", err)
 	}
@@ -145,7 +145,7 @@ func parse(data []byte, opts protojson.UnmarshalOptions) (*janusv1alpha1.Network
 // whitespace is deliberately unstable (it varies between builds, to
 // keep callers from depending on it) - this output is shown, diffed and
 // grepped.
-func Marshal(cfg *janusv1alpha1.NetworkConfig) ([]byte, error) {
+func Marshal(cfg *janusv1beta1.NetworkConfig) ([]byte, error) {
 	data, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(cfg)
 	if err != nil {
 		return nil, err
@@ -159,14 +159,14 @@ func Marshal(cfg *janusv1alpha1.NetworkConfig) ([]byte, error) {
 }
 
 // Equal reports whether two configurations are the same.
-func Equal(a, b *janusv1alpha1.NetworkConfig) bool {
+func Equal(a, b *janusv1beta1.NetworkConfig) bool {
 	return proto.Equal(a, b)
 }
 
 // Validate checks everything that can be checked without the running
 // system (which interfaces exist is internal/netmgr's to check). Errors
 // name the offending field, for a caller-facing message.
-func Validate(cfg *janusv1alpha1.NetworkConfig) error {
+func Validate(cfg *janusv1beta1.NetworkConfig) error {
 	if cfg == nil {
 		return errors.New("network configuration is missing")
 	}
@@ -184,7 +184,7 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 	vlans := map[string]string{}
 	addrs := map[netip.Addr]string{}
 	dhcp := ""
-	listed := map[string]*janusv1alpha1.NetworkInterface{}
+	listed := map[string]*janusv1beta1.NetworkInterface{}
 	for _, ifc := range cfg.GetInterfaces() {
 		listed[ifc.GetName()] = ifc
 	}
@@ -228,7 +228,7 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 				fail("%s: VLAN parent %s is itself a VLAN (stacked VLANs aren't supported)", where, p)
 			case listed[p] != nil && listed[p].GetDummy():
 				fail("%s: VLAN parent %s is a dummy interface", where, p)
-			case listed[p] != nil && listed[p].GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED:
+			case listed[p] != nil && listed[p].GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DISABLED:
 				fail("%s: VLAN parent %s is disabled", where, p)
 			default:
 				key := fmt.Sprintf("%s/%d", p, v.GetId())
@@ -245,7 +245,7 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 				fail("%s: an interface is either a VLAN or a dummy", where)
 			case ifc.GetMac() != "":
 				fail("%s: a dummy interface can't be matched by mac", where)
-			case ifc.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DISABLED:
+			case ifc.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DISABLED:
 				// Static or none, as documented: a dummy that's down
 				// holds nothing - left out of the list, it's deleted.
 				fail("%s: a dummy interface is static or none, never disabled - leave it out instead", where)
@@ -259,7 +259,7 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 			fail("%s: mtu %d isn't in 68-65535", where, mtu)
 		}
 
-		if ifc.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+		if ifc.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 			if dhcp != "" {
 				fail("%s: only one interface can use DHCP, %s already does", where, dhcp)
 			}
@@ -272,7 +272,7 @@ func Validate(cfg *janusv1alpha1.NetworkConfig) error {
 			}
 		}
 
-		static := ifc.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC
+		static := ifc.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC
 		if !static {
 			if len(ifc.GetAddresses()) > 0 || ifc.GetGateway() != "" || ifc.GetGateway6() != "" {
 				fail("%s: addresses and gateways only apply in static mode", where)
@@ -458,7 +458,7 @@ const (
 
 // EffectiveNTP picks the servers to use: the configured ones, else those
 // DHCP provides, else pool.ntp.org.
-func EffectiveNTP(cfg *janusv1alpha1.NetworkConfig, dhcpServers []string) (servers []string, source string) {
+func EffectiveNTP(cfg *janusv1beta1.NetworkConfig, dhcpServers []string) (servers []string, source string) {
 	if s := cfg.GetNtp().GetServers(); len(s) > 0 {
 		return append([]string(nil), s...), SourceConfigured
 	}
@@ -470,7 +470,7 @@ func EffectiveNTP(cfg *janusv1alpha1.NetworkConfig, dhcpServers []string) (serve
 
 // EffectiveDNS picks the resolvers and search domains: configured ones
 // where set, else what DHCP provides.
-func EffectiveDNS(cfg *janusv1alpha1.NetworkConfig, dhcpServers, dhcpSearch []string) (servers, search []string) {
+func EffectiveDNS(cfg *janusv1beta1.NetworkConfig, dhcpServers, dhcpSearch []string) (servers, search []string) {
 	servers = cfg.GetDns().GetServers()
 	if len(servers) == 0 {
 		servers = firstUnique(dhcpServers, MaxDNSServers)

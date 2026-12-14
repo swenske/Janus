@@ -63,7 +63,7 @@ jobs:
           version: v2.15.0
           install-mode: goinstall
 
-      # gen/janus/v1alpha1 (generated from api/proto/**.proto via
+      # gen/janus/v1beta1 (generated from api/proto/**.proto via
       # `make proto`) must stay committed and in sync - this job's own `go
       # build`/`go test` never regenerates it. Catch anyone who edited a
       # .proto without regenerating/committing the Go output.

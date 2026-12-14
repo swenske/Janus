@@ -1,5 +1,5 @@
 // Command janusctl is the Janus admin CLI, a thin client over the
-// gRPC API served by janusd (api/proto/janus/v1alpha1), always
+// gRPC API served by janusd (api/proto/janus/v1beta1), always
 // over mTLS (internal/pki) - there is no insecure fallback. Command
 // surface grows alongside its corresponding service implementation (see
 // docs/architecture.md's roadmap).
@@ -28,7 +28,8 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/cpufeatures"
 	"github.com/swenske/Janus/internal/diskseed"
 	"github.com/swenske/Janus/internal/netconfig"
@@ -337,7 +338,7 @@ func dialTLS(endpoint string, tlsConfig *tls.Config) (*grpc.ClientConn, error) {
 				return streamer(metadata.NewOutgoingContext(ctx, actingFor), desc, cc, method, o...)
 			}))
 	}
-	conn, err := grpc.NewClient(endpoint, opts...)
+	conn, err := apicompat.NewClient(endpoint, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("dial %s: %w", endpoint, err)
 	}
@@ -378,7 +379,7 @@ func runPcap(conn *grpc.ClientConn, args []string) {
 	defer stop()
 	seconds := uint32((*duration + time.Second - 1) / time.Second)
 
-	stream, err := janusv1alpha1.NewSystemServiceClient(conn).PacketCapture(c, &janusv1alpha1.PacketCaptureRequest{
+	stream, err := janusv1beta1.NewSystemServiceClient(conn).PacketCapture(c, &janusv1beta1.PacketCaptureRequest{
 		Interface:        *iface,
 		BpfFilter:        *filter,
 		Promiscuous:      *promisc,
@@ -418,7 +419,7 @@ func runVersion(conn *grpc.ClientConn) {
 	c, cancel := ctx()
 	defer cancel()
 
-	resp, err := janusv1alpha1.NewSystemServiceClient(conn).Version(c, &emptypb.Empty{})
+	resp, err := janusv1beta1.NewSystemServiceClient(conn).Version(c, &emptypb.Empty{})
 	if err != nil {
 		log.Fatalf("Version: %v", err)
 	}
@@ -454,13 +455,13 @@ func runVersion(conn *grpc.ClientConn) {
 
 // secureBootNote says what the node's firmware does with Secure Boot;
 // empty for a node too old to say.
-func secureBootNote(sb janusv1alpha1.SecureBoot) string {
+func secureBootNote(sb janusv1beta1.SecureBoot) string {
 	switch sb {
-	case janusv1alpha1.SecureBoot_SECURE_BOOT_ON:
+	case janusv1beta1.SecureBoot_SECURE_BOOT_ON:
 		return "on"
-	case janusv1alpha1.SecureBoot_SECURE_BOOT_OFF:
+	case janusv1beta1.SecureBoot_SECURE_BOOT_OFF:
 		return "off"
-	case janusv1alpha1.SecureBoot_SECURE_BOOT_NO_UEFI:
+	case janusv1beta1.SecureBoot_SECURE_BOOT_NO_UEFI:
 		return "none - not a UEFI boot"
 	}
 	return ""
@@ -468,7 +469,7 @@ func secureBootNote(sb janusv1alpha1.SecureBoot) string {
 
 // slotImageNote says what the slot a node didn't boot holds: what an
 // update writes over, what a rollback boots.
-func slotImageNote(o *janusv1alpha1.SlotImage) string {
+func slotImageNote(o *janusv1beta1.SlotImage) string {
 	if o.GetVersion() == "" {
 		if o.GetError() != "" {
 			return o.GetError()
@@ -490,7 +491,7 @@ func slotImageNote(o *janusv1alpha1.SlotImage) string {
 
 // variantNote says what an image component is: its branch (or version),
 // and whether the image's schematic pins it.
-func variantNote(what string, c *janusv1alpha1.ImageComponent) string {
+func variantNote(what string, c *janusv1beta1.ImageComponent) string {
 	detail := c.GetVariant()
 	if what == "version" {
 		detail = c.GetVersion()
@@ -512,7 +513,7 @@ func variantNote(what string, c *janusv1alpha1.ImageComponent) string {
 // design (Point 2 in the rebranding plan): one HTTP request per node
 // view will call the same set of RPCs this prints.
 // cpuTopology is "C cores, S sockets" when the node knows, else "".
-func cpuTopology(cpu *janusv1alpha1.CPUInfoResponse) string {
+func cpuTopology(cpu *janusv1beta1.CPUInfoResponse) string {
 	if cpu.GetCores() == 0 {
 		return ""
 	}
@@ -560,12 +561,12 @@ func printCPUFeatures(w io.Writer, arch string, flags []string) {
 // processor's speculative-execution vulnerabilities, and lists those the
 // processor is affected by with what the kernel says of each. Nothing
 // from a node before CPUInfoResponse.mitigations.
-func printCPUMitigations(w io.Writer, cpu *janusv1alpha1.CPUInfoResponse) {
+func printCPUMitigations(w io.Writer, cpu *janusv1beta1.CPUInfoResponse) {
 	var choice string
 	switch cpu.GetMitigations() {
-	case janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_ON:
+	case janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON:
 		choice = "on"
-	case janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_OFF:
+	case janusv1beta1.CPUMitigations_CPU_MITIGATIONS_OFF:
 		choice = "off (the image's schematic)"
 	default:
 		return
@@ -637,7 +638,7 @@ func runSystem(conn *grpc.ClientConn, endpoint string, redial redialer, args []s
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewSystemServiceClient(conn)
+	client := janusv1beta1.NewSystemServiceClient(conn)
 
 	c, cancel := ctx()
 	defer cancel()
@@ -729,7 +730,7 @@ func runPKI(conn *grpc.ClientConn, args []string) {
 
 		c, cancel := ctx()
 		defer cancel()
-		resp, err := janusv1alpha1.NewSystemServiceClient(conn).GenerateClientConfiguration(c, &janusv1alpha1.GenerateClientConfigurationRequest{
+		resp, err := janusv1beta1.NewSystemServiceClient(conn).GenerateClientConfiguration(c, &janusv1beta1.GenerateClientConfigurationRequest{
 			Roles:      []string{*role},
 			Name:       *name,
 			TtlSeconds: uint32(*ttl / time.Second),
@@ -822,7 +823,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		if *fleetRootFile != "" {
 			fleetRootPEM, fleetBundle = fleetFiles("", *fleetRootFile, *fleetBundleFile)
 		}
-		var netCfg *janusv1alpha1.NetworkConfig
+		var netCfg *janusv1beta1.NetworkConfig
 		if *networkConfig != "" {
 			data, err := os.ReadFile(*networkConfig)
 			if err != nil {
@@ -839,8 +840,8 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		// slot raw writes.
 		c, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		defer cancel()
-		stream, err := janusv1alpha1.NewLifecycleServiceClient(conn).Install(c, &janusv1alpha1.InstallRequest{
-			Source:                  &janusv1alpha1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowUnsupportedHardware: *allowHardware, AllowSettingsLoss: *allowLoss},
+		stream, err := janusv1beta1.NewLifecycleServiceClient(conn).Install(c, &janusv1beta1.InstallRequest{
+			Source:                  &janusv1beta1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowUnsupportedHardware: *allowHardware, AllowSettingsLoss: *allowLoss},
 			Disk:                    disk,
 			ControllerAddress:       *controllerAddress,
 			ControllerCaCert:        controllerCACert,
@@ -875,7 +876,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		resp, err := janusv1alpha1.NewLifecycleServiceClient(conn).Rollback(c, &janusv1alpha1.RollbackRequest{AllowSettingsLoss: *allowLoss})
+		resp, err := janusv1beta1.NewLifecycleServiceClient(conn).Rollback(c, &janusv1beta1.RollbackRequest{AllowSettingsLoss: *allowLoss})
 		if err != nil {
 			log.Fatalf("Rollback: %v", err)
 		}
@@ -912,8 +913,8 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		// confirmation (or possible revert) happens on a later boot.
 		c, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		stream, err := janusv1alpha1.NewLifecycleServiceClient(conn).Upgrade(c, &janusv1alpha1.UpgradeRequest{
-			Source:               &janusv1alpha1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowSchematicChange: *allowSchematic, AllowUnsupportedHardware: *allowHardware, AllowSettingsLoss: *allowLoss},
+		stream, err := janusv1beta1.NewLifecycleServiceClient(conn).Upgrade(c, &janusv1beta1.UpgradeRequest{
+			Source:               &janusv1beta1.ImageSource{Reference: bundleDir, Sha256: sum, InsecureSkipSignatureCheck: *insecureSkip, AllowSchematicChange: *allowSchematic, AllowUnsupportedHardware: *allowHardware, AllowSettingsLoss: *allowLoss},
 			WaitForHealth:        *waitForHealth,
 			HealthTimeoutSeconds: uint32(*healthTimeout),
 			RebootMode:           rebootMode(*kexecMode),
@@ -941,7 +942,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 		}
 		bundleDir := fs.Arg(0)
 
-		client := janusv1alpha1.NewLifecycleServiceClient(conn)
+		client := janusv1beta1.NewLifecycleServiceClient(conn)
 		const chunkSize = 512 * 1024
 		var stagingDir string
 		for _, name := range []string{"rootfs.squashfs", "rootfs.verity", "uki-a.efi", "uki-b.efi"} {
@@ -972,7 +973,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 			// meaningless EOF directly.
 			sentFilename := false
 			for offset := 0; offset < len(data); offset += chunkSize {
-				req := &janusv1alpha1.UploadReleaseFileRequest{Chunk: data[offset:min(offset+chunkSize, len(data))]}
+				req := &janusv1beta1.UploadReleaseFileRequest{Chunk: data[offset:min(offset+chunkSize, len(data))]}
 				if !sentFilename {
 					req.Filename, req.Size = name, uint64(len(data))
 					sentFilename = true
@@ -982,7 +983,7 @@ func runLifecycle(conn *grpc.ClientConn, args []string) {
 				}
 			}
 			if !sentFilename {
-				_ = stream.Send(&janusv1alpha1.UploadReleaseFileRequest{Filename: name, Size: uint64(len(data))})
+				_ = stream.Send(&janusv1beta1.UploadReleaseFileRequest{Filename: name, Size: uint64(len(data))})
 			}
 
 			resp, err := stream.CloseAndRecv()
@@ -1090,7 +1091,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		usage()
 		os.Exit(2)
 	}
-	client := janusv1alpha1.NewHAProxyServiceClient(conn)
+	client := janusv1beta1.NewHAProxyServiceClient(conn)
 
 	if runHAProxyFiles(client, args[0], args[1:]) || runHAProxyRuntime(client, args[0], args[1:]) {
 		return
@@ -1137,7 +1138,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		tw.Flush()
 
 	case "server-state":
-		var state janusv1alpha1.ServerSetStateRequest_State
+		var state janusv1beta1.ServerSetStateRequest_State
 		ok := len(args) == 4
 		if ok {
 			state, ok = serverStateNames[args[3]]
@@ -1148,7 +1149,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.ServerSetState(c, &janusv1alpha1.ServerSetStateRequest{Backend: args[1], Server: args[2], State: state})
+		_, err := client.ServerSetState(c, &janusv1beta1.ServerSetStateRequest{Backend: args[1], Server: args[2], State: state})
 		check("ServerSetState", err)
 		// What HAProxy reports now, as haproxy backends shows it.
 		now := args[3]
@@ -1186,7 +1187,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		var cfg []byte
 		var redacted bool
 		if *version != 0 {
-			resp, err := client.ConfigVersion(c, &janusv1alpha1.ConfigVersionRequest{Id: *version})
+			resp, err := client.ConfigVersion(c, &janusv1beta1.ConfigVersionRequest{Id: *version})
 			check("ConfigVersion", err)
 			cfg, redacted = resp.GetConfig(), resp.GetRedacted()
 		} else {
@@ -1214,7 +1215,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 			fmt.Fprintf(os.Stderr, "janusctl: %q isn't a version ID (config-history lists them)\n", args[1])
 			os.Exit(2)
 		}
-		applyConfig(client, &janusv1alpha1.ApplyConfigRequest{Version: id})
+		applyConfig(client, &janusv1beta1.ApplyConfigRequest{Version: id})
 
 	case "apply-config":
 		fs := flag.NewFlagSet("haproxy apply-config", flag.ExitOnError)
@@ -1239,7 +1240,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 				log.Fatalf("janusctl: the node's configuration has SHA-256 %s, not %s: it changed since it was read", resp.GetSha256(), *ifSHA)
 			}
 		}
-		applyConfig(client, &janusv1alpha1.ApplyConfigRequest{Config: data, ExpectedSha256: *ifSHA})
+		applyConfig(client, &janusv1beta1.ApplyConfigRequest{Config: data, ExpectedSha256: *ifSHA})
 
 	case "map-list":
 		c, cancel := ctx()
@@ -1259,7 +1260,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		resp, err := client.MapGet(c, &janusv1alpha1.MapGetRequest{Map: args[1]})
+		resp, err := client.MapGet(c, &janusv1beta1.MapGetRequest{Map: args[1]})
 		if err != nil {
 			log.Fatalf("MapGet: %v", err)
 		}
@@ -1274,7 +1275,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.MapUpdate(c, &janusv1alpha1.MapUpdateRequest{Map: args[1], Key: args[2], Value: args[3]})
+		_, err := client.MapUpdate(c, &janusv1beta1.MapUpdateRequest{Map: args[1], Key: args[2], Value: args[3]})
 		if err != nil {
 			log.Fatalf("MapUpdate: %v", err)
 		}
@@ -1286,7 +1287,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.MapUpdate(c, &janusv1alpha1.MapUpdateRequest{Map: args[1], Key: args[2], Delete: true})
+		_, err := client.MapUpdate(c, &janusv1beta1.MapUpdateRequest{Map: args[1], Key: args[2], Delete: true})
 		if err != nil {
 			log.Fatalf("MapUpdate: %v", err)
 		}
@@ -1298,7 +1299,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.ACLUpdate(c, &janusv1alpha1.ACLUpdateRequest{Acl: args[1], Value: args[2]})
+		_, err := client.ACLUpdate(c, &janusv1beta1.ACLUpdateRequest{Acl: args[1], Value: args[2]})
 		if err != nil {
 			log.Fatalf("ACLUpdate: %v", err)
 		}
@@ -1310,7 +1311,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.ACLUpdate(c, &janusv1alpha1.ACLUpdateRequest{Acl: args[1], Value: args[2], Delete: true})
+		_, err := client.ACLUpdate(c, &janusv1beta1.ACLUpdateRequest{Acl: args[1], Value: args[2], Delete: true})
 		if err != nil {
 			log.Fatalf("ACLUpdate: %v", err)
 		}
@@ -1346,7 +1347,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err = client.CertificateUpload(c, &janusv1alpha1.CertificateUploadRequest{
+		_, err = client.CertificateUpload(c, &janusv1beta1.CertificateUploadRequest{
 			Name: name, PemBundle: data, CrtList: *crtList, Sni: sniList,
 		})
 		if err != nil {
@@ -1363,7 +1364,7 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 		}
 		c, cancel := ctx()
 		defer cancel()
-		_, err := client.CertificateDelete(c, &janusv1alpha1.CertificateDeleteRequest{Name: fs.Arg(0), CrtList: *crtList})
+		_, err := client.CertificateDelete(c, &janusv1beta1.CertificateDeleteRequest{Name: fs.Arg(0), CrtList: *crtList})
 		if err != nil {
 			log.Fatalf("CertificateDelete: %v", err)
 		}
@@ -1376,9 +1377,9 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 }
 
 // rebootMode is the Upgrade's RebootMode for -kexec.
-func rebootMode(kexec bool) janusv1alpha1.RebootMode {
+func rebootMode(kexec bool) janusv1beta1.RebootMode {
 	if kexec {
-		return janusv1alpha1.RebootMode_REBOOT_MODE_KEXEC
+		return janusv1beta1.RebootMode_REBOOT_MODE_KEXEC
 	}
-	return janusv1alpha1.RebootMode_REBOOT_MODE_DEFAULT
+	return janusv1beta1.RebootMode_REBOOT_MODE_DEFAULT
 }

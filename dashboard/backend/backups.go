@@ -24,7 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/captures"
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/conversations"
@@ -172,40 +172,40 @@ func (a *app) archiveNode(ctx context.Context, w archiveWriter, n *store.Node) e
 		}
 		return msg
 	}
-	hap := func(c *grpc.ClientConn) janusv1alpha1.HAProxyServiceClient {
-		return janusv1alpha1.NewHAProxyServiceClient(c)
+	hap := func(c *grpc.ClientConn) janusv1beta1.HAProxyServiceClient {
+		return janusv1beta1.NewHAProxyServiceClient(c)
 	}
-	net := func(c *grpc.ClientConn) janusv1alpha1.NetworkServiceClient {
-		return janusv1alpha1.NewNetworkServiceClient(c)
+	net := func(c *grpc.ClientConn) janusv1beta1.NetworkServiceClient {
+		return janusv1beta1.NewNetworkServiceClient(c)
 	}
-	sys := func(c *grpc.ClientConn) janusv1alpha1.SystemServiceClient {
-		return janusv1alpha1.NewSystemServiceClient(c)
+	sys := func(c *grpc.ClientConn) janusv1beta1.SystemServiceClient {
+		return janusv1beta1.NewSystemServiceClient(c)
 	}
 	empty := &emptypb.Empty{}
 
 	if cfg, ok := call("haproxy-config", func(c context.Context, cc *grpc.ClientConn) (proto.Message, error) {
 		return hap(cc).GetConfig(c, empty)
-	}).(*janusv1alpha1.GetConfigResponse); ok {
+	}).(*janusv1beta1.GetConfigResponse); ok {
 		_ = w.add(dir+"haproxy.cfg", cfg.GetConfig(), now)
 	}
 	if maps, ok := call("haproxy-maps", func(c context.Context, cc *grpc.ClientConn) (proto.Message, error) {
 		return hap(cc).MapList(c, empty)
-	}).(*janusv1alpha1.MapListResponse); ok {
+	}).(*janusv1beta1.MapListResponse); ok {
 		for _, name := range maps.GetMaps() {
 			call("haproxy-map-"+unsafeName.ReplaceAllString(strings.Trim(name, "/"), "_"), func(c context.Context, cc *grpc.ClientConn) (proto.Message, error) {
-				return hap(cc).MapGet(c, &janusv1alpha1.MapGetRequest{Map: name})
+				return hap(cc).MapGet(c, &janusv1beta1.MapGetRequest{Map: name})
 			})
 		}
 	}
 	if files, ok := call("haproxy-files", func(c context.Context, cc *grpc.ClientConn) (proto.Message, error) {
 		return hap(cc).FileList(c, empty)
-	}).(*janusv1alpha1.FileListResponse); ok {
+	}).(*janusv1beta1.FileListResponse); ok {
 		for _, f := range files.GetFiles() {
 			if f.GetSecret() {
 				continue // a private key: never read back
 			}
 			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			got, err := hap(conn).FileGet(cctx, &janusv1alpha1.FileGetRequest{Name: f.GetName()})
+			got, err := hap(conn).FileGet(cctx, &janusv1beta1.FileGetRequest{Name: f.GetName()})
 			cancel()
 			if err != nil {
 				failures = append(failures, "haproxy file "+f.GetName()+": "+status.Convert(err).Message())

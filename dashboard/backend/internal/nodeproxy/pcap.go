@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
 )
@@ -70,7 +70,7 @@ func handlePcap(w http.ResponseWriter, r *http.Request, node *store.Node) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(duration)*time.Second+30*time.Second)
 	defer cancel()
-	stream, err := janusv1alpha1.NewSystemServiceClient(conn).PacketCapture(ctx, &janusv1alpha1.PacketCaptureRequest{
+	stream, err := janusv1beta1.NewSystemServiceClient(conn).PacketCapture(ctx, &janusv1beta1.PacketCaptureRequest{
 		Interface:        iface,
 		BpfFilter:        q.Get("filter"),
 		Promiscuous:      q.Get("promisc") == "true",

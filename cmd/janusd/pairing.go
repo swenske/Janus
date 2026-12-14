@@ -13,8 +13,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/api"
+	"github.com/swenske/Janus/internal/apicompat"
 	"github.com/swenske/Janus/internal/pairing"
 	"github.com/swenske/Janus/internal/pki"
 	"github.com/swenske/Janus/internal/selfregister"
@@ -138,7 +139,7 @@ func openPairing(addr string, local *pki.Local, access *api.Access, fleet *pki.F
 	}
 	w := &pairingWindow{code: code, leaf: leaf, addr: addr, window: pairing.NewWindow(code.SecretBytes(), lifetime), rescueUntil: rescueUntil, listening: lis.Addr()}
 	w.srv = grpc.NewServer(grpc.Creds(credentials.NewTLS(pairing.ServerTLSFrom(func() *tls.Certificate { c, _ := w.current(); return c }))), grpc.UnaryInterceptor(api.PairingInterceptor))
-	janusv1alpha1.RegisterPairingServiceServer(w.srv, &api.Pairing{Window: w.window, Access: access, RescueVolume: rescue, OnRescue: rescued})
+	apicompat.Register(w.srv, &janusv1beta1.PairingService_ServiceDesc, &api.Pairing{Window: w.window, Access: access, RescueVolume: rescue, OnRescue: rescued})
 	go func() {
 		if err := w.srv.Serve(lis); err != nil {
 			log.Printf("pairing: %v", err)

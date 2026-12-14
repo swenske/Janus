@@ -24,7 +24,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/machines"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/nocloud"
 )
@@ -41,12 +41,12 @@ type movingNodes struct {
 	// cutShutdown: a shutdown's answer lost - the connection closed first
 	// (a machine's destruction then powers it off without waiting).
 	cutShutdown bool
-	applied     map[string]*janusv1alpha1.NetworkConfig // by node id
-	windows     []time.Duration                         // each apply's confirmation window
-	shutdown    []string                                // node names
+	applied     map[string]*janusv1beta1.NetworkConfig // by node id
+	windows     []time.Duration                        // each apply's confirmation window
+	shutdown    []string                               // node names
 }
 
-func (m *movingNodes) ApplyNetwork(_ context.Context, node *store.Node, st *store.Store, cfg *janusv1alpha1.NetworkConfig, window time.Duration) error {
+func (m *movingNodes) ApplyNetwork(_ context.Context, node *store.Node, st *store.Store, cfg *janusv1beta1.NetworkConfig, window time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.fail != nil {
@@ -67,7 +67,7 @@ func (m *movingNodes) ApplyNetwork(_ context.Context, node *store.Node, st *stor
 		// Reached at an interface's lease that stays DHCP's: still there,
 		// as nodeproxy's confirmation tries that address first.
 		m.f.mu.Lock()
-		if fm := m.f.nodes[node.Name]; fm != nil && i.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+		if fm := m.f.nodes[node.Name]; fm != nil && i.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 			if l := fm.leases[i.GetName()]; l != "" && strings.HasPrefix(l, host+"/") {
 				at = host
 			}
@@ -81,22 +81,22 @@ func (m *movingNodes) ApplyNetwork(_ context.Context, node *store.Node, st *stor
 		return err
 	}
 	if m.applied == nil {
-		m.applied = map[string]*janusv1alpha1.NetworkConfig{}
+		m.applied = map[string]*janusv1beta1.NetworkConfig{}
 	}
-	m.applied[node.ID] = proto.Clone(cfg).(*janusv1alpha1.NetworkConfig)
+	m.applied[node.ID] = proto.Clone(cfg).(*janusv1beta1.NetworkConfig)
 	m.f.mu.Lock()
-	m.f.nodes[node.Name].netcfg = proto.Clone(cfg).(*janusv1alpha1.NetworkConfig)
+	m.f.nodes[node.Name].netcfg = proto.Clone(cfg).(*janusv1beta1.NetworkConfig)
 	m.f.byAddr[net.JoinHostPort(at, port)] = node.Name
 	delete(m.f.silent, net.JoinHostPort(at, port))
 	m.f.mu.Unlock()
 	return nil
 }
 
-func (m *movingNodes) Network(_ context.Context, node *store.Node) (*janusv1alpha1.NetworkConfig, error) {
+func (m *movingNodes) Network(_ context.Context, node *store.Node) (*janusv1beta1.NetworkConfig, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if cfg := m.applied[node.ID]; cfg != nil {
-		return proto.Clone(cfg).(*janusv1alpha1.NetworkConfig), nil
+		return proto.Clone(cfg).(*janusv1beta1.NetworkConfig), nil
 	}
 	return nil, errors.New("not configured by this test")
 }
@@ -124,7 +124,7 @@ func (m *movingNodes) Info(context.Context, *store.Node) (*nodeproxy.NodeInfo, e
 // NetworkStatus: node's configuration's interfaces, a DHCP one holding
 // its lease (fakeMember.leases) or, without one, the address the
 // Controller reaches it at.
-func (m *movingNodes) NetworkStatus(_ context.Context, node *store.Node) (*janusv1alpha1.NetworkStatusResponse, error) {
+func (m *movingNodes) NetworkStatus(_ context.Context, node *store.Node) (*janusv1beta1.NetworkStatusResponse, error) {
 	m.f.mu.Lock()
 	defer m.f.mu.Unlock()
 	fm := m.f.nodes[node.Name]
@@ -132,10 +132,10 @@ func (m *movingNodes) NetworkStatus(_ context.Context, node *store.Node) (*janus
 		return nil, errors.New("not configured by this test")
 	}
 	host, _, _ := net.SplitHostPort(node.Addr())
-	st := &janusv1alpha1.NetworkStatusResponse{Managed: true}
+	st := &janusv1beta1.NetworkStatusResponse{Managed: true}
 	for _, i := range fm.netcfg.GetInterfaces() {
-		is := &janusv1alpha1.NetworkInterfaceStatus{Name: i.GetName(), Kind: "physical", Mac: i.GetMac(), Mode: i.GetMode(), Addresses: i.GetAddresses()}
-		if i.GetMode() == janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP {
+		is := &janusv1beta1.NetworkInterfaceStatus{Name: i.GetName(), Kind: "physical", Mac: i.GetMac(), Mode: i.GetMode(), Addresses: i.GetAddresses()}
+		if i.GetMode() == janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP {
 			is.Addresses = []string{host + "/24"}
 			if l := fm.leases[i.GetName()]; l != "" {
 				is.Addresses = []string{l}
@@ -210,10 +210,10 @@ func TestClusterReaddress(t *testing.T) {
 	set := f.nodes["lb-3"].set
 	lan := f.nodes["lb-2"].netcfg.GetInterfaces()[0]
 	f.mu.Unlock()
-	if i := slices.IndexFunc(set.GetMembers(), func(m *janusv1alpha1.ClusterMember) bool { return m.GetName() == "lb-2" }); set.GetMembers()[i].GetAddress() != "10.0.0.40" {
+	if i := slices.IndexFunc(set.GetMembers(), func(m *janusv1beta1.ClusterMember) bool { return m.GetName() == "lb-2" }); set.GetMembers()[i].GetAddress() != "10.0.0.40" {
 		t.Errorf("lb-3 was told %v", set.GetMembers())
 	}
-	if strings.Join(lan.GetAddresses(), " ") != "10.0.0.40/24" || lan.GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC {
+	if strings.Join(lan.GetAddresses(), " ") != "10.0.0.40/24" || lan.GetMode() != janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC {
 		t.Errorf("lb-2's interface: %v", lan)
 	}
 	if st := a.clusters.Store.State(c.ID); st.Members["lb-2"].Drained || st.Members["lb-2"].Applied != cur.Desired {
@@ -251,7 +251,7 @@ func TestClusterReplaceKeepingAddress(t *testing.T) {
 	keep := clusters.ReplaceOptions{KeepAddress: true}
 
 	// An address DHCP gives can't be taken over: nothing touched.
-	f.nodes["lb-1"].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "lan", Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP}}}
+	f.nodes["lb-1"].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "lan", Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP}}}
 	mark := f.mark()
 	if err := a.clusters.Replace(ctx, c.ID, "lb-1", lb4, keep, "admin"); err == nil || !strings.Contains(err.Error(), "DHCP") {
 		t.Errorf("a DHCP address taken over: %v", err)
@@ -259,8 +259,8 @@ func TestClusterReplaceKeepingAddress(t *testing.T) {
 	if len(f.callsOf("lb-4", mark)) > 0 {
 		t.Errorf("lb-4 touched: %v", f.callsOf("lb-4", mark))
 	}
-	f.nodes["lb-1"].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "lan", Mac: "52:54:00:aa:00:01",
-		Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.1/24", "2001:db8::1/64"}, Gateway: "10.0.0.254", Gateway6: "2001:db8::fe"}}}
+	f.nodes["lb-1"].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "lan", Mac: "52:54:00:aa:00:01",
+		Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.1/24", "2001:db8::1/64"}, Gateway: "10.0.0.254", Gateway6: "2001:db8::fe"}}}
 
 	// lb-1 never frees its address: lb-4 in service on its own.
 	a.clusters.Release = func(context.Context, clusters.Member) error { return nil }
@@ -286,8 +286,8 @@ func TestClusterReplaceKeepingAddress(t *testing.T) {
 	// For real, lb-2 replaced by lb-3 (a node of the Controller's, powered
 	// off for its address).
 	a.clusters.Release = a.releaseMember
-	f.nodes["lb-2"].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "lan", Mac: "52:54:00:aa:00:02",
-		Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"2001:db8::2/64", "10.0.0.2/24"}, Gateway: "10.0.0.254", Gateway6: "2001:db8::fe"}}}
+	f.nodes["lb-2"].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "lan", Mac: "52:54:00:aa:00:02",
+		Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"2001:db8::2/64", "10.0.0.2/24"}, Gateway: "10.0.0.254", Gateway6: "2001:db8::fe"}}}
 	lb3 := clusters.Member{NodeID: nodesByName["lb-3"].ID, Name: "lb-3", Address: "10.0.0.3"}
 	mark = f.mark()
 	if err := a.clusters.Replace(ctx, c.ID, "lb-2", lb3, keep, "admin"); err != nil {
@@ -468,8 +468,8 @@ func TestClusterRecycleKeepingAddress(t *testing.T) {
 		member(name)
 		m := register(v.ID, name, strings.Split(cidr, "/")[0]+":9505")
 		f.mu.Lock()
-		f.nodes[name].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "mgmt", Mac: m.Spec.NICs[0].MAC,
-			Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{cidr}, Gateway: "10.0.0.254"}}}
+		f.nodes[name].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "mgmt", Mac: m.Spec.NICs[0].MAC,
+			Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{cidr}, Gateway: "10.0.0.254"}}}
 		f.mu.Unlock()
 		return m
 	}
@@ -534,8 +534,8 @@ func TestClusterRecycleKeepingAddress(t *testing.T) {
 	register(repl.ID, "edge-1", "10.0.0.30:9505")
 	repl, _ = a.machines.Get(repl.ID)
 	f.mu.Lock()
-	f.nodes["edge-1"].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "mgmt", Mac: repl.Spec.NICs[0].MAC,
-		Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.30/24"}, Gateway: "10.0.0.254"}}}
+	f.nodes["edge-1"].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "mgmt", Mac: repl.Spec.NICs[0].MAC,
+		Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.30/24"}, Gateway: "10.0.0.254"}}}
 	f.mu.Unlock()
 	if err := <-done; err != nil {
 		t.Fatal(err)
@@ -633,9 +633,9 @@ func TestClusterRecycleKeepingAnotherInterfacesAddress(t *testing.T) {
 			f.nodes[name] = &fakeMember{schematic: "s1", healthy: true, cfg: []byte("global # " + name + "\n"), files: map[string][]byte{}, secret: map[string]bool{}, modules: map[string][]byte{}}
 		}
 		f.nodes[name].leases = map[string]string{"mgmt": lease}
-		f.nodes[name].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{
-			{Name: "mgmt", Mac: m.Spec.NICs[0].MAC, Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP},
-			{Name: "front", Mac: m.Spec.NICs[1].MAC, Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{front}, Gateway: "10.0.0.254"},
+		f.nodes[name].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{
+			{Name: "mgmt", Mac: m.Spec.NICs[0].MAC, Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP},
+			{Name: "front", Mac: m.Spec.NICs[1].MAC, Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{front}, Gateway: "10.0.0.254"},
 		}}
 	}
 	machine := func(name, lease, front string) *machines.Machine {
@@ -709,9 +709,9 @@ func TestClusterRecycleKeepingAnotherInterfacesAddress(t *testing.T) {
 		t.Errorf("edge-1 didn't join on its temporary address - the journal: %s", journal)
 	}
 	f.mu.Lock()
-	cfg := proto.Clone(f.nodes["edge-1"].netcfg).(*janusv1alpha1.NetworkConfig)
+	cfg := proto.Clone(f.nodes["edge-1"].netcfg).(*janusv1beta1.NetworkConfig)
 	f.mu.Unlock()
-	var mgmt, front *janusv1alpha1.NetworkInterface
+	var mgmt, front *janusv1beta1.NetworkInterface
 	for _, i := range cfg.GetInterfaces() {
 		switch i.GetName() {
 		case "mgmt":
@@ -720,7 +720,7 @@ func TestClusterRecycleKeepingAnotherInterfacesAddress(t *testing.T) {
 			front = i
 		}
 	}
-	if mgmt == nil || mgmt.GetMode() != janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP || len(mgmt.GetAddresses()) != 0 {
+	if mgmt == nil || mgmt.GetMode() != janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP || len(mgmt.GetAddresses()) != 0 {
 		t.Errorf("edge-1's management interface after the takeover: %v", mgmt)
 	}
 	if front == nil || strings.Join(front.GetAddresses(), " ") != "10.0.0.11/24" || front.GetGateway() != "10.0.0.254" {
@@ -898,8 +898,8 @@ func TestClusterAddressRefusalsAtOnce(t *testing.T) {
 	a, f, nodesByName := clusterApp(t, "lb-1", "lb-2", "lb-3")
 	useMovingNodes(t, f)
 	for i, n := range []string{"lb-1", "lb-2", "lb-3"} {
-		f.nodes[n].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "lan",
-			Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{fmt.Sprintf("10.0.0.%d/24", i+1)}}}}
+		f.nodes[n].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "lan",
+			Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{fmt.Sprintf("10.0.0.%d/24", i+1)}}}}
 	}
 	c, err := a.clusters.Store.Create("edge", 0, []string{"haproxy", "files", "firewall"})
 	if err != nil {
@@ -946,10 +946,10 @@ func TestClusterAddressRefusalsAtOnce(t *testing.T) {
 	mark := f.mark()
 
 	// The member's address from DHCP.
-	f.nodes["lb-1"].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "lan", Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_DHCP}}}
+	f.nodes["lb-1"].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "lan", Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_DHCP}}}
 	refused("a DHCP address taken over", recycle(takeover), "DHCP")
-	f.nodes["lb-1"].netcfg = &janusv1alpha1.NetworkConfig{Interfaces: []*janusv1alpha1.NetworkInterface{{Name: "lan",
-		Mode: janusv1alpha1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.1/24"}}}}
+	f.nodes["lb-1"].netcfg = &janusv1beta1.NetworkConfig{Interfaces: []*janusv1beta1.NetworkInterface{{Name: "lan",
+		Mode: janusv1beta1.AddressingMode_ADDRESSING_MODE_STATIC, Addresses: []string{"10.0.0.1/24"}}}}
 
 	// A firewall on the member's own address.
 	version(onTheAddress)

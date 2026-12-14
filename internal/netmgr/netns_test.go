@@ -19,7 +19,7 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/netconfig"
 )
 
@@ -274,11 +274,11 @@ func TestInNetns(t *testing.T) {
 		// 10 Gb/s full duplex, nothing to negotiate. ethtool's netlink
 		// family answers inside the namespace.
 		for _, i := range st.GetInterfaces() {
-			want := janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_FIXED
+			want := janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_FIXED
 			if i.GetKind() == kindLoopback {
-				want = janusv1alpha1.LinkNegotiation_LINK_NEGOTIATION_UNSPECIFIED
+				want = janusv1beta1.LinkNegotiation_LINK_NEGOTIATION_UNSPECIFIED
 			}
-			if i.GetNegotiation() != want || (want != 0 && (i.GetSpeedMbps() != 10000 || i.GetDuplex() != janusv1alpha1.LinkDuplex_LINK_DUPLEX_FULL)) {
+			if i.GetNegotiation() != want || (want != 0 && (i.GetSpeedMbps() != 10000 || i.GetDuplex() != janusv1beta1.LinkDuplex_LINK_DUPLEX_FULL)) {
 				t.Errorf("%s's link: %d Mb/s %s %s, want a veth's (10000 full, %s)", i.GetName(), i.GetSpeedMbps(), i.GetDuplex(), i.GetNegotiation(), want)
 			}
 		}
@@ -354,7 +354,7 @@ func TestInNetns(t *testing.T) {
 	}
 }
 
-func mustParse(t *testing.T, doc string) *janusv1alpha1.NetworkConfig {
+func mustParse(t *testing.T, doc string) *janusv1beta1.NetworkConfig {
 	t.Helper()
 	cfg, err := netconfig.Parse([]byte(doc))
 	if err != nil {
@@ -363,7 +363,7 @@ func mustParse(t *testing.T, doc string) *janusv1alpha1.NetworkConfig {
 	return cfg
 }
 
-func mustMarshal(t *testing.T, cfg *janusv1alpha1.NetworkConfig) string {
+func mustMarshal(t *testing.T, cfg *janusv1beta1.NetworkConfig) string {
 	t.Helper()
 	data, err := netconfig.Marshal(cfg)
 	if err != nil {
@@ -560,7 +560,7 @@ func leaseEnd(t *testing.T, m *Manager, name string) int64 {
 	return 0
 }
 
-func leaseShown(st *janusv1alpha1.NetworkStatusResponse, name, addr string) bool {
+func leaseShown(st *janusv1beta1.NetworkStatusResponse, name, addr string) bool {
 	for _, i := range st.GetInterfaces() {
 		if i.GetName() == name && i.GetDhcp().GetAddress() == addr && i.GetDhcp().GetExpiresUnix() > time.Now().Unix() {
 			return true

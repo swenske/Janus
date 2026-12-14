@@ -30,7 +30,7 @@ func (e DeniedError) Error() string {
 var conn = nodeproxy.Conn
 
 // Do calls fn with node's connection, its calls made for u. method is
-// the one RPC fn makes ("/janus.v1alpha1.Service/Method"): checked
+// the one RPC fn makes ("/janus.v1beta1.Service/Method"): checked
 // against u's permissions first - the node checks it again.
 func Do(ctx context.Context, node *store.Node, u nodeproxy.User, method string, fn func(context.Context, *grpc.ClientConn) error) error {
 	if u.Name == "" || len(u.Perms) == 0 || u.Name == nodeproxy.Automation.Name {
