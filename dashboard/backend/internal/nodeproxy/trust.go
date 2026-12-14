@@ -40,11 +40,11 @@ func TrustSet(ctx context.Context, node *store.Node, rootPEM, bundle []byte) (*j
 }
 
 // onceMore runs call, and again while the node's connection is down: the
-// shared connection to a node that rebooted since it was last used looks
-// fine until the first bytes sent on it come back as a reset (no
-// keepalive pings it meanwhile - a node from before the enforcement
-// policy answers them with a GOAWAY), so that first call fails with
-// Unavailable and grpc reconnects underneath. For the calls nothing
+// shared connection to a node that rebooted since it was last used can
+// look fine until the first bytes sent on it come back as a reset (the
+// keepalive pings find it dead within 45 s - keepalive.go -, not at
+// once), so that first call fails with Unavailable and grpc reconnects
+// underneath. For the calls nothing
 // retries by itself (a trust loop's next turn is ten minutes away); a
 // live view just polls again.
 //
