@@ -112,17 +112,19 @@ var nodes nodeAPI = realNodeAPI{}
 
 // machineUpdate is a PATCH body: what's given is the machine's new value.
 type machineUpdate struct {
-	VCPUs      *int            `json:"vcpus,omitempty"`
-	MemoryMiB  *int            `json:"memory_mib,omitempty"`
-	Version    *string         `json:"version,omitempty"`
-	Extensions *[]string       `json:"extensions,omitempty"`
-	HAProxy    *string         `json:"haproxy,omitempty"`
-	Kernel     *string         `json:"kernel,omitempty"`
-	NICs       *[]machines.NIC `json:"nics,omitempty"`
-	DNS        *[]string       `json:"dns,omitempty"`
-	NTP        *[]string       `json:"ntp,omitempty"`
-	ManagedBy  *string         `json:"managed_by,omitempty"`
-	Locked     *bool           `json:"locked,omitempty"`
+	VCPUs      *int      `json:"vcpus,omitempty"`
+	MemoryMiB  *int      `json:"memory_mib,omitempty"`
+	Version    *string   `json:"version,omitempty"`
+	Extensions *[]string `json:"extensions,omitempty"`
+	HAProxy    *string   `json:"haproxy,omitempty"`
+	Kernel     *string   `json:"kernel,omitempty"`
+	// CPUMitigations: "on" or "off" (an image change, like Kernel).
+	CPUMitigations *string         `json:"cpu_mitigations,omitempty"`
+	NICs           *[]machines.NIC `json:"nics,omitempty"`
+	DNS            *[]string       `json:"dns,omitempty"`
+	NTP            *[]string       `json:"ntp,omitempty"`
+	ManagedBy      *string         `json:"managed_by,omitempty"`
+	Locked         *bool           `json:"locked,omitempty"`
 	// "kexec" or "firmware" - see machines.Spec.
 	UpdateRebootMode *string `json:"update_reboot_mode,omitempty"`
 	SecureBoot       *bool   `json:"secure_boot,omitempty"`
@@ -164,7 +166,7 @@ func updateRebootMode(s string) (string, error) {
 // machine (or says who manages it) - what a locked machine's page may
 // still do.
 func (u machineUpdate) onlyRelease() bool {
-	return u.VCPUs == nil && u.MemoryMiB == nil && u.Version == nil && u.Extensions == nil && u.HAProxy == nil && u.Kernel == nil && u.NICs == nil &&
+	return u.VCPUs == nil && u.MemoryMiB == nil && u.Version == nil && u.Extensions == nil && u.HAProxy == nil && u.Kernel == nil && u.CPUMitigations == nil && u.NICs == nil &&
 		u.DNS == nil && u.NTP == nil && u.UpdateRebootMode == nil && u.SecureBoot == nil && !u.Autoscale.set && (u.Locked == nil || !*u.Locked)
 }
 
@@ -246,9 +248,9 @@ func planUpdate(m *machines.Machine, u machineUpdate, allowed func(string) bool)
 	// them.
 	p.hardware = next.Hardware() != cur.Hardware()
 
-	if u.Version != nil || u.Extensions != nil || u.HAProxy != nil || u.Kernel != nil {
+	if u.Version != nil || u.Extensions != nil || u.HAProxy != nil || u.Kernel != nil || u.CPUMitigations != nil {
 		if cur.Image != nil {
-			return nil, errors.New("this machine was created from an image URL: its version, extensions, HAProxy branch and kernel track can't be changed, only replaced")
+			return nil, errors.New("this machine was created from an image URL: its version, extensions, HAProxy branch, kernel track and CPU mitigations can't be changed, only replaced")
 		}
 		if u.Version != nil {
 			if !versionRe.MatchString(*u.Version) {
@@ -265,6 +267,9 @@ func planUpdate(m *machines.Machine, u machineUpdate, allowed func(string) bool)
 		}
 		if u.Kernel != nil {
 			next.Kernel = *u.Kernel
+		}
+		if u.CPUMitigations != nil {
+			next.CPUMitigations = *u.CPUMitigations
 		}
 		want := next.Schematic()
 		if err := want.Normalize(); err != nil {
@@ -713,6 +718,7 @@ func (r *machineRunner) update(ctx context.Context, id string, p *updatePlan) er
 			m.Error = ""
 			m.Spec.VCPUs, m.Spec.MemoryMiB, m.Spec.NICs, m.Spec.DNS, m.Spec.NTP = p.next.VCPUs, p.next.MemoryMiB, p.next.NICs, p.next.DNS, p.next.NTP
 			m.Spec.Extensions, m.Spec.HAProxy, m.Spec.Kernel = p.next.Extensions, p.next.HAProxy, p.next.Kernel
+			m.Spec.CPUMitigations = p.next.CPUMitigations
 			m.Spec.SecureBoot = p.next.SecureBoot
 			if p.autoscale {
 				logAutoscaleChange(m, p.next.Autoscale)

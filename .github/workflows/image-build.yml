@@ -694,6 +694,14 @@ jobs:
       - name: CPU features reported as HAProxy uses them, on two CPU models
         run: make qemu-cpu-features-test
 
+      # Two images of the same rootfs and kernel: the default, with the
+      # CPU mitigations, and one built with mitigations=off (a schematic's
+      # "cpu_mitigations": "off"). Each kernel does what its signed command
+      # line says - Spectre v2 mitigated on the first, open on the second -
+      # and each node reports it. See hack/qemu-cpu-mitigations-test.sh.
+      - name: CPU mitigations on and off, as the image's schematic says
+        run: make qemu-cpu-mitigations-test
+
       # Dashboard prep, tranche 2: proves dashboardd (dashboard/backend)
       # works end to end against a real running node, not a mock - the
       # whole add-node/list/per-node-mTLS-relay/delete/restart-

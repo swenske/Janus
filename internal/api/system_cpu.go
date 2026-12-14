@@ -156,6 +156,52 @@ func cpuTopology(cpuDir fs.FS, cpus []*janusv1beta1.CPUInfo) (sockets, cores uin
 	return uint32(len(pkgs)), uint32(len(seen))
 }
 
+// cpuVulnerabilities reads what the kernel says of the processor's
+// speculative-execution vulnerabilities: a file per vulnerability under
+// cpuDir's vulnerabilities/ (/sys/devices/system/cpu/vulnerabilities),
+// one line each. None when the kernel lists none.
+func cpuVulnerabilities(cpuDir fs.FS) []*janusv1beta1.CPUVulnerability {
+	entries, err := fs.ReadDir(cpuDir, "vulnerabilities")
+	if err != nil {
+		return nil
+	}
+	var out []*janusv1beta1.CPUVulnerability
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		b, err := fs.ReadFile(cpuDir, "vulnerabilities/"+e.Name())
+		if err != nil {
+			continue
+		}
+		out = append(out, &janusv1beta1.CPUVulnerability{Name: e.Name(), State: strings.TrimSpace(string(b))})
+	}
+	return out
+}
+
+// CPUVulnerabilities is cpuVulnerabilities of the running kernel.
+func CPUVulnerabilities() []*janusv1beta1.CPUVulnerability {
+	return cpuVulnerabilities(os.DirFS("/sys/devices/system/cpu"))
+}
+
+// cmdlineMitigations is OFF when the kernel command line turns the CPU
+// mitigations off - the image's schematic choice
+// (image/uki/assemble.sh) - else ON. The kernel takes the last
+// mitigations= it is given.
+func cmdlineMitigations(cmdline string) janusv1beta1.CPUMitigations {
+	m := janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON
+	for _, f := range strings.Fields(cmdline) {
+		if v, ok := strings.CutPrefix(f, "mitigations="); ok {
+			if v == "off" {
+				m = janusv1beta1.CPUMitigations_CPU_MITIGATIONS_OFF
+			} else {
+				m = janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON
+			}
+		}
+	}
+	return m
+}
+
 // fillMaxMHz gives CPUs /proc/cpuinfo has no frequency for (arm64)
 // cpufreq's maximum, when the kernel has a cpufreq driver for them.
 func fillMaxMHz(cpuDir fs.FS, cpus []*janusv1beta1.CPUInfo) {

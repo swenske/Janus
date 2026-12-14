@@ -758,15 +758,54 @@ func encodePFX(caPEM, certPEM, keyPEM []byte, password string) ([]byte, error) {
 // instruction sets Janus's code looks for (internal/cpufeatures),
 // present or missing: none from a node before CPUInfoResponse.flags.
 // Virtual = a virtual machine's processor (x86's "hypervisor" flag):
-// its CPU model decides those, not the host's processor.
+// its CPU model decides those, not the host's processor. Mitigations:
+// what its kernel does about the processor's vulnerabilities - none from
+// a node before CPUInfoResponse.mitigations.
 type cpuSummary struct {
-	Count    int                  `json:"count"`
-	Cores    uint32               `json:"cores,omitempty"`
-	Sockets  uint32               `json:"sockets,omitempty"`
-	Models   []cpuModel           `json:"models"`
-	MaxMHz   float64              `json:"max_mhz,omitempty"`
-	Features []cpufeatures.Status `json:"features,omitempty"`
-	Virtual  bool                 `json:"virtual,omitempty"`
+	Count       int                  `json:"count"`
+	Cores       uint32               `json:"cores,omitempty"`
+	Sockets     uint32               `json:"sockets,omitempty"`
+	Models      []cpuModel           `json:"models"`
+	MaxMHz      float64              `json:"max_mhz,omitempty"`
+	Features    []cpufeatures.Status `json:"features,omitempty"`
+	Virtual     bool                 `json:"virtual,omitempty"`
+	Mitigations *cpuMitigations      `json:"mitigations,omitempty"`
+}
+
+// cpuMitigations: Choice "on" or "off" (the image's schematic), Counts
+// the vulnerabilities by state (cpufeatures.VulnerabilityState), and
+// those the processor is affected by, with the kernel's words.
+type cpuMitigations struct {
+	Choice   string             `json:"choice"`
+	Counts   map[string]int     `json:"counts"`
+	Affected []cpuVulnerability `json:"affected"`
+}
+
+type cpuVulnerability struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	// Kind: "vulnerable", "mitigated" or "unknown".
+	Kind string `json:"kind"`
+}
+
+func summarizeMitigations(r *janusv1beta1.CPUInfoResponse) *cpuMitigations {
+	out := &cpuMitigations{Counts: map[string]int{}, Affected: []cpuVulnerability{}}
+	switch r.GetMitigations() {
+	case janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON:
+		out.Choice = "on"
+	case janusv1beta1.CPUMitigations_CPU_MITIGATIONS_OFF:
+		out.Choice = "off"
+	default:
+		return nil
+	}
+	for _, v := range r.GetVulnerabilities() {
+		kind := cpufeatures.VulnerabilityState(v.GetState())
+		out.Counts[kind]++
+		if kind != "not_affected" {
+			out.Affected = append(out.Affected, cpuVulnerability{Name: v.GetName(), State: v.GetState(), Kind: kind})
+		}
+	}
+	return out
 }
 
 type cpuModel struct {
@@ -776,7 +815,7 @@ type cpuModel struct {
 
 func summarizeCPUs(r *janusv1beta1.CPUInfoResponse, arch string) cpuSummary {
 	out := cpuSummary{Count: len(r.GetCpus()), Cores: r.GetCores(), Sockets: r.GetSockets(), Models: []cpuModel{},
-		Features: cpufeatures.Check(arch, r.GetFlags()), Virtual: cpufeatures.Virtual(r.GetFlags())}
+		Features: cpufeatures.Check(arch, r.GetFlags()), Virtual: cpufeatures.Virtual(r.GetFlags()), Mitigations: summarizeMitigations(r)}
 	at := map[string]int{}
 	for _, c := range r.GetCpus() {
 		name := c.GetModelName()

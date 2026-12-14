@@ -26,6 +26,10 @@ type ImageInfo struct {
 	Kernel  ImageComponent `json:"kernel"`
 	// Console is where the image's console goes: "serial" or "screen".
 	Console string `json:"console,omitempty"`
+	// CPUMitigations is whether the image's kernel mitigates the CPU's
+	// vulnerabilities: "on" or "off". Absent from an image before the
+	// choice - an x86 one has a kernel built without them.
+	CPUMitigations string `json:"cpu_mitigations,omitempty"`
 	// Settings is, by settings document a node keeps on STATE, the keys
 	// the image's janusd reads in it (internal/settingscompat): Rollback
 	// and Upgrade refuse to boot it on a node whose settings use one it
@@ -58,9 +62,10 @@ type ImageComponent struct {
 func NewImageInfo(sc *Schematic, r *Resolved, version, arch string) *ImageInfo {
 	return &ImageInfo{
 		Schematic: sc.Canonical(), SchematicID: sc.ID(), Version: version, Arch: arch,
-		HAProxy: ImageComponent{Variant: r.HAProxy.Name, Version: r.HAProxy.Version, Pinned: sc.HAProxyBranch() != "", Default: r.HAProxy.Default},
-		Kernel:  ImageComponent{Variant: r.Kernel.Name, Version: r.Kernel.Version, Pinned: sc.KernelTrack() != "", Default: r.Kernel.Default},
-		Console: sc.ConsoleChoice(),
+		HAProxy:        ImageComponent{Variant: r.HAProxy.Name, Version: r.HAProxy.Version, Pinned: sc.HAProxyBranch() != "", Default: r.HAProxy.Default},
+		Kernel:         ImageComponent{Variant: r.Kernel.Name, Version: r.Kernel.Version, Pinned: sc.KernelTrack() != "", Default: r.Kernel.Default},
+		Console:        sc.ConsoleChoice(),
+		CPUMitigations: sc.MitigationsChoice(),
 	}
 }
 

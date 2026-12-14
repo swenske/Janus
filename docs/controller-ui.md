@@ -741,7 +741,12 @@ missing, which flags and what runs instead (`cpuFeatures.js`, the
 relay's `cpu.features` = `internal/cpufeatures` over CPUInfo's `flags`;
 docs/guide/cpu-features.md). A virtual machine (x86's `hypervisor` flag)
 missing one gets a link to the CPU model doc; a node that doesn't report
-its flags, nothing.
+its flags, nothing. Below, the CPU mitigations: "CPU mitigations on: N
+mitigated, M not affected", or in amber "CPU mitigations off (the
+image's schematic): N unmitigated" - folded, each flaw the processor
+has in the kernel's words (`shared/mitigations.js`, the relay's
+`cpu.mitigations` = CPUInfo's `mitigations` and `vulnerabilities`,
+`summarizeMitigations`; nothing from a node before them).
 
 **Only what the role may do.** `/api/me` carries `may`: the RPCs the
 account's permissions on the node allow - roles and domains
@@ -793,9 +798,10 @@ bundle from another schematic takes an explicit checkbox
 factory's catalog for the version it builds, the newest release or the
 node's pre-release (`imageCatalog`, above; `GET /api/factory/catalog`:
 extensions, HAProxy branches with their end of upstream support, kernel
-tracks); **Prepare the update** sends the choices to `POST
-/api/factory/update` (`extensions`, and `haproxy`/`kernel` - left out,
-the node's own), which registers that schematic with the factory and
+tracks, `cpu_mitigations` - the box shown only when the catalog lists
+the choice, `shared/mitigations.js`); **Prepare the update** sends the
+choices to `POST /api/factory/update` (`extensions`, and
+`haproxy`/`kernel`/`cpu_mitigations` - left out, the node's own), which registers that schematic with the factory and
 asks for its update - the same resolution as the node's own check, so
 going back to no extension and the defaults means GitHub - and the
 panel follows a build every 20 s until it's ready. It only fills in the

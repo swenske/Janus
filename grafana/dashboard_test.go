@@ -409,6 +409,7 @@ func dashboard() obj {
 		{"L", "max by (instance) (janus_time_offset_seconds{" + sel + "})", "Clock offset"},
 		{"M", "max by (instance) (janus_selinux_enforcing{" + sel + "})", "SELinux"},
 		{"N", `max by (instance) (janus_cpu_feature{` + sel + `, feature="aes-gcm"})`, "AES-GCM"},
+		{"O", `max by (instance) (janus_cpu_vulnerabilities{` + sel + `, state="vulnerable"})`, "Unmitigated"},
 	}
 	var fleetQs []q
 	exclude := []string{"Time"}
@@ -432,7 +433,9 @@ func dashboard() obj {
 			"[image schematic]("+docs+"image-factory.md), Slot = the A/B slot it booted, Boot = seconds from "+
 			"the kernel's start to the API listening (firmware not counted), Clock offset = measured at the last "+
 			"NTP synchronization, AES-GCM = whether the processor has it in hardware - without, HAProxy prefers "+
-			"ChaCha20-Poly1305 ([CPU features]("+docs+"guide/cpu-features.md)).",
+			"ChaCha20-Poly1305 ([CPU features]("+docs+"guide/cpu-features.md)), Unmitigated = the processor's "+
+			"vulnerabilities the node's kernel leaves unmitigated - all it is affected by on an image whose schematic "+
+			"turns the [CPU mitigations]("+docs+"architecture.md#cpu-mitigations) off.",
 		b.pos(6, 24, 0), fleetQs, []any{merge, organize(exclude, rename, order...)}, "Node",
 		byName("Node", prop("mappings", shortNameMappings), prop("custom.width", 160)),
 		byName("Exporter", prop("mappings", []any{mapping(state{1, "up", "green"}, state{0, "down", "red"})}),
@@ -451,6 +454,8 @@ func dashboard() obj {
 			prop("custom.cellOptions", colorText), prop("custom.width", 100)),
 		byName("AES-GCM", prop("mappings", []any{mapping(state{1, "hardware", "green"}, state{0, "software", "orange"})}),
 			prop("custom.cellOptions", colorText), prop("custom.width", 90), prop("noValue", "-")),
+		byName("Unmitigated", prop("mappings", []any{mapping(state{0, "none", "green"})}),
+			prop("custom.cellOptions", colorText), prop("custom.width", 100), prop("noValue", "-")),
 	))
 	b.y += 6
 

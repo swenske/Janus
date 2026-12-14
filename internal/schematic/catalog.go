@@ -26,6 +26,11 @@ type Catalog struct {
 	// existed - its images have the serial console, and a schematic
 	// can't name one.
 	Console []string `json:"console,omitempty"`
+	// CPUMitigations lists the CPU mitigations choices the release's
+	// images take ("on", "off"). Absent: a release from before the choice
+	// existed - its x86 kernels are built without the mitigations, and a
+	// schematic can't name one.
+	CPUMitigations []string `json:"cpu_mitigations,omitempty"`
 	// SlotBytes is the size of the A/B slots the release's images are
 	// made with (128 MiB) - a disk installed before keeps its own, 64 MiB
 	// - and BaseBytes what the image without HAProxy or any extension
@@ -293,6 +298,12 @@ func (c *Catalog) Resolve(s *Schematic, arch string) (*Resolved, error) {
 			return nil, fmt.Errorf("the images of Janus %s have no console choice: their console is the serial port", c.release())
 		}
 		return nil, fmt.Errorf("console %q isn't a choice of Janus %s (%v)", choice, c.release(), c.Console)
+	}
+	if choice := s.Customization.CPUMitigations; choice != "" && !slices.Contains(c.CPUMitigations, choice) {
+		if len(c.CPUMitigations) == 0 {
+			return nil, fmt.Errorf("the images of Janus %s have no CPU mitigations choice: their x86 kernels are built without them", c.release())
+		}
+		return nil, fmt.Errorf("CPU mitigations %q isn't a choice of Janus %s (%v)", choice, c.release(), c.CPUMitigations)
 	}
 	var r Resolved
 	var err error

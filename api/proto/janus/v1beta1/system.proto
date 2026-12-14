@@ -70,7 +70,8 @@ service SystemService {
   // the processes the kernel killed for lack of it since boot.
   rpc Memory(google.protobuf.Empty) returns (MemoryResponse);
   // CPUInfo describes the machine's CPUs: model, frequency, sockets and
-  // cores, and the instruction sets the processor offers.
+  // cores, the instruction sets the processor offers, and what the
+  // kernel does about the processor's known vulnerabilities.
   rpc CPUInfo(google.protobuf.Empty) returns (CPUInfoResponse);
   // LoadAvg reports the load averages over 1, 5 and 15 minutes.
   rpc LoadAvg(google.protobuf.Empty) returns (LoadAvgResponse);
@@ -814,6 +815,34 @@ message CPUInfoResponse {
   // the kernel lists the same on every one. Empty from a node before
   // this field.
   repeated string flags = 4;
+  // What the running kernel says of the processor's known
+  // speculative-execution vulnerabilities, one per file of
+  // /sys/devices/system/cpu/vulnerabilities in its order. Empty from a
+  // node before this field, or a kernel that lists none.
+  repeated CPUVulnerability vulnerabilities = 5;
+  // Whether the node's kernel mitigates them: the image's schematic
+  // choice, as its signed kernel command line carries it
+  // (docs/architecture.md "CPU mitigations"). UNSPECIFIED from a node
+  // before this field - an x86 one has a kernel built without them.
+  CPUMitigations mitigations = 6;
+}
+
+// CPUMitigations: whether a node's kernel mitigates the processor's
+// speculative-execution vulnerabilities (Spectre, Meltdown, MDS,
+// Retbleed...).
+enum CPUMitigations {
+  CPU_MITIGATIONS_UNSPECIFIED = 0; // a node from before this field
+  CPU_MITIGATIONS_ON = 1; // the kernel's own choice for the processor it runs on
+  CPU_MITIGATIONS_OFF = 2; // mitigations=off: the image's schematic turned them off
+}
+
+// A speculative-execution vulnerability, as the kernel reports it.
+message CPUVulnerability {
+  // The kernel's name for it: "spectre_v2", "retbleed", "srso"...
+  string name = 1;
+  // The kernel's own words: "Not affected", "Vulnerable", "Mitigation:
+  // Retpolines; IBPB: conditional; ...".
+  string state = 2;
 }
 
 message CPUInfo {

@@ -223,20 +223,23 @@ type NIC struct {
 }
 
 type MachineSpec struct {
-	Name         string       `json:"name"`
-	HypervisorID string       `json:"hypervisor_id"`
-	VCPUs        int          `json:"vcpus"`
-	MemoryMiB    int          `json:"memory_mib"`
-	Version      string       `json:"version,omitempty"`
-	Extensions   []string     `json:"extensions,omitempty"`
-	HAProxy      string       `json:"haproxy,omitempty"`
-	Kernel       string       `json:"kernel,omitempty"`
-	Image        *ImageSource `json:"image,omitempty"`
-	NICs         []NIC        `json:"nics"`
-	DNS          []string     `json:"dns,omitempty"`
-	NTP          []string     `json:"ntp,omitempty"`
-	ManagedBy    string       `json:"managed_by,omitempty"`
-	Locked       bool         `json:"locked,omitempty"`
+	Name         string   `json:"name"`
+	HypervisorID string   `json:"hypervisor_id"`
+	VCPUs        int      `json:"vcpus"`
+	MemoryMiB    int      `json:"memory_mib"`
+	Version      string   `json:"version,omitempty"`
+	Extensions   []string `json:"extensions,omitempty"`
+	HAProxy      string   `json:"haproxy,omitempty"`
+	Kernel       string   `json:"kernel,omitempty"`
+	// "off": the kernel's CPU mitigations off; empty: the release's
+	// default, on.
+	CPUMitigations string       `json:"cpu_mitigations,omitempty"`
+	Image          *ImageSource `json:"image,omitempty"`
+	NICs           []NIC        `json:"nics"`
+	DNS            []string     `json:"dns,omitempty"`
+	NTP            []string     `json:"ntp,omitempty"`
+	ManagedBy      string       `json:"managed_by,omitempty"`
+	Locked         bool         `json:"locked,omitempty"`
 	// "kexec", or empty (or "firmware"): through the firmware.
 	UpdateRebootMode string `json:"update_reboot_mode,omitempty"`
 	// Autoscale: its auto-scaling policy; nil, none.
@@ -301,11 +304,13 @@ type MachineUpdate struct {
 	Extensions *[]string `json:"extensions,omitempty"`
 	HAProxy    *string   `json:"haproxy,omitempty"`
 	Kernel     *string   `json:"kernel,omitempty"`
-	NICs       *[]NIC    `json:"nics,omitempty"`
-	DNS        *[]string `json:"dns,omitempty"`
-	NTP        *[]string `json:"ntp,omitempty"`
-	ManagedBy  *string   `json:"managed_by,omitempty"`
-	Locked     *bool     `json:"locked,omitempty"`
+	// "off", or "" for the release's default (on).
+	CPUMitigations *string   `json:"cpu_mitigations,omitempty"`
+	NICs           *[]NIC    `json:"nics,omitempty"`
+	DNS            *[]string `json:"dns,omitempty"`
+	NTP            *[]string `json:"ntp,omitempty"`
+	ManagedBy      *string   `json:"managed_by,omitempty"`
+	Locked         *bool     `json:"locked,omitempty"`
 	// "kexec" or "firmware".
 	UpdateRebootMode *string `json:"update_reboot_mode,omitempty"`
 	// Autoscale: a policy's JSON, or null to remove it; unset, unchanged.

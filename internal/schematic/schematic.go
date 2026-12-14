@@ -59,12 +59,26 @@ type Customization struct {
 	// screen alone: an emulated serial port costs CPU for every byte
 	// written to it, and a node nobody watches that way needn't pay it).
 	Console string `json:"console,omitempty"`
+	// CPUMitigations is whether the kernel mitigates the processor's
+	// speculative-execution vulnerabilities (Spectre, Meltdown, MDS,
+	// Retbleed...): "on" (the default, unset: the kernel's own choice
+	// for the processor it runs on) or "off" (`mitigations=off` in the
+	// signed kernel command line: up to a tenth more throughput on older
+	// processors, for a node that runs nothing it doesn't trust - see
+	// docs/architecture.md "CPU mitigations").
+	CPUMitigations string `json:"cpu_mitigations,omitempty"`
 }
 
 // The console choices.
 const (
 	ConsoleSerial = "serial"
 	ConsoleScreen = "screen"
+)
+
+// The CPU mitigations choices.
+const (
+	MitigationsOn  = "on"
+	MitigationsOff = "off"
 )
 
 var namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
@@ -121,6 +135,9 @@ func (s *Schematic) Normalize() error {
 	}
 	if c := s.Customization.Console; c != "" && c != ConsoleSerial && c != ConsoleScreen {
 		return fmt.Errorf("schematic: %q isn't a console choice (\"serial\", \"screen\")", c)
+	}
+	if m := s.Customization.CPUMitigations; m != "" && m != MitigationsOn && m != MitigationsOff {
+		return fmt.Errorf("schematic: %q isn't a CPU mitigations choice (\"on\", \"off\")", m)
 	}
 	exts := make([]string, 0, len(s.Customization.Extensions))
 	for _, name := range s.Customization.Extensions {
@@ -183,11 +200,21 @@ func (s *Schematic) ConsoleChoice() string {
 	return ConsoleSerial
 }
 
+// MitigationsChoice is whether the image's kernel mitigates the CPU's
+// vulnerabilities: MitigationsOff when the schematic says so, else
+// MitigationsOn.
+func (s *Schematic) MitigationsChoice() string {
+	if s.Customization.CPUMitigations == MitigationsOff {
+		return MitigationsOff
+	}
+	return MitigationsOn
+}
+
 // YAML renders the schematic for display, in the shape Talos users know.
 func (s *Schematic) YAML() string {
 	exts := s.Extensions()
 	c := s.Customization
-	if len(exts) == 0 && c.HAProxy == "" && c.Kernel == "" && c.Console == "" {
+	if len(exts) == 0 && c.HAProxy == "" && c.Kernel == "" && c.Console == "" && c.CPUMitigations == "" {
 		return "customization: {}\n"
 	}
 	var b strings.Builder
@@ -207,6 +234,10 @@ func (s *Schematic) YAML() string {
 	}
 	if c.Console != "" {
 		b.WriteString("  console: " + c.Console + "\n")
+	}
+	if c.CPUMitigations != "" {
+		// Quoted: YAML 1.1 would read on and off as booleans.
+		b.WriteString("  cpu_mitigations: \"" + c.CPUMitigations + "\"\n")
 	}
 	return b.String()
 }

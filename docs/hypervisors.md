@@ -692,7 +692,10 @@ name}`). A node the Controller didn't create inherits nothing.
 - the Janus version (the newest release by default; the form also
   suggests the newest [pre-release](guide/updates.md#pre-releases), for
   a lab testing it - typed in, the extensions offered are its own);
-- the image factory's extensions.
+- the image factory's extensions;
+- the CPU mitigations, ticked by default - unticked, the image's kernel
+  boots with `mitigations=off`
+  ([CPU mitigations](architecture.md#cpu-mitigations)).
 
 Static addresses or DHCP: a node renews its DHCP lease, and a static
 node doesn't wait for a DHCP server that isn't there
@@ -701,9 +704,9 @@ node doesn't wait for a DHCP server that isn't there
 What happens then, followed on the machine's card:
 
 1. **The image.**
-   - Without extensions: the release's `janus-kvm.qcow2`, checked
+   - Without extensions, mitigations ticked: the release's `janus-kvm.qcow2`, checked
      against the SHA-256 GitHub computed for it.
-   - With extensions: the image factory's build of that schematic,
+   - Otherwise: the image factory's build of that schematic,
      waited for if it's being built.
    - Or any image given by URL and SHA-256 (a mirror, a development
      build).

@@ -170,6 +170,10 @@ func (r *machineRunner) syncAs(ctx context.Context, id, label string) error {
 				note("kernel track %s → %s", or(m.Spec.Kernel, "default"), or(info.Kernel, "default"))
 				m.Spec.Kernel = info.Kernel
 			}
+			if info.CPUMitigations != m.Spec.CPUMitigations {
+				note("CPU mitigations %s → %s", or(m.Spec.CPUMitigations, "default"), or(info.CPUMitigations, "default"))
+				m.Spec.CPUMitigations = info.CPUMitigations
+			}
 			// What its processor gives Janus's code: a change - another
 			// CPU model, another host - goes in its history. A node that
 			// didn't say (too old, CPUInfo failed) leaves it as it was.

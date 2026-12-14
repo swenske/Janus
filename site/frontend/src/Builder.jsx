@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, Copy, Cpu, Download, ExternalLink, FlaskConical, Hammer, Layers, Loader2, Package, PackagePlus, RefreshCcw, Rocket, Terminal } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CPU_MITIGATIONS_DOCS, MITIGATIONS_OFF_NOTE, offersMitigations } from '@shared/mitigations.js'
 import { requirementError, toggleExtension } from '@shared/requires.js'
 import { Badge, Card, ErrorBox, Loading, Meter, useToast } from '@shared/ui.jsx'
 import { DOCS, bytes, getJSON, postJSON } from './api.js'
@@ -18,6 +19,7 @@ function readQuery() {
     haproxy: q.get('haproxy') || '',
     kernel: q.get('kernel') || '',
     console: q.get('console') || '',
+    mitigations: q.get('cpu_mitigations') || '',
     extensions: (q.get('extensions') || '').split(',').filter(Boolean),
   }
 }
@@ -29,6 +31,7 @@ function writeQuery(s) {
   if (s.haproxy) q.set('haproxy', s.haproxy)
   if (s.kernel) q.set('kernel', s.kernel)
   if (s.console) q.set('console', s.console)
+  if (s.mitigations) q.set('cpu_mitigations', s.mitigations)
   if (s.extensions.length) q.set('extensions', s.extensions.join(','))
   const url = `/builder${q.toString() ? `?${q}` : ''}`
   window.history.replaceState(null, '', url)
@@ -225,6 +228,9 @@ export default function Builder() {
   const kernel = offered(catalog?.kernel, choice.kernel) ? choice.kernel : ''
   // The console: screen alone, when the release offers the choice.
   const consoleChoice = (catalog?.console || []).includes(choice.console) ? choice.console : ''
+  // The CPU mitigations: off only when unticked and the release offers
+  // the choice (shared/mitigations.js).
+  const mitigationsChoice = offersMitigations(catalog) && choice.mitigations === 'off' ? 'off' : ''
   // About how much of a slot the image takes (a release that measures it).
   const weight = imageWeight(catalog, chosen, haproxy)
 
@@ -237,11 +243,12 @@ export default function Builder() {
     if (haproxy) customization.haproxy = haproxy
     if (kernel) customization.kernel = kernel
     if (consoleChoice) customization.console = consoleChoice
+    if (mitigationsChoice) customization.cpu_mitigations = mitigationsChoice
     postJSON('/api/v1/schematics', { customization })
       .then(setSchematic)
       .catch(setError)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, catalog, chosen.join(','), haproxy, kernel, consoleChoice])
+  }, [version, catalog, chosen.join(','), haproxy, kernel, consoleChoice, mitigationsChoice])
 
   const loadImage = useCallback(() => {
     if (!schematic || !version || !arch) return Promise.resolve()
@@ -407,6 +414,21 @@ export default function Builder() {
                   counts={stats?.kernel}
                   days={days}
                 />
+                {offersMitigations(catalog) && (
+                  <div className="stack" style={{ marginTop: '0.6rem', gap: '0.3rem' }}>
+                    <label className="check">
+                      <input type="checkbox" checked={mitigationsChoice !== 'off'} onChange={(e) => update({ mitigations: e.target.checked ? '' : 'off' })} /> CPU mitigations
+                    </label>
+                    <p className="muted small" style={{ margin: 0 }}>
+                      The kernel&apos;s defences against the processor&apos;s speculative-execution flaws - <a href={CPU_MITIGATIONS_DOCS}>what they protect and cost</a>.
+                    </p>
+                    {mitigationsChoice === 'off' && (
+                      <p className="small warn-text" style={{ margin: 0 }}>
+                        <AlertTriangle size={12} /> mitigations=off. {MITIGATIONS_OFF_NOTE}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
               <p className="muted small" style={{ margin: 0 }}>
                 Another HAProxy branch accepts another configuration: <a href={`${DOCS}/haproxy-config.md#haproxy-branches`}>what differs between branches</a>.

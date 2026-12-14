@@ -35,11 +35,12 @@ type clusterUpgradeRequest struct {
 	Members []string `json:"members,omitempty"`
 	// Version: the release they go to.
 	Version string `json:"version"`
-	// Extensions, HAProxy, Kernel: another image (with NewImage); unset:
-	// each member's own.
-	Extensions *[]string `json:"extensions,omitempty"`
-	HAProxy    *string   `json:"haproxy,omitempty"`
-	Kernel     *string   `json:"kernel,omitempty"`
+	// Extensions, HAProxy, Kernel, CPUMitigations: another image (with
+	// NewImage); unset: each member's own.
+	Extensions     *[]string `json:"extensions,omitempty"`
+	HAProxy        *string   `json:"haproxy,omitempty"`
+	Kernel         *string   `json:"kernel,omitempty"`
+	CPUMitigations *string   `json:"cpu_mitigations,omitempty"`
 	// NewImage: the members may come back on another image than the one
 	// they run.
 	NewImage bool `json:"new_image,omitempty"`
@@ -243,12 +244,15 @@ func (a *app) planClusterUpgrade(ctx context.Context, c *clusters.Cluster, req c
 		if req.Kernel != nil {
 			target.Customization.Kernel = *req.Kernel
 		}
+		if req.CPUMitigations != nil {
+			target.Customization.CPUMitigations = *req.CPUMitigations
+		}
 		if err := target.Normalize(); err != nil {
 			return nil, badRequest("%v", err)
 		}
 		mu.target, mu.change = target, target.ID() != own.ID()
 		if mu.change && !req.NewImage {
-			return nil, badRequest("%s's image would change (extensions, HAProxy branch or kernel track): set new_image to update it onto another image", m.Name)
+			return nil, badRequest("%s's image would change (extensions, HAProxy branch, kernel track or CPU mitigations): set new_image to update it onto another image", m.Name)
 		}
 		if req.NewImage {
 			if shared != "" && target.ID() != shared {
@@ -423,6 +427,7 @@ func (a *app) upgradedMachine(mu *memberUpgrade, version string, err error) {
 		// Terraform apply reads it then), before the read-back below.
 		m.Spec.Version, m.Version, m.Schematic = version, version, mu.target.ID()
 		m.Spec.Extensions, m.Spec.HAProxy, m.Spec.Kernel = mu.target.Customization.Extensions, mu.target.Customization.HAProxy, mu.target.Customization.Kernel
+		m.Spec.CPUMitigations = mu.target.Customization.CPUMitigations
 		m.Log("the node runs Janus %s - updated", version)
 		return nil
 	})
@@ -495,8 +500,8 @@ func (a *app) memberMachineUpgrade(w http.ResponseWriter, r *http.Request, m *ma
 			return true
 		}
 	}
-	ext, hap, kern := slices.Clone(p.next.Extensions), p.next.HAProxy, p.next.Kernel
-	req := clusterUpgradeRequest{Members: []string{member.Name}, Version: p.version, Extensions: &ext, HAProxy: &hap, Kernel: &kern,
+	ext, hap, kern, mit := slices.Clone(p.next.Extensions), p.next.HAProxy, p.next.Kernel, p.next.CPUMitigations
+	req := clusterUpgradeRequest{Members: []string{member.Name}, Version: p.version, Extensions: &ext, HAProxy: &hap, Kernel: &kern, CPUMitigations: &mit,
 		NewImage: p.image.ID() != m.Schematic, RebootMode: map[string]string{"kexec": "kexec"}[p.next.UpdateRebootMode]}
 	ctx, cancel := context.WithTimeout(nodeproxy.ForCluster(r.Context(), c.ID), 2*time.Minute)
 	plan, rerr := a.planClusterUpgrade(ctx, c, req)

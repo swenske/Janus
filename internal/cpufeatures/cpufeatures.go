@@ -2,7 +2,8 @@
 // code on a node takes a faster path with - HAProxy's TLS (AWS-LC), and
 // janusd's and the Controller's (Go) - from the flags /proc/cpuinfo
 // lists (SystemService.CPUInfo's flags): what a node has, what it lacks
-// and what that costs.
+// and what that costs. VulnerabilityState sorts what the kernel says of
+// the processor's vulnerabilities (CPUInfo's vulnerabilities).
 //
 // Every entry comes from the dispatch code of the AWS-LC versions.mk
 // pins (AWSLC_VERSION, 5.16.0) and of the Go toolchain go.mod names
@@ -12,7 +13,10 @@
 // of the two moves.
 package cpufeatures
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Feature is a faster path, taken when the processor has every one of
 // its flags.
@@ -186,4 +190,20 @@ func Present(statuses []Status, id string) bool {
 // the host's processor. arm64 has no such flag.
 func Virtual(flags []string) bool {
 	return slices.Contains(flags, "hypervisor")
+}
+
+// VulnerabilityState sorts what the kernel says of a vulnerability:
+// "vulnerable" (unmitigated, whatever follows - "Vulnerable: Clear
+// buffers attempted, no microcode" too), "mitigated", "not_affected", or
+// "unknown" for words the kernel may add one day.
+func VulnerabilityState(state string) string {
+	switch {
+	case strings.HasPrefix(state, "Vulnerable"):
+		return "vulnerable"
+	case strings.HasPrefix(state, "Mitigation"):
+		return "mitigated"
+	case state == "Not affected":
+		return "not_affected"
+	}
+	return "unknown"
 }

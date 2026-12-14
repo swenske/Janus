@@ -50,7 +50,10 @@ type updateCheck struct {
 	// schematic pins, "" for each release's default.
 	HAProxy string `json:"haproxy,omitempty"`
 	Kernel  string `json:"kernel,omitempty"`
-	Default bool   `json:"default_schematic"`
+	// CPUMitigations: "off" when its schematic turns the CPU mitigations
+	// off, "on" when it names them, "" for the release's default.
+	CPUMitigations string `json:"cpu_mitigations,omitempty"`
+	Default        bool   `json:"default_schematic"`
 	// schematic is the node's whole schematic (NodeSchematic).
 	schematic *schematic.Schematic
 
@@ -145,20 +148,21 @@ func registerUpdateRoutes(mux *http.ServeMux, node *store.Node) {
 		})
 	})
 	mux.HandleFunc("POST /api/factory/update", func(w http.ResponseWriter, r *http.Request) {
-		// The image to change to: these extensions, and the HAProxy branch
-		// and kernel track given ("" for the release's default) - those
-		// left out stay what the node's schematic picks.
+		// The image to change to: these extensions, and the HAProxy branch,
+		// kernel track and CPU mitigations given ("" for the release's
+		// default) - those left out stay what the node's schematic picks.
 		var req struct {
-			Extensions []string `json:"extensions"`
-			HAProxy    *string  `json:"haproxy"`
-			Kernel     *string  `json:"kernel"`
+			Extensions     []string `json:"extensions"`
+			HAProxy        *string  `json:"haproxy"`
+			Kernel         *string  `json:"kernel"`
+			CPUMitigations *string  `json:"cpu_mitigations"`
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if !decodeJSON(w, r, &req) {
 			return
 		}
 		probe := &schematic.Schematic{Customization: schematic.Customization{Extensions: req.Extensions,
-			HAProxy: deref(req.HAProxy), Kernel: deref(req.Kernel)}}
+			HAProxy: deref(req.HAProxy), Kernel: deref(req.Kernel), CPUMitigations: deref(req.CPUMitigations)}}
 		if err := probe.Normalize(); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -180,6 +184,9 @@ func registerUpdateRoutes(mux *http.ServeMux, node *store.Node) {
 			}
 			if req.Kernel != nil {
 				sc.Customization.Kernel = *req.Kernel
+			}
+			if req.CPUMitigations != nil {
+				sc.Customization.CPUMitigations = *req.CPUMitigations
 			}
 			return updateFor(ctx, v, sc), nil
 		})
@@ -278,6 +285,7 @@ func nodeUpdateCheck(v *janusv1beta1.VersionResponse) *updateCheck {
 	uc.Default = uc.SchematicID == schematic.DefaultID()
 	uc.schematic = NodeSchematic(v)
 	uc.HAProxy, uc.Kernel = uc.schematic.HAProxyBranch(), uc.schematic.KernelTrack()
+	uc.CPUMitigations = uc.schematic.Customization.CPUMitigations
 	return uc
 }
 
@@ -397,14 +405,15 @@ func updateFor(ctx context.Context, v *janusv1beta1.VersionResponse, sc *schemat
 	}
 	eu := &extensionsUpdate{
 		updateCheck: updateCheck{
-			Version:     node.Version,
-			Arch:        node.Arch,
-			SchematicID: sc.ID(),
-			Extensions:  exts,
-			HAProxy:     sc.HAProxyBranch(),
-			Kernel:      sc.KernelTrack(),
-			Default:     sc.ID() == schematic.DefaultID(),
-			schematic:   sc,
+			Version:        node.Version,
+			Arch:           node.Arch,
+			SchematicID:    sc.ID(),
+			Extensions:     exts,
+			HAProxy:        sc.HAProxyBranch(),
+			Kernel:         sc.KernelTrack(),
+			CPUMitigations: sc.Customization.CPUMitigations,
+			Default:        sc.ID() == schematic.DefaultID(),
+			schematic:      sc,
 		},
 		NodeSchematicID: node.SchematicID,
 		NodeExtensions:  node.Extensions,
@@ -492,6 +501,9 @@ type factoryCatalogView struct {
 	HAProxy []schematic.Variant `json:"haproxy"`
 	Kernel  []schematic.Variant `json:"kernel"`
 	Retired []schematic.Retired `json:"retired,omitempty"`
+	// CPUMitigations lists the CPU mitigations choices the release takes
+	// ("on", "off"); empty for a release from before the choice.
+	CPUMitigations []string `json:"cpu_mitigations"`
 	// Prerelease: Version is a pre-release, the one a node running a
 	// pre-release changes its image to (imageCatalog).
 	Prerelease bool `json:"prerelease,omitempty"`
@@ -593,7 +605,10 @@ func fetchFactoryCatalog(ctx context.Context, base, version string) (*factoryCat
 		c.Extensions = []schematic.CatalogEntry{}
 	}
 	view := &factoryCatalogView{Factory: base, Version: version, Extensions: c.Extensions,
-		HAProxy: c.HAProxy, Kernel: c.Kernel, Retired: c.Retired}
+		HAProxy: c.HAProxy, Kernel: c.Kernel, Retired: c.Retired, CPUMitigations: c.CPUMitigations}
+	if view.CPUMitigations == nil {
+		view.CPUMitigations = []string{}
+	}
 	if view.HAProxy == nil {
 		view.HAProxy = []schematic.Variant{}
 	}

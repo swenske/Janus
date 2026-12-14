@@ -3,10 +3,12 @@ package api
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
 	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/cpufeatures"
 )
 
 // The fixtures are real /proc/cpuinfo content: an x86 host (Linux 6.18,
@@ -99,5 +101,63 @@ func TestFillMaxMHz(t *testing.T) {
 	}, cpus)
 	if cpus[0].Mhz != 1800 || cpus[1].Mhz != 2400 || cpus[2].Mhz != 0 {
 		t.Errorf("fillMaxMHz = %v, %v, %v; want 1800, 2400 (kept), 0", cpus[0].Mhz, cpus[1].Mhz, cpus[2].Mhz)
+	}
+}
+
+// vulnerabilitiesFS lays a fixture - "name<TAB>state" lines, what
+// /sys/devices/system/cpu/vulnerabilities held on a real machine - out
+// as that directory.
+func vulnerabilitiesFS(t *testing.T, fixture string) fstest.MapFS {
+	t.Helper()
+	data, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{}
+	for _, line := range strings.Split(strings.TrimRight(string(data), "\n"), "\n") {
+		name, state, ok := strings.Cut(line, "\t")
+		if !ok {
+			t.Fatalf("%s: %q", fixture, line)
+		}
+		fsys["vulnerabilities/"+name] = &fstest.MapFile{Data: []byte(state + "\n")}
+	}
+	return fsys
+}
+
+// The fixture is a Ryzen 7 5700U's (Zen 2) under Debian 13's 6.12, the
+// kernel's own choice of mitigations.
+func TestCPUVulnerabilities(t *testing.T) {
+	got := cpuVulnerabilities(vulnerabilitiesFS(t, "testdata/cpu-vulnerabilities-amd64-zen2.txt"))
+	if len(got) != 17 || got[0].GetName() != "gather_data_sampling" || got[16].GetName() != "vmscape" {
+		t.Fatalf("got %d: %v", len(got), got)
+	}
+	states := map[string]int{}
+	for _, v := range got {
+		states[cpufeatures.VulnerabilityState(v.GetState())]++
+		if v.GetName() == "spectre_v2" && !strings.HasPrefix(v.GetState(), "Mitigation: Retpolines; IBPB: conditional;") {
+			t.Errorf("spectre_v2 = %q", v.GetState())
+		}
+	}
+	if states["not_affected"] != 11 || states["mitigated"] != 6 || len(states) != 2 {
+		t.Errorf("states = %v", states)
+	}
+	// A kernel that lists none (a container's /sys, an old kernel).
+	if v := cpuVulnerabilities(fstest.MapFS{}); v != nil {
+		t.Errorf("no directory: %v", v)
+	}
+}
+
+func TestCmdlineMitigations(t *testing.T) {
+	on, off := janusv1beta1.CPUMitigations_CPU_MITIGATIONS_ON, janusv1beta1.CPUMitigations_CPU_MITIGATIONS_OFF
+	for cmdline, want := range map[string]janusv1beta1.CPUMitigations{
+		"console=tty0 console=ttyS0 panic=-1 ro":                                 on,
+		"console=tty0 panic=-1 ro mitigations=off enforcing=1 janus.schematic=x": off,
+		"mitigations=off mitigations=auto":                                       on, // the kernel takes the last
+		"mitigations=auto,nosmt\n":                                               on,
+		"nomitigations=off":                                                      on,
+	} {
+		if got := cmdlineMitigations(cmdline); got != want {
+			t.Errorf("cmdlineMitigations(%q) = %v, want %v", cmdline, got, want)
+		}
 	}
 }

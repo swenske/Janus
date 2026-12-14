@@ -59,7 +59,7 @@ var alphaProtos = map[string]string{
 	"lifecycle.proto": "d34fe5afd5c0b7a8b522b310be2ebc614d5e1b2926b1203a0c176ecd44637525",
 	"network.proto":   "a58204cfb103ef7102eb698296f7669fc4b3cd4849891f84cf0890b032cd1caf",
 	"pairing.proto":   "5c4771f92064b38cac962005ec8cff89e59e5d20c6abf5701ab470b8cd8e6e0e",
-	"system.proto":    "fcd1d4e88c9c57287b2dc07e76fc90c096bc82f542e226a5bd1a36832f011a10",
+	"system.proto":    "dbcfc136ec72a6e30a7af06e324fc6a68a9ddbb855035195725a53bc0bfc173b",
 }
 
 func TestAlphaFrozen(t *testing.T) {

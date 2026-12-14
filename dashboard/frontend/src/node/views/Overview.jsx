@@ -6,6 +6,7 @@ import { GaugeStat } from '../../shared/Gauge.jsx'
 import { bytes, compact, cpuModels, cpuShape, dateTime, duration, num, percent, rate } from '../format.js'
 import { logsTexts, logsVolume } from '../logsVolume.js'
 import { CPU_FEATURES_DOCS, CPU_MODEL_DOCS, featureCount, missingNote, modelNote, tlsVerdict } from '../cpuFeatures.js'
+import { CPU_MITIGATIONS_DOCS, mitigationsSummary } from '../../shared/mitigations.js'
 import { useMetrics, useNodeStatus, usePoll, useSSE } from '../hooks.jsx'
 import { useMay } from '../may.js'
 import { UpdateBadge } from './UpdateBadge.jsx'
@@ -88,6 +89,43 @@ function CPUFeatures({ cpu }) {
           <a href={CPU_FEATURES_DOCS} target="_blank" rel="noreferrer">What each one does</a>
         </div>
       </details>
+    </>
+  )
+}
+
+// CPUMitigations: under the processor, what the node's kernel does about
+// its known speculative-execution flaws - the image's choice, and folded,
+// those the processor is affected by in the kernel's words
+// (shared/mitigations.js). Nothing from a node that doesn't say.
+function CPUMitigations({ cpu }) {
+  const summary = mitigationsSummary(cpu?.mitigations)
+  if (!summary) return null
+  const affected = cpu.mitigations.affected || []
+  return (
+    <>
+      <div className={`small ${summary.ok ? 'muted' : 'cpu-warn'}`}>{summary.text}</div>
+      {affected.length > 0 && (
+        <details className="cpu-features">
+          <summary className="muted small">What the kernel does about each flaw the processor has</summary>
+          <ul>
+            {affected.map((v) => (
+              <li key={v.name} className={v.kind === 'vulnerable' ? 'missing' : ''}>
+                <span className="cpu-mark" role="img" aria-label={v.kind === 'vulnerable' ? 'unmitigated' : 'mitigated'}>
+                  {v.kind === 'vulnerable' ? '✗' : '✓'}
+                </span>
+                <div>
+                  <span className="mono small">{v.name}</span> <span className={`small ${v.kind === 'vulnerable' ? 'cpu-warn' : 'muted'}`}>{v.state}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="muted small">
+            <a href={CPU_MITIGATIONS_DOCS} target="_blank" rel="noreferrer">
+              What the mitigations protect, and what they cost
+            </a>
+          </div>
+        </details>
+      )}
     </>
   )
 }
@@ -253,6 +291,7 @@ export default function Overview() {
                   <div>{cpuModels(cpu)}</div>
                   <div className="muted small">{cpuShape(cpu)}</div>
                   <CPUFeatures cpu={cpu} />
+                  <CPUMitigations cpu={cpu} />
                 </>
               ) : (
                 <span className="muted">{overview.data ? '–' : '…'}</span>

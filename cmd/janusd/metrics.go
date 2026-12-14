@@ -149,6 +149,18 @@ func (m *metricsSources) node() []exporter.Family {
 		feats = append(feats, sample(exporter.Bool(f.Present), "feature", f.ID))
 	}
 	fams = append(fams, gauge("janus_cpu_feature", "1 when the processor has every instruction set a faster path of the node's code needs (HAProxy's AWS-LC, Go), 0 when one is missing - feature=\"aes-gcm\" at 0: AES-GCM in software, and HAProxy prefers ChaCha20-Poly1305 (docs/guide/cpu-features.md).", feats...))
+	vulns := map[string]float64{"vulnerable": 0, "mitigated": 0, "not_affected": 0, "unknown": 0}
+	listed := api.CPUVulnerabilities()
+	for _, v := range listed {
+		vulns[cpufeatures.VulnerabilityState(v.GetState())]++
+	}
+	var vulnSamples []exporter.Sample
+	if len(listed) > 0 {
+		for _, state := range []string{"vulnerable", "mitigated", "not_affected", "unknown"} {
+			vulnSamples = append(vulnSamples, sample(vulns[state], "state", state))
+		}
+	}
+	fams = append(fams, gauge("janus_cpu_vulnerabilities", "The processor's known speculative-execution vulnerabilities by what the running kernel does about them (/sys/devices/system/cpu/vulnerabilities): state=\"vulnerable\" counts those left unmitigated - all the processor is affected by on an image whose schematic turns the CPU mitigations off (docs/architecture.md \"CPU mitigations\").", vulnSamples...))
 	marker, err := bootcommit.Read()
 	pending := err == nil && marker != nil
 	fams = append(fams, gauge("janus_upgrade_pending_confirmation", "1 while an upgrade waits for its health confirmation - the node reverts to the previous slot if it doesn't come.",

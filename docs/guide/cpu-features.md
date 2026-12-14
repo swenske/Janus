@@ -85,6 +85,29 @@ machines the Controller makes, see
 [The CPU model of Proxmox VE machines](../hypervisors.md#the-cpu-model-of-proxmox-ve-machines);
 its libvirt machines get the host's own processor.
 
+## The processor's vulnerabilities
+
+Under the instruction sets, the node also says what its kernel does
+about the processor's known speculative-execution flaws, as the kernel
+lists them in `/sys/devices/system/cpu/vulnerabilities`:
+
+- **Overview › Node**: `CPU mitigations on: 6 mitigated, 11 not
+  affected` - or, on an image whose schematic turns them off, `CPU
+  mitigations off (the image's schematic): 6 unmitigated, 11 not
+  affected` - and, folded, each flaw the processor has, in the kernel's
+  own words.
+- `janusctl system info`: a `cpu mitigations:` line, then one line per
+  flaw the processor has.
+- The Janus exporter: `janus_cpu_vulnerabilities{state}` - how many are
+  `vulnerable`, `mitigated`, `not_affected`; the Grafana dashboard's
+  **Fleet** table has an **Unmitigated** column.
+- `SystemService/CPUInfo`: `mitigations` (the image's choice) and
+  `vulnerabilities` (each flaw and what the kernel says of it).
+
+On a virtual machine, what the kernel sees is the CPU model the
+hypervisor shows. Whether to turn the mitigations off, and what that
+gains and risks: [CPU mitigations](../architecture.md#cpu-mitigations).
+
 ## What Janus looks for
 
 Each line is a faster path the code takes when the processor has every

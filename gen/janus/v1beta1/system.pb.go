@@ -301,6 +301,58 @@ func (RebootMode) EnumDescriptor() ([]byte, []int) {
 	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{4}
 }
 
+// CPUMitigations: whether a node's kernel mitigates the processor's
+// speculative-execution vulnerabilities (Spectre, Meltdown, MDS,
+// Retbleed...).
+type CPUMitigations int32
+
+const (
+	CPUMitigations_CPU_MITIGATIONS_UNSPECIFIED CPUMitigations = 0 // a node from before this field
+	CPUMitigations_CPU_MITIGATIONS_ON          CPUMitigations = 1 // the kernel's own choice for the processor it runs on
+	CPUMitigations_CPU_MITIGATIONS_OFF         CPUMitigations = 2 // mitigations=off: the image's schematic turned them off
+)
+
+// Enum value maps for CPUMitigations.
+var (
+	CPUMitigations_name = map[int32]string{
+		0: "CPU_MITIGATIONS_UNSPECIFIED",
+		1: "CPU_MITIGATIONS_ON",
+		2: "CPU_MITIGATIONS_OFF",
+	}
+	CPUMitigations_value = map[string]int32{
+		"CPU_MITIGATIONS_UNSPECIFIED": 0,
+		"CPU_MITIGATIONS_ON":          1,
+		"CPU_MITIGATIONS_OFF":         2,
+	}
+)
+
+func (x CPUMitigations) Enum() *CPUMitigations {
+	p := new(CPUMitigations)
+	*p = x
+	return p
+}
+
+func (x CPUMitigations) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CPUMitigations) Descriptor() protoreflect.EnumDescriptor {
+	return file_janus_v1beta1_system_proto_enumTypes[5].Descriptor()
+}
+
+func (CPUMitigations) Type() protoreflect.EnumType {
+	return &file_janus_v1beta1_system_proto_enumTypes[5]
+}
+
+func (x CPUMitigations) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CPUMitigations.Descriptor instead.
+func (CPUMitigations) EnumDescriptor() ([]byte, []int) {
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{5}
+}
+
 // CertificatePurpose is what a key CertificateRequest makes is for -
 // where the node keeps it pending, and which RPC takes its certificate.
 type CertificatePurpose int32
@@ -342,11 +394,11 @@ func (x CertificatePurpose) String() string {
 }
 
 func (CertificatePurpose) Descriptor() protoreflect.EnumDescriptor {
-	return file_janus_v1beta1_system_proto_enumTypes[5].Descriptor()
+	return file_janus_v1beta1_system_proto_enumTypes[6].Descriptor()
 }
 
 func (CertificatePurpose) Type() protoreflect.EnumType {
-	return &file_janus_v1beta1_system_proto_enumTypes[5]
+	return &file_janus_v1beta1_system_proto_enumTypes[6]
 }
 
 func (x CertificatePurpose) Number() protoreflect.EnumNumber {
@@ -355,7 +407,7 @@ func (x CertificatePurpose) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CertificatePurpose.Descriptor instead.
 func (CertificatePurpose) EnumDescriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{5}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{6}
 }
 
 type ApplyConfigurationRequest_Mode int32
@@ -394,11 +446,11 @@ func (x ApplyConfigurationRequest_Mode) String() string {
 }
 
 func (ApplyConfigurationRequest_Mode) Descriptor() protoreflect.EnumDescriptor {
-	return file_janus_v1beta1_system_proto_enumTypes[6].Descriptor()
+	return file_janus_v1beta1_system_proto_enumTypes[7].Descriptor()
 }
 
 func (ApplyConfigurationRequest_Mode) Type() protoreflect.EnumType {
-	return &file_janus_v1beta1_system_proto_enumTypes[6]
+	return &file_janus_v1beta1_system_proto_enumTypes[7]
 }
 
 func (x ApplyConfigurationRequest_Mode) Number() protoreflect.EnumNumber {
@@ -3993,7 +4045,17 @@ type CPUInfoResponse struct {
 	// "Features" on arm64 ("aes", "pmull", "sha2"...) - for the first CPU:
 	// the kernel lists the same on every one. Empty from a node before
 	// this field.
-	Flags         []string `protobuf:"bytes,4,rep,name=flags,proto3" json:"flags,omitempty"`
+	Flags []string `protobuf:"bytes,4,rep,name=flags,proto3" json:"flags,omitempty"`
+	// What the running kernel says of the processor's known
+	// speculative-execution vulnerabilities, one per file of
+	// /sys/devices/system/cpu/vulnerabilities in its order. Empty from a
+	// node before this field, or a kernel that lists none.
+	Vulnerabilities []*CPUVulnerability `protobuf:"bytes,5,rep,name=vulnerabilities,proto3" json:"vulnerabilities,omitempty"`
+	// Whether the node's kernel mitigates them: the image's schematic
+	// choice, as its signed kernel command line carries it
+	// (docs/architecture.md "CPU mitigations"). UNSPECIFIED from a node
+	// before this field - an x86 one has a kernel built without them.
+	Mitigations   CPUMitigations `protobuf:"varint,6,opt,name=mitigations,proto3,enum=janus.v1beta1.CPUMitigations" json:"mitigations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4056,6 +4118,76 @@ func (x *CPUInfoResponse) GetFlags() []string {
 	return nil
 }
 
+func (x *CPUInfoResponse) GetVulnerabilities() []*CPUVulnerability {
+	if x != nil {
+		return x.Vulnerabilities
+	}
+	return nil
+}
+
+func (x *CPUInfoResponse) GetMitigations() CPUMitigations {
+	if x != nil {
+		return x.Mitigations
+	}
+	return CPUMitigations_CPU_MITIGATIONS_UNSPECIFIED
+}
+
+// A speculative-execution vulnerability, as the kernel reports it.
+type CPUVulnerability struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The kernel's name for it: "spectre_v2", "retbleed", "srso"...
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The kernel's own words: "Not affected", "Vulnerable", "Mitigation:
+	// Retpolines; IBPB: conditional; ...".
+	State         string `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CPUVulnerability) Reset() {
+	*x = CPUVulnerability{}
+	mi := &file_janus_v1beta1_system_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CPUVulnerability) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CPUVulnerability) ProtoMessage() {}
+
+func (x *CPUVulnerability) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_system_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CPUVulnerability.ProtoReflect.Descriptor instead.
+func (*CPUVulnerability) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *CPUVulnerability) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CPUVulnerability) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
 type CPUInfo struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Processor uint32                 `protobuf:"varint,1,opt,name=processor,proto3" json:"processor,omitempty"`
@@ -4071,7 +4203,7 @@ type CPUInfo struct {
 
 func (x *CPUInfo) Reset() {
 	*x = CPUInfo{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[52]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4083,7 +4215,7 @@ func (x *CPUInfo) String() string {
 func (*CPUInfo) ProtoMessage() {}
 
 func (x *CPUInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[52]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4096,7 +4228,7 @@ func (x *CPUInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CPUInfo.ProtoReflect.Descriptor instead.
 func (*CPUInfo) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{52}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *CPUInfo) GetProcessor() uint32 {
@@ -4131,7 +4263,7 @@ type LoadAvgResponse struct {
 
 func (x *LoadAvgResponse) Reset() {
 	*x = LoadAvgResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[53]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4143,7 +4275,7 @@ func (x *LoadAvgResponse) String() string {
 func (*LoadAvgResponse) ProtoMessage() {}
 
 func (x *LoadAvgResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[53]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4156,7 +4288,7 @@ func (x *LoadAvgResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadAvgResponse.ProtoReflect.Descriptor instead.
 func (*LoadAvgResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{53}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *LoadAvgResponse) GetLoad1() float64 {
@@ -4189,7 +4321,7 @@ type DiskStatsResponse struct {
 
 func (x *DiskStatsResponse) Reset() {
 	*x = DiskStatsResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[54]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4201,7 +4333,7 @@ func (x *DiskStatsResponse) String() string {
 func (*DiskStatsResponse) ProtoMessage() {}
 
 func (x *DiskStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[54]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4214,7 +4346,7 @@ func (x *DiskStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskStatsResponse.ProtoReflect.Descriptor instead.
 func (*DiskStatsResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{54}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *DiskStatsResponse) GetDisks() []*DiskStat {
@@ -4235,7 +4367,7 @@ type DiskStat struct {
 
 func (x *DiskStat) Reset() {
 	*x = DiskStat{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[55]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4247,7 +4379,7 @@ func (x *DiskStat) String() string {
 func (*DiskStat) ProtoMessage() {}
 
 func (x *DiskStat) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[55]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4260,7 +4392,7 @@ func (x *DiskStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskStat.ProtoReflect.Descriptor instead.
 func (*DiskStat) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{55}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *DiskStat) GetDeviceName() string {
@@ -4294,7 +4426,7 @@ type DiskUsageRequest struct {
 
 func (x *DiskUsageRequest) Reset() {
 	*x = DiskUsageRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[56]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4306,7 +4438,7 @@ func (x *DiskUsageRequest) String() string {
 func (*DiskUsageRequest) ProtoMessage() {}
 
 func (x *DiskUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[56]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4319,7 +4451,7 @@ func (x *DiskUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskUsageRequest.ProtoReflect.Descriptor instead.
 func (*DiskUsageRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{56}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *DiskUsageRequest) GetPaths() []string {
@@ -4347,7 +4479,7 @@ type DiskUsageInfo struct {
 
 func (x *DiskUsageInfo) Reset() {
 	*x = DiskUsageInfo{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[57]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4359,7 +4491,7 @@ func (x *DiskUsageInfo) String() string {
 func (*DiskUsageInfo) ProtoMessage() {}
 
 func (x *DiskUsageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[57]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4372,7 +4504,7 @@ func (x *DiskUsageInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskUsageInfo.ProtoReflect.Descriptor instead.
 func (*DiskUsageInfo) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{57}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *DiskUsageInfo) GetPath() string {
@@ -4405,7 +4537,7 @@ type NetworkDeviceStatsResponse struct {
 
 func (x *NetworkDeviceStatsResponse) Reset() {
 	*x = NetworkDeviceStatsResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[58]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4417,7 +4549,7 @@ func (x *NetworkDeviceStatsResponse) String() string {
 func (*NetworkDeviceStatsResponse) ProtoMessage() {}
 
 func (x *NetworkDeviceStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[58]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4430,7 +4562,7 @@ func (x *NetworkDeviceStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkDeviceStatsResponse.ProtoReflect.Descriptor instead.
 func (*NetworkDeviceStatsResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{58}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *NetworkDeviceStatsResponse) GetDevices() []*NetworkDeviceStat {
@@ -4453,7 +4585,7 @@ type NetworkDeviceStat struct {
 
 func (x *NetworkDeviceStat) Reset() {
 	*x = NetworkDeviceStat{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[59]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4465,7 +4597,7 @@ func (x *NetworkDeviceStat) String() string {
 func (*NetworkDeviceStat) ProtoMessage() {}
 
 func (x *NetworkDeviceStat) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[59]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4478,7 +4610,7 @@ func (x *NetworkDeviceStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkDeviceStat.ProtoReflect.Descriptor instead.
 func (*NetworkDeviceStat) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{59}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *NetworkDeviceStat) GetName() string {
@@ -4525,7 +4657,7 @@ type NetstatResponse struct {
 
 func (x *NetstatResponse) Reset() {
 	*x = NetstatResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[60]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4537,7 +4669,7 @@ func (x *NetstatResponse) String() string {
 func (*NetstatResponse) ProtoMessage() {}
 
 func (x *NetstatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[60]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4550,7 +4682,7 @@ func (x *NetstatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetstatResponse.ProtoReflect.Descriptor instead.
 func (*NetstatResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{60}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *NetstatResponse) GetConnections() []*Connection {
@@ -4579,7 +4711,7 @@ type Connection struct {
 
 func (x *Connection) Reset() {
 	*x = Connection{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[61]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4591,7 +4723,7 @@ func (x *Connection) String() string {
 func (*Connection) ProtoMessage() {}
 
 func (x *Connection) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[61]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4604,7 +4736,7 @@ func (x *Connection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Connection.ProtoReflect.Descriptor instead.
 func (*Connection) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{61}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *Connection) GetLocalAddress() string {
@@ -4658,7 +4790,7 @@ type MountsResponse struct {
 
 func (x *MountsResponse) Reset() {
 	*x = MountsResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[62]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4670,7 +4802,7 @@ func (x *MountsResponse) String() string {
 func (*MountsResponse) ProtoMessage() {}
 
 func (x *MountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[62]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4683,7 +4815,7 @@ func (x *MountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MountsResponse.ProtoReflect.Descriptor instead.
 func (*MountsResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{62}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *MountsResponse) GetMounts() []*MountStat {
@@ -4706,7 +4838,7 @@ type MountStat struct {
 
 func (x *MountStat) Reset() {
 	*x = MountStat{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[63]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4718,7 +4850,7 @@ func (x *MountStat) String() string {
 func (*MountStat) ProtoMessage() {}
 
 func (x *MountStat) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[63]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4731,7 +4863,7 @@ func (x *MountStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MountStat.ProtoReflect.Descriptor instead.
 func (*MountStat) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{63}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *MountStat) GetFilesystem() string {
@@ -4778,7 +4910,7 @@ type ProcessesResponse struct {
 
 func (x *ProcessesResponse) Reset() {
 	*x = ProcessesResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[64]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4790,7 +4922,7 @@ func (x *ProcessesResponse) String() string {
 func (*ProcessesResponse) ProtoMessage() {}
 
 func (x *ProcessesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[64]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4803,7 +4935,7 @@ func (x *ProcessesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessesResponse.ProtoReflect.Descriptor instead.
 func (*ProcessesResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{64}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ProcessesResponse) GetProcesses() []*ProcessInfo {
@@ -4830,7 +4962,7 @@ type ProcessInfo struct {
 
 func (x *ProcessInfo) Reset() {
 	*x = ProcessInfo{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[65]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4842,7 +4974,7 @@ func (x *ProcessInfo) String() string {
 func (*ProcessInfo) ProtoMessage() {}
 
 func (x *ProcessInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[65]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4855,7 +4987,7 @@ func (x *ProcessInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessInfo.ProtoReflect.Descriptor instead.
 func (*ProcessInfo) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{65}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ProcessInfo) GetPid() int32 {
@@ -4908,7 +5040,7 @@ type ServiceInfo struct {
 
 func (x *ServiceInfo) Reset() {
 	*x = ServiceInfo{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[66]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4920,7 +5052,7 @@ func (x *ServiceInfo) String() string {
 func (*ServiceInfo) ProtoMessage() {}
 
 func (x *ServiceInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[66]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4933,7 +5065,7 @@ func (x *ServiceInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceInfo.ProtoReflect.Descriptor instead.
 func (*ServiceInfo) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{66}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ServiceInfo) GetId() string {
@@ -4980,7 +5112,7 @@ type ServiceListResponse struct {
 
 func (x *ServiceListResponse) Reset() {
 	*x = ServiceListResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[67]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4992,7 +5124,7 @@ func (x *ServiceListResponse) String() string {
 func (*ServiceListResponse) ProtoMessage() {}
 
 func (x *ServiceListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[67]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5005,7 +5137,7 @@ func (x *ServiceListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceListResponse.ProtoReflect.Descriptor instead.
 func (*ServiceListResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{67}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ServiceListResponse) GetServices() []*ServiceInfo {
@@ -5024,7 +5156,7 @@ type ServiceRequest struct {
 
 func (x *ServiceRequest) Reset() {
 	*x = ServiceRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[68]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5036,7 +5168,7 @@ func (x *ServiceRequest) String() string {
 func (*ServiceRequest) ProtoMessage() {}
 
 func (x *ServiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[68]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5049,7 +5181,7 @@ func (x *ServiceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceRequest.ProtoReflect.Descriptor instead.
 func (*ServiceRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{68}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ServiceRequest) GetId() string {
@@ -5068,7 +5200,7 @@ type ServiceResponse struct {
 
 func (x *ServiceResponse) Reset() {
 	*x = ServiceResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[69]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5080,7 +5212,7 @@ func (x *ServiceResponse) String() string {
 func (*ServiceResponse) ProtoMessage() {}
 
 func (x *ServiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[69]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5093,7 +5225,7 @@ func (x *ServiceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceResponse.ProtoReflect.Descriptor instead.
 func (*ServiceResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{69}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ServiceResponse) GetService() *ServiceInfo {
@@ -5113,7 +5245,7 @@ type ListRequest struct {
 
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[70]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5125,7 +5257,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[70]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5138,7 +5270,7 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
 func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{70}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ListRequest) GetRoot() string {
@@ -5169,7 +5301,7 @@ type FileInfo struct {
 
 func (x *FileInfo) Reset() {
 	*x = FileInfo{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[71]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5181,7 +5313,7 @@ func (x *FileInfo) String() string {
 func (*FileInfo) ProtoMessage() {}
 
 func (x *FileInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[71]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5194,7 +5326,7 @@ func (x *FileInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileInfo.ProtoReflect.Descriptor instead.
 func (*FileInfo) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{71}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *FileInfo) GetName() string {
@@ -5248,7 +5380,7 @@ type ReadRequest struct {
 
 func (x *ReadRequest) Reset() {
 	*x = ReadRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[72]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5260,7 +5392,7 @@ func (x *ReadRequest) String() string {
 func (*ReadRequest) ProtoMessage() {}
 
 func (x *ReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[72]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5273,7 +5405,7 @@ func (x *ReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadRequest.ProtoReflect.Descriptor instead.
 func (*ReadRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{72}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ReadRequest) GetPath() string {
@@ -5293,7 +5425,7 @@ type CopyRequest struct {
 
 func (x *CopyRequest) Reset() {
 	*x = CopyRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[73]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5305,7 +5437,7 @@ func (x *CopyRequest) String() string {
 func (*CopyRequest) ProtoMessage() {}
 
 func (x *CopyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[73]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5318,7 +5450,7 @@ func (x *CopyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyRequest.ProtoReflect.Descriptor instead.
 func (*CopyRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{73}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *CopyRequest) GetRootPath() string {
@@ -5355,7 +5487,7 @@ type PacketCaptureRequest struct {
 
 func (x *PacketCaptureRequest) Reset() {
 	*x = PacketCaptureRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[74]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5367,7 +5499,7 @@ func (x *PacketCaptureRequest) String() string {
 func (*PacketCaptureRequest) ProtoMessage() {}
 
 func (x *PacketCaptureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[74]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5380,7 +5512,7 @@ func (x *PacketCaptureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PacketCaptureRequest.ProtoReflect.Descriptor instead.
 func (*PacketCaptureRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{74}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *PacketCaptureRequest) GetInterface() string {
@@ -5435,7 +5567,7 @@ type MetaWriteRequest struct {
 
 func (x *MetaWriteRequest) Reset() {
 	*x = MetaWriteRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[75]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5447,7 +5579,7 @@ func (x *MetaWriteRequest) String() string {
 func (*MetaWriteRequest) ProtoMessage() {}
 
 func (x *MetaWriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[75]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5460,7 +5592,7 @@ func (x *MetaWriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetaWriteRequest.ProtoReflect.Descriptor instead.
 func (*MetaWriteRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{75}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *MetaWriteRequest) GetKey() uint32 {
@@ -5486,7 +5618,7 @@ type MetaDeleteRequest struct {
 
 func (x *MetaDeleteRequest) Reset() {
 	*x = MetaDeleteRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[76]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5498,7 +5630,7 @@ func (x *MetaDeleteRequest) String() string {
 func (*MetaDeleteRequest) ProtoMessage() {}
 
 func (x *MetaDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[76]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5511,7 +5643,7 @@ func (x *MetaDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetaDeleteRequest.ProtoReflect.Descriptor instead.
 func (*MetaDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{76}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *MetaDeleteRequest) GetKey() uint32 {
@@ -5539,7 +5671,7 @@ type GenerateClientConfigurationRequest struct {
 
 func (x *GenerateClientConfigurationRequest) Reset() {
 	*x = GenerateClientConfigurationRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[77]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5551,7 +5683,7 @@ func (x *GenerateClientConfigurationRequest) String() string {
 func (*GenerateClientConfigurationRequest) ProtoMessage() {}
 
 func (x *GenerateClientConfigurationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[77]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5564,7 +5696,7 @@ func (x *GenerateClientConfigurationRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GenerateClientConfigurationRequest.ProtoReflect.Descriptor instead.
 func (*GenerateClientConfigurationRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{77}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GenerateClientConfigurationRequest) GetRoles() []string {
@@ -5599,7 +5731,7 @@ type GenerateClientConfigurationResponse struct {
 
 func (x *GenerateClientConfigurationResponse) Reset() {
 	*x = GenerateClientConfigurationResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[78]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5611,7 +5743,7 @@ func (x *GenerateClientConfigurationResponse) String() string {
 func (*GenerateClientConfigurationResponse) ProtoMessage() {}
 
 func (x *GenerateClientConfigurationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[78]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5624,7 +5756,7 @@ func (x *GenerateClientConfigurationResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GenerateClientConfigurationResponse.ProtoReflect.Descriptor instead.
 func (*GenerateClientConfigurationResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{78}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *GenerateClientConfigurationResponse) GetCa() []byte {
@@ -5657,7 +5789,7 @@ type CertificateRequestRequest struct {
 
 func (x *CertificateRequestRequest) Reset() {
 	*x = CertificateRequestRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[79]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5669,7 +5801,7 @@ func (x *CertificateRequestRequest) String() string {
 func (*CertificateRequestRequest) ProtoMessage() {}
 
 func (x *CertificateRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[79]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5682,7 +5814,7 @@ func (x *CertificateRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificateRequestRequest.ProtoReflect.Descriptor instead.
 func (*CertificateRequestRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{79}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *CertificateRequestRequest) GetPurpose() CertificatePurpose {
@@ -5703,7 +5835,7 @@ type CertificateRequestResponse struct {
 
 func (x *CertificateRequestResponse) Reset() {
 	*x = CertificateRequestResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[80]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5715,7 +5847,7 @@ func (x *CertificateRequestResponse) String() string {
 func (*CertificateRequestResponse) ProtoMessage() {}
 
 func (x *CertificateRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[80]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5728,7 +5860,7 @@ func (x *CertificateRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertificateRequestResponse.ProtoReflect.Descriptor instead.
 func (*CertificateRequestResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{80}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *CertificateRequestResponse) GetCsr() []byte {
@@ -5750,7 +5882,7 @@ type StateExportRequest struct {
 
 func (x *StateExportRequest) Reset() {
 	*x = StateExportRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[81]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5762,7 +5894,7 @@ func (x *StateExportRequest) String() string {
 func (*StateExportRequest) ProtoMessage() {}
 
 func (x *StateExportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[81]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5775,7 +5907,7 @@ func (x *StateExportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateExportRequest.ProtoReflect.Descriptor instead.
 func (*StateExportRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{81}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *StateExportRequest) GetIncludeIdentity() bool {
@@ -5803,7 +5935,7 @@ type StateImportOptions struct {
 
 func (x *StateImportOptions) Reset() {
 	*x = StateImportOptions{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[82]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5815,7 +5947,7 @@ func (x *StateImportOptions) String() string {
 func (*StateImportOptions) ProtoMessage() {}
 
 func (x *StateImportOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[82]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5828,7 +5960,7 @@ func (x *StateImportOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateImportOptions.ProtoReflect.Descriptor instead.
 func (*StateImportOptions) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{82}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *StateImportOptions) GetReuseIdentity() bool {
@@ -5863,7 +5995,7 @@ type StateImportChunk struct {
 
 func (x *StateImportChunk) Reset() {
 	*x = StateImportChunk{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[83]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5875,7 +6007,7 @@ func (x *StateImportChunk) String() string {
 func (*StateImportChunk) ProtoMessage() {}
 
 func (x *StateImportChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[83]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5888,7 +6020,7 @@ func (x *StateImportChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateImportChunk.ProtoReflect.Descriptor instead.
 func (*StateImportChunk) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{83}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *StateImportChunk) GetOptions() *StateImportOptions {
@@ -5918,7 +6050,7 @@ type StateExportGrantRequest struct {
 
 func (x *StateExportGrantRequest) Reset() {
 	*x = StateExportGrantRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[84]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5930,7 +6062,7 @@ func (x *StateExportGrantRequest) String() string {
 func (*StateExportGrantRequest) ProtoMessage() {}
 
 func (x *StateExportGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[84]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5943,7 +6075,7 @@ func (x *StateExportGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateExportGrantRequest.ProtoReflect.Descriptor instead.
 func (*StateExportGrantRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{84}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *StateExportGrantRequest) GetCsr() []byte {
@@ -5973,7 +6105,7 @@ type StateExportGrantResponse struct {
 
 func (x *StateExportGrantResponse) Reset() {
 	*x = StateExportGrantResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[85]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5985,7 +6117,7 @@ func (x *StateExportGrantResponse) String() string {
 func (*StateExportGrantResponse) ProtoMessage() {}
 
 func (x *StateExportGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[85]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5998,7 +6130,7 @@ func (x *StateExportGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateExportGrantResponse.ProtoReflect.Descriptor instead.
 func (*StateExportGrantResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{85}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *StateExportGrantResponse) GetCertificate() []byte {
@@ -6039,7 +6171,7 @@ type StateImportFromRequest struct {
 
 func (x *StateImportFromRequest) Reset() {
 	*x = StateImportFromRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[86]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6051,7 +6183,7 @@ func (x *StateImportFromRequest) String() string {
 func (*StateImportFromRequest) ProtoMessage() {}
 
 func (x *StateImportFromRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[86]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6064,7 +6196,7 @@ func (x *StateImportFromRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateImportFromRequest.ProtoReflect.Descriptor instead.
 func (*StateImportFromRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{86}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *StateImportFromRequest) GetAddress() string {
@@ -6117,7 +6249,7 @@ type StateImportResponse struct {
 
 func (x *StateImportResponse) Reset() {
 	*x = StateImportResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[87]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6129,7 +6261,7 @@ func (x *StateImportResponse) String() string {
 func (*StateImportResponse) ProtoMessage() {}
 
 func (x *StateImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[87]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6142,7 +6274,7 @@ func (x *StateImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateImportResponse.ProtoReflect.Descriptor instead.
 func (*StateImportResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{87}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *StateImportResponse) GetSourceHostname() string {
@@ -6227,7 +6359,7 @@ type LogForwardingConfig struct {
 
 func (x *LogForwardingConfig) Reset() {
 	*x = LogForwardingConfig{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[88]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6239,7 +6371,7 @@ func (x *LogForwardingConfig) String() string {
 func (*LogForwardingConfig) ProtoMessage() {}
 
 func (x *LogForwardingConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[88]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6252,7 +6384,7 @@ func (x *LogForwardingConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogForwardingConfig.ProtoReflect.Descriptor instead.
 func (*LogForwardingConfig) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{88}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *LogForwardingConfig) GetTargets() []*LogTarget {
@@ -6303,7 +6435,7 @@ type LogTarget struct {
 
 func (x *LogTarget) Reset() {
 	*x = LogTarget{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[89]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6315,7 +6447,7 @@ func (x *LogTarget) String() string {
 func (*LogTarget) ProtoMessage() {}
 
 func (x *LogTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[89]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6328,7 +6460,7 @@ func (x *LogTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogTarget.ProtoReflect.Descriptor instead.
 func (*LogTarget) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{89}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *LogTarget) GetName() string {
@@ -6393,7 +6525,7 @@ type SyslogTarget struct {
 
 func (x *SyslogTarget) Reset() {
 	*x = SyslogTarget{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[90]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6405,7 +6537,7 @@ func (x *SyslogTarget) String() string {
 func (*SyslogTarget) ProtoMessage() {}
 
 func (x *SyslogTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[90]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6418,7 +6550,7 @@ func (x *SyslogTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyslogTarget.ProtoReflect.Descriptor instead.
 func (*SyslogTarget) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{90}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *SyslogTarget) GetAddress() string {
@@ -6476,7 +6608,7 @@ type ElasticsearchTarget struct {
 
 func (x *ElasticsearchTarget) Reset() {
 	*x = ElasticsearchTarget{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[91]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6488,7 +6620,7 @@ func (x *ElasticsearchTarget) String() string {
 func (*ElasticsearchTarget) ProtoMessage() {}
 
 func (x *ElasticsearchTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[91]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6501,7 +6633,7 @@ func (x *ElasticsearchTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ElasticsearchTarget.ProtoReflect.Descriptor instead.
 func (*ElasticsearchTarget) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{91}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ElasticsearchTarget) GetUrl() string {
@@ -6565,7 +6697,7 @@ type TLSTrust struct {
 
 func (x *TLSTrust) Reset() {
 	*x = TLSTrust{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[92]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6577,7 +6709,7 @@ func (x *TLSTrust) String() string {
 func (*TLSTrust) ProtoMessage() {}
 
 func (x *TLSTrust) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[92]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6590,7 +6722,7 @@ func (x *TLSTrust) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TLSTrust.ProtoReflect.Descriptor instead.
 func (*TLSTrust) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{92}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *TLSTrust) GetCaPem() string {
@@ -6638,7 +6770,7 @@ type LogForwardingResponse struct {
 
 func (x *LogForwardingResponse) Reset() {
 	*x = LogForwardingResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[93]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6650,7 +6782,7 @@ func (x *LogForwardingResponse) String() string {
 func (*LogForwardingResponse) ProtoMessage() {}
 
 func (x *LogForwardingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[93]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6663,7 +6795,7 @@ func (x *LogForwardingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogForwardingResponse.ProtoReflect.Descriptor instead.
 func (*LogForwardingResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{93}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *LogForwardingResponse) GetConfig() *LogForwardingConfig {
@@ -6719,7 +6851,7 @@ type LogTargetStatus struct {
 
 func (x *LogTargetStatus) Reset() {
 	*x = LogTargetStatus{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[94]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6731,7 +6863,7 @@ func (x *LogTargetStatus) String() string {
 func (*LogTargetStatus) ProtoMessage() {}
 
 func (x *LogTargetStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[94]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6744,7 +6876,7 @@ func (x *LogTargetStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogTargetStatus.ProtoReflect.Descriptor instead.
 func (*LogTargetStatus) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{94}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *LogTargetStatus) GetName() string {
@@ -6861,7 +6993,7 @@ type ClientListResponse struct {
 
 func (x *ClientListResponse) Reset() {
 	*x = ClientListResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[95]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6873,7 +7005,7 @@ func (x *ClientListResponse) String() string {
 func (*ClientListResponse) ProtoMessage() {}
 
 func (x *ClientListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[95]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6886,7 +7018,7 @@ func (x *ClientListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientListResponse.ProtoReflect.Descriptor instead.
 func (*ClientListResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{95}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *ClientListResponse) GetConnections() []*ClientConnection {
@@ -6941,7 +7073,7 @@ type ClientConnection struct {
 
 func (x *ClientConnection) Reset() {
 	*x = ClientConnection{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[96]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6953,7 +7085,7 @@ func (x *ClientConnection) String() string {
 func (*ClientConnection) ProtoMessage() {}
 
 func (x *ClientConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[96]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6966,7 +7098,7 @@ func (x *ClientConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientConnection.ProtoReflect.Descriptor instead.
 func (*ClientConnection) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{96}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ClientConnection) GetId() uint64 {
@@ -7105,7 +7237,7 @@ type ClientUser struct {
 
 func (x *ClientUser) Reset() {
 	*x = ClientUser{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[97]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7117,7 +7249,7 @@ func (x *ClientUser) String() string {
 func (*ClientUser) ProtoMessage() {}
 
 func (x *ClientUser) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[97]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7130,7 +7262,7 @@ func (x *ClientUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientUser.ProtoReflect.Descriptor instead.
 func (*ClientUser) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{97}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ClientUser) GetName() string {
@@ -7186,7 +7318,7 @@ type LogForwardingTestResponse struct {
 
 func (x *LogForwardingTestResponse) Reset() {
 	*x = LogForwardingTestResponse{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[98]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7198,7 +7330,7 @@ func (x *LogForwardingTestResponse) String() string {
 func (*LogForwardingTestResponse) ProtoMessage() {}
 
 func (x *LogForwardingTestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[98]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7211,7 +7343,7 @@ func (x *LogForwardingTestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogForwardingTestResponse.ProtoReflect.Descriptor instead.
 func (*LogForwardingTestResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{98}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *LogForwardingTestResponse) GetOk() bool {
@@ -7263,7 +7395,7 @@ type ProbeRequest struct {
 
 func (x *ProbeRequest) Reset() {
 	*x = ProbeRequest{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[99]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7275,7 +7407,7 @@ func (x *ProbeRequest) String() string {
 func (*ProbeRequest) ProtoMessage() {}
 
 func (x *ProbeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[99]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7288,7 +7420,7 @@ func (x *ProbeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeRequest.ProtoReflect.Descriptor instead.
 func (*ProbeRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{99}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ProbeRequest) GetKind() string {
@@ -7420,7 +7552,7 @@ type ProbeHeader struct {
 
 func (x *ProbeHeader) Reset() {
 	*x = ProbeHeader{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[100]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7432,7 +7564,7 @@ func (x *ProbeHeader) String() string {
 func (*ProbeHeader) ProtoMessage() {}
 
 func (x *ProbeHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[100]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7445,7 +7577,7 @@ func (x *ProbeHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeHeader.ProtoReflect.Descriptor instead.
 func (*ProbeHeader) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{100}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ProbeHeader) GetName() string {
@@ -7484,7 +7616,7 @@ type ProbeEvent struct {
 
 func (x *ProbeEvent) Reset() {
 	*x = ProbeEvent{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[101]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7496,7 +7628,7 @@ func (x *ProbeEvent) String() string {
 func (*ProbeEvent) ProtoMessage() {}
 
 func (x *ProbeEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[101]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7509,7 +7641,7 @@ func (x *ProbeEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeEvent.ProtoReflect.Descriptor instead.
 func (*ProbeEvent) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{101}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ProbeEvent) GetStage() string {
@@ -7668,7 +7800,7 @@ type ProbeDNS struct {
 
 func (x *ProbeDNS) Reset() {
 	*x = ProbeDNS{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[102]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7680,7 +7812,7 @@ func (x *ProbeDNS) String() string {
 func (*ProbeDNS) ProtoMessage() {}
 
 func (x *ProbeDNS) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[102]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7693,7 +7825,7 @@ func (x *ProbeDNS) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeDNS.ProtoReflect.Descriptor instead.
 func (*ProbeDNS) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{102}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ProbeDNS) GetName() string {
@@ -7734,7 +7866,7 @@ type ProbeConnect struct {
 
 func (x *ProbeConnect) Reset() {
 	*x = ProbeConnect{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[103]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7746,7 +7878,7 @@ func (x *ProbeConnect) String() string {
 func (*ProbeConnect) ProtoMessage() {}
 
 func (x *ProbeConnect) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[103]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7759,7 +7891,7 @@ func (x *ProbeConnect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeConnect.ProtoReflect.Descriptor instead.
 func (*ProbeConnect) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{103}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ProbeConnect) GetLocal() string {
@@ -7792,7 +7924,7 @@ type ProbeTLS struct {
 
 func (x *ProbeTLS) Reset() {
 	*x = ProbeTLS{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[104]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7804,7 +7936,7 @@ func (x *ProbeTLS) String() string {
 func (*ProbeTLS) ProtoMessage() {}
 
 func (x *ProbeTLS) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[104]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7817,7 +7949,7 @@ func (x *ProbeTLS) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeTLS.ProtoReflect.Descriptor instead.
 func (*ProbeTLS) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{104}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ProbeTLS) GetServerName() string {
@@ -7891,7 +8023,7 @@ type ProbeCert struct {
 
 func (x *ProbeCert) Reset() {
 	*x = ProbeCert{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[105]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7903,7 +8035,7 @@ func (x *ProbeCert) String() string {
 func (*ProbeCert) ProtoMessage() {}
 
 func (x *ProbeCert) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[105]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7916,7 +8048,7 @@ func (x *ProbeCert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeCert.ProtoReflect.Descriptor instead.
 func (*ProbeCert) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{105}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *ProbeCert) GetSubject() string {
@@ -7984,7 +8116,7 @@ type ProbeHTTP struct {
 
 func (x *ProbeHTTP) Reset() {
 	*x = ProbeHTTP{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[106]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7996,7 +8128,7 @@ func (x *ProbeHTTP) String() string {
 func (*ProbeHTTP) ProtoMessage() {}
 
 func (x *ProbeHTTP) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[106]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8009,7 +8141,7 @@ func (x *ProbeHTTP) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeHTTP.ProtoReflect.Descriptor instead.
 func (*ProbeHTTP) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{106}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *ProbeHTTP) GetStatus() int32 {
@@ -8083,7 +8215,7 @@ type ProbeReply struct {
 
 func (x *ProbeReply) Reset() {
 	*x = ProbeReply{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[107]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8095,7 +8227,7 @@ func (x *ProbeReply) String() string {
 func (*ProbeReply) ProtoMessage() {}
 
 func (x *ProbeReply) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[107]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8108,7 +8240,7 @@ func (x *ProbeReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeReply.ProtoReflect.Descriptor instead.
 func (*ProbeReply) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{107}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *ProbeReply) GetSeq() int32 {
@@ -8173,7 +8305,7 @@ type ProbeHop struct {
 
 func (x *ProbeHop) Reset() {
 	*x = ProbeHop{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[108]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8185,7 +8317,7 @@ func (x *ProbeHop) String() string {
 func (*ProbeHop) ProtoMessage() {}
 
 func (x *ProbeHop) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[108]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8198,7 +8330,7 @@ func (x *ProbeHop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeHop.ProtoReflect.Descriptor instead.
 func (*ProbeHop) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{108}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ProbeHop) GetTtl() int32 {
@@ -8251,7 +8383,7 @@ type ProbeSummary struct {
 
 func (x *ProbeSummary) Reset() {
 	*x = ProbeSummary{}
-	mi := &file_janus_v1beta1_system_proto_msgTypes[109]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8263,7 +8395,7 @@ func (x *ProbeSummary) String() string {
 func (*ProbeSummary) ProtoMessage() {}
 
 func (x *ProbeSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_system_proto_msgTypes[109]
+	mi := &file_janus_v1beta1_system_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8276,7 +8408,7 @@ func (x *ProbeSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeSummary.ProtoReflect.Descriptor instead.
 func (*ProbeSummary) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{109}
+	return file_janus_v1beta1_system_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *ProbeSummary) GetSent() int32 {
@@ -8625,12 +8757,17 @@ const file_janus_v1beta1_system_proto_rawDesc = "" +
 	"totalBytes\x12'\n" +
 	"\x0favailable_bytes\x18\x02 \x01(\x04R\x0eavailableBytes\x12!\n" +
 	"\fcached_bytes\x18\x03 \x01(\x04R\vcachedBytes\x12\x1b\n" +
-	"\toom_kills\x18\x04 \x01(\x04R\boomKills\"\x83\x01\n" +
+	"\toom_kills\x18\x04 \x01(\x04R\boomKills\"\x8f\x02\n" +
 	"\x0fCPUInfoResponse\x12*\n" +
 	"\x04cpus\x18\x01 \x03(\v2\x16.janus.v1beta1.CPUInfoR\x04cpus\x12\x18\n" +
 	"\asockets\x18\x02 \x01(\rR\asockets\x12\x14\n" +
 	"\x05cores\x18\x03 \x01(\rR\x05cores\x12\x14\n" +
-	"\x05flags\x18\x04 \x03(\tR\x05flags\"X\n" +
+	"\x05flags\x18\x04 \x03(\tR\x05flags\x12I\n" +
+	"\x0fvulnerabilities\x18\x05 \x03(\v2\x1f.janus.v1beta1.CPUVulnerabilityR\x0fvulnerabilities\x12?\n" +
+	"\vmitigations\x18\x06 \x01(\x0e2\x1d.janus.v1beta1.CPUMitigationsR\vmitigations\"<\n" +
+	"\x10CPUVulnerability\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\"X\n" +
 	"\aCPUInfo\x12\x1c\n" +
 	"\tprocessor\x18\x01 \x01(\rR\tprocessor\x12\x1d\n" +
 	"\n" +
@@ -9006,7 +9143,11 @@ const file_janus_v1beta1_system_proto_rawDesc = "" +
 	"RebootMode\x12\x17\n" +
 	"\x13REBOOT_MODE_DEFAULT\x10\x00\x12\x1a\n" +
 	"\x16REBOOT_MODE_POWERCYCLE\x10\x01\x12\x15\n" +
-	"\x11REBOOT_MODE_KEXEC\x10\x02*\x89\x01\n" +
+	"\x11REBOOT_MODE_KEXEC\x10\x02*b\n" +
+	"\x0eCPUMitigations\x12\x1f\n" +
+	"\x1bCPU_MITIGATIONS_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12CPU_MITIGATIONS_ON\x10\x01\x12\x17\n" +
+	"\x13CPU_MITIGATIONS_OFF\x10\x02*\x89\x01\n" +
 	"\x12CertificatePurpose\x12#\n" +
 	"\x1fCERTIFICATE_PURPOSE_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"CERTIFICATE_PURPOSE_CLUSTER_MEMBER\x10\x01\x12&\n" +
@@ -9084,316 +9225,320 @@ func file_janus_v1beta1_system_proto_rawDescGZIP() []byte {
 	return file_janus_v1beta1_system_proto_rawDescData
 }
 
-var file_janus_v1beta1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_janus_v1beta1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 111)
+var file_janus_v1beta1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_janus_v1beta1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 112)
 var file_janus_v1beta1_system_proto_goTypes = []any{
 	(SysctlClass)(0),                            // 0: janus.v1beta1.SysctlClass
 	(SysctlKind)(0),                             // 1: janus.v1beta1.SysctlKind
 	(SysctlApplies)(0),                          // 2: janus.v1beta1.SysctlApplies
 	(SecureBoot)(0),                             // 3: janus.v1beta1.SecureBoot
 	(RebootMode)(0),                             // 4: janus.v1beta1.RebootMode
-	(CertificatePurpose)(0),                     // 5: janus.v1beta1.CertificatePurpose
-	(ApplyConfigurationRequest_Mode)(0),         // 6: janus.v1beta1.ApplyConfigurationRequest.Mode
-	(*SysctlBound)(nil),                         // 7: janus.v1beta1.SysctlBound
-	(*SysctlSource)(nil),                        // 8: janus.v1beta1.SysctlSource
-	(*SysctlParameter)(nil),                     // 9: janus.v1beta1.SysctlParameter
-	(*SysctlMeasurement)(nil),                   // 10: janus.v1beta1.SysctlMeasurement
-	(*SysctlRecommendation)(nil),                // 11: janus.v1beta1.SysctlRecommendation
-	(*SysctlCISControl)(nil),                    // 12: janus.v1beta1.SysctlCISControl
-	(*SysctlCIS)(nil),                           // 13: janus.v1beta1.SysctlCIS
-	(*SysctlActor)(nil),                         // 14: janus.v1beta1.SysctlActor
-	(*SysctlChange)(nil),                        // 15: janus.v1beta1.SysctlChange
-	(*SysctlTrial)(nil),                         // 16: janus.v1beta1.SysctlTrial
-	(*SysctlListResponse)(nil),                  // 17: janus.v1beta1.SysctlListResponse
-	(*SysctlSignal)(nil),                        // 18: janus.v1beta1.SysctlSignal
-	(*SysctlObservation)(nil),                   // 19: janus.v1beta1.SysctlObservation
-	(*SysctlChangeRequest)(nil),                 // 20: janus.v1beta1.SysctlChangeRequest
-	(*SysctlApplyRequest)(nil),                  // 21: janus.v1beta1.SysctlApplyRequest
-	(*SysctlFieldError)(nil),                    // 22: janus.v1beta1.SysctlFieldError
-	(*SysctlApplyResponse)(nil),                 // 23: janus.v1beta1.SysctlApplyResponse
-	(*SysctlTrialResponse)(nil),                 // 24: janus.v1beta1.SysctlTrialResponse
-	(*SysctlHistoryRequest)(nil),                // 25: janus.v1beta1.SysctlHistoryRequest
-	(*SysctlHistoryEntry)(nil),                  // 26: janus.v1beta1.SysctlHistoryEntry
-	(*SysctlHistoryResponse)(nil),               // 27: janus.v1beta1.SysctlHistoryResponse
-	(*MetricsConfig)(nil),                       // 28: janus.v1beta1.MetricsConfig
-	(*NodeExporterConfig)(nil),                  // 29: janus.v1beta1.NodeExporterConfig
-	(*NodeExporterCollector)(nil),               // 30: janus.v1beta1.NodeExporterCollector
-	(*NodeExporterConfigResponse)(nil),          // 31: janus.v1beta1.NodeExporterConfigResponse
-	(*ConsoleBudget)(nil),                       // 32: janus.v1beta1.ConsoleBudget
-	(*ConsoleBudgetResponse)(nil),               // 33: janus.v1beta1.ConsoleBudgetResponse
-	(*MetricsConfigResponse)(nil),               // 34: janus.v1beta1.MetricsConfigResponse
-	(*VersionResponse)(nil),                     // 35: janus.v1beta1.VersionResponse
-	(*SlotImage)(nil),                           // 36: janus.v1beta1.SlotImage
-	(*ImageComponent)(nil),                      // 37: janus.v1beta1.ImageComponent
-	(*ExtensionInfo)(nil),                       // 38: janus.v1beta1.ExtensionInfo
-	(*HostnameResponse)(nil),                    // 39: janus.v1beta1.HostnameResponse
-	(*RebootRequest)(nil),                       // 40: janus.v1beta1.RebootRequest
-	(*RebootResponse)(nil),                      // 41: janus.v1beta1.RebootResponse
-	(*ShutdownResponse)(nil),                    // 42: janus.v1beta1.ShutdownResponse
-	(*RestartResponse)(nil),                     // 43: janus.v1beta1.RestartResponse
-	(*ResetRequest)(nil),                        // 44: janus.v1beta1.ResetRequest
-	(*ResetResponse)(nil),                       // 45: janus.v1beta1.ResetResponse
-	(*ApplyConfigurationRequest)(nil),           // 46: janus.v1beta1.ApplyConfigurationRequest
-	(*ApplyConfigurationResponse)(nil),          // 47: janus.v1beta1.ApplyConfigurationResponse
-	(*EventsRequest)(nil),                       // 48: janus.v1beta1.EventsRequest
-	(*Event)(nil),                               // 49: janus.v1beta1.Event
-	(*DmesgRequest)(nil),                        // 50: janus.v1beta1.DmesgRequest
-	(*LogsRequest)(nil),                         // 51: janus.v1beta1.LogsRequest
-	(*LogBootsResponse)(nil),                    // 52: janus.v1beta1.LogBootsResponse
-	(*LogBoot)(nil),                             // 53: janus.v1beta1.LogBoot
-	(*StatsResponse)(nil),                       // 54: janus.v1beta1.StatsResponse
-	(*ProcessStat)(nil),                         // 55: janus.v1beta1.ProcessStat
-	(*SystemStatResponse)(nil),                  // 56: janus.v1beta1.SystemStatResponse
-	(*MemoryResponse)(nil),                      // 57: janus.v1beta1.MemoryResponse
-	(*CPUInfoResponse)(nil),                     // 58: janus.v1beta1.CPUInfoResponse
-	(*CPUInfo)(nil),                             // 59: janus.v1beta1.CPUInfo
-	(*LoadAvgResponse)(nil),                     // 60: janus.v1beta1.LoadAvgResponse
-	(*DiskStatsResponse)(nil),                   // 61: janus.v1beta1.DiskStatsResponse
-	(*DiskStat)(nil),                            // 62: janus.v1beta1.DiskStat
-	(*DiskUsageRequest)(nil),                    // 63: janus.v1beta1.DiskUsageRequest
-	(*DiskUsageInfo)(nil),                       // 64: janus.v1beta1.DiskUsageInfo
-	(*NetworkDeviceStatsResponse)(nil),          // 65: janus.v1beta1.NetworkDeviceStatsResponse
-	(*NetworkDeviceStat)(nil),                   // 66: janus.v1beta1.NetworkDeviceStat
-	(*NetstatResponse)(nil),                     // 67: janus.v1beta1.NetstatResponse
-	(*Connection)(nil),                          // 68: janus.v1beta1.Connection
-	(*MountsResponse)(nil),                      // 69: janus.v1beta1.MountsResponse
-	(*MountStat)(nil),                           // 70: janus.v1beta1.MountStat
-	(*ProcessesResponse)(nil),                   // 71: janus.v1beta1.ProcessesResponse
-	(*ProcessInfo)(nil),                         // 72: janus.v1beta1.ProcessInfo
-	(*ServiceInfo)(nil),                         // 73: janus.v1beta1.ServiceInfo
-	(*ServiceListResponse)(nil),                 // 74: janus.v1beta1.ServiceListResponse
-	(*ServiceRequest)(nil),                      // 75: janus.v1beta1.ServiceRequest
-	(*ServiceResponse)(nil),                     // 76: janus.v1beta1.ServiceResponse
-	(*ListRequest)(nil),                         // 77: janus.v1beta1.ListRequest
-	(*FileInfo)(nil),                            // 78: janus.v1beta1.FileInfo
-	(*ReadRequest)(nil),                         // 79: janus.v1beta1.ReadRequest
-	(*CopyRequest)(nil),                         // 80: janus.v1beta1.CopyRequest
-	(*PacketCaptureRequest)(nil),                // 81: janus.v1beta1.PacketCaptureRequest
-	(*MetaWriteRequest)(nil),                    // 82: janus.v1beta1.MetaWriteRequest
-	(*MetaDeleteRequest)(nil),                   // 83: janus.v1beta1.MetaDeleteRequest
-	(*GenerateClientConfigurationRequest)(nil),  // 84: janus.v1beta1.GenerateClientConfigurationRequest
-	(*GenerateClientConfigurationResponse)(nil), // 85: janus.v1beta1.GenerateClientConfigurationResponse
-	(*CertificateRequestRequest)(nil),           // 86: janus.v1beta1.CertificateRequestRequest
-	(*CertificateRequestResponse)(nil),          // 87: janus.v1beta1.CertificateRequestResponse
-	(*StateExportRequest)(nil),                  // 88: janus.v1beta1.StateExportRequest
-	(*StateImportOptions)(nil),                  // 89: janus.v1beta1.StateImportOptions
-	(*StateImportChunk)(nil),                    // 90: janus.v1beta1.StateImportChunk
-	(*StateExportGrantRequest)(nil),             // 91: janus.v1beta1.StateExportGrantRequest
-	(*StateExportGrantResponse)(nil),            // 92: janus.v1beta1.StateExportGrantResponse
-	(*StateImportFromRequest)(nil),              // 93: janus.v1beta1.StateImportFromRequest
-	(*StateImportResponse)(nil),                 // 94: janus.v1beta1.StateImportResponse
-	(*LogForwardingConfig)(nil),                 // 95: janus.v1beta1.LogForwardingConfig
-	(*LogTarget)(nil),                           // 96: janus.v1beta1.LogTarget
-	(*SyslogTarget)(nil),                        // 97: janus.v1beta1.SyslogTarget
-	(*ElasticsearchTarget)(nil),                 // 98: janus.v1beta1.ElasticsearchTarget
-	(*TLSTrust)(nil),                            // 99: janus.v1beta1.TLSTrust
-	(*LogForwardingResponse)(nil),               // 100: janus.v1beta1.LogForwardingResponse
-	(*LogTargetStatus)(nil),                     // 101: janus.v1beta1.LogTargetStatus
-	(*ClientListResponse)(nil),                  // 102: janus.v1beta1.ClientListResponse
-	(*ClientConnection)(nil),                    // 103: janus.v1beta1.ClientConnection
-	(*ClientUser)(nil),                          // 104: janus.v1beta1.ClientUser
-	(*LogForwardingTestResponse)(nil),           // 105: janus.v1beta1.LogForwardingTestResponse
-	(*ProbeRequest)(nil),                        // 106: janus.v1beta1.ProbeRequest
-	(*ProbeHeader)(nil),                         // 107: janus.v1beta1.ProbeHeader
-	(*ProbeEvent)(nil),                          // 108: janus.v1beta1.ProbeEvent
-	(*ProbeDNS)(nil),                            // 109: janus.v1beta1.ProbeDNS
-	(*ProbeConnect)(nil),                        // 110: janus.v1beta1.ProbeConnect
-	(*ProbeTLS)(nil),                            // 111: janus.v1beta1.ProbeTLS
-	(*ProbeCert)(nil),                           // 112: janus.v1beta1.ProbeCert
-	(*ProbeHTTP)(nil),                           // 113: janus.v1beta1.ProbeHTTP
-	(*ProbeReply)(nil),                          // 114: janus.v1beta1.ProbeReply
-	(*ProbeHop)(nil),                            // 115: janus.v1beta1.ProbeHop
-	(*ProbeSummary)(nil),                        // 116: janus.v1beta1.ProbeSummary
-	nil,                                         // 117: janus.v1beta1.LogForwardingConfig.LabelsEntry
-	(*emptypb.Empty)(nil),                       // 118: google.protobuf.Empty
-	(*Data)(nil),                                // 119: janus.v1beta1.Data
+	(CPUMitigations)(0),                         // 5: janus.v1beta1.CPUMitigations
+	(CertificatePurpose)(0),                     // 6: janus.v1beta1.CertificatePurpose
+	(ApplyConfigurationRequest_Mode)(0),         // 7: janus.v1beta1.ApplyConfigurationRequest.Mode
+	(*SysctlBound)(nil),                         // 8: janus.v1beta1.SysctlBound
+	(*SysctlSource)(nil),                        // 9: janus.v1beta1.SysctlSource
+	(*SysctlParameter)(nil),                     // 10: janus.v1beta1.SysctlParameter
+	(*SysctlMeasurement)(nil),                   // 11: janus.v1beta1.SysctlMeasurement
+	(*SysctlRecommendation)(nil),                // 12: janus.v1beta1.SysctlRecommendation
+	(*SysctlCISControl)(nil),                    // 13: janus.v1beta1.SysctlCISControl
+	(*SysctlCIS)(nil),                           // 14: janus.v1beta1.SysctlCIS
+	(*SysctlActor)(nil),                         // 15: janus.v1beta1.SysctlActor
+	(*SysctlChange)(nil),                        // 16: janus.v1beta1.SysctlChange
+	(*SysctlTrial)(nil),                         // 17: janus.v1beta1.SysctlTrial
+	(*SysctlListResponse)(nil),                  // 18: janus.v1beta1.SysctlListResponse
+	(*SysctlSignal)(nil),                        // 19: janus.v1beta1.SysctlSignal
+	(*SysctlObservation)(nil),                   // 20: janus.v1beta1.SysctlObservation
+	(*SysctlChangeRequest)(nil),                 // 21: janus.v1beta1.SysctlChangeRequest
+	(*SysctlApplyRequest)(nil),                  // 22: janus.v1beta1.SysctlApplyRequest
+	(*SysctlFieldError)(nil),                    // 23: janus.v1beta1.SysctlFieldError
+	(*SysctlApplyResponse)(nil),                 // 24: janus.v1beta1.SysctlApplyResponse
+	(*SysctlTrialResponse)(nil),                 // 25: janus.v1beta1.SysctlTrialResponse
+	(*SysctlHistoryRequest)(nil),                // 26: janus.v1beta1.SysctlHistoryRequest
+	(*SysctlHistoryEntry)(nil),                  // 27: janus.v1beta1.SysctlHistoryEntry
+	(*SysctlHistoryResponse)(nil),               // 28: janus.v1beta1.SysctlHistoryResponse
+	(*MetricsConfig)(nil),                       // 29: janus.v1beta1.MetricsConfig
+	(*NodeExporterConfig)(nil),                  // 30: janus.v1beta1.NodeExporterConfig
+	(*NodeExporterCollector)(nil),               // 31: janus.v1beta1.NodeExporterCollector
+	(*NodeExporterConfigResponse)(nil),          // 32: janus.v1beta1.NodeExporterConfigResponse
+	(*ConsoleBudget)(nil),                       // 33: janus.v1beta1.ConsoleBudget
+	(*ConsoleBudgetResponse)(nil),               // 34: janus.v1beta1.ConsoleBudgetResponse
+	(*MetricsConfigResponse)(nil),               // 35: janus.v1beta1.MetricsConfigResponse
+	(*VersionResponse)(nil),                     // 36: janus.v1beta1.VersionResponse
+	(*SlotImage)(nil),                           // 37: janus.v1beta1.SlotImage
+	(*ImageComponent)(nil),                      // 38: janus.v1beta1.ImageComponent
+	(*ExtensionInfo)(nil),                       // 39: janus.v1beta1.ExtensionInfo
+	(*HostnameResponse)(nil),                    // 40: janus.v1beta1.HostnameResponse
+	(*RebootRequest)(nil),                       // 41: janus.v1beta1.RebootRequest
+	(*RebootResponse)(nil),                      // 42: janus.v1beta1.RebootResponse
+	(*ShutdownResponse)(nil),                    // 43: janus.v1beta1.ShutdownResponse
+	(*RestartResponse)(nil),                     // 44: janus.v1beta1.RestartResponse
+	(*ResetRequest)(nil),                        // 45: janus.v1beta1.ResetRequest
+	(*ResetResponse)(nil),                       // 46: janus.v1beta1.ResetResponse
+	(*ApplyConfigurationRequest)(nil),           // 47: janus.v1beta1.ApplyConfigurationRequest
+	(*ApplyConfigurationResponse)(nil),          // 48: janus.v1beta1.ApplyConfigurationResponse
+	(*EventsRequest)(nil),                       // 49: janus.v1beta1.EventsRequest
+	(*Event)(nil),                               // 50: janus.v1beta1.Event
+	(*DmesgRequest)(nil),                        // 51: janus.v1beta1.DmesgRequest
+	(*LogsRequest)(nil),                         // 52: janus.v1beta1.LogsRequest
+	(*LogBootsResponse)(nil),                    // 53: janus.v1beta1.LogBootsResponse
+	(*LogBoot)(nil),                             // 54: janus.v1beta1.LogBoot
+	(*StatsResponse)(nil),                       // 55: janus.v1beta1.StatsResponse
+	(*ProcessStat)(nil),                         // 56: janus.v1beta1.ProcessStat
+	(*SystemStatResponse)(nil),                  // 57: janus.v1beta1.SystemStatResponse
+	(*MemoryResponse)(nil),                      // 58: janus.v1beta1.MemoryResponse
+	(*CPUInfoResponse)(nil),                     // 59: janus.v1beta1.CPUInfoResponse
+	(*CPUVulnerability)(nil),                    // 60: janus.v1beta1.CPUVulnerability
+	(*CPUInfo)(nil),                             // 61: janus.v1beta1.CPUInfo
+	(*LoadAvgResponse)(nil),                     // 62: janus.v1beta1.LoadAvgResponse
+	(*DiskStatsResponse)(nil),                   // 63: janus.v1beta1.DiskStatsResponse
+	(*DiskStat)(nil),                            // 64: janus.v1beta1.DiskStat
+	(*DiskUsageRequest)(nil),                    // 65: janus.v1beta1.DiskUsageRequest
+	(*DiskUsageInfo)(nil),                       // 66: janus.v1beta1.DiskUsageInfo
+	(*NetworkDeviceStatsResponse)(nil),          // 67: janus.v1beta1.NetworkDeviceStatsResponse
+	(*NetworkDeviceStat)(nil),                   // 68: janus.v1beta1.NetworkDeviceStat
+	(*NetstatResponse)(nil),                     // 69: janus.v1beta1.NetstatResponse
+	(*Connection)(nil),                          // 70: janus.v1beta1.Connection
+	(*MountsResponse)(nil),                      // 71: janus.v1beta1.MountsResponse
+	(*MountStat)(nil),                           // 72: janus.v1beta1.MountStat
+	(*ProcessesResponse)(nil),                   // 73: janus.v1beta1.ProcessesResponse
+	(*ProcessInfo)(nil),                         // 74: janus.v1beta1.ProcessInfo
+	(*ServiceInfo)(nil),                         // 75: janus.v1beta1.ServiceInfo
+	(*ServiceListResponse)(nil),                 // 76: janus.v1beta1.ServiceListResponse
+	(*ServiceRequest)(nil),                      // 77: janus.v1beta1.ServiceRequest
+	(*ServiceResponse)(nil),                     // 78: janus.v1beta1.ServiceResponse
+	(*ListRequest)(nil),                         // 79: janus.v1beta1.ListRequest
+	(*FileInfo)(nil),                            // 80: janus.v1beta1.FileInfo
+	(*ReadRequest)(nil),                         // 81: janus.v1beta1.ReadRequest
+	(*CopyRequest)(nil),                         // 82: janus.v1beta1.CopyRequest
+	(*PacketCaptureRequest)(nil),                // 83: janus.v1beta1.PacketCaptureRequest
+	(*MetaWriteRequest)(nil),                    // 84: janus.v1beta1.MetaWriteRequest
+	(*MetaDeleteRequest)(nil),                   // 85: janus.v1beta1.MetaDeleteRequest
+	(*GenerateClientConfigurationRequest)(nil),  // 86: janus.v1beta1.GenerateClientConfigurationRequest
+	(*GenerateClientConfigurationResponse)(nil), // 87: janus.v1beta1.GenerateClientConfigurationResponse
+	(*CertificateRequestRequest)(nil),           // 88: janus.v1beta1.CertificateRequestRequest
+	(*CertificateRequestResponse)(nil),          // 89: janus.v1beta1.CertificateRequestResponse
+	(*StateExportRequest)(nil),                  // 90: janus.v1beta1.StateExportRequest
+	(*StateImportOptions)(nil),                  // 91: janus.v1beta1.StateImportOptions
+	(*StateImportChunk)(nil),                    // 92: janus.v1beta1.StateImportChunk
+	(*StateExportGrantRequest)(nil),             // 93: janus.v1beta1.StateExportGrantRequest
+	(*StateExportGrantResponse)(nil),            // 94: janus.v1beta1.StateExportGrantResponse
+	(*StateImportFromRequest)(nil),              // 95: janus.v1beta1.StateImportFromRequest
+	(*StateImportResponse)(nil),                 // 96: janus.v1beta1.StateImportResponse
+	(*LogForwardingConfig)(nil),                 // 97: janus.v1beta1.LogForwardingConfig
+	(*LogTarget)(nil),                           // 98: janus.v1beta1.LogTarget
+	(*SyslogTarget)(nil),                        // 99: janus.v1beta1.SyslogTarget
+	(*ElasticsearchTarget)(nil),                 // 100: janus.v1beta1.ElasticsearchTarget
+	(*TLSTrust)(nil),                            // 101: janus.v1beta1.TLSTrust
+	(*LogForwardingResponse)(nil),               // 102: janus.v1beta1.LogForwardingResponse
+	(*LogTargetStatus)(nil),                     // 103: janus.v1beta1.LogTargetStatus
+	(*ClientListResponse)(nil),                  // 104: janus.v1beta1.ClientListResponse
+	(*ClientConnection)(nil),                    // 105: janus.v1beta1.ClientConnection
+	(*ClientUser)(nil),                          // 106: janus.v1beta1.ClientUser
+	(*LogForwardingTestResponse)(nil),           // 107: janus.v1beta1.LogForwardingTestResponse
+	(*ProbeRequest)(nil),                        // 108: janus.v1beta1.ProbeRequest
+	(*ProbeHeader)(nil),                         // 109: janus.v1beta1.ProbeHeader
+	(*ProbeEvent)(nil),                          // 110: janus.v1beta1.ProbeEvent
+	(*ProbeDNS)(nil),                            // 111: janus.v1beta1.ProbeDNS
+	(*ProbeConnect)(nil),                        // 112: janus.v1beta1.ProbeConnect
+	(*ProbeTLS)(nil),                            // 113: janus.v1beta1.ProbeTLS
+	(*ProbeCert)(nil),                           // 114: janus.v1beta1.ProbeCert
+	(*ProbeHTTP)(nil),                           // 115: janus.v1beta1.ProbeHTTP
+	(*ProbeReply)(nil),                          // 116: janus.v1beta1.ProbeReply
+	(*ProbeHop)(nil),                            // 117: janus.v1beta1.ProbeHop
+	(*ProbeSummary)(nil),                        // 118: janus.v1beta1.ProbeSummary
+	nil,                                         // 119: janus.v1beta1.LogForwardingConfig.LabelsEntry
+	(*emptypb.Empty)(nil),                       // 120: google.protobuf.Empty
+	(*Data)(nil),                                // 121: janus.v1beta1.Data
 }
 var file_janus_v1beta1_system_proto_depIdxs = []int32{
 	0,   // 0: janus.v1beta1.SysctlParameter.class:type_name -> janus.v1beta1.SysctlClass
 	1,   // 1: janus.v1beta1.SysctlParameter.kind:type_name -> janus.v1beta1.SysctlKind
-	7,   // 2: janus.v1beta1.SysctlParameter.bounds:type_name -> janus.v1beta1.SysctlBound
+	8,   // 2: janus.v1beta1.SysctlParameter.bounds:type_name -> janus.v1beta1.SysctlBound
 	2,   // 3: janus.v1beta1.SysctlParameter.applies:type_name -> janus.v1beta1.SysctlApplies
-	8,   // 4: janus.v1beta1.SysctlParameter.sources:type_name -> janus.v1beta1.SysctlSource
-	11,  // 5: janus.v1beta1.SysctlParameter.recommendation:type_name -> janus.v1beta1.SysctlRecommendation
-	10,  // 6: janus.v1beta1.SysctlRecommendation.measured:type_name -> janus.v1beta1.SysctlMeasurement
-	8,   // 7: janus.v1beta1.SysctlRecommendation.sources:type_name -> janus.v1beta1.SysctlSource
-	12,  // 8: janus.v1beta1.SysctlCIS.controls:type_name -> janus.v1beta1.SysctlCISControl
-	15,  // 9: janus.v1beta1.SysctlTrial.changes:type_name -> janus.v1beta1.SysctlChange
-	14,  // 10: janus.v1beta1.SysctlTrial.actor:type_name -> janus.v1beta1.SysctlActor
-	9,   // 11: janus.v1beta1.SysctlListResponse.parameters:type_name -> janus.v1beta1.SysctlParameter
-	13,  // 12: janus.v1beta1.SysctlListResponse.cis:type_name -> janus.v1beta1.SysctlCIS
-	16,  // 13: janus.v1beta1.SysctlListResponse.trial:type_name -> janus.v1beta1.SysctlTrial
-	19,  // 14: janus.v1beta1.SysctlListResponse.observation:type_name -> janus.v1beta1.SysctlObservation
-	18,  // 15: janus.v1beta1.SysctlObservation.signals:type_name -> janus.v1beta1.SysctlSignal
-	20,  // 16: janus.v1beta1.SysctlApplyRequest.changes:type_name -> janus.v1beta1.SysctlChangeRequest
-	22,  // 17: janus.v1beta1.SysctlApplyResponse.errors:type_name -> janus.v1beta1.SysctlFieldError
-	15,  // 18: janus.v1beta1.SysctlApplyResponse.changes:type_name -> janus.v1beta1.SysctlChange
-	16,  // 19: janus.v1beta1.SysctlApplyResponse.trial:type_name -> janus.v1beta1.SysctlTrial
-	16,  // 20: janus.v1beta1.SysctlTrialResponse.trial:type_name -> janus.v1beta1.SysctlTrial
-	14,  // 21: janus.v1beta1.SysctlHistoryEntry.actor:type_name -> janus.v1beta1.SysctlActor
-	15,  // 22: janus.v1beta1.SysctlHistoryEntry.changes:type_name -> janus.v1beta1.SysctlChange
-	26,  // 23: janus.v1beta1.SysctlHistoryResponse.entries:type_name -> janus.v1beta1.SysctlHistoryEntry
-	29,  // 24: janus.v1beta1.NodeExporterConfigResponse.config:type_name -> janus.v1beta1.NodeExporterConfig
-	30,  // 25: janus.v1beta1.NodeExporterConfigResponse.available_collectors:type_name -> janus.v1beta1.NodeExporterCollector
-	32,  // 26: janus.v1beta1.ConsoleBudgetResponse.config:type_name -> janus.v1beta1.ConsoleBudget
-	32,  // 27: janus.v1beta1.ConsoleBudgetResponse.default:type_name -> janus.v1beta1.ConsoleBudget
-	28,  // 28: janus.v1beta1.MetricsConfigResponse.config:type_name -> janus.v1beta1.MetricsConfig
-	38,  // 29: janus.v1beta1.VersionResponse.extensions:type_name -> janus.v1beta1.ExtensionInfo
-	37,  // 30: janus.v1beta1.VersionResponse.haproxy:type_name -> janus.v1beta1.ImageComponent
-	37,  // 31: janus.v1beta1.VersionResponse.kernel:type_name -> janus.v1beta1.ImageComponent
-	36,  // 32: janus.v1beta1.VersionResponse.inactive_slot:type_name -> janus.v1beta1.SlotImage
+	9,   // 4: janus.v1beta1.SysctlParameter.sources:type_name -> janus.v1beta1.SysctlSource
+	12,  // 5: janus.v1beta1.SysctlParameter.recommendation:type_name -> janus.v1beta1.SysctlRecommendation
+	11,  // 6: janus.v1beta1.SysctlRecommendation.measured:type_name -> janus.v1beta1.SysctlMeasurement
+	9,   // 7: janus.v1beta1.SysctlRecommendation.sources:type_name -> janus.v1beta1.SysctlSource
+	13,  // 8: janus.v1beta1.SysctlCIS.controls:type_name -> janus.v1beta1.SysctlCISControl
+	16,  // 9: janus.v1beta1.SysctlTrial.changes:type_name -> janus.v1beta1.SysctlChange
+	15,  // 10: janus.v1beta1.SysctlTrial.actor:type_name -> janus.v1beta1.SysctlActor
+	10,  // 11: janus.v1beta1.SysctlListResponse.parameters:type_name -> janus.v1beta1.SysctlParameter
+	14,  // 12: janus.v1beta1.SysctlListResponse.cis:type_name -> janus.v1beta1.SysctlCIS
+	17,  // 13: janus.v1beta1.SysctlListResponse.trial:type_name -> janus.v1beta1.SysctlTrial
+	20,  // 14: janus.v1beta1.SysctlListResponse.observation:type_name -> janus.v1beta1.SysctlObservation
+	19,  // 15: janus.v1beta1.SysctlObservation.signals:type_name -> janus.v1beta1.SysctlSignal
+	21,  // 16: janus.v1beta1.SysctlApplyRequest.changes:type_name -> janus.v1beta1.SysctlChangeRequest
+	23,  // 17: janus.v1beta1.SysctlApplyResponse.errors:type_name -> janus.v1beta1.SysctlFieldError
+	16,  // 18: janus.v1beta1.SysctlApplyResponse.changes:type_name -> janus.v1beta1.SysctlChange
+	17,  // 19: janus.v1beta1.SysctlApplyResponse.trial:type_name -> janus.v1beta1.SysctlTrial
+	17,  // 20: janus.v1beta1.SysctlTrialResponse.trial:type_name -> janus.v1beta1.SysctlTrial
+	15,  // 21: janus.v1beta1.SysctlHistoryEntry.actor:type_name -> janus.v1beta1.SysctlActor
+	16,  // 22: janus.v1beta1.SysctlHistoryEntry.changes:type_name -> janus.v1beta1.SysctlChange
+	27,  // 23: janus.v1beta1.SysctlHistoryResponse.entries:type_name -> janus.v1beta1.SysctlHistoryEntry
+	30,  // 24: janus.v1beta1.NodeExporterConfigResponse.config:type_name -> janus.v1beta1.NodeExporterConfig
+	31,  // 25: janus.v1beta1.NodeExporterConfigResponse.available_collectors:type_name -> janus.v1beta1.NodeExporterCollector
+	33,  // 26: janus.v1beta1.ConsoleBudgetResponse.config:type_name -> janus.v1beta1.ConsoleBudget
+	33,  // 27: janus.v1beta1.ConsoleBudgetResponse.default:type_name -> janus.v1beta1.ConsoleBudget
+	29,  // 28: janus.v1beta1.MetricsConfigResponse.config:type_name -> janus.v1beta1.MetricsConfig
+	39,  // 29: janus.v1beta1.VersionResponse.extensions:type_name -> janus.v1beta1.ExtensionInfo
+	38,  // 30: janus.v1beta1.VersionResponse.haproxy:type_name -> janus.v1beta1.ImageComponent
+	38,  // 31: janus.v1beta1.VersionResponse.kernel:type_name -> janus.v1beta1.ImageComponent
+	37,  // 32: janus.v1beta1.VersionResponse.inactive_slot:type_name -> janus.v1beta1.SlotImage
 	3,   // 33: janus.v1beta1.VersionResponse.secure_boot:type_name -> janus.v1beta1.SecureBoot
-	37,  // 34: janus.v1beta1.SlotImage.haproxy:type_name -> janus.v1beta1.ImageComponent
-	37,  // 35: janus.v1beta1.SlotImage.kernel:type_name -> janus.v1beta1.ImageComponent
+	38,  // 34: janus.v1beta1.SlotImage.haproxy:type_name -> janus.v1beta1.ImageComponent
+	38,  // 35: janus.v1beta1.SlotImage.kernel:type_name -> janus.v1beta1.ImageComponent
 	4,   // 36: janus.v1beta1.RebootRequest.mode:type_name -> janus.v1beta1.RebootMode
-	6,   // 37: janus.v1beta1.ApplyConfigurationRequest.mode:type_name -> janus.v1beta1.ApplyConfigurationRequest.Mode
-	53,  // 38: janus.v1beta1.LogBootsResponse.boots:type_name -> janus.v1beta1.LogBoot
-	55,  // 39: janus.v1beta1.StatsResponse.processes:type_name -> janus.v1beta1.ProcessStat
-	59,  // 40: janus.v1beta1.CPUInfoResponse.cpus:type_name -> janus.v1beta1.CPUInfo
-	62,  // 41: janus.v1beta1.DiskStatsResponse.disks:type_name -> janus.v1beta1.DiskStat
-	66,  // 42: janus.v1beta1.NetworkDeviceStatsResponse.devices:type_name -> janus.v1beta1.NetworkDeviceStat
-	68,  // 43: janus.v1beta1.NetstatResponse.connections:type_name -> janus.v1beta1.Connection
-	70,  // 44: janus.v1beta1.MountsResponse.mounts:type_name -> janus.v1beta1.MountStat
-	72,  // 45: janus.v1beta1.ProcessesResponse.processes:type_name -> janus.v1beta1.ProcessInfo
-	73,  // 46: janus.v1beta1.ServiceListResponse.services:type_name -> janus.v1beta1.ServiceInfo
-	73,  // 47: janus.v1beta1.ServiceResponse.service:type_name -> janus.v1beta1.ServiceInfo
-	5,   // 48: janus.v1beta1.CertificateRequestRequest.purpose:type_name -> janus.v1beta1.CertificatePurpose
-	89,  // 49: janus.v1beta1.StateImportChunk.options:type_name -> janus.v1beta1.StateImportOptions
-	89,  // 50: janus.v1beta1.StateImportFromRequest.options:type_name -> janus.v1beta1.StateImportOptions
-	96,  // 51: janus.v1beta1.LogForwardingConfig.targets:type_name -> janus.v1beta1.LogTarget
-	117, // 52: janus.v1beta1.LogForwardingConfig.labels:type_name -> janus.v1beta1.LogForwardingConfig.LabelsEntry
-	97,  // 53: janus.v1beta1.LogTarget.syslog:type_name -> janus.v1beta1.SyslogTarget
-	98,  // 54: janus.v1beta1.LogTarget.elasticsearch:type_name -> janus.v1beta1.ElasticsearchTarget
-	99,  // 55: janus.v1beta1.LogTarget.tls:type_name -> janus.v1beta1.TLSTrust
-	95,  // 56: janus.v1beta1.LogForwardingResponse.config:type_name -> janus.v1beta1.LogForwardingConfig
-	101, // 57: janus.v1beta1.LogForwardingResponse.targets:type_name -> janus.v1beta1.LogTargetStatus
-	103, // 58: janus.v1beta1.ClientListResponse.connections:type_name -> janus.v1beta1.ClientConnection
-	104, // 59: janus.v1beta1.ClientConnection.users:type_name -> janus.v1beta1.ClientUser
-	107, // 60: janus.v1beta1.ProbeRequest.headers:type_name -> janus.v1beta1.ProbeHeader
-	109, // 61: janus.v1beta1.ProbeEvent.dns:type_name -> janus.v1beta1.ProbeDNS
-	110, // 62: janus.v1beta1.ProbeEvent.connect:type_name -> janus.v1beta1.ProbeConnect
-	111, // 63: janus.v1beta1.ProbeEvent.tls:type_name -> janus.v1beta1.ProbeTLS
-	113, // 64: janus.v1beta1.ProbeEvent.http:type_name -> janus.v1beta1.ProbeHTTP
-	114, // 65: janus.v1beta1.ProbeEvent.reply:type_name -> janus.v1beta1.ProbeReply
-	115, // 66: janus.v1beta1.ProbeEvent.hop:type_name -> janus.v1beta1.ProbeHop
-	116, // 67: janus.v1beta1.ProbeEvent.summary:type_name -> janus.v1beta1.ProbeSummary
-	112, // 68: janus.v1beta1.ProbeTLS.chain:type_name -> janus.v1beta1.ProbeCert
-	107, // 69: janus.v1beta1.ProbeHTTP.headers:type_name -> janus.v1beta1.ProbeHeader
-	118, // 70: janus.v1beta1.SystemService.Version:input_type -> google.protobuf.Empty
-	118, // 71: janus.v1beta1.SystemService.Hostname:input_type -> google.protobuf.Empty
-	40,  // 72: janus.v1beta1.SystemService.Reboot:input_type -> janus.v1beta1.RebootRequest
-	118, // 73: janus.v1beta1.SystemService.Shutdown:input_type -> google.protobuf.Empty
-	118, // 74: janus.v1beta1.SystemService.Restart:input_type -> google.protobuf.Empty
-	44,  // 75: janus.v1beta1.SystemService.Reset:input_type -> janus.v1beta1.ResetRequest
-	46,  // 76: janus.v1beta1.SystemService.ApplyConfiguration:input_type -> janus.v1beta1.ApplyConfigurationRequest
-	48,  // 77: janus.v1beta1.SystemService.Events:input_type -> janus.v1beta1.EventsRequest
-	50,  // 78: janus.v1beta1.SystemService.Dmesg:input_type -> janus.v1beta1.DmesgRequest
-	51,  // 79: janus.v1beta1.SystemService.Logs:input_type -> janus.v1beta1.LogsRequest
-	118, // 80: janus.v1beta1.SystemService.LogBoots:input_type -> google.protobuf.Empty
-	48,  // 81: janus.v1beta1.SystemService.Audit:input_type -> janus.v1beta1.EventsRequest
-	118, // 82: janus.v1beta1.SystemService.Stats:input_type -> google.protobuf.Empty
-	118, // 83: janus.v1beta1.SystemService.SystemStat:input_type -> google.protobuf.Empty
-	118, // 84: janus.v1beta1.SystemService.Memory:input_type -> google.protobuf.Empty
-	118, // 85: janus.v1beta1.SystemService.CPUInfo:input_type -> google.protobuf.Empty
-	118, // 86: janus.v1beta1.SystemService.LoadAvg:input_type -> google.protobuf.Empty
-	118, // 87: janus.v1beta1.SystemService.DiskStats:input_type -> google.protobuf.Empty
-	63,  // 88: janus.v1beta1.SystemService.DiskUsage:input_type -> janus.v1beta1.DiskUsageRequest
-	118, // 89: janus.v1beta1.SystemService.NetworkDeviceStats:input_type -> google.protobuf.Empty
-	118, // 90: janus.v1beta1.SystemService.Netstat:input_type -> google.protobuf.Empty
-	118, // 91: janus.v1beta1.SystemService.ClientList:input_type -> google.protobuf.Empty
-	118, // 92: janus.v1beta1.SystemService.Mounts:input_type -> google.protobuf.Empty
-	118, // 93: janus.v1beta1.SystemService.Processes:input_type -> google.protobuf.Empty
-	118, // 94: janus.v1beta1.SystemService.ServiceList:input_type -> google.protobuf.Empty
-	75,  // 95: janus.v1beta1.SystemService.ServiceStart:input_type -> janus.v1beta1.ServiceRequest
-	75,  // 96: janus.v1beta1.SystemService.ServiceStop:input_type -> janus.v1beta1.ServiceRequest
-	75,  // 97: janus.v1beta1.SystemService.ServiceRestart:input_type -> janus.v1beta1.ServiceRequest
-	77,  // 98: janus.v1beta1.SystemService.List:input_type -> janus.v1beta1.ListRequest
-	79,  // 99: janus.v1beta1.SystemService.Read:input_type -> janus.v1beta1.ReadRequest
-	80,  // 100: janus.v1beta1.SystemService.Copy:input_type -> janus.v1beta1.CopyRequest
-	81,  // 101: janus.v1beta1.SystemService.PacketCapture:input_type -> janus.v1beta1.PacketCaptureRequest
-	106, // 102: janus.v1beta1.SystemService.Probe:input_type -> janus.v1beta1.ProbeRequest
-	82,  // 103: janus.v1beta1.SystemService.MetaWrite:input_type -> janus.v1beta1.MetaWriteRequest
-	83,  // 104: janus.v1beta1.SystemService.MetaDelete:input_type -> janus.v1beta1.MetaDeleteRequest
-	84,  // 105: janus.v1beta1.SystemService.GenerateClientConfiguration:input_type -> janus.v1beta1.GenerateClientConfigurationRequest
-	86,  // 106: janus.v1beta1.SystemService.CertificateRequest:input_type -> janus.v1beta1.CertificateRequestRequest
-	88,  // 107: janus.v1beta1.SystemService.StateExport:input_type -> janus.v1beta1.StateExportRequest
-	90,  // 108: janus.v1beta1.SystemService.StateImport:input_type -> janus.v1beta1.StateImportChunk
-	91,  // 109: janus.v1beta1.SystemService.StateExportGrant:input_type -> janus.v1beta1.StateExportGrantRequest
-	93,  // 110: janus.v1beta1.SystemService.StateImportFrom:input_type -> janus.v1beta1.StateImportFromRequest
-	118, // 111: janus.v1beta1.SystemService.MetricsConfigGet:input_type -> google.protobuf.Empty
-	28,  // 112: janus.v1beta1.SystemService.MetricsConfigSet:input_type -> janus.v1beta1.MetricsConfig
-	118, // 113: janus.v1beta1.SystemService.ConsoleBudgetGet:input_type -> google.protobuf.Empty
-	32,  // 114: janus.v1beta1.SystemService.ConsoleBudgetSet:input_type -> janus.v1beta1.ConsoleBudget
-	118, // 115: janus.v1beta1.SystemService.LogForwardingGet:input_type -> google.protobuf.Empty
-	95,  // 116: janus.v1beta1.SystemService.LogForwardingSet:input_type -> janus.v1beta1.LogForwardingConfig
-	96,  // 117: janus.v1beta1.SystemService.LogForwardingTest:input_type -> janus.v1beta1.LogTarget
-	118, // 118: janus.v1beta1.SystemService.NodeExporterConfigGet:input_type -> google.protobuf.Empty
-	29,  // 119: janus.v1beta1.SystemService.NodeExporterConfigSet:input_type -> janus.v1beta1.NodeExporterConfig
-	118, // 120: janus.v1beta1.SystemService.SysctlList:input_type -> google.protobuf.Empty
-	21,  // 121: janus.v1beta1.SystemService.SysctlApply:input_type -> janus.v1beta1.SysctlApplyRequest
-	118, // 122: janus.v1beta1.SystemService.SysctlConfirm:input_type -> google.protobuf.Empty
-	118, // 123: janus.v1beta1.SystemService.SysctlCancel:input_type -> google.protobuf.Empty
-	25,  // 124: janus.v1beta1.SystemService.SysctlHistory:input_type -> janus.v1beta1.SysctlHistoryRequest
-	35,  // 125: janus.v1beta1.SystemService.Version:output_type -> janus.v1beta1.VersionResponse
-	39,  // 126: janus.v1beta1.SystemService.Hostname:output_type -> janus.v1beta1.HostnameResponse
-	41,  // 127: janus.v1beta1.SystemService.Reboot:output_type -> janus.v1beta1.RebootResponse
-	42,  // 128: janus.v1beta1.SystemService.Shutdown:output_type -> janus.v1beta1.ShutdownResponse
-	43,  // 129: janus.v1beta1.SystemService.Restart:output_type -> janus.v1beta1.RestartResponse
-	45,  // 130: janus.v1beta1.SystemService.Reset:output_type -> janus.v1beta1.ResetResponse
-	47,  // 131: janus.v1beta1.SystemService.ApplyConfiguration:output_type -> janus.v1beta1.ApplyConfigurationResponse
-	49,  // 132: janus.v1beta1.SystemService.Events:output_type -> janus.v1beta1.Event
-	119, // 133: janus.v1beta1.SystemService.Dmesg:output_type -> janus.v1beta1.Data
-	119, // 134: janus.v1beta1.SystemService.Logs:output_type -> janus.v1beta1.Data
-	52,  // 135: janus.v1beta1.SystemService.LogBoots:output_type -> janus.v1beta1.LogBootsResponse
-	49,  // 136: janus.v1beta1.SystemService.Audit:output_type -> janus.v1beta1.Event
-	54,  // 137: janus.v1beta1.SystemService.Stats:output_type -> janus.v1beta1.StatsResponse
-	56,  // 138: janus.v1beta1.SystemService.SystemStat:output_type -> janus.v1beta1.SystemStatResponse
-	57,  // 139: janus.v1beta1.SystemService.Memory:output_type -> janus.v1beta1.MemoryResponse
-	58,  // 140: janus.v1beta1.SystemService.CPUInfo:output_type -> janus.v1beta1.CPUInfoResponse
-	60,  // 141: janus.v1beta1.SystemService.LoadAvg:output_type -> janus.v1beta1.LoadAvgResponse
-	61,  // 142: janus.v1beta1.SystemService.DiskStats:output_type -> janus.v1beta1.DiskStatsResponse
-	64,  // 143: janus.v1beta1.SystemService.DiskUsage:output_type -> janus.v1beta1.DiskUsageInfo
-	65,  // 144: janus.v1beta1.SystemService.NetworkDeviceStats:output_type -> janus.v1beta1.NetworkDeviceStatsResponse
-	67,  // 145: janus.v1beta1.SystemService.Netstat:output_type -> janus.v1beta1.NetstatResponse
-	102, // 146: janus.v1beta1.SystemService.ClientList:output_type -> janus.v1beta1.ClientListResponse
-	69,  // 147: janus.v1beta1.SystemService.Mounts:output_type -> janus.v1beta1.MountsResponse
-	71,  // 148: janus.v1beta1.SystemService.Processes:output_type -> janus.v1beta1.ProcessesResponse
-	74,  // 149: janus.v1beta1.SystemService.ServiceList:output_type -> janus.v1beta1.ServiceListResponse
-	76,  // 150: janus.v1beta1.SystemService.ServiceStart:output_type -> janus.v1beta1.ServiceResponse
-	76,  // 151: janus.v1beta1.SystemService.ServiceStop:output_type -> janus.v1beta1.ServiceResponse
-	76,  // 152: janus.v1beta1.SystemService.ServiceRestart:output_type -> janus.v1beta1.ServiceResponse
-	78,  // 153: janus.v1beta1.SystemService.List:output_type -> janus.v1beta1.FileInfo
-	119, // 154: janus.v1beta1.SystemService.Read:output_type -> janus.v1beta1.Data
-	119, // 155: janus.v1beta1.SystemService.Copy:output_type -> janus.v1beta1.Data
-	119, // 156: janus.v1beta1.SystemService.PacketCapture:output_type -> janus.v1beta1.Data
-	108, // 157: janus.v1beta1.SystemService.Probe:output_type -> janus.v1beta1.ProbeEvent
-	118, // 158: janus.v1beta1.SystemService.MetaWrite:output_type -> google.protobuf.Empty
-	118, // 159: janus.v1beta1.SystemService.MetaDelete:output_type -> google.protobuf.Empty
-	85,  // 160: janus.v1beta1.SystemService.GenerateClientConfiguration:output_type -> janus.v1beta1.GenerateClientConfigurationResponse
-	87,  // 161: janus.v1beta1.SystemService.CertificateRequest:output_type -> janus.v1beta1.CertificateRequestResponse
-	119, // 162: janus.v1beta1.SystemService.StateExport:output_type -> janus.v1beta1.Data
-	94,  // 163: janus.v1beta1.SystemService.StateImport:output_type -> janus.v1beta1.StateImportResponse
-	92,  // 164: janus.v1beta1.SystemService.StateExportGrant:output_type -> janus.v1beta1.StateExportGrantResponse
-	94,  // 165: janus.v1beta1.SystemService.StateImportFrom:output_type -> janus.v1beta1.StateImportResponse
-	34,  // 166: janus.v1beta1.SystemService.MetricsConfigGet:output_type -> janus.v1beta1.MetricsConfigResponse
-	34,  // 167: janus.v1beta1.SystemService.MetricsConfigSet:output_type -> janus.v1beta1.MetricsConfigResponse
-	33,  // 168: janus.v1beta1.SystemService.ConsoleBudgetGet:output_type -> janus.v1beta1.ConsoleBudgetResponse
-	33,  // 169: janus.v1beta1.SystemService.ConsoleBudgetSet:output_type -> janus.v1beta1.ConsoleBudgetResponse
-	100, // 170: janus.v1beta1.SystemService.LogForwardingGet:output_type -> janus.v1beta1.LogForwardingResponse
-	100, // 171: janus.v1beta1.SystemService.LogForwardingSet:output_type -> janus.v1beta1.LogForwardingResponse
-	105, // 172: janus.v1beta1.SystemService.LogForwardingTest:output_type -> janus.v1beta1.LogForwardingTestResponse
-	31,  // 173: janus.v1beta1.SystemService.NodeExporterConfigGet:output_type -> janus.v1beta1.NodeExporterConfigResponse
-	31,  // 174: janus.v1beta1.SystemService.NodeExporterConfigSet:output_type -> janus.v1beta1.NodeExporterConfigResponse
-	17,  // 175: janus.v1beta1.SystemService.SysctlList:output_type -> janus.v1beta1.SysctlListResponse
-	23,  // 176: janus.v1beta1.SystemService.SysctlApply:output_type -> janus.v1beta1.SysctlApplyResponse
-	24,  // 177: janus.v1beta1.SystemService.SysctlConfirm:output_type -> janus.v1beta1.SysctlTrialResponse
-	24,  // 178: janus.v1beta1.SystemService.SysctlCancel:output_type -> janus.v1beta1.SysctlTrialResponse
-	27,  // 179: janus.v1beta1.SystemService.SysctlHistory:output_type -> janus.v1beta1.SysctlHistoryResponse
-	125, // [125:180] is the sub-list for method output_type
-	70,  // [70:125] is the sub-list for method input_type
-	70,  // [70:70] is the sub-list for extension type_name
-	70,  // [70:70] is the sub-list for extension extendee
-	0,   // [0:70] is the sub-list for field type_name
+	7,   // 37: janus.v1beta1.ApplyConfigurationRequest.mode:type_name -> janus.v1beta1.ApplyConfigurationRequest.Mode
+	54,  // 38: janus.v1beta1.LogBootsResponse.boots:type_name -> janus.v1beta1.LogBoot
+	56,  // 39: janus.v1beta1.StatsResponse.processes:type_name -> janus.v1beta1.ProcessStat
+	61,  // 40: janus.v1beta1.CPUInfoResponse.cpus:type_name -> janus.v1beta1.CPUInfo
+	60,  // 41: janus.v1beta1.CPUInfoResponse.vulnerabilities:type_name -> janus.v1beta1.CPUVulnerability
+	5,   // 42: janus.v1beta1.CPUInfoResponse.mitigations:type_name -> janus.v1beta1.CPUMitigations
+	64,  // 43: janus.v1beta1.DiskStatsResponse.disks:type_name -> janus.v1beta1.DiskStat
+	68,  // 44: janus.v1beta1.NetworkDeviceStatsResponse.devices:type_name -> janus.v1beta1.NetworkDeviceStat
+	70,  // 45: janus.v1beta1.NetstatResponse.connections:type_name -> janus.v1beta1.Connection
+	72,  // 46: janus.v1beta1.MountsResponse.mounts:type_name -> janus.v1beta1.MountStat
+	74,  // 47: janus.v1beta1.ProcessesResponse.processes:type_name -> janus.v1beta1.ProcessInfo
+	75,  // 48: janus.v1beta1.ServiceListResponse.services:type_name -> janus.v1beta1.ServiceInfo
+	75,  // 49: janus.v1beta1.ServiceResponse.service:type_name -> janus.v1beta1.ServiceInfo
+	6,   // 50: janus.v1beta1.CertificateRequestRequest.purpose:type_name -> janus.v1beta1.CertificatePurpose
+	91,  // 51: janus.v1beta1.StateImportChunk.options:type_name -> janus.v1beta1.StateImportOptions
+	91,  // 52: janus.v1beta1.StateImportFromRequest.options:type_name -> janus.v1beta1.StateImportOptions
+	98,  // 53: janus.v1beta1.LogForwardingConfig.targets:type_name -> janus.v1beta1.LogTarget
+	119, // 54: janus.v1beta1.LogForwardingConfig.labels:type_name -> janus.v1beta1.LogForwardingConfig.LabelsEntry
+	99,  // 55: janus.v1beta1.LogTarget.syslog:type_name -> janus.v1beta1.SyslogTarget
+	100, // 56: janus.v1beta1.LogTarget.elasticsearch:type_name -> janus.v1beta1.ElasticsearchTarget
+	101, // 57: janus.v1beta1.LogTarget.tls:type_name -> janus.v1beta1.TLSTrust
+	97,  // 58: janus.v1beta1.LogForwardingResponse.config:type_name -> janus.v1beta1.LogForwardingConfig
+	103, // 59: janus.v1beta1.LogForwardingResponse.targets:type_name -> janus.v1beta1.LogTargetStatus
+	105, // 60: janus.v1beta1.ClientListResponse.connections:type_name -> janus.v1beta1.ClientConnection
+	106, // 61: janus.v1beta1.ClientConnection.users:type_name -> janus.v1beta1.ClientUser
+	109, // 62: janus.v1beta1.ProbeRequest.headers:type_name -> janus.v1beta1.ProbeHeader
+	111, // 63: janus.v1beta1.ProbeEvent.dns:type_name -> janus.v1beta1.ProbeDNS
+	112, // 64: janus.v1beta1.ProbeEvent.connect:type_name -> janus.v1beta1.ProbeConnect
+	113, // 65: janus.v1beta1.ProbeEvent.tls:type_name -> janus.v1beta1.ProbeTLS
+	115, // 66: janus.v1beta1.ProbeEvent.http:type_name -> janus.v1beta1.ProbeHTTP
+	116, // 67: janus.v1beta1.ProbeEvent.reply:type_name -> janus.v1beta1.ProbeReply
+	117, // 68: janus.v1beta1.ProbeEvent.hop:type_name -> janus.v1beta1.ProbeHop
+	118, // 69: janus.v1beta1.ProbeEvent.summary:type_name -> janus.v1beta1.ProbeSummary
+	114, // 70: janus.v1beta1.ProbeTLS.chain:type_name -> janus.v1beta1.ProbeCert
+	109, // 71: janus.v1beta1.ProbeHTTP.headers:type_name -> janus.v1beta1.ProbeHeader
+	120, // 72: janus.v1beta1.SystemService.Version:input_type -> google.protobuf.Empty
+	120, // 73: janus.v1beta1.SystemService.Hostname:input_type -> google.protobuf.Empty
+	41,  // 74: janus.v1beta1.SystemService.Reboot:input_type -> janus.v1beta1.RebootRequest
+	120, // 75: janus.v1beta1.SystemService.Shutdown:input_type -> google.protobuf.Empty
+	120, // 76: janus.v1beta1.SystemService.Restart:input_type -> google.protobuf.Empty
+	45,  // 77: janus.v1beta1.SystemService.Reset:input_type -> janus.v1beta1.ResetRequest
+	47,  // 78: janus.v1beta1.SystemService.ApplyConfiguration:input_type -> janus.v1beta1.ApplyConfigurationRequest
+	49,  // 79: janus.v1beta1.SystemService.Events:input_type -> janus.v1beta1.EventsRequest
+	51,  // 80: janus.v1beta1.SystemService.Dmesg:input_type -> janus.v1beta1.DmesgRequest
+	52,  // 81: janus.v1beta1.SystemService.Logs:input_type -> janus.v1beta1.LogsRequest
+	120, // 82: janus.v1beta1.SystemService.LogBoots:input_type -> google.protobuf.Empty
+	49,  // 83: janus.v1beta1.SystemService.Audit:input_type -> janus.v1beta1.EventsRequest
+	120, // 84: janus.v1beta1.SystemService.Stats:input_type -> google.protobuf.Empty
+	120, // 85: janus.v1beta1.SystemService.SystemStat:input_type -> google.protobuf.Empty
+	120, // 86: janus.v1beta1.SystemService.Memory:input_type -> google.protobuf.Empty
+	120, // 87: janus.v1beta1.SystemService.CPUInfo:input_type -> google.protobuf.Empty
+	120, // 88: janus.v1beta1.SystemService.LoadAvg:input_type -> google.protobuf.Empty
+	120, // 89: janus.v1beta1.SystemService.DiskStats:input_type -> google.protobuf.Empty
+	65,  // 90: janus.v1beta1.SystemService.DiskUsage:input_type -> janus.v1beta1.DiskUsageRequest
+	120, // 91: janus.v1beta1.SystemService.NetworkDeviceStats:input_type -> google.protobuf.Empty
+	120, // 92: janus.v1beta1.SystemService.Netstat:input_type -> google.protobuf.Empty
+	120, // 93: janus.v1beta1.SystemService.ClientList:input_type -> google.protobuf.Empty
+	120, // 94: janus.v1beta1.SystemService.Mounts:input_type -> google.protobuf.Empty
+	120, // 95: janus.v1beta1.SystemService.Processes:input_type -> google.protobuf.Empty
+	120, // 96: janus.v1beta1.SystemService.ServiceList:input_type -> google.protobuf.Empty
+	77,  // 97: janus.v1beta1.SystemService.ServiceStart:input_type -> janus.v1beta1.ServiceRequest
+	77,  // 98: janus.v1beta1.SystemService.ServiceStop:input_type -> janus.v1beta1.ServiceRequest
+	77,  // 99: janus.v1beta1.SystemService.ServiceRestart:input_type -> janus.v1beta1.ServiceRequest
+	79,  // 100: janus.v1beta1.SystemService.List:input_type -> janus.v1beta1.ListRequest
+	81,  // 101: janus.v1beta1.SystemService.Read:input_type -> janus.v1beta1.ReadRequest
+	82,  // 102: janus.v1beta1.SystemService.Copy:input_type -> janus.v1beta1.CopyRequest
+	83,  // 103: janus.v1beta1.SystemService.PacketCapture:input_type -> janus.v1beta1.PacketCaptureRequest
+	108, // 104: janus.v1beta1.SystemService.Probe:input_type -> janus.v1beta1.ProbeRequest
+	84,  // 105: janus.v1beta1.SystemService.MetaWrite:input_type -> janus.v1beta1.MetaWriteRequest
+	85,  // 106: janus.v1beta1.SystemService.MetaDelete:input_type -> janus.v1beta1.MetaDeleteRequest
+	86,  // 107: janus.v1beta1.SystemService.GenerateClientConfiguration:input_type -> janus.v1beta1.GenerateClientConfigurationRequest
+	88,  // 108: janus.v1beta1.SystemService.CertificateRequest:input_type -> janus.v1beta1.CertificateRequestRequest
+	90,  // 109: janus.v1beta1.SystemService.StateExport:input_type -> janus.v1beta1.StateExportRequest
+	92,  // 110: janus.v1beta1.SystemService.StateImport:input_type -> janus.v1beta1.StateImportChunk
+	93,  // 111: janus.v1beta1.SystemService.StateExportGrant:input_type -> janus.v1beta1.StateExportGrantRequest
+	95,  // 112: janus.v1beta1.SystemService.StateImportFrom:input_type -> janus.v1beta1.StateImportFromRequest
+	120, // 113: janus.v1beta1.SystemService.MetricsConfigGet:input_type -> google.protobuf.Empty
+	29,  // 114: janus.v1beta1.SystemService.MetricsConfigSet:input_type -> janus.v1beta1.MetricsConfig
+	120, // 115: janus.v1beta1.SystemService.ConsoleBudgetGet:input_type -> google.protobuf.Empty
+	33,  // 116: janus.v1beta1.SystemService.ConsoleBudgetSet:input_type -> janus.v1beta1.ConsoleBudget
+	120, // 117: janus.v1beta1.SystemService.LogForwardingGet:input_type -> google.protobuf.Empty
+	97,  // 118: janus.v1beta1.SystemService.LogForwardingSet:input_type -> janus.v1beta1.LogForwardingConfig
+	98,  // 119: janus.v1beta1.SystemService.LogForwardingTest:input_type -> janus.v1beta1.LogTarget
+	120, // 120: janus.v1beta1.SystemService.NodeExporterConfigGet:input_type -> google.protobuf.Empty
+	30,  // 121: janus.v1beta1.SystemService.NodeExporterConfigSet:input_type -> janus.v1beta1.NodeExporterConfig
+	120, // 122: janus.v1beta1.SystemService.SysctlList:input_type -> google.protobuf.Empty
+	22,  // 123: janus.v1beta1.SystemService.SysctlApply:input_type -> janus.v1beta1.SysctlApplyRequest
+	120, // 124: janus.v1beta1.SystemService.SysctlConfirm:input_type -> google.protobuf.Empty
+	120, // 125: janus.v1beta1.SystemService.SysctlCancel:input_type -> google.protobuf.Empty
+	26,  // 126: janus.v1beta1.SystemService.SysctlHistory:input_type -> janus.v1beta1.SysctlHistoryRequest
+	36,  // 127: janus.v1beta1.SystemService.Version:output_type -> janus.v1beta1.VersionResponse
+	40,  // 128: janus.v1beta1.SystemService.Hostname:output_type -> janus.v1beta1.HostnameResponse
+	42,  // 129: janus.v1beta1.SystemService.Reboot:output_type -> janus.v1beta1.RebootResponse
+	43,  // 130: janus.v1beta1.SystemService.Shutdown:output_type -> janus.v1beta1.ShutdownResponse
+	44,  // 131: janus.v1beta1.SystemService.Restart:output_type -> janus.v1beta1.RestartResponse
+	46,  // 132: janus.v1beta1.SystemService.Reset:output_type -> janus.v1beta1.ResetResponse
+	48,  // 133: janus.v1beta1.SystemService.ApplyConfiguration:output_type -> janus.v1beta1.ApplyConfigurationResponse
+	50,  // 134: janus.v1beta1.SystemService.Events:output_type -> janus.v1beta1.Event
+	121, // 135: janus.v1beta1.SystemService.Dmesg:output_type -> janus.v1beta1.Data
+	121, // 136: janus.v1beta1.SystemService.Logs:output_type -> janus.v1beta1.Data
+	53,  // 137: janus.v1beta1.SystemService.LogBoots:output_type -> janus.v1beta1.LogBootsResponse
+	50,  // 138: janus.v1beta1.SystemService.Audit:output_type -> janus.v1beta1.Event
+	55,  // 139: janus.v1beta1.SystemService.Stats:output_type -> janus.v1beta1.StatsResponse
+	57,  // 140: janus.v1beta1.SystemService.SystemStat:output_type -> janus.v1beta1.SystemStatResponse
+	58,  // 141: janus.v1beta1.SystemService.Memory:output_type -> janus.v1beta1.MemoryResponse
+	59,  // 142: janus.v1beta1.SystemService.CPUInfo:output_type -> janus.v1beta1.CPUInfoResponse
+	62,  // 143: janus.v1beta1.SystemService.LoadAvg:output_type -> janus.v1beta1.LoadAvgResponse
+	63,  // 144: janus.v1beta1.SystemService.DiskStats:output_type -> janus.v1beta1.DiskStatsResponse
+	66,  // 145: janus.v1beta1.SystemService.DiskUsage:output_type -> janus.v1beta1.DiskUsageInfo
+	67,  // 146: janus.v1beta1.SystemService.NetworkDeviceStats:output_type -> janus.v1beta1.NetworkDeviceStatsResponse
+	69,  // 147: janus.v1beta1.SystemService.Netstat:output_type -> janus.v1beta1.NetstatResponse
+	104, // 148: janus.v1beta1.SystemService.ClientList:output_type -> janus.v1beta1.ClientListResponse
+	71,  // 149: janus.v1beta1.SystemService.Mounts:output_type -> janus.v1beta1.MountsResponse
+	73,  // 150: janus.v1beta1.SystemService.Processes:output_type -> janus.v1beta1.ProcessesResponse
+	76,  // 151: janus.v1beta1.SystemService.ServiceList:output_type -> janus.v1beta1.ServiceListResponse
+	78,  // 152: janus.v1beta1.SystemService.ServiceStart:output_type -> janus.v1beta1.ServiceResponse
+	78,  // 153: janus.v1beta1.SystemService.ServiceStop:output_type -> janus.v1beta1.ServiceResponse
+	78,  // 154: janus.v1beta1.SystemService.ServiceRestart:output_type -> janus.v1beta1.ServiceResponse
+	80,  // 155: janus.v1beta1.SystemService.List:output_type -> janus.v1beta1.FileInfo
+	121, // 156: janus.v1beta1.SystemService.Read:output_type -> janus.v1beta1.Data
+	121, // 157: janus.v1beta1.SystemService.Copy:output_type -> janus.v1beta1.Data
+	121, // 158: janus.v1beta1.SystemService.PacketCapture:output_type -> janus.v1beta1.Data
+	110, // 159: janus.v1beta1.SystemService.Probe:output_type -> janus.v1beta1.ProbeEvent
+	120, // 160: janus.v1beta1.SystemService.MetaWrite:output_type -> google.protobuf.Empty
+	120, // 161: janus.v1beta1.SystemService.MetaDelete:output_type -> google.protobuf.Empty
+	87,  // 162: janus.v1beta1.SystemService.GenerateClientConfiguration:output_type -> janus.v1beta1.GenerateClientConfigurationResponse
+	89,  // 163: janus.v1beta1.SystemService.CertificateRequest:output_type -> janus.v1beta1.CertificateRequestResponse
+	121, // 164: janus.v1beta1.SystemService.StateExport:output_type -> janus.v1beta1.Data
+	96,  // 165: janus.v1beta1.SystemService.StateImport:output_type -> janus.v1beta1.StateImportResponse
+	94,  // 166: janus.v1beta1.SystemService.StateExportGrant:output_type -> janus.v1beta1.StateExportGrantResponse
+	96,  // 167: janus.v1beta1.SystemService.StateImportFrom:output_type -> janus.v1beta1.StateImportResponse
+	35,  // 168: janus.v1beta1.SystemService.MetricsConfigGet:output_type -> janus.v1beta1.MetricsConfigResponse
+	35,  // 169: janus.v1beta1.SystemService.MetricsConfigSet:output_type -> janus.v1beta1.MetricsConfigResponse
+	34,  // 170: janus.v1beta1.SystemService.ConsoleBudgetGet:output_type -> janus.v1beta1.ConsoleBudgetResponse
+	34,  // 171: janus.v1beta1.SystemService.ConsoleBudgetSet:output_type -> janus.v1beta1.ConsoleBudgetResponse
+	102, // 172: janus.v1beta1.SystemService.LogForwardingGet:output_type -> janus.v1beta1.LogForwardingResponse
+	102, // 173: janus.v1beta1.SystemService.LogForwardingSet:output_type -> janus.v1beta1.LogForwardingResponse
+	107, // 174: janus.v1beta1.SystemService.LogForwardingTest:output_type -> janus.v1beta1.LogForwardingTestResponse
+	32,  // 175: janus.v1beta1.SystemService.NodeExporterConfigGet:output_type -> janus.v1beta1.NodeExporterConfigResponse
+	32,  // 176: janus.v1beta1.SystemService.NodeExporterConfigSet:output_type -> janus.v1beta1.NodeExporterConfigResponse
+	18,  // 177: janus.v1beta1.SystemService.SysctlList:output_type -> janus.v1beta1.SysctlListResponse
+	24,  // 178: janus.v1beta1.SystemService.SysctlApply:output_type -> janus.v1beta1.SysctlApplyResponse
+	25,  // 179: janus.v1beta1.SystemService.SysctlConfirm:output_type -> janus.v1beta1.SysctlTrialResponse
+	25,  // 180: janus.v1beta1.SystemService.SysctlCancel:output_type -> janus.v1beta1.SysctlTrialResponse
+	28,  // 181: janus.v1beta1.SystemService.SysctlHistory:output_type -> janus.v1beta1.SysctlHistoryResponse
+	127, // [127:182] is the sub-list for method output_type
+	72,  // [72:127] is the sub-list for method input_type
+	72,  // [72:72] is the sub-list for extension type_name
+	72,  // [72:72] is the sub-list for extension extendee
+	0,   // [0:72] is the sub-list for field type_name
 }
 
 func init() { file_janus_v1beta1_system_proto_init() }
@@ -9402,8 +9547,8 @@ func file_janus_v1beta1_system_proto_init() {
 		return
 	}
 	file_janus_v1beta1_common_proto_init()
-	file_janus_v1beta1_system_proto_msgTypes[61].OneofWrappers = []any{}
-	file_janus_v1beta1_system_proto_msgTypes[101].OneofWrappers = []any{
+	file_janus_v1beta1_system_proto_msgTypes[62].OneofWrappers = []any{}
+	file_janus_v1beta1_system_proto_msgTypes[102].OneofWrappers = []any{
 		(*ProbeEvent_Dns)(nil),
 		(*ProbeEvent_Connect)(nil),
 		(*ProbeEvent_Tls)(nil),
@@ -9417,8 +9562,8 @@ func file_janus_v1beta1_system_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_janus_v1beta1_system_proto_rawDesc), len(file_janus_v1beta1_system_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   111,
+			NumEnums:      8,
+			NumMessages:   112,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
