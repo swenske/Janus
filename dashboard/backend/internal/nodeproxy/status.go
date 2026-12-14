@@ -118,6 +118,9 @@ func Status(ctx context.Context, node *store.Node) NodeStatus {
 		}
 	}()
 	wg.Wait()
+	if !haveVersionErr {
+		notePings(node.ID, st.Version)
+	}
 
 	if haveVersionErr {
 		st.Error = status.Convert(firstErr).Message()

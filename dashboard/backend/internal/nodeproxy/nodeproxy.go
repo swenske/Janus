@@ -45,7 +45,10 @@ func Handler(node *store.Node, st *store.Store) (http.Handler, error) {
 
 // Forget closes node's connection - the node is gone, or its
 // credentials changed.
-func Forget(nodeID string) { closeNodeConn(nodeID) }
+func Forget(nodeID string) {
+	closeNodeConn(nodeID)
+	pingless.Delete(nodeID)
+}
 
 // newHandler is everything a node page serves, behind CSRF protection -
 // the Controller's main handler has it too; kept here so this handler is
@@ -157,6 +160,7 @@ func dialNode(node *store.Node) (*grpc.ClientConn, error) {
 	// coming back, not after gRPC's default backoff (up to 2 minutes).
 	backoffCfg := backoff.DefaultConfig
 	backoffCfg.MaxDelay = 5 * time.Second
+	opts = append(opts, keepaliveOptions(node.ID)...)
 	c, err := apicompat.NewClient(node.Addr(), append(opts,
 		grpc.WithConnectParams(grpc.ConnectParams{Backoff: backoffCfg, MinConnectTimeout: 5 * time.Second}))...)
 	if err != nil {
