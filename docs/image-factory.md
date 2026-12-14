@@ -64,6 +64,7 @@ An image carries one HAProxy and one kernel. A release offers several:
 | `haproxy` | the newest HAProxy **LTS branches** that build with AWS-LC, Janus's TLS library: today 3.4, 3.2 and 3.0 (2.8 can't use AWS-LC) | the newest LTS branch |
 | `kernel` | a **kernel track**: kernel.org's newest `stable` release (7.2 today) or its newest `longterm` one (6.18) | `stable` |
 | `console` | where the node's console goes: `serial` (the screen and the serial port) or `screen` (the screen alone) - see [the console](#the-console) | `serial` |
+| `cpu_mitigations` | whether the kernel mitigates the processor's speculative-execution flaws: `on` or `off` - see [the CPU mitigations](#the-cpu-mitigations) | `on` |
 
 A schematic that names none gets each release's default, and follows it:
 when a release makes a newer LTS branch the default, such an image moves
@@ -120,6 +121,23 @@ never get it - it needs their serial console to watch them register.
 Offered by the releases from v2026.10.21 on; a schematic naming it can't
 be built for an older one.
 
+### The CPU mitigations
+
+An image's x86 kernel mitigates the processor's speculative-execution
+flaws (Spectre, Meltdown, MDS, Retbleed...) the way the kernel chooses
+for the processor it boots on. A schematic can turn that off,
+`"cpu_mitigations": "off"`: the image's signed kernel command line then
+carries `mitigations=off`. More requests a second on older processors,
+and code that took over a process on the node - HAProxy, say - left
+free to read the rest of the node's memory: what each side weighs is in
+[CPU mitigations](architecture.md#cpu-mitigations). The builder's
+**HAProxy and kernel** step has the box, ticked; the Controller's
+machines and clusters, and Terraform's `janus_node`, have the same
+choice. Offered by the releases after v2026.12.12; their kernels have
+the mitigations built in. A schematic naming the choice - `on` too -
+can't be built for an older release, whose x86 kernels are built
+without them.
+
 ## The schematic
 
 ```json
@@ -136,8 +154,8 @@ customization:
   haproxy: "3.2"
 ```
 
-- Only the extensions, HAProxy branches, kernel tracks and console
-  choices a release lists (its `schematic-catalog.json`) can be named;
+- Only the extensions, HAProxy branches, kernel tracks, console and CPU
+  mitigations choices a release lists (its `schematic-catalog.json`) can be named;
   order and duplicates of extensions don't matter. A HAProxy branch is named `major.minor`
   (`"3.2"`, never a version: the release decides which 3.2.x), a kernel
   track by its name (`"longterm"`). Left out, each is the release's

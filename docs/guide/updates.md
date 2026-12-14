@@ -55,7 +55,8 @@ itself, in one action: each drained, updated, its stick tables learnt
 back, then the next.
 
 **Changing the image** - its extensions, its HAProxy branch, its kernel
-track - is an update too: **Change the image…** on the same page asks
+track, its [CPU mitigations](../architecture.md#cpu-mitigations) - is
+an update too: **Change the image…** on the same page asks
 the image factory for the newest release built with what you pick (a
 node running a [pre-release](#pre-releases) stays on it), and
 the installation confirms what the node gains and loses ([images and

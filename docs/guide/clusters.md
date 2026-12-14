@@ -498,8 +498,8 @@ stopped. The first failure stops it, the members after it left alone:
   problem on the cluster: look at its console, undrain it once it
   serves.
 
-**Another image** changes the members' extensions, HAProxy branch or
-kernel track as they update - a member's image then differs from the
+**Another image** changes the members' extensions, HAProxy branch,
+kernel track or CPU mitigations as they update - a member's image then differs from the
 others' until the update ends. Each step goes in the cluster's journal
 (`upgrade`).
 
