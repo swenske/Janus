@@ -167,3 +167,44 @@ func TestReadOnceMoreLeavesTheRest(t *testing.T) {
 		}
 	}
 }
+
+// TestReadOnceMoreWaitsForTheNode: the second try waits for the new
+// connection (WaitForReady), reconnectWait at most; a node not back by
+// then gets the first try's error, not the wait's (#894).
+func TestReadOnceMoreWaitsForTheNode(t *testing.T) {
+	const read = "/janus.v1beta1.SystemService/Version"
+	reset := status.Error(codes.Unavailable, "connection reset by peer")
+	defer func(d time.Duration) { reconnectWait = d }(reconnectWait)
+	reconnectWait = 50 * time.Millisecond
+	for _, back := range []bool{true, false} {
+		tries, waited := 0, false
+		invoker := func(ctx context.Context, _ string, _, _ any, _ *grpc.ClientConn, opts ...grpc.CallOption) error {
+			tries++
+			if tries == 1 {
+				return reset
+			}
+			for _, o := range opts {
+				if _, ok := o.(grpc.FailFastCallOption); ok {
+					waited = true
+				}
+			}
+			if back {
+				return nil
+			}
+			<-ctx.Done()
+			return status.FromContextError(ctx.Err()).Err()
+		}
+		start := time.Now()
+		err := readOnceMore(context.Background(), read, nil, nil, nil, invoker)
+		switch {
+		case !waited:
+			t.Errorf("back=%v: the second try didn't wait for the connection", back)
+		case back && err != nil:
+			t.Errorf("a node back: %v", err)
+		case !back && err != reset:
+			t.Errorf("a node not back: %v, want the first try's error", err)
+		case !back && time.Since(start) > time.Second:
+			t.Errorf("a node not back: waited %v", time.Since(start))
+		}
+	}
+}

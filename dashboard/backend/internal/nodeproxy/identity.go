@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -264,13 +265,31 @@ func unaryToNode(ctx context.Context, method string, req, reply any, cc *grpc.Cl
 // may serve twice: a change whose answer was lost may have been made - a
 // reset doesn't say whether the node got the call before it went down -
 // and is never sent again; a refused certificate stands.
+//
+// The connection is down by then, and grpc dials again after its backoff
+// (up to 5 s) while a call that doesn't wait fails at once: the second
+// try asks for the connection now and waits for it reconnectWait at most
+// - a node that is back answers in a handshake's time; one that isn't
+// gets the first try's error (#894).
 func readOnceMore(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
 	err := invoker(ctx, method, req, reply, cc, opts...)
 	if status.Code(err) != codes.Unavailable || RefusedCertificate(err) || ctx.Err() != nil || rbac.EffectOf(method) != rbac.EffectRead {
 		return err
 	}
-	return invoker(ctx, method, req, reply, cc, opts...)
+	if cc != nil {
+		cc.ResetConnectBackoff()
+	}
+	wait, cancel := context.WithTimeout(ctx, reconnectWait)
+	defer cancel()
+	again := invoker(wait, method, req, reply, cc, append(opts, grpc.WaitForReady(true))...)
+	if again != nil && ctx.Err() == nil && wait.Err() != nil {
+		return err
+	}
+	return again
 }
+
+// reconnectWait bounds readOnceMore's wait for a new connection.
+var reconnectWait = 2 * time.Second
 
 // Reconnect drops node's shared connection: the next call dials again -
 // after the node starts trusting the fleet, or its CA changed.
