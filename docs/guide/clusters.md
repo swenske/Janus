@@ -503,6 +503,15 @@ kernel track or CPU mitigations as they update - a member's image then differs f
 others' until the update ends. Each step goes in the cluster's journal
 (`upgrade`).
 
+The choice starts from the image the members run: their extensions
+ticked, each list on **Each member's own**. Change only what should
+change - what you leave as it is stays each member's. When the
+members don't run the same image, the extensions start unticked and
+stay each member's own until you tick the list they all get. The
+confirmation lists what the image change does; an extension taken off
+is in bold - its service goes, and what it configures (a BGP session,
+a VRRP address).
+
 ### While the members change
 
 The **Update** dialog has three choices for the traffic; one the
