@@ -3,6 +3,7 @@ import { getJSON } from './api.js'
 import { SIGNED_OUT } from '../shared/activity.js'
 import { ServerClock } from '../shared/chart/math.js'
 import { statRows } from './flow.js'
+import { useSSE as useSharedSSE } from '../shared/sse.js'
 
 // --- refresh interval (global, remembered per browser) ---
 
@@ -335,7 +336,16 @@ export function useNodeStatus() {
 
 // Shared with the main page.
 export { navigate, useHashRoute } from '../shared/route.js'
-export { useSSE } from '../shared/sse.js'
+
+// useSSE is the shared one, told what the metrics poll knows of the
+// node: while the node doesn't answer, a stream that looks open says
+// reconnecting; once it answers from a new boot, its streams open again
+// at once - the Controller may not have found its connection to the
+// node dead yet (#895).
+export function useSSE(url, options) {
+  const metrics = useMetrics()
+  return useSharedSSE(url, { ...options, down: !!metrics?.error, restart: metrics?.latest?.bootTime })
+}
 
 // useCountdown is the seconds left until unix (a trial's revert time),
 // ticking every second; 0 without one.

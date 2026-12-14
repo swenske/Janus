@@ -10,20 +10,35 @@ import { RETRY_LEAST_MS, nextRetry } from './sseRetry.js'
 // node answers, and onReconnect is called before the first message of a
 // stream opened again (lab 101, O5: a reboot left Service logs "failed"
 // until Follow was pressed).
-export function useSSE(url, { enabled = true, onMessage, onFailure, onReconnect }) {
+//
+// A node page also says what it knows of the node (#895): down - the
+// node doesn't answer its other calls - shows a stream that still looks
+// open as reconnecting, and restart - the node's boot time - opens it
+// again at once when it changes: a node gone without closing its
+// connections leaves the stream looking open until the Controller finds
+// that connection dead.
+export function useSSE(url, { enabled = true, onMessage, onFailure, onReconnect, down = false, restart }) {
   const [status, setStatus] = useState('connecting')
   const handlers = useRef({ onMessage, onFailure, onReconnect })
   handlers.current = { onMessage, onFailure, onReconnect }
+  // A message came on an earlier stream of this url: the first one of a
+  // stream opened again is a reconnection.
+  const received = useRef({ url: null, any: false })
+  // Each new value of restart after the first: one more stream.
+  const [boot, setBoot] = useState({ value: restart, generation: 0 })
+  if (restart != null && restart !== boot.value) {
+    setBoot({ value: restart, generation: boot.value == null ? boot.generation : boot.generation + 1 })
+  }
 
   useEffect(() => {
     if (!enabled || !url) {
       setStatus('paused')
       return undefined
     }
+    if (received.current.url !== url) received.current = { url, any: false }
     let es = null
     let timer = null
     let delay = RETRY_LEAST_MS
-    let received = false // a message came on an earlier stream
     let fresh = true // no message yet on this one
     const open = () => {
       fresh = true
@@ -34,8 +49,8 @@ export function useSSE(url, { enabled = true, onMessage, onFailure, onReconnect 
         if (fresh) {
           fresh = false
           delay = RETRY_LEAST_MS
-          if (received) handlers.current.onReconnect?.()
-          received = true
+          if (received.current.any) handlers.current.onReconnect?.()
+          received.current.any = true
         }
         handlers.current.onMessage?.(e.data)
       }
@@ -64,7 +79,7 @@ export function useSSE(url, { enabled = true, onMessage, onFailure, onReconnect 
       clearTimeout(timer)
       es?.close()
     }
-  }, [url, enabled])
+  }, [url, enabled, boot.generation])
 
-  return status
+  return down && status === 'live' ? 'reconnecting' : status
 }
