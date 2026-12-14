@@ -37,6 +37,7 @@ import {
   useMachineActions,
 } from './machines.jsx'
 import Gauge from './shared/Gauge.jsx'
+import { CPU_MITIGATIONS_DOCS, MITIGATIONS_OFF_NOTE, offersMitigations } from './shared/mitigations.js'
 import { requirementError, toggleExtension } from './shared/requires.js'
 import ViewToggle from './shared/ViewToggle.jsx'
 import { useStoredView } from './shared/storedView.js'
@@ -962,6 +963,7 @@ function CreateMachineForm({ hypervisors, onCreated, onClose }) {
   const [exts, setExts] = useState([])
   const [haproxy, setHAProxy] = useState('')
   const [kernel, setKernel] = useState('')
+  const [mitigations, setMitigations] = useState(true)
   const [nics, setNics] = useState(() => [newNIC(hv, 0)])
   const [dns, setDns] = useState('')
   const [ntp, setNtp] = useState('')
@@ -1028,6 +1030,7 @@ function CreateMachineForm({ hypervisors, onCreated, onClose }) {
       if (exts.length) spec.extensions = exts
       if (haproxy) spec.haproxy = haproxy
       if (kernel) spec.kernel = kernel
+      if (!mitigations && offersMitigations(offer)) spec.cpu_mitigations = 'off'
     }
     const created = await run(async () => {
       try {
@@ -1220,6 +1223,22 @@ function CreateMachineForm({ hypervisors, onCreated, onClose }) {
             </label>
           </div>
         )}
+        {offersMitigations(offer) && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={mitigations} onChange={(e) => setMitigations(e.target.checked)} disabled={!!imageURL.trim()} /> CPU mitigations
+              <span className="muted small">
+                {' '}
+                - the kernel&apos;s defences against the processor&apos;s speculative-execution flaws{!mitigations && ' · built by the image factory'} (
+                <a href={CPU_MITIGATIONS_DOCS} target="_blank" rel="noreferrer">
+                  what they protect and cost
+                </a>
+                )
+              </span>
+            </label>
+            {!mitigations && <div className="notice warn small">{MITIGATIONS_OFF_NOTE}</div>}
+          </>
+        )}
         <label className="check">
           <input type="checkbox" checked={secureBoot} onChange={(e) => setSecureBoot(e.target.checked)} /> Secure Boot
           <span className="muted small">
@@ -1231,7 +1250,7 @@ function CreateMachineForm({ hypervisors, onCreated, onClose }) {
           <summary className="small">Another image (a mirror, a development build)</summary>
           <div className="grid grid-2" style={{ marginTop: '0.5rem' }}>
             <label className="field">
-              <span>qcow2 image URL (replaces version, extensions, HAProxy branch and kernel track)</span>
+              <span>qcow2 image URL (replaces version, extensions, HAProxy branch, kernel track and CPU mitigations)</span>
               <input value={imageURL} onChange={(e) => setImageURL(e.target.value)} placeholder="https://mirror.example.net/janus-kvm.qcow2" />
             </label>
             <label className="field">
@@ -1507,6 +1526,7 @@ function MachineCard({ m, vm, vmError, actions, onEdit }) {
           {m.version ? `${m.version}${m.schematic ? ` · ${m.schematic.slice(0, 8)}` : ''}` : m.spec.image ? 'custom image' : m.spec.version || 'newest release'}
           {m.spec.haproxy && <span className="muted"> · HAProxy {m.spec.haproxy}</span>}
           {m.spec.kernel && <span className="muted"> · {m.spec.kernel} kernel</span>}
+          {m.spec.cpu_mitigations === 'off' && <span className="muted"> · CPU mitigations off</span>}
           {m.spec.update_reboot_mode === 'kexec' && <span className="muted"> · updates through kexec</span>}
         </dd>
         <dt>Network</dt>
@@ -1770,9 +1790,11 @@ function MachineRow({ m, vm, vmError, actions, onEdit }) {
         <td className="small">{sizeText(m)}</td>
         <td className="small mono">
           {m.version ? `${m.version}${m.schematic ? ` · ${m.schematic.slice(0, 8)}` : ''}` : m.spec.image ? 'custom image' : m.spec.version || 'newest release'}
-          {(m.spec.haproxy || m.spec.kernel) && (
+          {(m.spec.haproxy || m.spec.kernel || m.spec.cpu_mitigations === 'off') && (
             <div className="muted">
-              {[m.spec.haproxy && `HAProxy ${m.spec.haproxy}`, m.spec.kernel && `${m.spec.kernel} kernel`].filter(Boolean).join(' · ')}
+              {[m.spec.haproxy && `HAProxy ${m.spec.haproxy}`, m.spec.kernel && `${m.spec.kernel} kernel`, m.spec.cpu_mitigations === 'off' && 'CPU mitigations off']
+                .filter(Boolean)
+                .join(' · ')}
             </div>
           )}
         </td>

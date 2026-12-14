@@ -175,6 +175,7 @@ arch/x86/events/zhaoxin/../perf_event_flags.h
 arch/x86/events/zhaoxin/core.c
 arch/x86/include/../kernel/verify_cpu.S
 arch/x86/include/asm//msr-trace.h
+arch/x86/include/asm/GEN-for-each-reg.h
 arch/x86/include/asm/acenv.h
 arch/x86/include/asm/acpi.h
 arch/x86/include/asm/alternative.h
@@ -229,6 +230,7 @@ arch/x86/include/asm/div64.h
 arch/x86/include/asm/dma.h
 arch/x86/include/asm/dmi.h
 arch/x86/include/asm/doublefault.h
+arch/x86/include/asm/dwarf2.h
 arch/x86/include/asm/e820/api.h
 arch/x86/include/asm/e820/types.h
 arch/x86/include/asm/efi.h
@@ -468,8 +470,12 @@ arch/x86/include/asm/vmxfeatures.h
 arch/x86/include/asm/vsyscall.h
 arch/x86/include/asm/word-at-a-time.h
 arch/x86/include/asm/x86_init.h
+arch/x86/include/asm/xen/hypercall.h
 arch/x86/include/asm/xen/hypervisor.h
+arch/x86/include/asm/xen/interface.h
+arch/x86/include/asm/xen/interface_64.h
 arch/x86/include/asm/xen/swiotlb-xen.h
+arch/x86/include/asm/xen/trace_types.h
 arch/x86/include/generated/asm/cpufeaturemasks.h
 arch/x86/include/generated/asm/early_ioremap.h
 arch/x86/include/generated/asm/irq_regs.h
@@ -565,6 +571,7 @@ arch/x86/kernel/apic/x2apic_cluster.c
 arch/x86/kernel/apic/x2apic_phys.c
 arch/x86/kernel/audit_64.c
 arch/x86/kernel/bootflag.c
+arch/x86/kernel/callthunks.c
 arch/x86/kernel/cpu/amd.c
 arch/x86/kernel/cpu/amd_cache_disable.c
 arch/x86/kernel/cpu/aperfmperf.c
@@ -725,6 +732,7 @@ arch/x86/lib/msr-smp.c
 arch/x86/lib/msr.c
 arch/x86/lib/pc-conf-reg.c
 arch/x86/lib/putuser.S
+arch/x86/lib/retpoline.S
 arch/x86/lib/usercopy.c
 arch/x86/lib/usercopy_64.c
 arch/x86/mm/amdtopology.c
@@ -749,6 +757,7 @@ arch/x86/mm/pgprot.c
 arch/x86/mm/pgtable.c
 arch/x86/mm/physaddr.c
 arch/x86/mm/physaddr.h
+arch/x86/mm/pti.c
 arch/x86/mm/srat.c
 arch/x86/mm/tlb.c
 arch/x86/orc.c
@@ -2901,6 +2910,7 @@ include/linux/taskstats_kern.h
 include/linux/tboot.h
 include/linux/tcp.h
 include/linux/termios_internal.h
+include/linux/text-patching.h
 include/linux/textsearch.h
 include/linux/thermal.h
 include/linux/thread_info.h
@@ -3351,6 +3361,7 @@ include/trace/events/vmscan.h
 include/trace/events/workqueue.h
 include/trace/events/writeback.h
 include/trace/events/xdp.h
+include/trace/events/xen.h
 include/trace/syscall.h
 include/uapi/asm-generic/bitsperlong.h
 include/uapi/asm-generic/bpf_perf_event.h
@@ -3720,7 +3731,13 @@ include/video/vga.h
 include/video/videomode.h
 include/xen/balloon.h
 include/xen/hvc-console.h
+include/xen/interface/event_channel.h
 include/xen/interface/hvm/start_info.h
+include/xen/interface/physdev.h
+include/xen/interface/platform.h
+include/xen/interface/sched.h
+include/xen/interface/xen-mca.h
+include/xen/interface/xen.h
 include/xen/swiotlb-xen.h
 include/xen/xen.h
 init/calibrate.c
@@ -4165,6 +4182,7 @@ mm/compaction.c
 mm/debug.c
 mm/dmapool.c
 mm/early_ioremap.c
+mm/execmem.c
 mm/fadvise.c
 mm/filemap.c
 mm/folio-compat.c
@@ -4503,6 +4521,7 @@ net/netfilter/nft_cmp.c
 net/netfilter/nft_connlimit.c
 net/netfilter/nft_counter.c
 net/netfilter/nft_ct.c
+net/netfilter/nft_ct_fast.c
 net/netfilter/nft_dynset.c
 net/netfilter/nft_exthdr.c
 net/netfilter/nft_fib.c

@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
@@ -40,16 +41,17 @@ type clusterInterfaceModel struct {
 }
 
 type clusterMachineModel struct {
-	VCPUs      types.Int64             `tfsdk:"vcpus"`
-	MemoryMiB  types.Int64             `tfsdk:"memory_mib"`
-	Version    types.String            `tfsdk:"version"`
-	Extensions types.Set               `tfsdk:"extensions"`
-	HAProxy    types.String            `tfsdk:"haproxy"`
-	Kernel     types.String            `tfsdk:"kernel"`
-	Image      *imageModel             `tfsdk:"image"`
-	Interfaces []clusterInterfaceModel `tfsdk:"interfaces"`
-	DNS        types.List              `tfsdk:"dns"`
-	NTP        types.List              `tfsdk:"ntp"`
+	VCPUs          types.Int64             `tfsdk:"vcpus"`
+	MemoryMiB      types.Int64             `tfsdk:"memory_mib"`
+	Version        types.String            `tfsdk:"version"`
+	Extensions     types.Set               `tfsdk:"extensions"`
+	HAProxy        types.String            `tfsdk:"haproxy"`
+	Kernel         types.String            `tfsdk:"kernel"`
+	CPUMitigations types.Bool              `tfsdk:"cpu_mitigations"`
+	Image          *imageModel             `tfsdk:"image"`
+	Interfaces     []clusterInterfaceModel `tfsdk:"interfaces"`
+	DNS            types.List              `tfsdk:"dns"`
+	NTP            types.List              `tfsdk:"ntp"`
 }
 
 // clusterAutoscaleModel is a cluster's horizontal auto-scaling
@@ -313,6 +315,8 @@ func (r *clusterResource) Schema(ctx context.Context, _ resource.SchemaRequest, 
 					"extensions": schema.SetAttribute{Optional: true, ElementType: types.StringType, Description: "The image factory's extensions (bird, nftables...)."},
 					"haproxy":    schema.StringAttribute{Optional: true, Description: "The HAProxy LTS branch (\"3.2\"). Unset: each release's default."},
 					"kernel":     schema.StringAttribute{Optional: true, Description: "The kernel track (\"stable\", \"longterm\"). Unset: each release's default."},
+					"cpu_mitigations": schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(true),
+						Description: "Whether their kernels mitigate the processor's speculative-execution flaws: true, the default, or false (mitigations=off - a janus_node's cpu_mitigations)."},
 					"image": schema.SingleNestedAttribute{
 						Optional:    true,
 						Description: "Another disk image instead of the release's. Replaces version, extensions, haproxy and kernel.",
@@ -424,7 +428,7 @@ func (b between) ValidateInt64(ctx context.Context, req validator.Int64Request, 
 func clusterSpec(ctx context.Context, m *clusterMachineModel, diags *diag.Diagnostics) client.MachineSpec {
 	spec := client.MachineSpec{
 		VCPUs: int(m.VCPUs.ValueInt64()), MemoryMiB: int(m.MemoryMiB.ValueInt64()),
-		Version: strOrEmpty(m.Version), HAProxy: strOrEmpty(m.HAProxy), Kernel: strOrEmpty(m.Kernel),
+		Version: strOrEmpty(m.Version), HAProxy: strOrEmpty(m.HAProxy), Kernel: strOrEmpty(m.Kernel), CPUMitigations: mitigationsSpec(m.CPUMitigations),
 		Extensions: stringsOf(ctx, m.Extensions, diags), DNS: stringsOf(ctx, m.DNS, diags), NTP: stringsOf(ctx, m.NTP, diags),
 	}
 	if m.Image != nil {

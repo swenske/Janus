@@ -18,6 +18,10 @@ KERNEL_TRACK := $(if $(SCHEMATIC),$(shell go run ./hack/extpack variant -schemat
 # (tty0 + ttyS0, the default) or screen (tty0 alone).
 export UKI_CONSOLE_CHOICE := $(if $(SCHEMATIC),$(shell go run ./hack/extpack variant -schematic $(SCHEMATIC) console),serial)
 endif
+# Whether the schematic's images mitigate the CPU's vulnerabilities
+# (image/uki/assemble.sh): on (the default) or off (mitigations=off) -
+# whatever KERNEL_TRACK says.
+export UKI_CPU_MITIGATIONS := $(if $(SCHEMATIC),$(shell go run ./hack/extpack variant -schematic $(SCHEMATIC) cpu-mitigations),on)
 HAPROXY_PIN    := HAPROXY_$(subst .,_,$(HAPROXY_BRANCH))
 HAPROXY_VERSION := $($(HAPROXY_PIN)_VERSION)
 HAPROXY_SHA256  := $($(HAPROXY_PIN)_SHA256)
@@ -60,7 +64,7 @@ GEN_DIR := gen
 	qemu-lifecycle-upgrade-test qemu-lifecycle-upgrade-health-test qemu-lifecycle-upgrade-variant-test qemu-lifecycle-upgrade-from-release-test release-bundle release-images release-image-files qemu-orchestrator-test \
 	qemu-lifecycle-upgrade-url-test qemu-lifecycle-slots-test qemu-lifecycle-upgrade-relay-test qemu-lifecycle-upgrade-https-test qemu-probe-test qemu-packet-capture-test qemu-system-api-test qemu-fleet-trust-test qemu-fleetctl-test qemu-pairing-test qemu-rescue-test qemu-cluster-test qemu-state-migrate-test qemu-controller-cluster-test qemu-clusterctl-test qemu-cluster-upgrade-test qemu-cluster-upgrade-bgp-test qemu-cluster-handoff-test qemu-controller-cluster-upgrade-test qemu-self-register-fleet-test qemu-self-register-enroll-test qemu-self-register-legacy-test qemu-network-config-test qemu-dhcp-test \
 	lifecycle-install-test qemu-hardening-test selinux-policy qemu-selinux-test \
-	proxmox-image qemu-system-info-test qemu-cpu-features-test dashboard-frontend-build dashboard-build dashboard-bin \
+	proxmox-image qemu-system-info-test qemu-cpu-features-test qemu-cpu-mitigations-test dashboard-frontend-build dashboard-build dashboard-bin \
 	qemu-dashboard-test controller-standby-test dashboard-image controller-self-update-test controller-libvirt-test controller-secureboot-test controller-sso-test terraform-provider-build terraform-provider-dist terraform-provider-dist-test terraform-provider-test routeros-hook-test local-dev-image ca-certificates seed-controller-test \
 	nocloud-seed-test kvm-image vmware-image iso-image qemu-iso-boot-test \
 	qemu-iso-install-test iso-image-with-bundle qemu-pxe-fetch-test \
@@ -768,7 +772,7 @@ qemu-state-persist-test: kernel-build rootfs-build state-image
 # (the first attempt: a stale events.jsonl and a bad block bitmap at the
 # next test's first boot). The copy is renamed into place, so a QEMU the
 # previous test left behind can't write into it.
-DISK_IMAGE_ENV = UKI_CONSOLE=$(UKI_CONSOLE) UKI_CONSOLE_CHOICE=$(UKI_CONSOLE_CHOICE) UKI_EXTRA_CMDLINE=$(UKI_EXTRA_CMDLINE) UKI_SELINUX_ENFORCING=$(UKI_SELINUX_ENFORCING) UKIFY_STUB=$(UKIFY_STUB) JANUS_SCHEMATIC=$(JANUS_SCHEMATIC) STATE_IMAGE_MB=$(STATE_IMAGE_MB)
+DISK_IMAGE_ENV = UKI_CONSOLE=$(UKI_CONSOLE) UKI_CONSOLE_CHOICE=$(UKI_CONSOLE_CHOICE) UKI_CPU_MITIGATIONS=$(UKI_CPU_MITIGATIONS) UKI_EXTRA_CMDLINE=$(UKI_EXTRA_CMDLINE) UKI_SELINUX_ENFORCING=$(UKI_SELINUX_ENFORCING) UKIFY_STUB=$(UKIFY_STUB) JANUS_SCHEMATIC=$(JANUS_SCHEMATIC) STATE_IMAGE_MB=$(STATE_IMAGE_MB)
 disk-image: kernel-build rootfs-build state-image
 	if ./hack/fresh.sh $(BUILD_DIR)/rootfs/disk.pristine.img $(BUILD_DIR)/rootfs/.disk-stamp "$(DISK_IMAGE_ENV)" -- \
 		$(BUILD_DIR)/bzImage $(BUILD_DIR)/rootfs/rootfs.squashfs $(BUILD_DIR)/rootfs/rootfs.verity \
@@ -918,6 +922,15 @@ qemu-system-info-test: build disk-image
 # HAProxy negotiates accordingly - see hack/qemu-cpu-features-test.sh.
 qemu-cpu-features-test: build disk-image
 	./hack/qemu-cpu-features-test.sh $(BUILD_DIR)/rootfs/disk.img $(BIN_DIR)/janusctl
+
+# Two nodes of the same rootfs and kernel, one image with the CPU
+# mitigations (the default), one with mitigations=off (a schematic's
+# "cpu_mitigations": "off"): each kernel does what its signed command line
+# says, and each node reports it - see hack/qemu-cpu-mitigations-test.sh.
+qemu-cpu-mitigations-test: build disk-image
+	$(DISK_IMAGE_ENV) UKI_CPU_MITIGATIONS=off ./image/disk/assemble.sh $(BUILD_DIR)/rootfs/disk-mitigations-off.img \
+		$(BUILD_DIR)/bzImage $(BUILD_DIR)/rootfs $(BUILD_DIR)/rootfs/state.img A
+	./hack/qemu-cpu-mitigations-test.sh $(BUILD_DIR)/rootfs/disk.img $(BUILD_DIR)/rootfs/disk-mitigations-off.img $(BIN_DIR)/janusctl
 
 # Dashboard prep, tranche 2: builds dashboardd (dashboard/backend) -
 # lives outside cmd/ (see the rebranding/dashboard/client-native plan:

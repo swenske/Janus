@@ -352,13 +352,16 @@ func (a *app) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Latest       string `json:"latest,omitempty"`
-		Prerelease   string `json:"prerelease,omitempty"`
-		LatestError  string `json:"latest_error,omitempty"`
-		Extensions   any    `json:"extensions"`
-		HAProxy      any    `json:"haproxy"`
-		Kernel       any    `json:"kernel"`
-		CatalogError string `json:"catalog_error,omitempty"`
+		Latest      string `json:"latest,omitempty"`
+		Prerelease  string `json:"prerelease,omitempty"`
+		LatestError string `json:"latest_error,omitempty"`
+		Extensions  any    `json:"extensions"`
+		HAProxy     any    `json:"haproxy"`
+		Kernel      any    `json:"kernel"`
+		// CPUMitigations: the CPU mitigations choices the release takes
+		// ("on", "off"), none before the choice.
+		CPUMitigations any    `json:"cpu_mitigations"`
+		CatalogError   string `json:"catalog_error,omitempty"`
 		// CatalogVersion is the release the extensions come from (their
 		// requirements' messages name it).
 		CatalogVersion string `json:"catalog_version,omitempty"`
@@ -381,6 +384,7 @@ func (a *app) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		out.CatalogError = err.Error()
 	} else {
 		out.Extensions, out.HAProxy, out.Kernel, out.CatalogVersion = c.Extensions, c.HAProxy, c.Kernel, c.Version
+		out.CPUMitigations = c.CPUMitigations
 	}
 	writeJSON(w, http.StatusOK, out)
 }

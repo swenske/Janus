@@ -5,6 +5,7 @@ import ClusterLetsEncrypt from './ClusterLetsEncrypt.jsx'
 import { DOMAINS, STAGES, behindLatest, clusterNameError, domainsOf, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, temporaryAddressError, upgradeRows, varsText, versionChanges, when } from './clusters.js'
 import { useAct, useCan, useReadOnly } from './me.jsx'
 import { DiffView, Editor } from './shared/Editor.jsx'
+import { CPU_MITIGATIONS_DOCS, MITIGATIONS_OFF_NOTE, offersMitigations } from './shared/mitigations.js'
 import { requirementError, toggleExtension } from './shared/requires.js'
 import { navigate } from './shared/route.js'
 import { Badge, Card, ErrorBox, Loading, Tabs, useAction, useConfirm, useToast } from './shared/ui.jsx'
@@ -1312,6 +1313,8 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
   const [exts, setExts] = useState([])
   const [haproxy, setHAProxy] = useState('')
   const [kernel, setKernel] = useState('')
+  // keep: each member's own; on: the release's default; off.
+  const [mitigations, setMitigations] = useState('keep')
   const [error, setError] = useState(null)
   const [busy, run] = useAction()
   // What this cluster allows while its members change (GET
@@ -1379,6 +1382,7 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
       body.extensions = exts
       if (haproxy) body.haproxy = haproxy
       if (kernel) body.kernel = kernel
+      if (mitigations !== 'keep') body.cpu_mitigations = mitigations === 'off' ? 'off' : ''
     }
     run(async () => {
       try {
@@ -1427,7 +1431,7 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
           <input type="checkbox" checked={kexec} onChange={(e) => setKexec(e.target.checked)} /> Reboot through kexec - seconds instead of the firmware
         </label>
         <label className="check small">
-          <input type="checkbox" checked={newImage} onChange={(e) => setNewImage(e.target.checked)} /> Another image - other extensions, HAProxy branch or kernel track
+          <input type="checkbox" checked={newImage} onChange={(e) => setNewImage(e.target.checked)} /> Another image - other extensions, HAProxy branch, kernel track or CPU mitigations
         </label>
         {newImage && (
           <div className="stack">
@@ -1473,8 +1477,24 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
                     ))}
                   </select>
                 </label>
+                {offersMitigations(catalog) && (
+                  <label className="field">
+                    <span>
+                      CPU mitigations{' '}
+                      <a className="small" href={CPU_MITIGATIONS_DOCS} target="_blank" rel="noreferrer">
+                        what they protect and cost
+                      </a>
+                    </span>
+                    <select value={mitigations} onChange={(e) => setMitigations(e.target.value)}>
+                      <option value="keep">Each member’s own</option>
+                      <option value="on">On - the release’s default</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </label>
+                )}
               </div>
             )}
+            {mitigations === 'off' && <div className="notice warn small">{MITIGATIONS_OFF_NOTE}</div>}
           </div>
         )}
         <UpdateTraffic

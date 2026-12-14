@@ -60,6 +60,13 @@
 # node nobody watches that way needn't pay it. Everything else is the
 # same: the pairing code and janusd's log go to the screen.
 #
+# UKI_CPU_MITIGATIONS (env var, optional, default on): "off" adds
+# mitigations=off - the kernel then leaves the processor's
+# speculative-execution vulnerabilities unmitigated, a schematic's
+# choice ("cpu_mitigations": "off", docs/image-factory.md, the trade-off
+# in docs/architecture.md "CPU mitigations"). "on" adds nothing: the
+# kernel's own choice for the processor it boots on.
+#
 # UKI_SELINUX_ENFORCING (env var, optional, default 1): whether
 # `enforcing=1` is appended - left off for the Single Board Computer
 # tranche's aarch64 targets, whose kernel config has no
@@ -143,8 +150,13 @@ trap 'rm -f "$CMDLINE_FILE"' EXIT
   screen) console_args="console=tty0" ;;
   *) echo "UKI_CONSOLE_CHOICE=$UKI_CONSOLE_CHOICE: serial or screen" >&2; exit 1 ;;
   esac
-  printf '%s panic=-1 dm-mod.create="%s" dm-mod.waitfor=%s,%s root=/dev/dm-0 rootfstype=squashfs ro ipv6.disable_ipv6=1 dummy.numdummies=0%s%s%s' \
-    "$console_args" "$("$DM_TABLE" "$ROOTFS_DIR" "$DATA_DEV" "$HASH_DEV")" "$DATA_DEV" "$HASH_DEV" "$enforcing_arg" "$schematic_arg" \
+  case "${UKI_CPU_MITIGATIONS:-on}" in
+  on) mitigations_arg="" ;;
+  off) mitigations_arg=" mitigations=off" ;;
+  *) echo "UKI_CPU_MITIGATIONS=$UKI_CPU_MITIGATIONS: on or off" >&2; exit 1 ;;
+  esac
+  printf '%s panic=-1 dm-mod.create="%s" dm-mod.waitfor=%s,%s root=/dev/dm-0 rootfstype=squashfs ro ipv6.disable_ipv6=1 dummy.numdummies=0%s%s%s%s' \
+    "$console_args" "$("$DM_TABLE" "$ROOTFS_DIR" "$DATA_DEV" "$HASH_DEV")" "$DATA_DEV" "$HASH_DEV" "$mitigations_arg" "$enforcing_arg" "$schematic_arg" \
     "${UKI_EXTRA_CMDLINE:+ $UKI_EXTRA_CMDLINE}"
 } > "$CMDLINE_FILE"
 

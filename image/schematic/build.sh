@@ -53,6 +53,9 @@ export JANUS_SCHEMATIC
 # The console the schematic asks for (image/uki/assemble.sh).
 UKI_CONSOLE_CHOICE="$(extpack variant -schematic "$SCHEMATIC_FILE" console)"
 export UKI_CONSOLE_CHOICE
+# And whether its kernel mitigates the CPU's vulnerabilities.
+UKI_CPU_MITIGATIONS="$(extpack variant -schematic "$SCHEMATIC_FILE" cpu-mitigations)"
+export UKI_CPU_MITIGATIONS
 # The HAProxy layer of the branch the schematic gets, then its extensions.
 LAYERS="$(extpack layers -schematic "$SCHEMATIC_FILE" -arch "$ARCH" -dir "$IN" -catalog "$IN/schematic-catalog.json")"
 KERNEL="$IN/$(extpack inputs -schematic "$SCHEMATIC_FILE" -catalog "$IN/schematic-catalog.json" -arch "$ARCH" -only kernel)"

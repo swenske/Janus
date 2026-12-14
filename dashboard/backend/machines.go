@@ -21,6 +21,7 @@ import (
 
 	janusv1alpha1 "github.com/swenske/Janus/gen/janus/v1alpha1"
 	"github.com/swenske/Janus/internal/netconfig"
+	"github.com/swenske/Janus/internal/schematic"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/cidata"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
@@ -447,6 +448,9 @@ func describeImage(spec machines.Spec) string {
 	if spec.Kernel != "" {
 		parts = append(parts, "kernel "+spec.Kernel)
 	}
+	if spec.CPUMitigations == schematic.MitigationsOff {
+		parts = append(parts, "CPU mitigations off")
+	}
 	if len(parts) == 0 {
 		return "the default image"
 	}
@@ -818,8 +822,8 @@ func (a *app) checkSpec(spec *machines.Spec) error {
 		if !sha256Re.MatchString(src.SHA256) {
 			return errors.New("image sha256: 64 hexadecimal characters")
 		}
-		if len(spec.Extensions) > 0 || spec.Version != "" || spec.HAProxy != "" || spec.Kernel != "" {
-			return errors.New("an image URL replaces version, extensions, HAProxy branch and kernel track: give one or the other")
+		if len(spec.Extensions) > 0 || spec.Version != "" || spec.HAProxy != "" || spec.Kernel != "" || spec.CPUMitigations != "" {
+			return errors.New("an image URL replaces version, extensions, HAProxy branch, kernel track and CPU mitigations: give one or the other")
 		}
 	}
 	if len(spec.NICs) == 0 || len(spec.NICs) > 8 {

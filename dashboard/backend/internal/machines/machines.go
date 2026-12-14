@@ -74,6 +74,10 @@ type Spec struct {
 	// default.
 	HAProxy string `json:"haproxy,omitempty"`
 	Kernel  string `json:"kernel,omitempty"`
+	// CPUMitigations: "off" turns its kernel's CPU mitigations off
+	// (docs/architecture.md "CPU mitigations"); empty or "on": the
+	// release's default, on.
+	CPUMitigations string `json:"cpu_mitigations,omitempty"`
 	// Image, when set, is used instead of the release's (or image
 	// factory's) image: a mirror, an air-gapped copy, a development
 	// build.
@@ -108,10 +112,10 @@ type Spec struct {
 }
 
 // Schematic is the image schematic the spec asks for: its extensions,
-// HAProxy branch and kernel track.
+// HAProxy branch, kernel track and CPU mitigations.
 func (s Spec) Schematic() *schematic.Schematic {
 	return &schematic.Schematic{Customization: schematic.Customization{
-		Extensions: append([]string(nil), s.Extensions...), HAProxy: s.HAProxy, Kernel: s.Kernel}}
+		Extensions: append([]string(nil), s.Extensions...), HAProxy: s.HAProxy, Kernel: s.Kernel, CPUMitigations: s.CPUMitigations}}
 }
 
 // GuestAgent reports whether the spec's image runs the QEMU guest

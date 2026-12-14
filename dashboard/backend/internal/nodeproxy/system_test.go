@@ -126,8 +126,19 @@ func TestSummarizeCPUs(t *testing.T) {
 		t.Errorf("summarizeCPUs(old node) = %+v", got)
 	}
 	out, err := json.Marshal(got)
-	if err != nil || strings.Contains(string(out), "features") || strings.Contains(string(out), "virtual") {
-		t.Errorf("summarizeCPUs(old node) = %s, %v: features and virtual left out", out, err)
+	if err != nil || strings.Contains(string(out), "features") || strings.Contains(string(out), "virtual") || strings.Contains(string(out), "mitigations") {
+		t.Errorf("summarizeCPUs(old node) = %s, %v: features, virtual and mitigations left out", out, err)
+	}
+
+	// A node whose image turns the mitigations off: what it is left open
+	// to, in the kernel's words.
+	got = summarizeCPUs(&janusv1alpha1.CPUInfoResponse{Cpus: []*janusv1alpha1.CPUInfo{{Processor: 0}},
+		Mitigations: janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_OFF, Vulnerabilities: []*janusv1alpha1.CPUVulnerability{
+			{Name: "meltdown", State: "Not affected"}, {Name: "retbleed", State: "Vulnerable"},
+			{Name: "spectre_v2", State: "Vulnerable; IBPB: disabled; STIBP: disabled; PBRSB-eIBRS: Not affected"}}}, "amd64")
+	if m := got.Mitigations; m == nil || m.Choice != "off" || m.Counts["vulnerable"] != 2 || m.Counts["not_affected"] != 1 ||
+		len(m.Affected) != 2 || m.Affected[0] != (cpuVulnerability{"retbleed", "Vulnerable", "vulnerable"}) {
+		t.Errorf("summarizeCPUs(mitigations off) = %+v", got.Mitigations)
 	}
 
 	// A Proxmox VE machine with its x86-64-v2-AES model: AES-NI without

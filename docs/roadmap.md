@@ -16,7 +16,7 @@ it.
 | 1 | A from-scratch kernel and a Go PID 1 that boot | Done |
 | 2 | HAProxy supervised by `janusd`, driven through the API | Done |
 | 3 | Immutability: A/B slots, dm-verity, signed UKIs, Secure Boot, `Install`/`Upgrade`/`Rollback` | Done |
-| 4 | Hardening: kernel, CIS, SELinux | Done: SELinux enforcing, the [CIS Debian 13 L2](guide/kernel-tuning.md) kernel baseline. The x86 kernels are built without CPU mitigations, [on purpose](architecture.md#cpu-mitigations) (#498, measured in the lab) |
+| 4 | Hardening: kernel, CIS, SELinux | Done: SELinux enforcing, the [CIS Debian 13 L2](guide/kernel-tuning.md) kernel baseline. The x86 kernels mitigate the CPU's vulnerabilities by default, an image's schematic may turn that off ([CPU mitigations](architecture.md#cpu-mitigations), #498, measured) |
 | 5 | BGP, VRRP and nftables as image extensions | Done |
 | 6 | The companion site: landing page, image factory, remote kernel menuconfig | Done, except the remote kernel menuconfig |
 | 7 | The Controller creates its own nodes on hypervisors | libvirt, Proxmox VE and Terraform done; VMware and Hyper-V not started |

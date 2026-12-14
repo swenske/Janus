@@ -34,15 +34,17 @@ mitigations CPU ; le point est documenté ici pour qu'il soit revu.
 
 Décision sur #1 le 2026-12-13
 ([#498](https://github.com/swenske/Janus/issues/498)) : les mitigations
-restent **coupées**, après mesure de leur coût au labo. Le pourquoi, qui
-est exposé et ce que doit faire un opérateur sont dans
+restent **coupées**, après mesure de leur coût au labo. Révisée le
+2026-12-14 : les noyaux x86 les ont désormais, **actives par défaut** ;
+le schéma d'une image peut les couper (`"cpu_mitigations": "off"`). Le
+pourquoi, qui est exposé et ce que doit faire un opérateur sont dans
 [architecture.md](architecture.md#cpu-mitigations).
 
 ## Tableau de synthèse
 
 | # | Gravité | Statut | Thème | Emplacement | Titre |
 |---|---------|--------|-------|-------------|-------|
-| 1 | Élevée | Accepté (décision 2026-12-13) | Durcissement noyau | `kernel/configs/janus_{stable,longterm}_defconfig` | Noyau x86 compilé sans aucune mitigation CPU (`CPU_MITIGATIONS`) |
+| 1 | Élevée | Corrigé (2026-12-14 : actives par défaut, au choix du schéma) | Durcissement noyau | `kernel/configs/janus_{stable,longterm}_defconfig` | Noyau x86 compilé sans aucune mitigation CPU (`CPU_MITIGATIONS`) |
 | 2 | Moyenne | Corrigé | CI | `.github/workflows/claude-review.yml`, `claude-issue-triage.yml` | Workflows Claude déclenchables par n'importe quel commentaire |
 | 3 | Moyenne | Corrigé | Durcissement HTTP | `dashboard/backend/main.go` | Aucun en-tête de sécurité HTTP sur le Controller |
 | 4 | Moyenne | Corrigé | Exposition réseau | `dashboard/backend/main.go`, `register.go` | Serveurs HTTP sans délais ni version TLS minimale explicite |
@@ -99,6 +101,17 @@ est exposé et ce que doit faire un opérateur sont dans
   [architecture.md, « CPU mitigations »](architecture.md#cpu-mitigations).
   La gravité « Élevée » de la revue n'est pas réévaluée ; le statut dit
   que le risque est accepté en connaissance de cause.
+- **Révision** (2026-12-14, [#498](https://github.com/swenske/Janus/issues/498)) :
+  **corrigé**. `CONFIG_CPU_MITIGATIONS=y` sur les deux pistes x86, par le
+  flux kbuild ; chaque image démarre avec le choix du noyau pour son
+  processeur, et le schéma d'une image peut les couper
+  (`"cpu_mitigations": "off"` : `mitigations=off` dans sa ligne de
+  commande signée). Le nœud dit ce que fait son noyau (Overview › Node,
+  `janusctl system info`, `janus_cpu_vulnerabilities`). Compilées puis
+  coupées, elles coûtent à peu près le bruit de la mesure (1,1 % au
+  plus) ; actives, de 0,3 à 2,6 % sur un Zen 2, jusqu'à 10,6 % sur un
+  Haswell
+  ([les chiffres](architecture.md#cpu-mitigations)).
 
 - **Dans la même passe** : `CONFIG_VMAP_STACK` (stable:1000,
   longterm:980) est désactivé alors que KSPP le demande ;
@@ -643,7 +656,8 @@ est exposé et ce que doit faire un opérateur sont dans
 
 1. #1 : réactiver `CPU_MITIGATIONS` sur les deux pistes x86, puis une
    passe image-build complète (boot, hardening, perfs à mesurer).
-   Mesuré, puis écarté le 2026-12-13 (#498) : voir la décision au #1.
+   Mesuré, puis écarté le 2026-12-13 (#498), puis fait le 2026-12-14 :
+   actives par défaut, au choix du schéma de l'image - voir le #1.
 2. #6 : contraindre la section `global` avant tout `haproxy -c`. Fait.
 3. #2, #7, #8 : les trois corrections de workflows, sans effet fonctionnel.
    Fait.

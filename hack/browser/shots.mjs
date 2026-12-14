@@ -183,6 +183,19 @@ const fakeHex = (key) => crypto.createHash('sha256').update(`janus-shots/${key}`
 // floored to the minute - a run a few seconds slower changes nothing.
 const moved = (ms) => T0 - 120000 + Math.floor((ms - SETUP) / 60000) * 60000
 
+// icelakeMitigations is the relay's cpu.mitigations for the shots' VM.
+function icelakeMitigations() {
+  const affected = [
+    ['gather_data_sampling', 'Mitigation: Microcode'],
+    ['indirect_target_selection', 'Mitigation: Aligned branch/return thunks'],
+    ['mmio_stale_data', 'Mitigation: Clear CPU buffers; SMT Host state unknown'],
+    ['spec_store_bypass', 'Mitigation: Speculative Store Bypass disabled via prctl'],
+    ['spectre_v1', 'Mitigation: usercopy/swapgs barriers and __user pointer sanitization'],
+    ['spectre_v2', 'Mitigation: Enhanced / Automatic IBRS; IBPB: conditional; RSB filling; PBRSB-eIBRS: SW sequence; BHI: SW loop, KVM: SW loop'],
+  ].map(([name, state]) => ({ name, state, kind: 'mitigated' }))
+  return { choice: 'on', counts: { mitigated: affected.length, not_affected: 11 }, affected }
+}
+
 // normalize rewrites a JSON answer in place: times moved to the pages'
 // clock, the host's values replaced by the VM's, fingerprints fixed.
 function normalize(v, key = '') {
@@ -204,6 +217,9 @@ function normalize(v, key = '') {
       // (internal/cpufeatures) - the host's may not.
       for (const f of v.features || []) Object.assign(f, { present: true, missing: undefined })
       if (v.features) v.virtual = true
+      // Its kernel, mitigations on: Icelake's flaws as a KVM guest sees
+      // them - the host's are its own.
+      if (v.mitigations) v.mitigations = icelakeMitigations()
     }
     return v
   }

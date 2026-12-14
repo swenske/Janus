@@ -341,7 +341,7 @@ func catalog(args []string) {
 	if err := os.WriteFile(*out, append(data, '\n'), 0o644); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("wrote %s (%d extensions, %d HAProxy branches, %d kernel tracks, console %v)\n", *out, len(c.Extensions), len(c.HAProxy), len(c.Kernel), c.Console)
+	fmt.Printf("wrote %s (%d extensions, %d HAProxy branches, %d kernel tracks, console %v, CPU mitigations %v)\n", *out, len(c.Extensions), len(c.HAProxy), len(c.Kernel), c.Console, c.CPUMitigations)
 }
 
 // dropArch takes arch off everything c offers.
@@ -536,8 +536,13 @@ func variant(args []string) {
 		fmt.Println(loadSchematic(*file).ConsoleChoice())
 		return
 	}
+	if fl.NArg() == 1 && fl.Arg(0) == "cpu-mitigations" {
+		// Nor the CPU mitigations: on or off, the schematic's.
+		fmt.Println(loadSchematic(*file).MitigationsChoice())
+		return
+	}
 	if fl.NArg() != 1 || (fl.Arg(0) != schematic.ComponentHAProxy && fl.Arg(0) != schematic.ComponentKernel) {
-		log.Fatal("usage: extpack variant [-schematic FILE] [-arch ARCH] haproxy|kernel|console")
+		log.Fatal("usage: extpack variant [-schematic FILE] [-arch ARCH] haproxy|kernel|console|cpu-mitigations")
 	}
 	set, err := variants.Load(".")
 	if err != nil {

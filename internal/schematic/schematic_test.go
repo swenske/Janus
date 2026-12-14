@@ -354,6 +354,62 @@ func TestConsoleChoice(t *testing.T) {
 	}
 }
 
+func TestMitigationsChoice(t *testing.T) {
+	s, err := Parse([]byte(`{"customization":{"cpu_mitigations":"off"}}`))
+	if err != nil || s.MitigationsChoice() != MitigationsOff || s.Customization.CPUMitigations != "off" {
+		t.Fatalf("off: %+v %v", s, err)
+	}
+	if Default().MitigationsChoice() != MitigationsOn {
+		t.Fatal("the default isn't on")
+	}
+	// Named, the default's own value is kept, like a branch or a track:
+	// the default may change, an ID mustn't.
+	on, _ := Parse([]byte(`{"customization":{"cpu_mitigations":"on"}}`))
+	if on.Customization.CPUMitigations != "on" || on.ID() == DefaultID() {
+		t.Fatalf("on named: %+v", on)
+	}
+	if _, err := Parse([]byte(`{"customization":{"cpu_mitigations":"auto"}}`)); err == nil {
+		t.Fatal("auto accepted")
+	}
+	if got := s.YAML(); !strings.Contains(got, "  cpu_mitigations: \"off\"\n") {
+		t.Fatalf("YAML: %q", got)
+	}
+	// The field comes last in canonical form, and an unset one leaves
+	// every ID ever issued as it was.
+	both, _ := Parse([]byte(`{"customization":{"cpu_mitigations":"off","console":"screen","kernel":"longterm"}}`))
+	if got := string(both.Canonical()); got != `{"customization":{"kernel":"longterm","console":"screen","cpu_mitigations":"off"}}` {
+		t.Fatalf("canonical: %s", got)
+	}
+	if DefaultID() != "a055fbb697e2d0abb0c5911e7702b07040f49eb71befeaf9b90495a905327f47" {
+		t.Fatal("the default ID moved")
+	}
+	// A release that offers the choice takes it; one from before refuses
+	// it - "on" too: its kernels have no mitigations to turn on.
+	c := &Catalog{Version: "v2026.12.15", CPUMitigations: []string{MitigationsOn, MitigationsOff}}
+	if err := c.Check(s, "amd64"); err != nil {
+		t.Fatalf("offered: %v", err)
+	}
+	old := &Catalog{Version: "v2026.12.12"}
+	for _, sc := range []*Schematic{s, on} {
+		if err := old.Check(sc, "amd64"); err == nil || !strings.Contains(err.Error(), "no CPU mitigations choice") {
+			t.Fatalf("not offered: %v", err)
+		}
+	}
+	if err := old.Check(Default(), "amd64"); err != nil {
+		t.Fatalf("default on an old release: %v", err)
+	}
+	r, err := c.Resolve(s, "amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := NewImageInfo(s, r, "v2026.12.15", "amd64"); info.CPUMitigations != MitigationsOff {
+		t.Fatalf("image.json: %+v", info)
+	}
+	if info := NewImageInfo(Default(), r, "v2026.12.15", "amd64"); info.CPUMitigations != MitigationsOn {
+		t.Fatalf("image.json, default: %+v", info)
+	}
+}
+
 // An extension that requires another: refused without it, by its name -
 // also when the requirement was renamed or isn't offered any more - and
 // never completed behind the user's back.

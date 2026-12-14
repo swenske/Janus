@@ -161,3 +161,19 @@ func TestCatalogs(t *testing.T) {
 		}
 	}
 }
+
+func TestVulnerabilityState(t *testing.T) {
+	for state, want := range map[string]string{
+		"Vulnerable": "vulnerable",
+		"Vulnerable: Clear CPU buffers attempted, no microcode; SMT vulnerable":  "vulnerable",
+		"Vulnerable; IBPB: disabled; STIBP: disabled; PBRSB-eIBRS: Not affected": "vulnerable",
+		"Mitigation: PTI":         "mitigated",
+		"Not affected":            "not_affected",
+		"Unknown: no mitigations": "unknown",
+		"":                        "unknown",
+	} {
+		if got := VulnerabilityState(state); got != want {
+			t.Errorf("VulnerabilityState(%q) = %q, want %q", state, got, want)
+		}
+	}
+}

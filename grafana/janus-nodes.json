@@ -680,7 +680,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "One line per node: what it runs and how it is. Janus = the release, Schematic = the [image schematic](https://janus.sw-servers.net/docs/image-factory.md), Slot = the A/B slot it booted, Boot = seconds from the kernel's start to the API listening (firmware not counted), Clock offset = measured at the last NTP synchronization, AES-GCM = whether the processor has it in hardware - without, HAProxy prefers ChaCha20-Poly1305 ([CPU features](https://janus.sw-servers.net/docs/guide/cpu-features.md)).",
+      "description": "One line per node: what it runs and how it is. Janus = the release, Schematic = the [image schematic](https://janus.sw-servers.net/docs/image-factory.md), Slot = the A/B slot it booted, Boot = seconds from the kernel's start to the API listening (firmware not counted), Clock offset = measured at the last NTP synchronization, AES-GCM = whether the processor has it in hardware - without, HAProxy prefers ChaCha20-Poly1305 ([CPU features](https://janus.sw-servers.net/docs/guide/cpu-features.md)), Unmitigated = the processor's vulnerabilities the node's kernel leaves unmitigated - all it is affected by on an image whose schematic turns the [CPU mitigations](https://janus.sw-servers.net/docs/architecture.md#cpu-mitigations) off.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1020,6 +1020,43 @@
                 "value": "-"
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unmitigated"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "0": {
+                        "color": "green",
+                        "index": 0,
+                        "text": "none"
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
           }
         ]
       },
@@ -1225,6 +1262,19 @@
           "legendFormat": "__auto",
           "range": false,
           "refId": "N"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "max by (instance) (janus_cpu_vulnerabilities{job=\"$job\", instance=~\"$instance\", state=\"vulnerable\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "range": false,
+          "refId": "O"
         }
       ],
       "title": "Fleet",
@@ -1254,6 +1304,7 @@
               "Value #L": 12,
               "Value #M": 13,
               "Value #N": 14,
+              "Value #O": 15,
               "haproxy": 4,
               "instance": 0,
               "kernel": 5,
@@ -1271,6 +1322,7 @@
               "Value #L": "Clock offset",
               "Value #M": "SELinux",
               "Value #N": "AES-GCM",
+              "Value #O": "Unmitigated",
               "haproxy": "HAProxy",
               "instance": "Node",
               "kernel": "Kernel",
