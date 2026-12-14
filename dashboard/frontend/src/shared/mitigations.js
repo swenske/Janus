@@ -9,7 +9,7 @@ export const CPU_MITIGATIONS_DOCS = 'https://janus.sw-servers.net/docs/architect
 
 // What a form says before turning them off.
 export const MITIGATIONS_OFF_NOTE =
-  "Without them the kernel leaves the processor's speculative-execution flaws (Spectre, Meltdown, MDS, Retbleed...) open: code that took over a process on the node - HAProxy, say - could read the rest of the node's memory, other frontends' TLS keys included. Up to a tenth more requests a second on older processors."
+  "Without them the kernel leaves the processor's speculative-execution flaws (Spectre, Meltdown, MDS, Retbleed...) open: code that took over a process on the node - HAProxy, say - could read the rest of the node's memory, other frontends' TLS keys included. Up to a fifth more requests a second on older processors."
 
 // offersMitigations: the catalog's release takes the choice.
 export function offersMitigations(catalog) {
