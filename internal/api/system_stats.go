@@ -97,6 +97,10 @@ func (s *System) CPUInfo(_ context.Context, _ *emptypb.Empty) (*janusv1alpha1.CP
 	cpuDir := os.DirFS("/sys/devices/system/cpu")
 	fillMaxMHz(cpuDir, resp.Cpus)
 	resp.Sockets, resp.Cores = cpuTopology(cpuDir, resp.Cpus)
+	resp.Vulnerabilities = cpuVulnerabilities(cpuDir)
+	if cmdline, err := os.ReadFile("/proc/cmdline"); err == nil {
+		resp.Mitigations = cmdlineMitigations(string(cmdline))
+	}
 	return resp, nil
 }
 

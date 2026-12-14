@@ -40,6 +40,45 @@ tls: no AES-GCM in hardware - HAProxy prefers ChaCha20-Poly1305
 	}
 }
 
+func TestPrintCPUMitigations(t *testing.T) {
+	vulns := []*janusv1alpha1.CPUVulnerability{
+		{Name: "meltdown", State: "Not affected"},
+		{Name: "retbleed", State: "Mitigation: untrained return thunk; SMT enabled with STIBP protection"},
+		{Name: "spectre_v2", State: "Mitigation: Retpolines; IBPB: conditional; STIBP: always-on; RSB filling"},
+	}
+	var b bytes.Buffer
+	printCPUMitigations(&b, &janusv1alpha1.CPUInfoResponse{Mitigations: janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_ON, Vulnerabilities: vulns})
+	want := `cpu mitigations: on - 2 mitigated, 1 not affected
+  retbleed: Mitigation: untrained return thunk; SMT enabled with STIBP protection
+  spectre_v2: Mitigation: Retpolines; IBPB: conditional; STIBP: always-on; RSB filling
+`
+	if got := b.String(); got != want {
+		t.Errorf("on:\n%s\nwant:\n%s", got, want)
+	}
+
+	b.Reset()
+	off := []*janusv1alpha1.CPUVulnerability{
+		{Name: "meltdown", State: "Not affected"},
+		{Name: "retbleed", State: "Vulnerable"},
+		{Name: "spectre_v1", State: "Vulnerable: __user pointer sanitization and usercopy barriers only; no swapgs barriers"},
+	}
+	printCPUMitigations(&b, &janusv1alpha1.CPUInfoResponse{Mitigations: janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_OFF, Vulnerabilities: off})
+	want = `cpu mitigations: off (the image's schematic) - 2 vulnerable, 1 not affected
+  retbleed: Vulnerable
+  spectre_v1: Vulnerable: __user pointer sanitization and usercopy barriers only; no swapgs barriers
+`
+	if got := b.String(); got != want {
+		t.Errorf("off:\n%s\nwant:\n%s", got, want)
+	}
+
+	// A node before the field: nothing at all.
+	b.Reset()
+	printCPUMitigations(&b, &janusv1alpha1.CPUInfoResponse{Vulnerabilities: vulns})
+	if b.Len() != 0 {
+		t.Errorf("an older node: %q", b.String())
+	}
+}
+
 func TestAESNote(t *testing.T) {
 	ver := &janusv1alpha1.VersionResponse{Arch: "amd64"}
 	if got := aesNote(ver, &janusv1alpha1.CPUInfoResponse{Flags: v3Flags}); got != "no AES-GCM" {

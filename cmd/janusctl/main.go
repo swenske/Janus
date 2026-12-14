@@ -556,6 +556,55 @@ func printCPUFeatures(w io.Writer, arch string, flags []string) {
 	fmt.Fprintf(w, "tls: %s\n", tls)
 }
 
+// printCPUMitigations says whether the node's kernel mitigates the
+// processor's speculative-execution vulnerabilities, and lists those the
+// processor is affected by with what the kernel says of each. Nothing
+// from a node before CPUInfoResponse.mitigations.
+func printCPUMitigations(w io.Writer, cpu *janusv1alpha1.CPUInfoResponse) {
+	var choice string
+	switch cpu.GetMitigations() {
+	case janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_ON:
+		choice = "on"
+	case janusv1alpha1.CPUMitigations_CPU_MITIGATIONS_OFF:
+		choice = "off (the image's schematic)"
+	default:
+		return
+	}
+	st := styleFor(w)
+	counts := map[string]int{}
+	for _, v := range cpu.GetVulnerabilities() {
+		counts[cpufeatures.VulnerabilityState(v.GetState())]++
+	}
+	var parts []string
+	for _, s := range []struct{ state, words string }{
+		{"vulnerable", "vulnerable"}, {"mitigated", "mitigated"}, {"not_affected", "not affected"}, {"unknown", "unknown"},
+	} {
+		if n := counts[s.state]; n > 0 {
+			text := fmt.Sprintf("%d %s", n, s.words)
+			if s.state == "vulnerable" {
+				text = st.yellow(text)
+			}
+			parts = append(parts, text)
+		}
+	}
+	summary := ""
+	if len(parts) > 0 {
+		summary = " - " + strings.Join(parts, ", ")
+	}
+	fmt.Fprintf(w, "cpu mitigations: %s%s\n", choice, summary)
+	for _, v := range cpu.GetVulnerabilities() {
+		state := cpufeatures.VulnerabilityState(v.GetState())
+		if state == "not_affected" {
+			continue
+		}
+		words := v.GetState()
+		if state == "vulnerable" {
+			words = st.yellow(words)
+		}
+		fmt.Fprintf(w, "  %s: %s\n", v.GetName(), words)
+	}
+}
+
 func runSystem(conn *grpc.ClientConn, endpoint string, redial redialer, args []string) {
 	if len(args) > 0 && args[0] == "pcap" {
 		runPcap(conn, args[1:])
@@ -631,6 +680,7 @@ func runSystem(conn *grpc.ClientConn, endpoint string, redial redialer, args []s
 		fmt.Printf("cpu topology: %s\n", t)
 	}
 	printCPUFeatures(os.Stdout, ver.GetArch(), cpu.GetFlags())
+	printCPUMitigations(os.Stdout, cpu)
 
 	c, cancel = ctx()
 	defer cancel()

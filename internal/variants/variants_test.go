@@ -162,4 +162,7 @@ func TestCatalogVariantsOfferTheConsole(t *testing.T) {
 	if !slices.Equal(c.Console, []string{schematic.ConsoleSerial, schematic.ConsoleScreen}) {
 		t.Fatalf("console choices = %v", c.Console)
 	}
+	if !slices.Equal(c.CPUMitigations, []string{schematic.MitigationsOn, schematic.MitigationsOff}) {
+		t.Fatalf("CPU mitigations choices = %v", c.CPUMitigations)
+	}
 }
