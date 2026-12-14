@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, postJSON } from '../api.js'
 import { apiURL } from '../../shared/base.js'
 import { requirementError, toggleExtension } from '../../shared/requires.js'
+import { CPU_MITIGATIONS_DOCS, MITIGATIONS_OFF_NOTE, mitigationsOn, mitigationsValue, offersMitigations } from '../../shared/mitigations.js'
 import { Badge, Card, ErrorBox, Loading, PageHeader, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 import { bytes, dateTime } from '../format.js'
 import { ndjsonLines, uploadPosition } from '../upload.js'
@@ -779,6 +780,7 @@ function ImageChanges({ target }) {
   const choice = (v, what) => (v ? `${what} ${v}` : `the release's default ${what}`)
   const haproxy = (target.haproxy || '') !== (target.node_haproxy || '')
   const kernel = (target.kernel || '') !== (target.node_kernel || '')
+  const mitigations = mitigationsOn(target.cpu_mitigations) !== mitigationsOn(target.node_cpu_mitigations)
   return (
     <>
       <p>
@@ -804,7 +806,12 @@ function ImageChanges({ target }) {
             Kernel: {choice(target.node_kernel, 'track')} → <strong>{choice(target.kernel, 'track')}</strong>.
           </li>
         )}
-        {!exts && !haproxy && !kernel && <li>Same extensions, HAProxy branch and kernel track: another schematic for the same image.</li>}
+        {mitigations && (
+          <li>
+            CPU mitigations: {mitigationsOn(target.node_cpu_mitigations) ? 'on' : 'off'} → <strong>{mitigationsOn(target.cpu_mitigations) ? 'on' : 'off'}</strong>.
+          </li>
+        )}
+        {!exts && !haproxy && !kernel && !mitigations && <li>Same extensions, HAProxy branch, kernel track and CPU mitigations: another schematic for the same image.</li>}
       </ul>
     </>
   )
@@ -825,6 +832,8 @@ function ChangeExtensions({ uc, onReady, onClose }) {
   // release's default) until changed.
   const [haproxy, setHAProxy] = useState(uc.haproxy || '')
   const [kernel, setKernel] = useState(uc.kernel || '')
+  // The CPU mitigations: ticked unless the node's schematic turns them off.
+  const [mitigations, setMitigations] = useState(mitigationsOn(uc.cpu_mitigations))
   const [prep, setPrep] = useState(null)
   const [busy, run] = useAction()
   const asked = useRef([])
@@ -846,7 +855,8 @@ function ChangeExtensions({ uc, onReady, onClose }) {
   const removed = [...current].filter((n) => !sel.has(n)).sort()
   const branchChanged = haproxy !== (uc.haproxy || '')
   const trackChanged = kernel !== (uc.kernel || '')
-  const changed = added.length + removed.length > 0 || branchChanged || trackChanged
+  const mitigationsChanged = mitigations !== mitigationsOn(uc.cpu_mitigations)
+  const changed = added.length + removed.length > 0 || branchChanged || trackChanged || mitigationsChanged
 
   // Ticking an extension ticks what it requires, unticking one unticks
   // what requires it - said under the list.
@@ -858,7 +868,8 @@ function ChangeExtensions({ uc, onReady, onClose }) {
     setExtNote(r.note)
   }
   const extProblem = requirementError([...sel], offered, catalog.data?.version)
-  const ready = (r) => onReady({ ...r, renamed: { ...renamed, ...(r.renamed || {}) }, node_haproxy: uc.haproxy || '', node_kernel: uc.kernel || '' })
+  const ready = (r) =>
+    onReady({ ...r, renamed: { ...renamed, ...(r.renamed || {}) }, node_haproxy: uc.haproxy || '', node_kernel: uc.kernel || '', node_cpu_mitigations: uc.cpu_mitigations || '' })
   // The build follower calls the latest ready (a new one every render).
   const readyRef = useRef(ready)
   useEffect(() => {
@@ -866,6 +877,7 @@ function ChangeExtensions({ uc, onReady, onClose }) {
   })
   const prepare = async () => {
     asked.current = { extensions: [...sel].sort(), haproxy, kernel }
+    if (mitigationsChanged || uc.cpu_mitigations) asked.current.cpu_mitigations = mitigationsValue(mitigations, uc.cpu_mitigations || '')
     const r = await run(() => postJSON('/api/factory/update', asked.current))
     if (!r) return
     setPrep(r)
@@ -951,6 +963,28 @@ function ChangeExtensions({ uc, onReady, onClose }) {
                 />
               </div>
             )}
+            {offersMitigations(catalog.data) && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={mitigations}
+                  onChange={(e) => {
+                    setPrep(null)
+                    setMitigations(e.target.checked)
+                  }}
+                />{' '}
+                CPU mitigations
+                <span className="muted small">
+                  {' '}
+                  - the kernel&apos;s defences against the processor&apos;s speculative-execution flaws (
+                  <a href={CPU_MITIGATIONS_DOCS} target="_blank" rel="noreferrer">
+                    what they protect and cost
+                  </a>
+                  )
+                </span>
+              </label>
+            )}
+            {mitigationsChanged && !mitigations && <div className="notice warn small">{MITIGATIONS_OFF_NOTE}</div>}
             {branchChanged && (
               <div className="notice warn small">
                 Another HAProxy branch accepts another configuration: check the node's against it before installing (a keyword it doesn't know fails the update, which then reverts
@@ -989,6 +1023,7 @@ function ChangeExtensions({ uc, onReady, onClose }) {
                   {removed.length > 0 && <span>Removes {removed.join(', ')}. </span>}
                   {branchChanged && <span>HAProxy: {haproxy ? `branch ${haproxy}` : 'the default branch'}. </span>}
                   {trackChanged && <span>Kernel: {kernel ? `the ${kernel} track` : 'the default track'}. </span>}
+                  {mitigationsChanged && <span>CPU mitigations {mitigations ? 'on' : 'off'}. </span>}
                 </>
               ) : (
                 <span className="muted">This is the node's image now - nothing to change.</span>
@@ -1038,6 +1073,7 @@ function Preparation({ prep }) {
   let exts = prep.extensions.length ? prep.extensions.join(', ') : 'no extension'
   if (prep.haproxy) exts += `, HAProxy ${prep.haproxy}`
   if (prep.kernel) exts += `, the ${prep.kernel} kernel track`
+  if (prep.cpu_mitigations === 'off') exts += ', CPU mitigations off'
   if (prep.state === 'ready' && prep.bundle_base_url)
     return (
       <div className="notice">

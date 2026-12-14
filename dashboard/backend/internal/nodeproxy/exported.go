@@ -157,7 +157,10 @@ type NodeInfo struct {
 	Extensions []string
 	HAProxy    string
 	Kernel     string
-	SecureBoot string
+	// CPUMitigations is the schematic's choice as it names it: "off",
+	// "on", or "" (the release's default).
+	CPUMitigations string
+	SecureBoot     string
 	// InactiveVersion is the version in the node's other A/B slot - what
 	// a rollback boots -, InactiveError why it can't be told
 	// (VersionResponse.inactive_slot): both empty from a node that
@@ -208,7 +211,7 @@ func GetNodeInfo(ctx context.Context, node *store.Node) (*NodeInfo, error) {
 		info.Extensions = append(info.Extensions, e.GetName())
 	}
 	sc := NodeSchematic(v)
-	info.HAProxy, info.Kernel = sc.HAProxyBranch(), sc.KernelTrack()
+	info.HAProxy, info.Kernel, info.CPUMitigations = sc.HAProxyBranch(), sc.KernelTrack(), sc.Customization.CPUMitigations
 	if cpu, err := janusv1alpha1.NewSystemServiceClient(conn).CPUInfo(ctx, &emptypb.Empty{}); err == nil {
 		info.CPU = cpufeatures.Check(v.GetArch(), cpu.GetFlags())
 	}
