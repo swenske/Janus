@@ -59,6 +59,7 @@ type nodeModel struct {
 	Extensions       types.Set        `tfsdk:"extensions"`
 	HAProxy          types.String     `tfsdk:"haproxy"`
 	Kernel           types.String     `tfsdk:"kernel"`
+	CPUMitigations   types.Bool       `tfsdk:"cpu_mitigations"`
 	Image            *imageModel      `tfsdk:"image"`
 	Interfaces       []interfaceModel `tfsdk:"interfaces"`
 	DNS              types.List       `tfsdk:"dns"`
@@ -224,6 +225,10 @@ func (r *nodeResource) Schema(ctx context.Context, _ resource.SchemaRequest, res
 			"kernel": schema.StringAttribute{
 				Optional:    true,
 				Description: "The kernel track its image is built with (\"stable\", \"longterm\"). Unset: each release's default track. A change updates the node in place.",
+			},
+			"cpu_mitigations": schema.BoolAttribute{
+				Optional: true, Computed: true, Default: booldefault.StaticBool(true),
+				Description: "Whether its kernel mitigates the processor's speculative-execution flaws (Spectre, Meltdown, MDS, Retbleed...): true, the default, or false - mitigations=off in the image's signed kernel command line, built by the image factory (releases since the choice; an older one refuses it). Off gains up to a tenth more requests a second on older processors and leaves code that took over a process on the node free to read the rest of its memory - docs/architecture.md \"CPU mitigations\". A change updates the node in place to the image built with it.",
 			},
 			"update_reboot_mode": schema.StringAttribute{
 				Optional: true, Computed: true, Default: stringdefault.StaticString("firmware"),
@@ -423,6 +428,7 @@ func specFromPlan(ctx context.Context, m *nodeModel, diags *diag.Diagnostics) cl
 		Extensions:       stringsOf(ctx, m.Extensions, diags),
 		HAProxy:          strOrEmpty(m.HAProxy),
 		Kernel:           strOrEmpty(m.Kernel),
+		CPUMitigations:   mitigationsSpec(m.CPUMitigations),
 		DNS:              stringsOf(ctx, m.DNS, diags),
 		NTP:              stringsOf(ctx, m.NTP, diags),
 		ManagedBy:        "terraform",
@@ -535,6 +541,7 @@ func fromMachine(m *client.Machine, s *nodeModel) {
 	s.Extensions = setOf(m.Spec.Extensions, s.Extensions)
 	s.HAProxy = strOrNull(m.Spec.HAProxy, types.StringNull())
 	s.Kernel = strOrNull(m.Spec.Kernel, types.StringNull())
+	s.CPUMitigations = types.BoolValue(m.Spec.CPUMitigations != "off")
 	if m.Spec.Image != nil {
 		s.Image = &imageModel{URL: types.StringValue(m.Spec.Image.URL), SHA256: types.StringValue(m.Spec.Image.SHA256)}
 	} else {
@@ -608,6 +615,10 @@ func updateFor(ctx context.Context, state, plan *nodeModel, diags *diag.Diagnost
 	if strOrEmpty(plan.Kernel) != strOrEmpty(state.Kernel) {
 		v := strOrEmpty(plan.Kernel)
 		u.Kernel, changed = &v, true
+	}
+	if mitigationsSpec(plan.CPUMitigations) != mitigationsSpec(state.CPUMitigations) {
+		v := mitigationsSpec(plan.CPUMitigations)
+		u.CPUMitigations, changed = &v, true
 	}
 	pn, sn := nicsFromPlan(ctx, plan.Interfaces, diags), nicsFromPlan(ctx, state.Interfaces, diags)
 	for i := range pn {
@@ -833,4 +844,13 @@ func samePolicy(a, b *client.Autoscale) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// mitigationsSpec is cpu_mitigations as a machine specification names
+// it: "off" for false, "" (the release's default, on) otherwise.
+func mitigationsSpec(b types.Bool) string {
+	if !b.IsNull() && !b.IsUnknown() && !b.ValueBool() {
+		return "off"
+	}
+	return ""
 }
