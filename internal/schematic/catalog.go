@@ -295,15 +295,15 @@ func (c *Catalog) Resolve(s *Schematic, arch string) (*Resolved, error) {
 	}
 	if choice := s.Customization.Console; choice != "" && !slices.Contains(c.Console, choice) {
 		if len(c.Console) == 0 {
-			return nil, fmt.Errorf("the images of Janus %s have no console choice: their console is the serial port", c.release())
+			return nil, fmt.Errorf("the images of %s have no console choice: their console is the serial port", c.release())
 		}
-		return nil, fmt.Errorf("console %q isn't a choice of Janus %s (%v)", choice, c.release(), c.Console)
+		return nil, fmt.Errorf("console %q isn't a choice of %s (%v)", choice, c.release(), c.Console)
 	}
 	if choice := s.Customization.CPUMitigations; choice != "" && !slices.Contains(c.CPUMitigations, choice) {
 		if len(c.CPUMitigations) == 0 {
-			return nil, fmt.Errorf("the images of Janus %s have no CPU mitigations choice: their x86 kernels are built without them", c.release())
+			return nil, fmt.Errorf("the images of %s have no CPU mitigations choice: their x86 kernels are built without them", c.release())
 		}
-		return nil, fmt.Errorf("CPU mitigations %q isn't a choice of Janus %s (%v)", choice, c.release(), c.CPUMitigations)
+		return nil, fmt.Errorf("CPU mitigations %q isn't a choice of %s (%v)", choice, c.release(), c.CPUMitigations)
 	}
 	var r Resolved
 	var err error
