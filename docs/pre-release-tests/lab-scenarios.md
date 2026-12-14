@@ -1959,6 +1959,23 @@ to the alpha's name facing an older node.
 | A rollback round trip | `lifecycle rollback` of a node to the previous release and back, with the node's page open on the Controller | each rollback's time; the page following the node to the old version and back, its streams; `network get`/`status`, `haproxy.cfg` |
 | The audit | the same call by each janusctl on a new node | the two audit entries and janusd's lines, the same |
 
+### Live streams across a reboot
+
+Since v2026.12.14-2 (#888, v2026.12.14's O5): a node page's streams
+come back by themselves once the node is back. A browser keeps the
+node's page open through the Controller - *Service logs* (janusd, in
+*Follow*), *Events* and Overview (its recent events), *Kernel* (dmesg,
+in *Follow*) for a reboot - and reads each stream's state every 250 ms,
+with every `/api/stream/*` request the page makes.
+
+| Step | How | Measured |
+|---|---|---|
+| Updates | every node's update from its page (firmware and kexec), the streams open meanwhile | each stream's state while the node is away ("live", "reconnecting", never "failed"); the time from the node's API back to the stream "live"; the "reconnected" line; the requests made to open it again |
+| Reboots and rollbacks | three firmware reboots with *Kernel* followed; a rollback to the previous release and back, 30 s apart | the same, in both directions |
+| A power cut | `virsh destroy`, 40 s off, `virsh start`, twice; the node polled directly meanwhile, a call through the Controller once it answers | the same; the first call's status and time; the Controller's log |
+| A stream that must fail | `/api/stream/logs?id=<an unknown service>` through the Controller with a token, and the same page open 90 s | one `failure` event, "failed" on the page, one request (no retry loop), one audit entry on the node |
+| The pages | every page open during these steps | console and page errors, the failed requests (only those made while the node was away) |
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
