@@ -191,6 +191,62 @@ export function upgradeRows(c, target) {
   }))
 }
 
+// KEEP is an update's choice left to each member's own image.
+export const KEEP = 'keep'
+
+const sorted = (xs) => [...(xs || [])].sort()
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
+
+// sharedImage is the image every member runs (GET .../upgrade-options'
+// images: extensions, haproxy, kernel, cpu_mitigations), or null when
+// they differ or one isn't known. The update's choice of another image
+// starts from it.
+export function sharedImage(images) {
+  if (!images?.length || images.some((i) => i.error)) return null
+  const of = (i) => ({ extensions: sorted(i.extensions), haproxy: i.haproxy || '', kernel: i.kernel || '', cpu_mitigations: i.cpu_mitigations || '' })
+  const first = of(images[0])
+  const same = images.every((i) => JSON.stringify(of(i)) === JSON.stringify(first))
+  return same ? first : null
+}
+
+// imageRequest is what an update sends to change the members' image:
+// only what differs from what they run (shared, null when unknown) -
+// what it leaves out, each member keeps. exts: the extensions picked,
+// null while untouched; haproxy, kernel: KEEP, '' (the release's
+// default, followed) or a branch/track; mitigations: KEEP, 'on' or 'off'.
+// The page used to send the list as it showed it - empty until ticked:
+// every member would have been rebuilt without its extensions.
+export function imageRequest(shared, { exts, haproxy, kernel, mitigations }) {
+  const body = {}
+  if (exts !== null && !(shared && sameList(sorted(exts), shared.extensions))) body.extensions = sorted(exts)
+  if (haproxy !== KEEP && !(shared && haproxy === shared.haproxy)) body.haproxy = haproxy
+  if (kernel !== KEEP && !(shared && kernel === shared.kernel)) body.kernel = kernel
+  if (mitigations === 'off' && !(shared && shared.cpu_mitigations === 'off')) body.cpu_mitigations = 'off'
+  if (mitigations === 'on' && !(shared && shared.cpu_mitigations !== 'off')) body.cpu_mitigations = ''
+  return body
+}
+
+// imageChanges says what an image request does to the members (shared:
+// what they run, null when unknown) - the confirmation's lines; warn:
+// what they lose.
+export function imageChanges(shared, body) {
+  const out = []
+  if (body.extensions) {
+    if (shared) {
+      const added = body.extensions.filter((x) => !shared.extensions.includes(x))
+      const removed = shared.extensions.filter((x) => !body.extensions.includes(x))
+      if (added.length) out.push({ text: `Extensions added: ${added.join(', ')}` })
+      if (removed.length) out.push({ text: `Extensions removed: ${removed.join(', ')} - their services go, and what they configure`, warn: true })
+    } else {
+      out.push({ text: `Extensions, on every member: ${body.extensions.join(', ') || 'none'}`, warn: true })
+    }
+  }
+  if ('haproxy' in body) out.push({ text: body.haproxy ? `HAProxy ${body.haproxy}` : 'HAProxy: the newest LTS branch, following it' })
+  if ('kernel' in body) out.push({ text: body.kernel ? `The ${body.kernel} kernel` : 'The release’s default kernel track' })
+  if ('cpu_mitigations' in body) out.push(body.cpu_mitigations === 'off' ? { text: 'CPU mitigations off', warn: true } : { text: 'CPU mitigations on' })
+  return out
+}
+
 // behindLatest are the members of cluster c on a release older than
 // latest - an update to offer.
 export function behindLatest(c, latest) {

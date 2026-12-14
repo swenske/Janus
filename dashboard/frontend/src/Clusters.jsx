@@ -2,7 +2,7 @@ import { ChevronLeft, ExternalLink, FileText, History, KeyRound, Loader2, LockKe
 import { useCallback, useEffect, useState } from 'react'
 import { call, postJSON } from './call.js'
 import ClusterLetsEncrypt from './ClusterLetsEncrypt.jsx'
-import { DOMAINS, STAGES, behindLatest, clusterNameError, domainsOf, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, temporaryAddressError, upgradeRows, varsText, versionChanges, when } from './clusters.js'
+import { DOMAINS, KEEP, STAGES, behindLatest, imageChanges, imageRequest, sharedImage, clusterNameError, domainsOf, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, temporaryAddressError, upgradeRows, varsText, versionChanges, when } from './clusters.js'
 import { useAct, useCan, useReadOnly } from './me.jsx'
 import { DiffView, Editor } from './shared/Editor.jsx'
 import { CPU_MITIGATIONS_DOCS, MITIGATIONS_OFF_NOTE, offersMitigations } from './shared/mitigations.js'
@@ -1310,11 +1310,14 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
   const [skip, setSkip] = useState([]) // members left out
   const [kexec, setKexec] = useState(false)
   const [newImage, setNewImage] = useState(false)
-  const [exts, setExts] = useState([])
-  const [haproxy, setHAProxy] = useState('')
-  const [kernel, setKernel] = useState('')
-  // keep: each member's own; on: the release's default; off.
-  const [mitigations, setMitigations] = useState('keep')
+  // Another image starts from the one the members run (upgrade-options'
+  // images): exts stays null - each member's own - until a box is
+  // changed; KEEP leaves a choice to each member.
+  const [exts, setExts] = useState(null)
+  const [haproxy, setHAProxy] = useState(KEEP)
+  const [kernel, setKernel] = useState(KEEP)
+  // KEEP: each member's own; on: the release's default; off.
+  const [mitigations, setMitigations] = useState(KEEP)
   const [error, setError] = useState(null)
   const [busy, run] = useAction()
   // What this cluster allows while its members change (GET
@@ -1343,7 +1346,11 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
   const toUpdate = chosen.filter((r) => !r.onTarget)
   const problem = (target ? releaseError(target) : 'a release') || (toUpdate.length === 0 ? 'a member not on it already' : '')
   const toggle = (name) => setSkip(skip.includes(name) ? skip.filter((n) => n !== name) : [...skip, name])
-  const toggleExt = (x) => setExts(exts.includes(x) ? exts.filter((y) => y !== x) : [...exts, x])
+  const shared = sharedImage(opts?.images)
+  const shownExts = exts ?? shared?.extensions ?? []
+  const toggleExt = (x) => setExts(shownExts.includes(x) ? shownExts.filter((y) => y !== x) : [...shownExts, x])
+  const image = newImage ? imageRequest(shared, { exts, haproxy, kernel, mitigations }) : {}
+  const changes = newImage ? imageChanges(shared, image) : []
   const submit = async (e) => {
     e.preventDefault()
     setError(null)
@@ -1363,6 +1370,16 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
               </p>
             )}
             {waitBalancer && <p>The next member goes only once the balancer has the one before back in service.</p>}
+            {changes.length > 0 && (
+              <>
+                <p>Their image changes:</p>
+                <ul>
+                  {changes.map((c) => (
+                    <li key={c.text}>{c.warn ? <strong>{c.text}</strong> : c.text}</li>
+                  ))}
+                </ul>
+              </>
+            )}
             <p>A member whose new release doesn’t confirm healthy goes back to its previous one by itself, and the update stops there.</p>
           </>
         ),
@@ -1377,13 +1394,7 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
     if (waitBalancer) body.wait_balancer = true
     if (Number(settle) > 0) body.settle_seconds = Number(settle)
     if (handoff) body.handoff = { grace_seconds: Number(grace) || 120 }
-    if (newImage) {
-      body.new_image = true
-      body.extensions = exts
-      if (haproxy) body.haproxy = haproxy
-      if (kernel) body.kernel = kernel
-      if (mitigations !== 'keep') body.cpu_mitigations = mitigations === 'off' ? 'off' : ''
-    }
+    if (newImage) Object.assign(body, { new_image: true }, image)
     run(async () => {
       try {
         await postJSON(`/api/clusters/${cluster.id}/upgrade`, body)
@@ -1437,7 +1448,14 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
           <div className="stack">
             <div>
               <span className="field-label">Extensions</span>
-              {catalog === null ? (
+              {opts === null ? null : shared ? (
+                <div className="muted small">Ticked: what the members run - change only what should change.</div>
+              ) : (
+                <div className="muted small">
+                  The members don’t run the same image, or one doesn’t say which: each keeps its own extensions unless you tick the list they all get.
+                </div>
+              )}
+              {catalog === null || opts === null ? (
                 <span className="muted small">
                   <Loader2 size={13} className="spin" /> loading the catalog…
                 </span>
@@ -1447,7 +1465,7 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
                 <div className="ext-list">
                   {catalog.extensions.map((x) => (
                     <label key={x.name} className="check" title={x.description}>
-                      <input type="checkbox" checked={exts.includes(x.name)} onChange={() => toggleExt(x.name)} /> {x.name}
+                      <input type="checkbox" checked={shownExts.includes(x.name)} onChange={() => toggleExt(x.name)} /> {x.name}
                     </label>
                   ))}
                 </div>
@@ -1458,6 +1476,7 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
                 <label className="field">
                   <span>HAProxy branch</span>
                   <select value={haproxy} onChange={(e) => setHAProxy(e.target.value)}>
+                    <option value={KEEP}>Each member’s own{shared ? ` - ${shared.haproxy ? `HAProxy ${shared.haproxy}` : 'the newest LTS branch'}` : ''}</option>
                     <option value="">The newest LTS branch, following it</option>
                     {catalog.haproxy.map((v) => (
                       <option key={v.name} value={v.name}>
@@ -1469,6 +1488,7 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
                 <label className="field">
                   <span>Kernel track</span>
                   <select value={kernel} onChange={(e) => setKernel(e.target.value)}>
+                    <option value={KEEP}>Each member’s own{shared ? ` - ${shared.kernel || 'the release’s default'}` : ''}</option>
                     <option value="">The release’s default</option>
                     {catalog.kernel.map((v) => (
                       <option key={v.name} value={v.name}>
@@ -1486,7 +1506,7 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
                       </a>
                     </span>
                     <select value={mitigations} onChange={(e) => setMitigations(e.target.value)}>
-                      <option value="keep">Each member’s own</option>
+                      <option value={KEEP}>Each member’s own{shared ? ` - ${shared.cpu_mitigations === 'off' ? 'off' : 'on'}` : ''}</option>
                       <option value="on">On - the release’s default</option>
                       <option value="off">Off</option>
                     </select>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { acmeCertStates, acmeInStep, behindLatest, pathCheckSummary, clusterNameError, domainsOf, groupByCluster, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, temporaryAddressError, upgradeRows, varsText, versionChanges, versionOf } from './clusters.js'
+import { KEEP, acmeCertStates, acmeInStep, behindLatest, imageChanges, imageRequest, sharedImage, pathCheckSummary, clusterNameError, domainsOf, groupByCluster, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, temporaryAddressError, upgradeRows, varsText, versionChanges, versionOf } from './clusters.js'
 
 test('a node gives its member name and address when it can', () => {
   assert.deepEqual(memberDefaults({ name: 'LB-1', address: '192.0.2.11:9505' }), { name: 'lb-1', address: '192.0.2.11' })
@@ -152,4 +152,44 @@ test("a way to the CA tried on every member, as a node's test reads", () => {
   assert.equal(bad.error, 'lb-2: refused; lb-3: unreachable')
   assert.deepEqual(bad.members.map((m) => m.ok), [true, false, false])
   assert.equal(pathCheckSummary(null).ok, false)
+})
+
+test('another image starts from the one the members run', () => {
+  const kluster = [
+    { member: 'lb-1', extensions: ['qemu-guest-agent', 'bird', 'consul'] },
+    { member: 'lb-2', extensions: ['bird', 'consul', 'qemu-guest-agent'] },
+  ]
+  const shared = sharedImage(kluster)
+  assert.deepEqual(shared, { extensions: ['bird', 'consul', 'qemu-guest-agent'], haproxy: '', kernel: '', cpu_mitigations: '' })
+  assert.equal(sharedImage([...kluster, { member: 'lb-3', extensions: ['keepalived'] }]), null)
+  assert.equal(sharedImage([...kluster, { member: 'lb-3', extensions: [], error: 'it doesn’t answer' }]), null)
+  assert.equal(sharedImage([]), null)
+  assert.equal(sharedImage(undefined), null)
+
+  const untouched = { exts: null, haproxy: KEEP, kernel: KEEP, mitigations: KEEP }
+  // Nothing touched: nothing sent, every member keeps its own - never an
+  // empty list of extensions (the members came back without BGP).
+  assert.deepEqual(imageRequest(shared, untouched), {})
+  assert.deepEqual(imageRequest(null, untouched), {})
+  // Only the mitigations: only them.
+  assert.deepEqual(imageRequest(shared, { ...untouched, mitigations: 'off' }), { cpu_mitigations: 'off' })
+  assert.deepEqual(imageChanges(shared, { cpu_mitigations: 'off' }), [{ text: 'CPU mitigations off', warn: true }])
+  // Already what they run: nothing.
+  assert.deepEqual(imageRequest({ ...shared, cpu_mitigations: 'off' }, { ...untouched, mitigations: 'off' }), {})
+  assert.deepEqual(imageRequest(shared, { ...untouched, mitigations: 'on' }), {})
+  assert.deepEqual(imageRequest({ ...shared, cpu_mitigations: 'off' }, { ...untouched, mitigations: 'on' }), { cpu_mitigations: '' })
+  assert.deepEqual(imageRequest(shared, { exts: ['consul', 'qemu-guest-agent', 'bird'], haproxy: '', kernel: '', mitigations: KEEP }), {})
+  // The extensions, ticked from what they run.
+  const body = imageRequest(shared, { ...untouched, exts: ['bird', 'consul', 'nftables'] })
+  assert.deepEqual(body, { extensions: ['bird', 'consul', 'nftables'] })
+  assert.deepEqual(imageChanges(shared, body), [
+    { text: 'Extensions added: nftables' },
+    { text: 'Extensions removed: qemu-guest-agent - their services go, and what they configure', warn: true },
+  ])
+  // Members on different images: a list picked goes to every member.
+  assert.deepEqual(imageChanges(null, imageRequest(null, { ...untouched, exts: [] })), [{ text: 'Extensions, on every member: none', warn: true }])
+  // The HAProxy branch and kernel track: kept, followed or pinned.
+  assert.deepEqual(imageRequest({ ...shared, haproxy: '3.2' }, { ...untouched, haproxy: '' }), { haproxy: '' })
+  assert.deepEqual(imageRequest(shared, { ...untouched, haproxy: '3.2', kernel: 'longterm' }), { haproxy: '3.2', kernel: 'longterm' })
+  assert.deepEqual(imageChanges(shared, { haproxy: '', kernel: 'longterm' }), [{ text: 'HAProxy: the newest LTS branch, following it' }, { text: 'The longterm kernel' }])
 })
