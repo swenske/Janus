@@ -1416,10 +1416,10 @@ function UpdateCluster({ cluster, latest, onDone, reload }) {
           <table>
             <thead>
               <tr>
-                <th />
+                <th aria-label="Update it" />
                 <th>Member</th>
                 <th>Runs</th>
-                <th />
+                <th aria-label="Note" />
               </tr>
             </thead>
             <tbody>
