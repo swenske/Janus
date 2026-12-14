@@ -267,6 +267,20 @@ echo "Part 3a OK: node1 inherits testhost's labels (dc=lgs, room=lab) under its 
 # =========================================================================
 # 3. Console and hypervisor reset.
 # =========================================================================
+# console_has FILE TEXT: the console captured in FILE (SSE) holds TEXT.
+console_has() {
+  python3 - "$1" "$2" <<'PYEOF'
+import json, sys
+out = ""
+for l in open(sys.argv[1]):
+    if l.startswith("data: "):
+        try:
+            out += json.loads(l[6:])
+        except ValueError:
+            pass  # the console's end, said in words (event: failure)
+sys.exit(0 if sys.argv[2] in out else 1)
+PYEOF
+}
 sleep 3
 kill "$CONSOLE_PID" 2>/dev/null || true
 wait "$CONSOLE_PID" 2>/dev/null || true
@@ -279,7 +293,7 @@ assert "[private key hidden" not in out, "a node printed a private key on its co
 print("  first boot: %d bytes, no private key" % len(out))
 EOF
 boot_before="$(api "$API/api/nodes/status" | json "d['$NODE']['boot_time_unix']")"
-timeout 60 curl -skN -b "$JAR" "$API/api/machines/$MID/console" >"$WORKDIR/console2.sse" 2>/dev/null &
+timeout 180 curl -skN -b "$JAR" "$API/api/machines/$MID/console" >"$WORKDIR/console2.sse" 2>/dev/null &
 CONSOLE_PID=$!
 sleep 2
 code="$(api -o /dev/null -w '%{http_code}' -X POST "$API/api/machines/$MID/power" -H 'Content-Type: application/json' -d '{"action":"reset"}')"
@@ -290,6 +304,13 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 [ "$boot_after" != "$boot_before" ] && [ "$boot_after" != 0 ] || fail "the node didn't come back from a reset"
+# The node answers the API a moment before its console line reaches the
+# capture (serial port, the node's console budget, the hub's batching):
+# wait for it before stopping the reader (#896).
+for _ in $(seq 1 30); do
+  console_has "$WORKDIR/console2.sse" "listening on :9505" && break
+  sleep 1
+done
 kill "$CONSOLE_PID" 2>/dev/null || true
 wait "$CONSOLE_PID" 2>/dev/null || true
 python3 - "$WORKDIR/console2.sse" <<'EOF' || fail "console after a reset"
@@ -305,19 +326,6 @@ echo "Part 4 OK: the console streamed the reboot (no private key, no broken char
 # after that power cycle answers (#867).
 # =========================================================================
 vm_power() { api "$API/api/hypervisors/$HV/status" | json "(d.get('machines') or {}).get('$MID', {}).get('power', '')"; }
-console_has() {
-  python3 - "$1" "$2" <<'PYEOF'
-import json, sys
-out = ""
-for l in open(sys.argv[1]):
-    if l.startswith("data: "):
-        try:
-            out += json.loads(l[6:])
-        except ValueError:
-            pass  # the console's end, said in words (event: failure)
-sys.exit(0 if sys.argv[2] in out else 1)
-PYEOF
-}
 code="$(api -o /dev/null -w '%{http_code}' "$API/nodes/$NODE/api/system/overview")"
 [ "$code" = 200 ] || fail "the node's page before its shut down: $code"
 timeout 60 curl -skN -b "$JAR" "$API/api/machines/$MID/console" >"$WORKDIR/console-shutdown.sse" 2>/dev/null &
