@@ -1926,6 +1926,39 @@ both slots on signed releases, the host's OVMF with its `secboot` build.
 
 The machine ends with Secure Boot off.
 
+### CPU mitigations on and off
+
+Since v2026.12.14 (#884): the x86 kernels mitigate the processor's
+speculative-execution flaws, an image's schematic turns that off. The
+reference is measured on the release before, whose kernels were built
+without them; every series from the same client, three rounds.
+
+| Step | How | Measured |
+|---|---|---|
+| Before | `/sys/devices/system/cpu/vulnerabilities/*` on every node; the host's CPU model and microcode (`lscpu`, read only); HAProxy on the VIP (keep-alive, new connections) and TLS on a node's own frontend (keep-alive, a new TLS connection per request, `openssl s_time -new`), with the node's CPU per request | each flaw's state; requests/s, CPU µs per request or handshake |
+| After the update | the same files; Overview › Node's *CPU mitigations* line, folded and unfolded, light and dark; `janusctl system info`; the exporter's `janus_cpu_vulnerabilities{state}` | each "Vulnerable" now a "Mitigation", or why not; the counts the three agree on; axe |
+| The cost | the same series | the difference, and where the CPU goes (user, system, softirq) |
+| Off | the node's **System › Update › Change the image…** in *Editing*, the box unticked, the image factory's build, the install | the warning; the build's time; `mitigations=off` in `/proc/cmdline`; `system info` "off (the image's schematic)"; the amber line; the exporter; the Update page; the Controller's `cpu_mitigations` in the node's update check |
+| Off: the cost | the same series on that node | against the release before: what the mitigations built in but turned off cost, and the new release's other changes (an A/B/A only if it is past the spread) |
+| On again | the same page, the box ticked | the node back on its starting schematic, mitigations on |
+| The other places | the public builder (read only, nothing built), the Controller's *Create node* form (not submitted) | the box ticked by default, the warning when unticked, absent for an older release |
+
+The node ends on its starting schematic, mitigations on.
+
+### Mixed API versions (v1alpha1/v1beta1)
+
+Since v2026.12.14 (#883): nodes answer under `janus.v1beta1` and
+`janus.v1alpha1`; janusctl and the Controller speak beta and fall back
+to the alpha's name facing an older node.
+
+| Step | How | Measured |
+|---|---|---|
+| The new Controller, the old nodes | after the Controller's update, before the nodes': each node page (Overview, Service logs live, Events, Traffic flow, a short packet capture, Update), an HAProxy apply on one node and its revert through the history | every call's status, console errors, the capture's file, the configuration back byte for byte |
+| The new janusctl, an old node | `version`, `system info`, `haproxy stats`, `system events`, `system logs -f` | each answered, the streams live until stopped |
+| The old janusctl, a new node | the same, with the previous release's janusctl (from its `.deb`) | the same |
+| A rollback round trip | `lifecycle rollback` of a node to the previous release and back, with the node's page open on the Controller | each rollback's time; the page following the node to the old version and back, its streams; `network get`/`status`, `haproxy.cfg` |
+| The audit | the same call by each janusctl on a new node | the two audit entries and janusd's lines, the same |
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
