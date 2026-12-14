@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -73,6 +74,22 @@ type upgradeOptions struct {
 	WaitBalancer upgradeOption `json:"wait_balancer"`
 	Handoff      handoffOption `json:"handoff"`
 	MaxSettle    int           `json:"max_settle_seconds"`
+	// Images: each member's own image, what an update keeps unless it
+	// asks for another - the page starts its choice of another from it.
+	Images []memberImage `json:"images"`
+}
+
+// memberImage is a member's own image (ownSchematic): its machine's
+// spec, or what its node says it runs.
+type memberImage struct {
+	Member         string   `json:"member"`
+	Schematic      string   `json:"schematic,omitempty"`
+	Extensions     []string `json:"extensions"`
+	HAProxy        string   `json:"haproxy,omitempty"`
+	Kernel         string   `json:"kernel,omitempty"`
+	CPUMitigations string   `json:"cpu_mitigations,omitempty"`
+	// Error: why it isn't known.
+	Error string `json:"error,omitempty"`
 }
 
 type upgradeOption struct {
@@ -116,7 +133,41 @@ func (a *app) handleClusterUpgradeOptions(w http.ResponseWriter, r *http.Request
 		h.How = "The others copy a member's connections on " + strings.Join(h.Addresses, ", ") + " to it while it is out, and it copies theirs once back"
 	}
 	out.Handoff = h
+	out.Images = []memberImage{}
+	for _, m := range c.Members {
+		mi := memberImage{Member: m.Name, Extensions: []string{}}
+		if sc, err := a.ownSchematic(ctx, m); err != nil {
+			mi.Error = err.Error()
+		} else {
+			mi.Schematic = sc.ID()
+			mi.Extensions = append(mi.Extensions, sc.Customization.Extensions...)
+			mi.HAProxy, mi.Kernel, mi.CPUMitigations = sc.Customization.HAProxy, sc.Customization.Kernel, sc.Customization.CPUMitigations
+		}
+		out.Images = append(out.Images, mi)
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// ownSchematic is member m's image as an update keeps it unless asked
+// for another: its machine's spec, or what its node says it runs.
+func (a *app) ownSchematic(ctx context.Context, m clusters.Member) (*schematic.Schematic, error) {
+	var own *schematic.Schematic
+	if mach := a.machineOf(m.NodeID); mach != nil {
+		if mach.Spec.Image != nil {
+			return nil, errors.New("its machine was created from an image URL")
+		}
+		own = mach.Spec.Schematic()
+	} else {
+		v, err := a.clusters.Nodes.Version(ctx, m)
+		if err != nil {
+			return nil, fmt.Errorf("it doesn't answer: %w", err)
+		}
+		own = nodeproxy.NodeSchematic(v)
+	}
+	if err := own.Normalize(); err != nil {
+		return nil, err
+	}
+	return own, nil
 }
 
 // The engine's waits (vars: the tests shorten them).

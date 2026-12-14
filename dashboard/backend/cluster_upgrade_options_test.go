@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/swenske/Janus/internal/clusters"
+
+	"github.com/swenske/Janus/dashboard/backend/internal/machines"
 )
 
 // confirmingHook is a webhook with confirm on cluster c, taking members
@@ -286,5 +288,51 @@ func TestBalancerConfirmIsAWebhooks(t *testing.T) {
 	c := &clusters.Cluster{Balancer: &clusters.Balancer{Kind: clusters.BalancerRouterOS, Prefixes: []string{"203.0.113.10/32", "2001:db8::10/128"}}}
 	if how, ok := c.CanConfirm(); !ok || how != "the router's routes to 203.0.113.10/32, 2001:db8::10/128" {
 		t.Errorf("a router: %q %v", how, ok)
+	}
+}
+
+// GET .../upgrade-options says each member's own image - what an update
+// keeps unless it asks for another, where the page starts from: a
+// machine's from its spec, a node's from what it says it runs, and why
+// one isn't known.
+func TestClusterUpgradeOptionsSayTheMembersImages(t *testing.T) {
+	a, f, c, m, _ := clusterUpgradeApp(t)
+	if _, err := a.machines.Update(m.ID, func(m *machines.Machine) error {
+		m.Spec.Extensions, m.Spec.CPUMitigations = []string{"keepalived", "consul"}, "off"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.nodes["lb-2"].extensions = []string{"prometheus-node-exporter", "keepalived"}
+	f.mu.Unlock()
+	get := func() []memberImage {
+		t.Helper()
+		rec := call(t, a.handleClusterUpgradeOptions, "GET", "/api/clusters/"+c.ID+"/upgrade-options", "GET /api/clusters/{id}/upgrade-options", nil)
+		var o upgradeOptions
+		if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%d %s", rec.Code, rec.Body.String())
+		}
+		return o.Images
+	}
+	images := get()
+	if len(images) != 2 {
+		t.Fatalf("images: %+v", images)
+	}
+	byName := map[string]memberImage{}
+	for _, mi := range images {
+		byName[mi.Member] = mi
+	}
+	if got := byName["lb-1"]; !slices.Equal(got.Extensions, []string{"consul", "keepalived"}) || got.CPUMitigations != "off" || got.Schematic == "" || got.Error != "" {
+		t.Errorf("lb-1, a machine: %+v", got)
+	}
+	if got := byName["lb-2"]; !slices.Equal(got.Extensions, []string{"keepalived", "prometheus-node-exporter"}) || got.CPUMitigations != "" || got.Error != "" {
+		t.Errorf("lb-2, a node: %+v", got)
+	}
+	f.mu.Lock()
+	f.nodes["lb-2"].down = true
+	f.mu.Unlock()
+	if got := get(); got[1].Member != "lb-2" || !strings.Contains(got[1].Error, "it doesn't answer") || got[1].Extensions == nil {
+		t.Errorf("lb-2 down: %+v", got[1])
 	}
 }
