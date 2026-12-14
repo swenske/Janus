@@ -338,6 +338,22 @@ func TestUpdateTriggersBuild(t *testing.T) {
 	}
 }
 
+// TestUpdateSaysWhatTheReleaseLacks: a schematic no release offers is
+// answered with what the newest release lacks - here the CPU mitigations
+// choice, which the test releases predate (lab 101, O4).
+func TestUpdateSaysWhatTheReleaseLacks(t *testing.T) {
+	a, _, srv := newTestApp(t)
+	sc, err := schematic.Parse([]byte(`{"customization":{"cpu_mitigations":"off"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := a.store.PutSchematic(sc)
+	var e map[string]string
+	if code := call(t, "GET", srv.URL+"/api/v1/updates/"+id, "", &e); code != http.StatusNotFound || !strings.Contains(e["error"], "CPU mitigations choice") {
+		t.Errorf("update: %d %v", code, e)
+	}
+}
+
 // TestUpdatesSkipPrereleases: the newest release - not the pre-release
 // above it - is the update, for the default schematic too, and the only
 // one built ahead of time.

@@ -4,6 +4,8 @@ import { useSSE } from '../hooks.jsx'
 import { Badge, stateTone } from '../../shared/ui.jsx'
 
 const MAX_LINES = 5000
+// The line a log stream opened again starts with.
+const RECONNECTED = '── reconnected: the node\'s last lines follow, some may repeat ──'
 
 function lineTone(line) {
   const l = line.toLowerCase()
@@ -46,6 +48,13 @@ export default function LogViewer({ url, text = null, name = 'log', height = '65
       })
     },
     onFailure: (msg) => setFailure(msg),
+    // The node went away (a reboot) and its stream opened again: its
+    // last lines follow - a new boot's, or lines already shown.
+    onReconnect: () =>
+      setLines((ls) => {
+        const next = ls.concat([RECONNECTED])
+        return next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next
+      }),
   })
 
   const shownSource = paused ? frozen || kept : kept

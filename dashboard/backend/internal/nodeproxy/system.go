@@ -522,10 +522,55 @@ func (s *sseWriter) send(event, payload string) error {
 	return s.write(b.String())
 }
 
+// streamGone: the node went away - a reboot, a power cut - or the
+// Controller replaced its dead connection to it (#873, the streams on
+// the old one end Canceled): a stream worth opening again, unlike a
+// refusal or a node-side error.
+func streamGone(r *http.Request, err error) bool {
+	if r.Context().Err() != nil {
+		return false
+	}
+	switch status.Code(err) {
+	case codes.Unavailable, codes.Canceled:
+		return true
+	}
+	return false
+}
+
+// streamOpenFailed answers a stream the node didn't open. A node gone
+// gets a 200 carrying an "unavailable" event - EventSource takes any
+// other status as final, and the page (shared/sse.js) opens the stream
+// again a moment later; anything else the HTTP error it maps to.
+func streamOpenFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if streamGone(r, err) {
+		if sse, ok := newSSE(w, r); ok {
+			_ = sse.send("unavailable", status.Convert(err).Message())
+		}
+		return
+	}
+	http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
+}
+
+// streamEnded tells the page why the node's stream ended: nothing when
+// the page left or the node ended it; "unavailable" when the node went
+// away (the page opens it again - before lab 101's O5 a reboot left
+// Service logs "failed" for good); "failure" otherwise, final.
+func streamEnded(sse *sseWriter, r *http.Request, err error) {
+	if r.Context().Err() != nil || errors.Is(err, io.EOF) {
+		return
+	}
+	event := "failure"
+	if streamGone(r, err) {
+		event = "unavailable"
+	}
+	_ = sse.send(event, status.Convert(err).Message())
+}
+
 // streamLines relays a followed Data stream (Logs, Dmesg) as SSE, one
 // event per received chunk. A node-side error is sent as a "failure"
 // event, since the 200 has already gone out (not "error", which
-// EventSource already uses for its own connection errors).
+// EventSource already uses for its own connection errors); a node gone
+// as "unavailable" (streamEnded).
 func streamLines(w http.ResponseWriter, r *http.Request, node *store.Node, open func(context.Context, janusv1beta1.SystemServiceClient) (dataStream, error)) {
 	conn, err := dialNode(node)
 	if err != nil {
@@ -534,7 +579,7 @@ func streamLines(w http.ResponseWriter, r *http.Request, node *store.Node, open 
 	}
 	stream, err := open(r.Context(), janusv1beta1.NewSystemServiceClient(conn))
 	if err != nil {
-		http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
+		streamOpenFailed(w, r, err)
 		return
 	}
 	sse, ok := newSSE(w, r)
@@ -545,9 +590,7 @@ func streamLines(w http.ResponseWriter, r *http.Request, node *store.Node, open 
 	for {
 		msg, err := stream.Recv()
 		if err != nil {
-			if r.Context().Err() == nil && !errors.Is(err, io.EOF) {
-				_ = sse.send("failure", status.Convert(err).Message())
-			}
+			streamEnded(sse, r, err)
 			return
 		}
 		if err := sse.send("", strings.TrimRight(string(msg.GetBytes()), "\n")); err != nil {
@@ -565,7 +608,7 @@ func streamEvents(w http.ResponseWriter, r *http.Request, node *store.Node) {
 	since, _ := strconv.ParseUint(r.URL.Query().Get("since"), 10, 64)
 	stream, err := janusv1beta1.NewSystemServiceClient(conn).Events(r.Context(), &janusv1beta1.EventsRequest{SinceId: since})
 	if err != nil {
-		http.Error(w, status.Convert(err).Message(), grpcHTTPStatus(err))
+		streamOpenFailed(w, r, err)
 		return
 	}
 	sse, ok := newSSE(w, r)
@@ -576,9 +619,7 @@ func streamEvents(w http.ResponseWriter, r *http.Request, node *store.Node) {
 	for {
 		e, err := stream.Recv()
 		if err != nil {
-			if r.Context().Err() == nil && !errors.Is(err, io.EOF) {
-				_ = sse.send("failure", status.Convert(err).Message())
-			}
+			streamEnded(sse, r, err)
 			return
 		}
 		payload := json.RawMessage("null")

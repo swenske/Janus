@@ -532,6 +532,7 @@ func (a *app) handleUpdates(w http.ResponseWriter, r *http.Request) {
 	}
 	var target *release
 	var retired *schematic.RetiredError
+	var refused error
 	targetSC, renamed := sc, map[string]string(nil)
 	for i := range rels { // newest first
 		rel := &rels[i]
@@ -566,6 +567,9 @@ func (a *app) handleUpdates(w http.ResponseWriter, r *http.Request) {
 		if re := (*schematic.RetiredError)(nil); retired == nil && errors.As(err, &re) {
 			retired = re // the newest release's word on it
 		}
+		if refused == nil {
+			refused = err // what the newest release lacks
+		}
 	}
 	// A retired branch's last release may be older than the releases
 	// walked above: its catalog says which.
@@ -577,7 +581,13 @@ func (a *app) handleUpdates(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if target == nil {
-		writeError(w, http.StatusNotFound, "no release offers this schematic's extensions, HAProxy branch and kernel track")
+		// Say what the newest release lacks: an extension, a branch, a
+		// track, the console or the CPU mitigations choice (lab 101, O4).
+		msg := "no release offers this schematic's extensions, HAProxy branch, kernel track and CPU mitigations"
+		if refused != nil {
+			msg = "no release offers this schematic: " + refused.Error()
+		}
+		writeError(w, http.StatusNotFound, msg)
 		return
 	}
 	if renamed != nil {
