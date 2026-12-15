@@ -1959,6 +1959,26 @@ to the alpha's name facing an older node.
 | A rollback round trip | `lifecycle rollback` of a node to the previous release and back, with the node's page open on the Controller | each rollback's time; the page following the node to the old version and back, its streams; `network get`/`status`, `haproxy.cfg` |
 | The audit | the same call by each janusctl on a new node | the two audit entries and janusd's lines, the same |
 
+### A cluster's Another image
+
+Since v2026.12.14-3 (#897): a cluster's *Update › Another image* starts
+from its members' image. A cluster made for the test of two nodes on the
+same image with extensions (VRRP and the BGP anycast address in front),
+deleted after; a browser drives the cluster's page (`clupd`: the window's
+note, the ticked extensions, each list's choice and options, the
+confirmation and its bold lines, the request), the request blocked
+unless the step sends it.
+
+| Step | How | Measured |
+|---|---|---|
+| What the members run | `GET /api/clusters/{id}/upgrade-options` | its `images` against `janusctl version` and `system info` on each member |
+| The window | *Another image*, nothing changed | the extensions ticked; *HAProxy branch*, *Kernel track* and *CPU mitigations* on "Each member's own - …" |
+| One change | only the mitigations to Off | the confirmation's lines; the request: the mitigations, no extension list |
+| For real | the same, sent, to the latest release (the page skips members already on the target), under the probes, the router read, the cluster's members polled | the factory's time, each member's drain, reboot and return; the members' image, extensions, command line and `system info` after; probes lost |
+| An extension taken off | one unticked, not sent | the bold "Extensions removed: …" line |
+| A refusal | a release without the choice | the error, and no member touched |
+| Back | the pre-release, mitigations on | the members on their starting image |
+
 ### Live streams across a reboot
 
 Since v2026.12.14-2 (#888, v2026.12.14's O5): a node page's streams
@@ -2419,3 +2439,9 @@ of what ran:
   `logab`, `fcerr`, `tlsab`: the access-log, `fc_err` and TLS A/B series
   on the Let's Encrypt machine; `gocheck`: `go version -m` on the
   release's binaries (v2026.12.11-2).
+- `clupd NAME CLUSTER` (`VERSION=`, `MIT=on|off`, `UNTICK=EXTENSION`,
+  `GO=1`): a cluster's *Update › Another image* in the browser, the
+  request blocked unless `GO=1`; `clwatch CLUSTER SECS`: the members'
+  stage, release and slot as the Controller sees them; `p3a3run`: both
+  under probes with the router read; `swatch` counts the events each
+  tab shows and logs its visibility (v2026.12.14-3).
