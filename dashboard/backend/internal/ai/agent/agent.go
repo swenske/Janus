@@ -84,6 +84,7 @@ func (a *Agent) Create(account, connector, model string, changes bool) (*convers
 		return nil, ErrConnector
 	}
 	system, version := prompt.System(a.Docs, c.Compact)
+	system += prompt.Identity(model, c.Name, kindName(c.Kind), "")
 	conv := &conversations.Conversation{
 		ID: conversations.NewID(), Account: account, Created: a.now().UTC(),
 		Connector: c.Ref(), Host: c.Host(), Model: model, Prompt: version, System: system,
@@ -103,6 +104,39 @@ func (a *Agent) Create(account, connector, model string, changes bool) (*convers
 		return nil, err
 	}
 	return conv, nil
+}
+
+// kindName is a connector's kind as the prompt and the panel say it.
+func kindName(k provider.Kind) string {
+	switch k {
+	case provider.Anthropic:
+		return "Anthropic's API"
+	case provider.OpenAI:
+		return "an OpenAI-compatible API"
+	case provider.Gemini:
+		return "Google's Gemini API"
+	case provider.Fake:
+		return "the test connector, no model"
+	}
+	return string(k)
+}
+
+// identity is the line the conversation opens its answers with: the
+// model that answered - as the provider said - and where it was asked.
+func identity(served, asked string, c settings.Connector) string {
+	m := served
+	if m == "" {
+		m = asked
+	}
+	s := m
+	if served != "" && asked != "" && !strings.EqualFold(served, asked) && !strings.HasPrefix(served, asked) {
+		s += " (asked for " + asked + ")"
+	}
+	s += " - connector " + c.Name + ", " + kindName(c.Kind)
+	if h := c.Host(); h != "" {
+		s += ", " + h
+	}
+	return s
 }
 
 func contains(l []string, s string) bool {
@@ -325,6 +359,10 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 	}
 
 	calls, overLimit, retried := 0, false, false
+	// The calls of this turn: the same one again gets its first result's
+	// place, not a second run - a small model called haproxy_stats twelve
+	// times with the same input.
+	called := map[string]bool{}
 	for {
 		if err := t.Check(); err != nil {
 			fail(err)
@@ -372,6 +410,14 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 			a.Budget.Add(t.Account, ans.Usage.Input+ans.Usage.Output, a.now())
 		}
 		conv.Messages = append(conv.Messages, ans.Message)
+		// Who answers: said by the Controller on the conversation's
+		// first answer, and again when another model answers (a
+		// provider's fallback).
+		if who := lastIdentity(conv); who == nil {
+			entry(conversations.Entry{Kind: "identity", Model: or(ans.Model, conv.Model), Text: identity(ans.Model, conv.Model, c)})
+		} else if ans.Model != "" && !strings.EqualFold(ans.Model, who.Model) {
+			entry(conversations.Entry{Kind: "identity", Model: ans.Model, Text: identity(ans.Model, conv.Model, c)})
+		}
 		u := ans.Usage
 		if ans.Message.Text != "" || ans.Message.Thinking != "" || len(ans.Message.Calls) == 0 {
 			entry(conversations.Entry{Kind: "assistant", Text: show(ans.Message.Text), Thinking: show(ans.Message.Thinking), Model: ans.Model, Usage: &u, Stop: ans.Stop})
@@ -401,6 +447,14 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 			if err := t.Check(); err != nil {
 				fail(err)
 				return
+			}
+			if key := callKey(call); called[key] {
+				res.IsError, res.Content = true, "Not run again: you already called "+call.Name+" with this same input in this turn - its result is above. Use it, call another tool, or answer."
+				results = append(results, res)
+				entry(conversations.Entry{Kind: "tool", Tool: call.Name, Input: json.RawMessage(show(string(call.Input))), Sent: res.Content, IsError: true})
+				continue
+			} else {
+				called[key] = true
 			}
 			out, ent := a.call(ctx, conv, t, scr, call, show, send, propose)
 			res.Content, res.IsError, res.Sources = out.Content, out.IsError, out.Sources
@@ -469,6 +523,33 @@ func (a *Agent) call(ctx context.Context, conv *conversations.Conversation, t Tu
 	}
 	ent.Sent, ent.IsError = res.Content, res.IsError
 	return res, ent
+}
+
+// lastIdentity is the conversation's last identity entry.
+func lastIdentity(conv *conversations.Conversation) *conversations.Entry {
+	for i := len(conv.Entries) - 1; i >= 0; i-- {
+		if conv.Entries[i].Kind == "identity" {
+			return &conv.Entries[i]
+		}
+	}
+	return nil
+}
+
+// callKey is a call's tool and input, keys sorted.
+func callKey(c provider.Call) string {
+	var v any
+	if json.Unmarshal(c.Input, &v) != nil {
+		return c.Name + "\x00" + string(c.Input)
+	}
+	b, _ := json.Marshal(v)
+	return c.Name + "\x00" + string(b)
+}
+
+func or(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
 }
 
 // restorer puts the aliases back in a stream: only up to the last

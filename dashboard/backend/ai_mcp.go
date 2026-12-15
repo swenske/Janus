@@ -155,7 +155,7 @@ func (a *app) mcpServer(r *http.Request) *mcp.Server {
 		Version: version, Instructions: mcpInstructions, Prompt: system,
 		Env: env, Tools: names,
 		Session: a.mcpSession(p.Token, s.Policy.Pseudonymize),
-		Names:   map[string][]string{"host": a.nodeNames(p)},
+		Names:   map[string][]string{"host": a.nodeNames(p), "cluster": a.clusterNames(p)},
 		Audit: func(tool, node string, err error) {
 			a.aiAudit(p, "mcp", mcpPath+"/tools/"+tool+"?token="+tok.ID, node, err)
 		},
