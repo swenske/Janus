@@ -12,13 +12,22 @@
 // preview to the next (versions, IDs, the latest release) is read before
 // the run (facts.go).
 //
-//	go run ./hack/aieval -controller https://127.0.0.1:18443 \
-//	    -password-file build/ui-preview/password -connector lmstudio \
-//	    -lmstudio http://10.1.2.3:1235/v1 -model openai/gpt-oss-20b -out build/aieval
+//	hack/ui-preview.sh up
+//	go run ./dashboard/backend/internal/ai/aieval -controller https://127.0.0.1:18443 \
+//	    -password-file build/ui-preview/admin-password -connector lmstudio \
+//	    -lmstudio http://localhost:1234/v1 -model openai/gpt-oss-20b -pseudonymize both
 //
 // writes build/aieval/<run>/report.md (a table and every failure),
 // results.json and one transcript per case. A proposal the assistant
-// makes is rejected: the bench changes nothing on the nodes.
+// makes is rejected: the bench changes nothing on the nodes. -only
+// runs some cases (IDs, areas or a regexp); -connector alone asks a
+// connector the Controller already has (Claude, an OpenAI-compatible
+// service), -lmstudio creates one for a local server. A run of the 47
+// cases on gpt-oss-20b takes some 20 minutes and a million tokens.
+//
+// The preview's Controller needs a CA bundle for the GitHub tools
+// (/etc/ssl/certs/ca-certificates.crt in its container): without it
+// the release cases fail on "certificate signed by unknown authority".
 package main
 
 import (

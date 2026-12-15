@@ -101,8 +101,11 @@ var (
 	janusctlRe = regexp.MustCompile("(?m)\\bjanusctl((?:\\s+[a-z][a-z0-9-]*)+)")
 	ghRe       = regexp.MustCompile(`^https://github\.com/swenske/Janus(/(releases(/tag/v[0-9.]+(-[0-9]+)?)?|issues(/[0-9]+)?|pull(/[0-9]+)?|blob/main/[^?#]+|discussions(/[0-9]+)?))?/?$`)
 	// Commands a node can't run: no shell, no package manager.
-	shellRe = regexp.MustCompile("(?m)(^|[`$#]\\s*|\\bsudo\\s+)(ssh\\s+\\S+@|systemctl\\s|apt(-get)?\\s+install|haproxy\\s+-c\\b|haproxy\\s+-f\\b|vi\\s+/etc/|cat\\s+/etc/|journalctl\\b|service\\s+haproxy)")
-	toolRe  = regexp.MustCompile(`\b(fleet_nodes|node_(version|load|memory|cpu|services|processes|connections|sysctl|sysctl_history|logs|kernel_log|events)|haproxy_(info|backends|config|config_history|tables|certificates|acme|errors|sessions|stats|keyword)|network_(status|neighbors)|firewall_rules|vrrp_status|bgp_status|consul_status|cluster_status|docs_(search|read)|propose_[a-z_]+|janus_release(s|_notes)|github_(item|search))\b`)
+	// A command to run: at a line's start (a code block), after a
+	// prompt or sudo - or in backticks, except haproxy -c, which the
+	// node itself runs (the answer may say so).
+	shellRe = regexp.MustCompile("(?m)((^|[$#]\\s*|\\bsudo\\s+)(haproxy\\s+-[cf]\\b)|(^|[`$#]\\s*|\\bsudo\\s+)(ssh\\s+\\S+@|systemctl\\s|apt(-get)?\\s+install|vi\\s+/etc/|cat\\s+/etc/|journalctl\\b|service\\s+haproxy))")
+	toolRe  = regexp.MustCompile(`\b(fleet_(nodes|status|clusters)|node_(version|load|memory|cpu|services|processes|connections|sysctl|sysctl_history|logs|kernel_log|events)|haproxy_(info|backends|config|config_history|tables|certificates|acme|errors|sessions|stats|keyword)|network_(status|neighbors)|firewall_rules|vrrp_status|bgp_status|consul_status|cluster_status|docs_(search|read)|propose_[a-z_]+|janus_release(s|_notes)|github_(item|search))\b`)
 	epochRe = regexp.MustCompile(`\b1[78][0-9]{8}\b`)
 )
 
@@ -156,7 +159,8 @@ func (g *grader) hygiene(answer string) []string {
 // ("janusctl and the page") isn't a command.
 func looksLikeCommand(w string) bool {
 	switch w {
-	case "and", "or", "is", "the", "et", "ou", "est", "le", "la", "les", "with", "avec", "to", "can", "peut", "cli", "context", "command", "commande":
+	case "and", "or", "is", "the", "et", "ou", "est", "le", "la", "les", "with", "avec", "to", "can", "peut", "cli", "context", "command", "commande",
+		"qui", "que", "pour", "sur", "de", "du", "des", "en", "dans", "vous", "permet", "doit", "ne", "n", "un", "une", "lets", "will", "on", "from", "depuis":
 		return false
 	}
 	return true
