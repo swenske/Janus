@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/swenske/Janus/dashboard/backend/internal/ai/knowledge"
+
 	pb "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
@@ -129,5 +131,19 @@ func TestClusterText(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
+	}
+}
+
+// The passage around the rare word, not the section's start.
+func TestPassage(t *testing.T) {
+	text := "8.5. Stream state at disconnection\n" + strings.Repeat("The state of the stream is told by the termination state field.\n", 30) +
+		"     cD   The client did not send nor acknowledge any data for as long as the\n          \"timeout client\" delay.\n" +
+		strings.Repeat("Another state line.\n", 10)
+	got := knowledge.Passage(text, "cD termination state", 300)
+	if !strings.Contains(got, "cD   The client did not send") || !strings.HasPrefix(got, "… ") {
+		t.Errorf("%q", got)
+	}
+	if got := knowledge.Passage("short text about cD", "cD", 300); got != "short text about cD" {
+		t.Errorf("%q", got)
 	}
 }

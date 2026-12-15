@@ -50,9 +50,9 @@ func init() {
 	register(&Tool{
 		Name: "docs_search",
 		Description: "Search the Janus documentation and HAProxy's configuration and management manuals. Returns the best sections " +
-			"(id, title, link, the start of the text); read a whole one with docs_read. Cite the link of what you use.",
+			"(id, title, link, the passage that matches best); read a whole one with docs_read when the passage doesn't settle it. Cite the link of what you use.",
 		Effect: Read,
-		Schema: schema(`"query":{"type":"string","description":"Words to look for: a keyword (timeout http-keep-alive), a feature, an error message."},`+
+		Schema: schema(`"query":{"type":"string","description":"Words to look for, in English - the documentation's language: a keyword (timeout http-keep-alive), a feature (update a node), an error message."},`+
 			`"source":{"type":"string","enum":["janus","haproxy"],"description":"Only this documentation; both when empty."},`+
 			`"haproxy_branch":{"type":"string","description":"Only this HAProxy branch's manual (3.4, 3.2, 3.0) - the node's (node_version)."},`+
 			`"limit":{"type":"integer","minimum":1,"maximum":10}`, "query"),
@@ -70,7 +70,7 @@ func init() {
 			}
 			var rs []DocResult
 			for _, h := range env.Docs().Search(a.Query, knowledge.Filter{Source: a.Source, Branch: a.Branch}, a.Limit) {
-				rs = append(rs, result(h.Chunk, snippet(h.Chunk.Text, 600)))
+				rs = append(rs, result(h.Chunk, knowledge.Passage(h.Chunk.Text, a.Query, 700)))
 			}
 			if len(rs) == 0 {
 				return "nothing found - try other words, or the other source", nil

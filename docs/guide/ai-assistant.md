@@ -161,9 +161,14 @@ others.
   proposals.
 - With [your own connectors](#your-own-connectors) allowed, the key
   button in its header lists, adds and tests them.
-- Its header always says where the conversation goes, that it reads
-  only (or proposes and you decide), that secrets are removed, and
-  whether names are aliased.
+- Its header always says where the conversation goes and with which
+  model, that it reads only (or proposes and you decide), that secrets
+  are removed, and whether names are aliased.
+- Each conversation opens with the model that answered, as the
+  provider names it, and the connector it went through - the
+  Controller's word, not the model's: asked which it is, a model may
+  answer from its training (a local gpt-oss-20b called itself GPT-4).
+  The line comes again if another model answers later.
 - Each tool call unfolds on **exactly what was sent** to the provider.
 - Pasting what looks like a key or a password shows a warning: it is
   removed before sending, but better left out.
@@ -327,7 +332,14 @@ A/B slots, trials that revert, what a node's haproxy.cfg must and may
 not say, AWS-LC's limits, the HAProxy branch of each node - and how to
 investigate. The documentation isn't in them: it searches this site and
 HAProxy's configuration and management manuals of each supported branch
-(3.0, 3.2, 3.4) as it needs them, and links the section it used.
+(3.0, 3.2, 3.4) as it needs them, and links the section it used; a
+search in French finds the English sections too. An answer shows only
+the links it could know - a section of the documentation, a page a tool or you gave in
+the conversation -; another link keeps its text, without the link.
+
+For the fleet, it reads what each node answers now: one call gives
+every node's version, slot and servers not up, another the clusters,
+their members and the versions waiting to be applied.
 
 The Janus project on GitHub answers what the documentation can't: what
 a release or a pre-release brings and fixes (its notes), whether a

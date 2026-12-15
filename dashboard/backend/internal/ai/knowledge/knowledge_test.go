@@ -99,3 +99,17 @@ func ids(hs []Hit) []string {
 	}
 	return out
 }
+
+func TestEnglish(t *testing.T) {
+	for in, want := range map[string]string{
+		"Comment mettre à jour un nœud Janus ?":  "update upgrade node janus",
+		"Sur quel port écoute l'API d'un nœud ?": "port listen api node",
+		"http-check comment":                     "http-check comment",
+		"timeout http-keep-alive":                "timeout http-keep-alive",
+		"don't show the node's stats":            "don't show the node's stats",
+	} {
+		if got := english(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

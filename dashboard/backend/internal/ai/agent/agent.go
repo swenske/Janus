@@ -420,7 +420,9 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		}
 		u := ans.Usage
 		if ans.Message.Text != "" || ans.Message.Thinking != "" || len(ans.Message.Calls) == 0 {
-			entry(conversations.Entry{Kind: "assistant", Text: show(ans.Message.Text), Thinking: show(ans.Message.Thinking), Model: ans.Model, Usage: &u, Stop: ans.Stop})
+			// Shown with only the links it could know (links.go).
+			shown := unlinkUnknown(show(ans.Message.Text), a.Docs, knownLinks(conv))
+			entry(conversations.Entry{Kind: "assistant", Text: shown, Thinking: show(ans.Message.Thinking), Model: ans.Model, Usage: &u, Stop: ans.Stop})
 		}
 		if err := save(); err != nil {
 			fail(err)
