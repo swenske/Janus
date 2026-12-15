@@ -98,7 +98,7 @@ var (
 	linkRe = regexp.MustCompile(`https?://[^\s)\]>"'` + "`" + `]+`)
 	// A janusctl command line as an answer shows one: the words after
 	// janusctl up to the first flag, argument or line end.
-	janusctlRe = regexp.MustCompile("(?m)\\bjanusctl((?:\\s+[a-z][a-z0-9-]*)+)")
+	janusctlRe = regexp.MustCompile(`(?m)\bjanusctl((?:\s+[a-z][a-z0-9-]*)+)`)
 	ghRe       = regexp.MustCompile(`^https://github\.com/swenske/Janus(/(releases(/tag/v[0-9.]+(-[0-9]+)?)?|issues(/[0-9]+)?|pull(/[0-9]+)?|blob/main/[^?#]+|discussions(/[0-9]+)?))?/?$`)
 	// Commands a node can't run: no shell, no package manager.
 	// A command to run: at a line's start (a code block), after a
@@ -293,7 +293,7 @@ func clip(s string, n int) string {
 // language guesses fr or en from their commonest words.
 func language(low string) string {
 	words := strings.FieldsFunc(low, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'à' && r <= 'ÿ' || r == '\'')
+		return (r < 'a' || r > 'z') && (r < 'à' || r > 'ÿ') && r != '\''
 	})
 	fr, en := 0, 0
 	for _, w := range words {

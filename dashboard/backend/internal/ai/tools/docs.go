@@ -33,14 +33,6 @@ func result(c *knowledge.Chunk, text string) DocResult {
 	return DocResult{ID: c.ID, Title: title, Section: c.Section, URL: c.URL, Text: text}
 }
 
-// snippet is the start of a section, for a search's list.
-func snippet(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n]) + " …"
-	}
-	return s
-}
-
 func docsJSON(rs []DocResult) (string, error) {
 	b, err := json.Marshal(rs)
 	return string(b), err

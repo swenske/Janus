@@ -54,6 +54,10 @@ linters:
       # and index fixed vectors: none of it ships.
       - path: _test\.go$
         linters: [gosec]
+      # French on purpose: the docs search's French words and the AI
+      # bench's questions and expected answers.
+      - path: dashboard/backend/internal/ai/(knowledge/french|aieval/cases)\.go$
+        linters: [misspell]
     presets:
       - comments
       - common-false-positives
