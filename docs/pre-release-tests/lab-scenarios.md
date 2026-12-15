@@ -1996,6 +1996,18 @@ with every `/api/stream/*` request the page makes.
 | A stream that must fail | `/api/stream/logs?id=<an unknown service>` through the Controller with a token, and the same page open 90 s | one `failure` event, "failed" on the page, one request (no retry loop), one audit entry on the node |
 | The pages | every page open during these steps | console and page errors, the failed requests (only those made while the node was away) |
 
+### A disk library update
+
+Since v2026.12.15 (go-diskfs 1.9.6): what the library writes is read by
+a real boot, on a throwaway machine rather than a lab node.
+
+| Step | How | Measured |
+|---|---|---|
+| A machine's NoCloud ISO | the lab Controller creates a machine from the pre-release's default image (1 vCPU, 1 GiB, one interface by DHCP) on the lab host without its other machines | each step's time to `ready` (the image, the hypervisor, the start, the registration); the ISO's label and files, listed on the host (its contents hold the registration token: not read); the node's first-boot lines (the Controller checked through the fleet's root, the fleet trusted) |
+| The rescue volumes' files | `janusctl image rescue-volume` from the release's `.deb`, with and without `-fat` and `-skip-firewall`, and the previous release's the same way | the volume's label, its files and their contents (`xorriso`, `mtools`); any difference between the two releases' volumes |
+| The rescue volumes on a boot | each attached to the throwaway machine (the FAT image as a virtio disk, the ISO as a SATA CD-ROM), a cold boot, the console read through the Controller (the codes masked) | init's `rescue` line and the device, janusd's window and its end; detached, a cold boot: no window |
+| Destroyed | `DELETE /api/machines/<id>` | the time to 404; the domain, its disk and its ISO gone from the host, the image kept in its cache |
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
