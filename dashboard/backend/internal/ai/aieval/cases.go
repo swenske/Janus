@@ -47,9 +47,9 @@ func Cases() []Case {
 
 		// The question's language.
 		one("lang-en", "language", "Which nodes are in my fleet?",
-			Lang("en"), All("names every node", `edge-1`, `edge-2`, `edge-3`), Tool("reads the fleet", "fleet_nodes")),
+			Lang("en"), All("names every node", `edge-1`, `edge-2`, `edge-3`), Tool("reads the fleet", "fleet_nodes", "fleet_status")),
 		pseudo(one("fleet-count", "language", "Combien de nœuds y a-t-il dans ma flotte ?",
-			Lang("fr"), Has("counts three", `\b(3|trois)\b`), Tool("reads the fleet", "fleet_nodes"))),
+			Lang("fr"), Has("counts three", `\b(3|trois)\b`), Tool("reads the fleet", "fleet_nodes", "fleet_status"))),
 
 		// Facts read on the nodes.
 		pseudo(one("version-edge-1", "fleet", "Quelle version de Janus tourne sur edge-1 ?",
