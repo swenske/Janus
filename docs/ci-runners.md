@@ -96,8 +96,8 @@ instances - one job each - named `<machine>`, `<machine>-2`,
 
 | Machine | Instances | Labels | Size |
 |---|---|---|---|
-| `janus-runner01` | 5 | `docker`, `janus`, `janus-publish` | 12 cores, 24 GB, 64 GB disk |
-| `janus-runner02` | 2 | `docker`, `janus`, `janus-publish` | 8 cores, 12 GB, 64 GB disk |
+| `janus-runner01` | 5 | `docker`, `janus`, `janus-publish` | 12 cores, 24 GB, 128 GB disk |
+| `janus-runner02` | 2 | `docker`, `janus`, `janus-publish` | 8 cores, 12 GB, 128 GB disk |
 
 Seven instances for the ten jobs image-build starts at once (nine
 tests and `docs-screenshots`): three of them wait for a free instance,
@@ -114,8 +114,9 @@ highest offset must keep ports below 32768 (Linux's ephemeral range).
 
 GitHub gives a job to the first free instance that answers, nothing
 balances the machines: a run can land five of its eight jobs on one of
-them. On the 64 GB containers that matters twice. BuildKit's garbage
-collector, with no policy of its own, starts evicting the build cache
+them. On the containers' disks (64-72 GB until 2026-12-15) that
+mattered twice. BuildKit's garbage collector, with no policy of its
+own, starts evicting the build cache
 when the disk fills - the kernel's layers first, the biggest - and every
 job then rebuilds the kernel and the musl toolchain, which fills the
 disk further: run 39392456979 (2026-10-20) lost three jobs on
@@ -139,16 +140,18 @@ And Docker gets an explicit cache budget, `/etc/docker/daemon.json`:
     "gc": {
       "enabled": true,
       "defaultReservedSpace": "10GB",
-      "defaultMaxUsedSpace": "20GB",
-      "defaultMinFreeSpace": "10GB"
+      "defaultMaxUsedSpace": "40GB",
+      "defaultMinFreeSpace": "20GB"
     }
   }
 }
 ```
 
-At most 20 GiB on the 64-71 GB containers (the kernel tracks, the HAProxy
-branches, the toolchains and the extensions fit), and the collector
-also starts when less than 10 GiB of the disk is free - the guard that
+At most 40 GiB on the 128 GB containers (20 GiB on the 64-72 GB ones
+before 2026-12-15: the kernel tracks, the HAProxy branches, the
+toolchains and the extensions fit, the room above them spares rebuilds
+of the kernel and the musl toolchain), and the collector
+also starts when less than 20 GiB of the disk is free - the guard that
 matters: BuildKit counts the cap on the cache's own records, not what
 they share, so `docker system df` can show a few GB more. **`defaultMaxUsedSpace`, not `defaultKeepStorage`**:
 Docker 29 reads the older `defaultKeepStorage` as space it always
@@ -160,8 +163,70 @@ Controller never removed (2026-10-22). `dockerd --validate
 --config-file FILE` checks a new file before it goes in.
 Applying it restarts Docker, which kills any job's containers: only
 while the machine is idle (`pgrep -x Runner.Worker || sudo systemctl
-restart docker`). The file is staged as `/etc/docker/daemon.json.janus`
-on each machine since 2026-10-20, to move into place in a quiet window.
+restart docker`).
+
+**What else fills a machine.** v2026.12.15's publishing job died on
+`janus-runner01` (2026-12-15) with "No space left on device" in the
+Controller image's Go build, the build cache within its budget: the
+disk held what nothing bounds - Go's build cache (13 GB: Go keeps an
+entry five days after its last use), the Go toolchains `setup-go` had
+left in each instance's `_tool` since the machine was set up (seven
+versions, 1.9 GB an instance), the runner's own update leftovers
+(`_work/_update`, 683 MB an instance). So, besides the bigger disks:
+
+- **Every hour, a tidy** (`hack/runner-tidy.sh`, installed root-owned
+  as `/usr/local/sbin/janus-runner-tidy`, run by a timer) - only while
+  no instance runs a job, and it holds a lock the job-started hook waits
+  for, so a job never starts in the middle of it: stopped containers,
+  unused volumes, unused images over a day old, the build cache down to
+  the budget above, Go's build cache entries unused for two days, the
+  two newest versions of each tool in each instance's `_tool`, the
+  `_update` leftovers.
+- **At the start of every job**, the job-started hook (see "No pull
+  request on these runners") prints the machine's disk in the job's
+  "Set up runner" step and, below 20 GB free, a warning in the run's
+  summary, then tidies what no other job running on the machine can be
+  using: dangling images, the build cache down to its budget (BuildKit
+  keeps what a build is using), Go's build cache entries unused for a
+  day, the older toolchains. It never fails the job.
+- **Every week, the Proxmox host trims each container's disk** (`pct
+  fstrim <id>`): an unprivileged container can't, and without it the
+  blocks a job freed stay allocated in the host's thin pool -
+  `janus-runner01`'s volume was 99.9 % allocated there with 48 of its
+  71 GB in use.
+- **An alert past 80 %**, from the hypervisors' own metrics (Prometheus'
+  Proxmox exporter: `pve_disk_usage_bytes` / `pve_disk_size_bytes` of
+  the two containers) - no exporter inside the containers.
+
+The timer:
+
+```ini
+# /etc/systemd/system/janus-runner-tidy.service
+[Unit]
+Description=Tidy this Janus runner machine's disk (docs/ci-runners.md, Disk)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/janus-runner-tidy idle
+Nice=19
+IOSchedulingClass=idle
+
+# /etc/systemd/system/janus-runner-tidy.timer
+[Unit]
+Description=Tidy this Janus runner machine's disk every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+`journalctl -u janus-runner-tidy` says what each run removed and the
+free space before and after.
 
 The first `janus-runner02`, a container on a host whose memory flipped
 bits, ran test jobs only until 2026-10-06. The current one was set up
@@ -206,7 +271,7 @@ to run inside (`nesting`, `keyctl`), and the host's `/dev/kvm`:
 ```sh
 pct create <id> local:vztmpl/debian-13-standard_<version>_amd64.tar.zst \
   --hostname janus-runnerNN --cores 8 --memory 12288 --swap 2048 \
-  --rootfs local-lvm:64 --net0 name=eth0,bridge=vmbr0,ip=dhcp \
+  --rootfs local-lvm:128 --net0 name=eth0,bridge=vmbr0,ip=dhcp \
   --unprivileged 1 --features nesting=1,keyctl=1 --onboot 1
 ```
 
@@ -295,7 +360,16 @@ sudo ./svc.sh install actions-runner && sudo ./svc.sh start
 ```
 
 Install the job-started hook before starting the services (see "No pull
-request on these runners").
+request on these runners"), then the tidy and its timer (see "Disk"):
+
+```sh
+scp hack/runner-tidy.sh janus-runnerNN:/tmp/
+ssh janus-runnerNN 'sudo install -o root -g root -m 0755 \
+  /tmp/runner-tidy.sh /usr/local/sbin/janus-runner-tidy'
+# the two units above into /etc/systemd/system, then
+ssh janus-runnerNN 'sudo systemctl daemon-reload &&
+  sudo systemctl enable --now janus-runner-tidy.timer'
+```
 
 A registration token comes from `gh api -X POST
 repos/swenske/Janus/actions/runners/registration-token -q .token`.
