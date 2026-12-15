@@ -266,6 +266,7 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
           {chosen && (
             <span className="badge info" title={chosen.host ? `Questions and what the tools read go to ${chosen.host}` : chosen.name}>
               {chosen.name}
+              {conv?.model ? ` · ${conv.model}` : ''}
               {chosen.host ? ` · ${chosen.host}` : ''}
             </span>
           )}
@@ -502,8 +503,11 @@ function Entry({ e }) {
     // idea of what it is may be wrong.
     return (
       <div className="ai-identity muted small" title="The model the provider says answered, and the connector it was asked through">
-        <Bot size={12} /> Answered by <strong>{e.model}</strong>
-        {e.text && e.text.startsWith(e.model) ? e.text.slice(e.model.length) : ''}
+        <Bot size={12} />
+        <span>
+          Answered by <strong>{e.model}</strong>
+          {e.text && e.text.startsWith(e.model) ? e.text.slice(e.model.length) : ''}
+        </span>
       </div>
     )
   }
