@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"fmt"
 	"context"
 	"encoding/json"
 	"strings"
@@ -105,5 +106,42 @@ func TestGeminiChoice(t *testing.T) {
 		if body := string(got[0]); (want == "" && strings.Contains(body, "toolConfig")) || (want != "" && !strings.Contains(body, want)) {
 			t.Errorf("%q: %s", choice, body)
 		}
+	}
+}
+
+func TestOpenAIForcedCallsEnd(t *testing.T) {
+	// Made to call a tool, the model calls the same one again and again
+	// (llama.cpp's grammar with qwen3): the first is kept, the rest of
+	// the stream isn't read.
+	call := func(i int, name, args string) string {
+		return fmt.Sprintf(`data: {"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"c%d","function":{"name":%q,"arguments":%q}}]}}]}`+"\n\n", i, i, name, args)
+	}
+	stream := call(0, "docs_search", `{"query":"ports"}`) + call(1, "janus_releases", `{}`) + call(2, "docs_search", `{"query":"ports"}`) +
+		call(3, "docs_search", `{"query":"ports"}`) + "data: [DONE]\n\n"
+	var got [][]byte
+	srv := serve(t, stream, &got, nil)
+	p, _ := New(Config{Kind: OpenAI, BaseURL: srv.URL + "/v1", Model: "m"})
+	req := toolReq
+	req.Choice = ChoiceTool
+	var events []string
+	ans, err := p.Stream(context.Background(), req, func(e Event) {
+		if e.Kind == EventCall {
+			events = append(events, e.Text)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ans.Stop != StopTools || len(ans.Message.Calls) != 2 || ans.Message.Calls[0].Name != "docs_search" || ans.Message.Calls[1].Name != "janus_releases" {
+		t.Fatalf("%+v", ans.Message.Calls)
+	}
+	if len(events) != 2 {
+		t.Errorf("call events %q", events)
+	}
+	// Free to call: every call is the model's.
+	req.Choice = ChoiceAuto
+	ans, err = p.Stream(context.Background(), req, func(Event) {})
+	if err != nil || len(ans.Message.Calls) != 4 {
+		t.Errorf("%v %+v", err, ans.Message.Calls)
 	}
 }

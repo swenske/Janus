@@ -196,6 +196,10 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 				}
 				if tc.Function.Name != "" {
 					cur.Function.Name += tc.Function.Name
+					if r.Choice == ChoiceTool && callsAgain(calls, i) {
+						calls = calls[:i]
+						return errEnoughCalls
+					}
 					on(Event{Kind: EventCall, Text: cur.Function.Name})
 				}
 				cur.Function.Arguments = appendArgs(cur.Function.Arguments, tc.Function.Arguments)
@@ -206,7 +210,7 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, errEnoughCalls) {
 		return Answer{}, err
 	}
 
@@ -250,6 +254,31 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		ans.Stop = StopRefusal
 	}
 	return ans, nil
+}
+
+// errEnoughCalls ends the reading of an answer made to call a tool
+// once it starts a call again: under tool_choice "required", llama.cpp's
+// grammar never let qwen3-30b end its turn - it wrote the same call a
+// hundred times, until its limit, parallel_tool_calls false or not.
+// The calls before are kept; closing the stream stops the server.
+var errEnoughCalls = errors.New("enough calls")
+
+// maxForcedCalls is how many calls an answer made to call a tool may
+// make.
+const maxForcedCalls = 4
+
+// callsAgain says whether calls[i], whose name just came, repeats an
+// earlier call's tool or goes past maxForcedCalls.
+func callsAgain(calls []*oaToolCall, i int) bool {
+	if i >= maxForcedCalls {
+		return true
+	}
+	for _, c := range calls[:i] {
+		if c.Function.Name == calls[i].Function.Name {
+			return true
+		}
+	}
+	return false
 }
 
 // reasoningEffort is the reasoning_effort an OpenAI-compatible server
