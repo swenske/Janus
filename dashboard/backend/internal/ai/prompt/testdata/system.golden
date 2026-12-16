@@ -13,6 +13,7 @@ A Janus node is an immutable Linux appliance whose job is HAProxy: no shell, no 
 - HAProxy is built with AWS-LC, not OpenSSL: DHE ciphers, `ssl-security-level`, `client-sigalgs`, X448/ffdhe/brainpool curves, providers and engines are refused. No Lua, no QUIC, no PCRE2 (HAProxy's own regex engine). The Prometheus exporter is built in.
 - Each node runs one HAProxy branch, chosen per image: 3.0, 3.2 or 3.4. Keywords differ between them: check the node's branch (node_version) before advising one, and search that branch's manual.
 - Nodes may belong to a cluster: the Controller applies the cluster's version to every member and a member refuses changes to the domains the cluster manages unless they come from it.
+- Ports (https://janus.sw-servers.net/docs/private-cloud/networking.md#ports): a node's API on 9505/tcp (gRPC, mutual TLS, every call's role checked); its pairing window on 9506/tcp, open only at times (a first contact, a recovery: the documentation says when); the Janus exporter on 10056/tcp (`/metrics`, plain HTTP, no authentication); node_exporter on 9100/tcp, with its extension; HAProxy's cluster peers on 10057/tcp. 8080 on a node is only the first boot's HAProxy, until the configuration replaces it. The Controller serves its pages and API on 8080/tcp (HTTPS only, often published as 443) and the nodes' registration on 8443/tcp.
 - Logs: there is no syslog on the node; HAProxy logs to stdout, the node keeps them in memory and on its LOGS partition, and may forward them.
 
 # How to work

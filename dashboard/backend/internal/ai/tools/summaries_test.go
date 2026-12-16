@@ -147,3 +147,23 @@ func TestPassage(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A section of HAProxy's manual about what Janus's HAProxy is built
+// without says so first; the others, and Janus's own pages, don't.
+func TestNotBuilt(t *testing.T) {
+	lua := &knowledge.Chunk{Source: "haproxy", Branch: "3.4", Doc: "configuration", Keyword: "lua-load", Text: "lua-load <file> [ <arg1> ... ]\n  Loads a Lua script."}
+	quic := &knowledge.Chunk{Source: "haproxy", Branch: "3.4", Doc: "configuration", Section: "5.1. Bind options", Text: "Use quic4@ to listen with QUIC."}
+	plain := &knowledge.Chunk{Source: "haproxy", Branch: "3.4", Doc: "configuration", Keyword: "timeout client", Text: "Set the maximum inactivity time on the client side."}
+	janus := &knowledge.Chunk{Source: "janus", Doc: "haproxy-files.md", Text: "Lua scripts were never built."}
+	if r := result(lua, lua.Text); !strings.HasPrefix(r.Text, "[Janus builds HAProxy without Lua") || strings.Contains(r.Text, "QUIC") {
+		t.Errorf("lua: %q", r.Text)
+	}
+	if r := result(quic, quic.Text); !strings.HasPrefix(r.Text, "[Janus builds HAProxy without QUIC") {
+		t.Errorf("quic: %q", r.Text)
+	}
+	for _, c := range []*knowledge.Chunk{plain, janus} {
+		if r := result(c, c.Text); r.Text != c.Text {
+			t.Errorf("%s: %q", c.Doc, r.Text)
+		}
+	}
+}

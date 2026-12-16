@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"google.golang.org/grpc"
@@ -29,8 +30,36 @@ func result(c *knowledge.Chunk, text string) DocResult {
 		if c.Keyword != "" {
 			title += ": " + c.Keyword
 		}
+		text = notBuilt(c.Keyword+"\n"+c.Section+"\n"+text) + text
 	}
 	return DocResult{ID: c.ID, Title: title, Section: c.Section, URL: c.URL, Text: text}
+}
+
+// builtWithout are what HAProxy's manuals describe that a Janus node's
+// HAProxy is built without (docs/haproxy-config.md): a section about
+// one says so first. gpt-oss-20b read the manual's Lua sections and
+// told the user Lua works on a node, the prompt's "no Lua" aside.
+var builtWithout = []struct {
+	re   *regexp.Regexp
+	note string
+}{
+	{regexp.MustCompile(`(?i)\blua\b|\blua-|\blua\.`), "Lua (lua-load, lua.<name> actions and fetches, core.*): a node refuses a configuration that uses it"},
+	{regexp.MustCompile(`(?i)\bquic\b|\bquic[-+4-6]|\bhttp/3\b|\bh3\b`), "QUIC and HTTP/3 (quic4@/quic6@ binds, quic-* settings): a node refuses them"},
+}
+
+// notBuilt is the note a section gets for what it mentions that Janus's
+// HAProxy doesn't have, "" if none.
+func notBuilt(s string) string {
+	var notes []string
+	for _, b := range builtWithout {
+		if b.re.MatchString(s) {
+			notes = append(notes, b.note)
+		}
+	}
+	if len(notes) == 0 {
+		return ""
+	}
+	return "[Janus builds HAProxy without " + strings.Join(notes, "; and without ") + ". What this section says of it doesn't apply on a Janus node.]\n"
 }
 
 func docsJSON(rs []DocResult) (string, error) {

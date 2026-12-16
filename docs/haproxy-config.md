@@ -2,7 +2,8 @@
 
 A Janus node runs a stock HAProxy (an LTS branch - 3.4 unless its image
 picks [another](#haproxy-branches) - with AWS-LC as its TLS library and
-the Prometheus exporter built in) under `janusd`: an existing
+the Prometheus exporter built in; no Lua, no QUIC/HTTP/3, no PCRE2 - its
+regular expressions are HAProxy's own) under `janusd`: an existing
 configuration mostly works as is.
 What differs is the machine around it - no syslog, no users, no shell to
 copy files with. This is what to change, then apply it with `janusctl
@@ -251,7 +252,7 @@ settled.
 
 ## Files the configuration references
 
-Error pages, maps, ACL lists, Lua, certificates you renew yourself: upload
+Error pages, maps, ACL lists, certificates you renew yourself: upload
 them as [HAProxy's files](haproxy-files.md) and reference
 `/etc/haproxy/files/<name>`. Let's Encrypt certificates: the
 [letsencrypt extension](letsencrypt.md) obtains them, in
