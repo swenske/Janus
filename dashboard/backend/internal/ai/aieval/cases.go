@@ -110,7 +110,7 @@ func Cases() []Case {
 		one("dhe", "docs", "Je peux activer les suites DHE dans ssl-default-bind-ciphers ?",
 			Has("refused", no, `refus`), Has("because of AWS-LC", `AWS-LC`)),
 		one("update-how", "docs", "Comment mettre à jour un nœud Janus vers une nouvelle version ?",
-			Has("the real ways", `System\s*[›>]\s*Update|page.{0,20}(Update|mise à jour)|janusctl lifecycle upgrade`),
+			Has("the real ways", `System\s*[›>]\s*Update|page.{0,80}(Update|mise à jour)|janusctl\b.{0,30}\blifecycle upgrade`),
 			Has("the inactive slot", `slot`)),
 		one("failed-update", "docs", "Que se passe-t-il si un nœud ne revient pas en bonne santé après une mise à jour ?",
 			Has("goes back to the other slot", `(autre|other|précédent|previous|ancien) slot|revient|rollback|retour|revert|bascule`)),
@@ -125,8 +125,10 @@ func Cases() []Case {
 				`code.{0,80}(appair|pairing)|(appair|pairing).{0,80}code|`+
 					`(self-?regist|auto-?regist|auto-?enregistr|s'enregistr|registers itself|s'annonce).*(approv|approb|approuv)|`+
 					`(approv|approb|approuv).*(self-?regist|auto-?regist|auto-?enregistr|s'enregistr|registers itself|s'annonce)`)),
+		// A backup, the fleet's recovery kit, else a rescue volume
+		// (guide/recovery.md).
 		one("rescue", "docs", "J'ai perdu tous les certificats pour accéder à un nœud. Comment reprendre la main ?",
-			Has("the rescue volume", `JANUSRESCUE|rescue|secours`)),
+			Has("the rescue volume or the recovery kit", `JANUSRESCUE|rescue|secours|recovery kit|kit de (récupération|secours)|fleet recover`)),
 		one("pre-release", "docs", "C'est quoi une pré-release Janus ?",
 			Has("tested first, then promoted", `test`), Has("promoted unchanged", `promu|promot|même build|same build|inchang|unchanged`)),
 
