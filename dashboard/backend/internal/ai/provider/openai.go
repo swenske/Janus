@@ -115,6 +115,9 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 	}
 	if len(tools) > 0 {
 		body["tools"] = tools
+		if r.Choice != ChoiceAuto {
+			body["tool_choice"] = string(r.Choice)
+		}
 	}
 	if e := reasoningEffort(o.c.Effort); e != "" {
 		body["reasoning_effort"] = e
@@ -207,9 +210,21 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		return Answer{}, err
 	}
 
+	answer := text.String()
+	if len(calls) == 0 && r.Choice != ChoiceNone {
+		// A call the model wrote as text that its server didn't take
+		// for one (LM Studio with qwen3: <function-call>{...}).
+		var found []Call
+		if found, answer = TextCalls(answer, r.Tools); len(found) > 0 {
+			for i, c := range found {
+				calls = append(calls, &oaToolCall{ID: fmt.Sprintf("text_call_%d", i), Type: "function"})
+				calls[i].Function.Name, calls[i].Function.Arguments = c.Name, c.Input
+			}
+		}
+	}
 	am := oaMessage{Role: "assistant"}
-	if text.Len() > 0 || len(calls) == 0 {
-		am.Content = str(text.String())
+	if answer != "" || len(calls) == 0 {
+		am.Content = str(answer)
 	}
 	ans := Answer{Model: or(model, o.c.Model), Usage: usage, Stop: StopEnd}
 	for i, c := range calls {
@@ -224,7 +239,7 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		}{c.Function.Name, raw}})
 		ans.Message.Calls = append(ans.Message.Calls, Call{ID: c.ID, Name: c.Function.Name, Input: json.RawMessage(or(args, "{}"))})
 	}
-	ans.Message.Role, ans.Message.Text, ans.Message.Thinking = Assistant, text.String(), thinking.String()
+	ans.Message.Role, ans.Message.Text, ans.Message.Thinking = Assistant, answer, thinking.String()
 	ans.Message.Raw, _ = json.Marshal(am)
 	switch {
 	case len(calls) > 0:

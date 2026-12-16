@@ -85,6 +85,11 @@ func (a *anthropicProvider) params(r Request) (anthropic.BetaMessageNewParams, e
 		}
 		p.Tools = append(p.Tools, anthropic.BetaToolUnionParam{OfTool: &tp})
 	}
+	// Thinking takes tool_choice auto or none only: a forced call
+	// (ChoiceTool) is left to the model - Claude searches unasked.
+	if r.Choice == ChoiceNone && len(p.Tools) > 0 {
+		p.ToolChoice = anthropic.BetaToolChoiceUnionParam{OfNone: &anthropic.BetaToolChoiceNoneParam{}}
+	}
 	for _, m := range r.Messages {
 		switch m.Role {
 		case User:

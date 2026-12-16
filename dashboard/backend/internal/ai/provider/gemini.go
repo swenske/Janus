@@ -120,6 +120,12 @@ func (g *gemini) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 	}
 	if len(decls) > 0 {
 		body["tools"] = []map[string]any{{"functionDeclarations": decls}}
+		switch r.Choice {
+		case ChoiceTool:
+			body["toolConfig"] = map[string]any{"functionCallingConfig": map[string]string{"mode": "ANY"}}
+		case ChoiceNone:
+			body["toolConfig"] = map[string]any{"functionCallingConfig": map[string]string{"mode": "NONE"}}
+		}
 	}
 	u := g.c.BaseURL + "/v1beta/models/" + url.PathEscape(g.c.Model) + ":streamGenerateContent?alt=sse"
 	resp, err := post(ctx, g.c.HTTP, u, g.headers(), body)
