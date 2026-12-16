@@ -255,7 +255,7 @@ func TestAIUnknownNodeNamesThem(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	// A typo, a lost digit: the error says which it may be.
-	for typed, want := range map[string]string{"egde-2": "did you mean edge-2?", "edge-??": "did you mean edge-1 or edge-2?"} {
+	for typed, want := range map[string]string{"egde-2": `did you mean edge-2? Call again with "edge-2" now`, "edge-??": "did you mean edge-1 or edge-2?"} {
 		if _, _, err := e.Node(typed); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v", typed, err)
 		}

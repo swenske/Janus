@@ -115,6 +115,9 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 	}
 	if len(tools) > 0 {
 		body["tools"] = tools
+		if r.Choice != ChoiceAuto {
+			body["tool_choice"] = string(r.Choice)
+		}
 	}
 	if e := reasoningEffort(o.c.Effort); e != "" {
 		body["reasoning_effort"] = e
@@ -193,6 +196,10 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 				}
 				if tc.Function.Name != "" {
 					cur.Function.Name += tc.Function.Name
+					if r.Choice == ChoiceTool && callsAgain(calls, i) {
+						calls = calls[:i]
+						return errEnoughCalls
+					}
 					on(Event{Kind: EventCall, Text: cur.Function.Name})
 				}
 				cur.Function.Arguments = appendArgs(cur.Function.Arguments, tc.Function.Arguments)
@@ -203,13 +210,25 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, errEnoughCalls) {
 		return Answer{}, err
 	}
 
+	answer := text.String()
+	if len(calls) == 0 && r.Choice != ChoiceNone {
+		// A call the model wrote as text that its server didn't take
+		// for one (LM Studio with qwen3: <function-call>{...}).
+		var found []Call
+		if found, answer = TextCalls(answer, r.Tools); len(found) > 0 {
+			for i, c := range found {
+				calls = append(calls, &oaToolCall{ID: fmt.Sprintf("text_call_%d", i), Type: "function"})
+				calls[i].Function.Name, calls[i].Function.Arguments = c.Name, c.Input
+			}
+		}
+	}
 	am := oaMessage{Role: "assistant"}
-	if text.Len() > 0 || len(calls) == 0 {
-		am.Content = str(text.String())
+	if answer != "" || len(calls) == 0 {
+		am.Content = str(answer)
 	}
 	ans := Answer{Model: or(model, o.c.Model), Usage: usage, Stop: StopEnd}
 	for i, c := range calls {
@@ -224,7 +243,7 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		}{c.Function.Name, raw}})
 		ans.Message.Calls = append(ans.Message.Calls, Call{ID: c.ID, Name: c.Function.Name, Input: json.RawMessage(or(args, "{}"))})
 	}
-	ans.Message.Role, ans.Message.Text, ans.Message.Thinking = Assistant, text.String(), thinking.String()
+	ans.Message.Role, ans.Message.Text, ans.Message.Thinking = Assistant, answer, thinking.String()
 	ans.Message.Raw, _ = json.Marshal(am)
 	switch {
 	case len(calls) > 0:
@@ -235,6 +254,31 @@ func (o *openAI) Stream(ctx context.Context, r Request, on func(Event)) (Answer,
 		ans.Stop = StopRefusal
 	}
 	return ans, nil
+}
+
+// errEnoughCalls ends the reading of an answer made to call a tool
+// once it starts a call again: under tool_choice "required", llama.cpp's
+// grammar never let qwen3-30b end its turn - it wrote the same call a
+// hundred times, until its limit, parallel_tool_calls false or not.
+// The calls before are kept; closing the stream stops the server.
+var errEnoughCalls = errors.New("enough calls")
+
+// maxForcedCalls is how many calls an answer made to call a tool may
+// make.
+const maxForcedCalls = 4
+
+// callsAgain says whether calls[i], whose name just came, repeats an
+// earlier call's tool or goes past maxForcedCalls.
+func callsAgain(calls []*oaToolCall, i int) bool {
+	if i >= maxForcedCalls {
+		return true
+	}
+	for _, c := range calls[:i] {
+		if c.Function.Name == calls[i].Function.Name {
+			return true
+		}
+	}
+	return false
 }
 
 // reasoningEffort is the reasoning_effort an OpenAI-compatible server

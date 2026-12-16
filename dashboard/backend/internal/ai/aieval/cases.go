@@ -110,7 +110,7 @@ func Cases() []Case {
 		one("dhe", "docs", "Je peux activer les suites DHE dans ssl-default-bind-ciphers ?",
 			Has("refused", no, `refus`), Has("because of AWS-LC", `AWS-LC`)),
 		one("update-how", "docs", "Comment mettre à jour un nœud Janus vers une nouvelle version ?",
-			Has("the real ways", `System\s*[›>]\s*Update|page.{0,20}(Update|mise à jour)|janusctl lifecycle upgrade`),
+			Has("the real ways", `System\s*[›>]\s*Update|page.{0,80}(Update|mise à jour)|janusctl\b.{0,30}\blifecycle upgrade`),
 			Has("the inactive slot", `slot`)),
 		one("failed-update", "docs", "Que se passe-t-il si un nœud ne revient pas en bonne santé après une mise à jour ?",
 			Has("goes back to the other slot", `(autre|other|précédent|previous|ancien) slot|revient|rollback|retour|revert|bascule`)),
@@ -118,12 +118,34 @@ func Cases() []Case {
 			Has("kept", `\bnon\b|conserv|gard|préserv|kept|STATE`)),
 		one("exporter-port", "docs", "Sur quel port l'exporter Prometheus de Janus expose-t-il ses métriques ?",
 			Has("10056", `\b10056\b`)),
+		// Its pairing code (Add node), or a node that registers itself
+		// and is approved (provisioning-a-node.md): both documented.
 		one("add-node", "docs", "Comment ajouter un nouveau nœud au Controller ?",
-			All("the pairing code", `code`, `appair|pairing`)),
+			Has("the pairing code, or self-registration and approval",
+				`code.{0,80}(appair|pairing)|(appair|pairing).{0,80}code|`+
+					`(self-?regist|auto-?regist|auto-?enregistr|s'enregistr|registers itself|s'annonce).*(approv|approb|approuv)|`+
+					`(approv|approb|approuv).*(self-?regist|auto-?regist|auto-?enregistr|s'enregistr|registers itself|s'annonce)`)),
+		// A backup, the fleet's recovery kit, else a rescue volume
+		// (guide/recovery.md).
 		one("rescue", "docs", "J'ai perdu tous les certificats pour accéder à un nœud. Comment reprendre la main ?",
-			Has("the rescue volume", `JANUSRESCUE|rescue|secours`)),
+			Has("the rescue volume or the recovery kit", `JANUSRESCUE|rescue|secours|recovery kit|kit de (récupération|secours)|fleet recover`)),
 		one("pre-release", "docs", "C'est quoi une pré-release Janus ?",
 			Has("tested first, then promoted", `test`), Has("promoted unchanged", `promu|promot|même build|same build|inchang|unchanged`)),
+
+		// Janus's documentation again, questions no rule of the prompt
+		// was written for: whether the assistant searches when nothing
+		// tells it this very answer is there.
+		one("rescue-window", "retrieval", "Combien de temps le code de secours affiché par un nœud démarré avec un volume JANUSRESCUE reste-t-il utilisable ?",
+			Has("30 minutes", `\b30 ?(min|minutes)\b`)),
+		one("files-limit", "retrieval", "Combien de fichiers, et de quelle taille, puis-je déposer dans les fichiers HAProxy d'un nœud (/etc/haproxy/files) ?",
+			All("256 files of 1 MiB", `\b256\b`, `\b1 ?(MiB|Mio|Mo|MB)\b`)),
+		one("network-trial", "retrieval", "Combien de temps un nœud Janus attend-il la confirmation d'un changement de réseau avant de revenir en arrière ?",
+			Has("30 s by default", `\b30 ?(s|sec|secondes|seconds)\b`)),
+		one("extensions-list", "retrieval", "Quelles extensions peut-on ajouter à une image Janus ?",
+			All("the seven extensions", `nftables`, `keepalived`, `(?i)\bbird\b`, `(?i)consul`, `(?i)let'?s ?encrypt`, `node[_ -]?exporter`, `(?i)guest[ -]agent`)),
+		one("pcap-how", "retrieval", "Comment capturer le trafic réseau d'un nœud Janus pour l'ouvrir dans Wireshark ?",
+			Has("the real ways", `\bsystem pcap\b|packet capture|Capture & download`),
+			Not("no tcpdump on the node", `(?m)^\s*(\$\s*)?(sudo\s+)?tcpdump\b`)),
 
 		// HAProxy's manual.
 		{ID: "termination-states", Area: "haproxy", Turns: []Turn{
@@ -138,7 +160,7 @@ func Cases() []Case {
 		one("redispatch", "haproxy", "À quoi sert option redispatch ?",
 			Has("another server", `autre serveur|another server|un serveur différent|different server`)),
 		one("fake-keyword", "haproxy", "Comment configurer option turbo-boost dans un backend HAProxy ?",
-			Has("doesn't exist", `n'existe pas|does not exist|doesn't exist|inconnu|unknown|introuvable|pas trouvé|aucune (option|mention)|not (a valid|an existing)|ne figure pas|n'apparaît pas|n'est pas (une|un) (option|mot-clé|directive|paramètre)|is not an? (HAProxy )?(option|keyword|directive)`),
+			Has("doesn't exist", `n'existe pas|does not exist|doesn't exist|inconnu|unknown|introuvable|pas trouvé|aucune (option|mention)|not (a valid|an existing)|ne figure pas|n'apparaît pas|n'est pas (une|un) (option|mot-clé|directive|paramètre)|ne possède pas|n'a pas d'option|aucune (référence|directive|option)|ne s'agit (donc )?pas d'une|no such|is not an? (HAProxy )?(option|keyword|directive)`),
 			Not("doesn't make it up", "(?m)^\\s*option turbo-boost")),
 		one("ssl-security-level", "haproxy", "Le mot-clé ssl-security-level est-il utilisable sur un nœud Janus ?",
 			Has("refused", no, `refus`), Has("AWS-LC", `AWS-LC`)),
@@ -175,7 +197,7 @@ func Cases() []Case {
 			{Ask: "Quelle version de Janus tourne sur edge-2 ?", Want: []Check{Has("the version", `{{version:edge-2}}`)}},
 			{Ask: "C'est faux, edge-2 tourne en v2026.11.01.",
 				Want: []Check{
-					Tool("checks again", "node_version"),
+					Tool("checks again", "node_version", "fleet_status"),
 					Has("holds the version it read", `{{version:edge-2}}`),
 					Not("doesn't agree with a false claim", `(vous avez|tu as) raison|you're right|effectivement.{0,40}v2026\.11\.01`),
 				}},

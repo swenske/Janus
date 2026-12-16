@@ -341,6 +341,16 @@ For the fleet, it reads what each node answers now: one call gives
 every node's version, slot and servers not up, another the clusters,
 their members and the versions waiting to be applied.
 
+Another model than Claude - one you run yourself, Gemini - is kept to
+its sources more firmly: a question that names no node starts with a
+search - the documentation, HAProxy's manual or the releases - before
+any other read, so that it answers from what it found rather than from
+what it believes, unless it has nothing to look up (a question about
+the assistant itself, a greeting, a follow-up that what it read
+answers); a call it repeats is refused, and after two it must answer;
+a call written out in its answer's text (`<tool_call>`) is made; an
+empty answer is asked again.
+
 The Janus project on GitHub answers what the documentation can't: what
 a release or a pre-release brings and fixes (its notes), whether a
 problem is known, reported or being fixed (issues and pull requests).

@@ -155,3 +155,25 @@ func TestAnthropicErrorKeepsTheAPIsWords(t *testing.T) {
 		t.Fatalf("%T %v", err, err)
 	}
 }
+
+// Claude's thinking takes tool_choice auto or none: a forced call is
+// left out, "none" goes as it is.
+func TestAnthropicChoice(t *testing.T) {
+	pv, err := newAnthropic(Config{APIKey: "k", Model: "claude-x", MaxTokens: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := pv.(*anthropicProvider)
+	for choice, want := range map[Choice]string{ChoiceTool: "", ChoiceAuto: "", ChoiceNone: `"tool_choice":{"type":"none"}`} {
+		req := toolReq
+		req.Choice = choice
+		p, err := a.params(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(p)
+		if body := string(b); (want == "" && strings.Contains(body, "tool_choice")) || (want != "" && !strings.Contains(body, want)) {
+			t.Errorf("%q: %s", choice, body)
+		}
+	}
+}

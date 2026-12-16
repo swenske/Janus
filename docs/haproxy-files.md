@@ -1,7 +1,7 @@
 # HAProxy's files
 
 A `haproxy.cfg` often references more than itself: error pages
-(`errorfile`), maps and ACL lists (`map(...)`, `acl ... -f`), Lua scripts,
+(`errorfile`), maps and ACL lists (`map(...)`, `acl ... -f`),
 certificates the [letsencrypt extension](letsencrypt.md) doesn't obtain
 (an internal CA's, a commercial one). A Janus node has no shell to copy
 them with: they're managed through the API, `janusctl` and the

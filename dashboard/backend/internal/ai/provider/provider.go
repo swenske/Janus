@@ -113,7 +113,23 @@ type Request struct {
 	System   string
 	Tools    []Tool
 	Messages []Message
+	// Choice says whether the model must call a tool: the model's
+	// choice by default.
+	Choice Choice `json:",omitempty"`
 }
+
+// Choice is whether an answer must call a tool.
+type Choice string
+
+const (
+	// ChoiceAuto leaves it to the model.
+	ChoiceAuto Choice = ""
+	// ChoiceTool: the answer calls a tool, any of them. Claude's
+	// thinking takes no forced choice: its connector leaves it out.
+	ChoiceTool Choice = "required"
+	// ChoiceNone: the answer is text, no call.
+	ChoiceNone Choice = "none"
+)
 
 // EventKind of a streamed event.
 type EventKind string

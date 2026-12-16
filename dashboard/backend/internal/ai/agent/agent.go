@@ -358,12 +358,18 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		}
 	}
 
-	calls, overLimit, retried := 0, false, false
+	calls, overLimit, retried, askedAgain := 0, false, false, false
 	// The calls of this turn: the same one again gets its first result's
 	// place, not a second run - a small model called haproxy_stats twelve
 	// times with the same input.
 	called := map[string]bool{}
-	for {
+	refused := 0
+	for round := 0; ; round++ {
+		req := provider.Request{System: conv.System, Tools: defs, Messages: conv.Messages}
+		if len(defs) > 0 {
+			req.Choice = choice(round, refused, overLimit, c.Kind, t, t.Names["host"])
+			req.Tools = roundTools(req.Choice, defs)
+		}
 		if err := t.Check(); err != nil {
 			fail(err)
 			return
@@ -374,11 +380,25 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		}
 		var text, thinking strings.Builder
 		textOut, thinkOut := &restorer{show: show}, &restorer{show: show}
+		// talked: a round that must call a tool answered in text past
+		// forcedTextLimit, and was cut.
+		talked := false
 		stream := func() (provider.Answer, error) {
-			return p.Stream(ctx, provider.Request{System: conv.System, Tools: defs, Messages: conv.Messages}, func(e provider.Event) {
+			sctx, cut := context.WithCancel(ctx)
+			defer cut()
+			return p.Stream(sctx, req, func(e provider.Event) {
 				switch e.Kind {
 				case provider.EventText:
 					text.WriteString(e.Text)
+					// A round that must call a tool shows no text while
+					// it runs: its entry shows what it kept.
+					if req.Choice == provider.ChoiceTool {
+						if text.Len() > forcedTextLimit && !talked {
+							talked = true
+							cut()
+						}
+						return
+					}
 					if s := textOut.add(e.Text); s != "" {
 						r.publish(Event{Type: "text", Text: s})
 					}
@@ -388,17 +408,41 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 						r.publish(Event{Type: "thinking", Text: s})
 					}
 				case provider.EventCall:
-					r.publish(Event{Type: "tool", Text: e.Text})
+					if e.Text != skipLookup {
+						r.publish(Event{Type: "tool", Text: e.Text})
+					}
 				}
 			})
 		}
 		ans, err := stream()
+		// Made to call a tool, the model answered in text instead: a
+		// server that holds it to tool_choice "required" with a grammar
+		// (llama.cpp) never lets it end - qwen3-30b wrote 19,000 tokens
+		// of made-up turns, the question's whole time. Cut, the round is
+		// asked again with every tool and the model's choice.
+		if talked && ctx.Err() == nil {
+			text.Reset()
+			req.Choice, req.Tools = provider.ChoiceAuto, defs
+			ans, err = stream()
+		}
 		// A server's own failure mid-answer - a local server that
 		// couldn't parse what its model wrote ("output that does not
 		// match the expected format") - is asked once more, once a turn,
 		// when nothing of the answer was shown yet.
 		if err != nil && !retried && text.Len() == 0 && ctx.Err() == nil && retryable(err) {
 			retried = true
+			ans, err = stream()
+		}
+		// An answer with nothing in it - gpt-oss-20b, now and then,
+		// after a search - is asked once more, told to answer: the user
+		// would see nothing.
+		if err == nil && empty(ans) && !askedAgain && len(req.Tools) > 0 && ctx.Err() == nil {
+			askedAgain = true
+			conv.Usage.Add(ans.Usage)
+			if a.Budget != nil && !c.Personal {
+				a.Budget.Add(t.Account, ans.Usage.Input+ans.Usage.Output, a.now())
+			}
+			req.Choice = provider.ChoiceNone
 			ans, err = stream()
 		}
 		if err != nil {
@@ -408,6 +452,16 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		conv.Usage.Add(ans.Usage)
 		if a.Budget != nil && !c.Personal {
 			a.Budget.Add(t.Account, ans.Usage.Input+ans.Usage.Output, a.now())
+		}
+		// Nothing to look up (skipLookup): the round leaves nothing
+		// behind - the next one offers every tool.
+		if req.Choice == provider.ChoiceTool {
+			if rest, skipped := withoutSkip(ans.Message.Calls); skipped {
+				if len(rest) == 0 {
+					continue
+				}
+				ans.Message.Calls = rest
+			}
 		}
 		conv.Messages = append(conv.Messages, ans.Message)
 		// Who answers: said by the Controller on the conversation's
@@ -432,6 +486,9 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 			r.publish(Event{Type: "done"})
 			return
 		}
+		// Told to answer, it called again anyway: past the limit, the
+		// turn ends; a server that ignores the choice gets its calls
+		// refused or run, up to the limit.
 		if overLimit {
 			fail(fmt.Errorf("the assistant kept calling tools past this turn's limit (%d)", pol.MaxToolCalls))
 			return
@@ -451,6 +508,7 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 				return
 			}
 			if key := callKey(call); called[key] {
+				refused++
 				res.IsError, res.Content = true, "Not run again: you already called "+call.Name+" with this same input in this turn - its result is above. Use it, call another tool, or answer."
 				results = append(results, res)
 				entry(conversations.Entry{Kind: "tool", Tool: call.Name, Input: json.RawMessage(show(string(call.Input))), Sent: res.Content, IsError: true})
@@ -575,4 +633,10 @@ func (r *restorer) add(piece string) string {
 	out := shown[r.emitted:]
 	r.emitted = len(shown)
 	return out
+}
+
+// empty says whether an answer ended with nothing for the user: no
+// text, no call.
+func empty(ans provider.Answer) bool {
+	return ans.Stop == provider.StopEnd && strings.TrimSpace(ans.Message.Text) == "" && len(ans.Message.Calls) == 0
 }
