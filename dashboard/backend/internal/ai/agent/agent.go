@@ -380,11 +380,25 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		}
 		var text, thinking strings.Builder
 		textOut, thinkOut := &restorer{show: show}, &restorer{show: show}
+		// talked: a round that must call a tool answered in text past
+		// forcedTextLimit, and was cut.
+		talked := false
 		stream := func() (provider.Answer, error) {
-			return p.Stream(ctx, req, func(e provider.Event) {
+			sctx, cut := context.WithCancel(ctx)
+			defer cut()
+			return p.Stream(sctx, req, func(e provider.Event) {
 				switch e.Kind {
 				case provider.EventText:
 					text.WriteString(e.Text)
+					// A round that must call a tool shows no text while
+					// it runs: its entry shows what it kept.
+					if req.Choice == provider.ChoiceTool {
+						if text.Len() > forcedTextLimit && !talked {
+							talked = true
+							cut()
+						}
+						return
+					}
 					if s := textOut.add(e.Text); s != "" {
 						r.publish(Event{Type: "text", Text: s})
 					}
@@ -401,6 +415,16 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 			})
 		}
 		ans, err := stream()
+		// Made to call a tool, the model answered in text instead: a
+		// server that holds it to tool_choice "required" with a grammar
+		// (llama.cpp) never lets it end - qwen3-30b wrote 19,000 tokens
+		// of made-up turns, the question's whole time. Cut, the round is
+		// asked again with every tool and the model's choice.
+		if talked && ctx.Err() == nil {
+			text.Reset()
+			req.Choice, req.Tools = provider.ChoiceAuto, defs
+			ans, err = stream()
+		}
 		// A server's own failure mid-answer - a local server that
 		// couldn't parse what its model wrote ("output that does not
 		// match the expected format") - is asked once more, once a turn,

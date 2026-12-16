@@ -52,8 +52,8 @@ const skipLookup = "nothing_to_look_up"
 var skipLookupTool = provider.Tool{
 	Name: skipLookup,
 	Description: "Call this instead of a search only when the question needs nothing looked up: it asks which model you are, " +
-		"or it is small talk (a greeting, thanks). Never for a question about Janus, HAProxy, the nodes, the fleet, " +
-		"the releases or the documentation: search for those.",
+		"it is small talk (a greeting, thanks), or what you already read in this conversation answers it. Never for a new " +
+		"question about Janus, HAProxy, the nodes, the fleet, the releases or the documentation: search for those.",
 	Schema: json.RawMessage(`{"type":"object","properties":{}}`),
 }
 
@@ -75,6 +75,11 @@ func roundTools(c provider.Choice, defs []provider.Tool) []provider.Tool {
 	}
 	return append(out, skipLookupTool)
 }
+
+// forcedTextLimit is how much text a round that must call a tool may
+// write before it is cut: a call written out as text (TextCalls) takes
+// a few hundred bytes.
+const forcedTextLimit = 2000
 
 // withoutSkip takes skipLookup's calls out of a round's calls, and says
 // whether there was one.

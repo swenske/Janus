@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/swenske/Janus/dashboard/backend/internal/ai/provider"
@@ -202,5 +203,33 @@ func TestNothingToLookUp(t *testing.T) {
 	}
 	if calls != 1 || results != 1 {
 		t.Errorf("%d calls, %d results in the conversation, want the search alone", calls, results)
+	}
+}
+
+func TestForcedRoundThatTalks(t *testing.T) {
+	// Made to call a tool, the model answers in text and can't stop (a
+	// grammar-held server): cut, the round is asked again freely.
+	long := strings.Repeat("qwen.assistant <think> again </think> ", 80)
+	a, script, conv := setup(t, false, provider.Step{Text: long}, provider.Step{Text: "Je suis fake."})
+	r, err := a.Ask(conv.ID, turn("Quel modèle es-tu ?"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r)
+	if len(script.Got) != 2 || script.Got[0].Choice != provider.ChoiceTool || script.Got[1].Choice != provider.ChoiceAuto {
+		t.Fatalf("rounds %+v", script.Got)
+	}
+	if len(script.Got[1].Tools) <= len(script.Got[0].Tools) {
+		t.Errorf("the round asked again offers %d tools: not every one", len(script.Got[1].Tools))
+	}
+	got, _ := a.Store.Get("alice", conv.ID)
+	var answers []string
+	for _, e := range got.Entries {
+		if e.Kind == "assistant" {
+			answers = append(answers, e.Text)
+		}
+	}
+	if len(answers) != 1 || answers[0] != "Je suis fake." {
+		t.Errorf("answers %q", answers)
 	}
 }

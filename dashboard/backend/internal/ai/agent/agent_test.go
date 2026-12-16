@@ -234,7 +234,9 @@ func TestAnswerShownWithTheRealValues(t *testing.T) {
 	}
 	script := &provider.Script{Steps: []provider.Step{{Text: nodeAlias + " answers on " + ipAlias + " fine."}}}
 	a.NewProvider = func(c provider.Config) (provider.Provider, error) { c.Script = script; return provider.New(c) }
-	r, err = a.Ask(conv.ID, turn("and now?"))
+	// Naming the node: a round free to answer, whose text streams (a
+	// round made to call a tool streams none).
+	r, err = a.Ask(conv.ID, turn("and "+nodeName+" now?"))
 	if err != nil {
 		t.Fatal(err)
 	}
