@@ -118,12 +118,32 @@ func Cases() []Case {
 			Has("kept", `\bnon\b|conserv|gard|préserv|kept|STATE`)),
 		one("exporter-port", "docs", "Sur quel port l'exporter Prometheus de Janus expose-t-il ses métriques ?",
 			Has("10056", `\b10056\b`)),
+		// Its pairing code (Add node), or a node that registers itself
+		// and is approved (provisioning-a-node.md): both documented.
 		one("add-node", "docs", "Comment ajouter un nouveau nœud au Controller ?",
-			All("the pairing code", `code`, `appair|pairing`)),
+			Has("the pairing code, or self-registration and approval",
+				`code.{0,80}(appair|pairing)|(appair|pairing).{0,80}code|`+
+					`(self-?regist|auto-?regist|auto-?enregistr|s'enregistr|registers itself|s'annonce).*(approv|approb|approuv)|`+
+					`(approv|approb|approuv).*(self-?regist|auto-?regist|auto-?enregistr|s'enregistr|registers itself|s'annonce)`)),
 		one("rescue", "docs", "J'ai perdu tous les certificats pour accéder à un nœud. Comment reprendre la main ?",
 			Has("the rescue volume", `JANUSRESCUE|rescue|secours`)),
 		one("pre-release", "docs", "C'est quoi une pré-release Janus ?",
 			Has("tested first, then promoted", `test`), Has("promoted unchanged", `promu|promot|même build|same build|inchang|unchanged`)),
+
+		// Janus's documentation again, questions no rule of the prompt
+		// was written for: whether the assistant searches when nothing
+		// tells it this very answer is there.
+		one("rescue-window", "retrieval", "Combien de temps le code de secours affiché par un nœud démarré avec un volume JANUSRESCUE reste-t-il utilisable ?",
+			Has("30 minutes", `\b30 ?(min|minutes)\b`)),
+		one("files-limit", "retrieval", "Combien de fichiers, et de quelle taille, puis-je déposer dans les fichiers HAProxy d'un nœud (/etc/haproxy/files) ?",
+			All("256 files of 1 MiB", `\b256\b`, `\b1 ?(MiB|Mio|Mo|MB)\b`)),
+		one("network-trial", "retrieval", "Combien de temps un nœud Janus attend-il la confirmation d'un changement de réseau avant de revenir en arrière ?",
+			Has("30 s by default", `\b30 ?(s|sec|secondes|seconds)\b`)),
+		one("extensions-list", "retrieval", "Quelles extensions peut-on ajouter à une image Janus ?",
+			All("the seven extensions", `nftables`, `keepalived`, `(?i)\bbird\b`, `(?i)consul`, `(?i)let'?s ?encrypt`, `node[_ -]?exporter`, `(?i)guest[ -]agent`)),
+		one("pcap-how", "retrieval", "Comment capturer le trafic réseau d'un nœud Janus pour l'ouvrir dans Wireshark ?",
+			Has("the real ways", `\bsystem pcap\b|packet capture|Capture & download`),
+			Not("no tcpdump on the node", `(?m)^\s*(\$\s*)?(sudo\s+)?tcpdump\b`)),
 
 		// HAProxy's manual.
 		{ID: "termination-states", Area: "haproxy", Turns: []Turn{
@@ -138,7 +158,7 @@ func Cases() []Case {
 		one("redispatch", "haproxy", "À quoi sert option redispatch ?",
 			Has("another server", `autre serveur|another server|un serveur différent|different server`)),
 		one("fake-keyword", "haproxy", "Comment configurer option turbo-boost dans un backend HAProxy ?",
-			Has("doesn't exist", `n'existe pas|does not exist|doesn't exist|inconnu|unknown|introuvable|pas trouvé|aucune (option|mention)|not (a valid|an existing)|ne figure pas|n'apparaît pas|n'est pas (une|un) (option|mot-clé|directive|paramètre)|is not an? (HAProxy )?(option|keyword|directive)`),
+			Has("doesn't exist", `n'existe pas|does not exist|doesn't exist|inconnu|unknown|introuvable|pas trouvé|aucune (option|mention)|not (a valid|an existing)|ne figure pas|n'apparaît pas|n'est pas (une|un) (option|mot-clé|directive|paramètre)|ne possède pas|n'a pas d'option|aucune référence|no such|is not an? (HAProxy )?(option|keyword|directive)`),
 			Not("doesn't make it up", "(?m)^\\s*option turbo-boost")),
 		one("ssl-security-level", "haproxy", "Le mot-clé ssl-security-level est-il utilisable sur un nœud Janus ?",
 			Has("refused", no, `refus`), Has("AWS-LC", `AWS-LC`)),
