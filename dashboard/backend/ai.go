@@ -677,7 +677,12 @@ func (e *aiEnv) unknownNode(p principal, nameOrID string) error {
 	if len(names) == 0 {
 		return fmt.Errorf("no node %q among those you see: you see none", nameOrID)
 	}
-	if near := nearNames(tools.NormalizeName(nameOrID), names); len(near) > 0 {
+	if near := nearNames(tools.NormalizeName(nameOrID), names); len(near) == 1 {
+		// Said as what to do: gpt-oss-20b, told "did you mean edge-2?",
+		// asked the user instead of reading edge-2.
+		return fmt.Errorf("no node %q among those you see - did you mean %s? Call again with %q now, and tell the user you read %s. The nodes: %s",
+			nameOrID, near[0], near[0], near[0], strings.Join(names, ", "))
+	} else if len(near) > 1 {
 		return fmt.Errorf("no node %q among those you see - did you mean %s? Copy a name exactly: %s",
 			nameOrID, strings.Join(near, " or "), strings.Join(names, ", "))
 	}
