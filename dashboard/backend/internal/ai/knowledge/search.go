@@ -3,6 +3,7 @@ package knowledge
 import (
 	"embed"
 	"math"
+	"net/url"
 	"path"
 	"sort"
 	"strings"
@@ -19,6 +20,7 @@ type Index struct {
 	Corpora []*Corpus
 	chunks  []*Chunk
 	byID    map[string]*Chunk
+	urls    map[string]bool      // every section's link, and its page's
 	post    map[string][]posting // term -> chunks holding it
 	length  []float64            // each chunk's weighted length
 	avg     float64
@@ -72,13 +74,16 @@ func Load() (*Index, error) {
 
 // NewIndex indexes corpora.
 func NewIndex(cs ...*Corpus) *Index {
-	x := &Index{Corpora: cs, byID: map[string]*Chunk{}, post: map[string][]posting{}}
+	x := &Index{Corpora: cs, byID: map[string]*Chunk{}, urls: map[string]bool{}, post: map[string][]posting{}}
 	for _, c := range cs {
 		for i := range c.Chunks {
 			ch := &c.Chunks[i]
 			n := len(x.chunks)
 			x.chunks = append(x.chunks, ch)
 			x.byID[ch.ID] = ch
+			x.urls[normURL(ch.URL)] = true
+			page, _, _ := strings.Cut(ch.URL, "#")
+			x.urls[normURL(page)] = true
 			tf := map[string]float64{}
 			// the keyword and headings count three times the body
 			for _, t := range Terms(ch.Keyword + " " + ch.Section + " " + ch.Doc) {
@@ -152,7 +157,7 @@ func (x *Index) Search(query string, f Filter, n int) []Hit {
 	score := map[int]float64{}
 	N := float64(len(x.chunks))
 	seen := map[string]bool{}
-	for _, t := range Terms(query) {
+	for _, t := range Terms(english(query)) {
 		if seen[t] {
 			continue
 		}
@@ -204,6 +209,17 @@ func (x *Index) Keyword(name, branch string) []*Chunk {
 
 // Chunk returns a chunk by ID, nil if there is none.
 func (x *Index) Chunk(id string) *Chunk { return x.byID[id] }
+
+// HasURL: u is a section's link or its page's, as the index gives
+// them (escaped or not).
+func (x *Index) HasURL(u string) bool { return x.urls[normURL(u)] }
+
+func normURL(u string) string {
+	if v, err := url.PathUnescape(u); err == nil {
+		u = v
+	}
+	return strings.TrimSuffix(u, "#")
+}
 
 // Branches lists the HAProxy branches indexed.
 func (x *Index) Branches() []string {

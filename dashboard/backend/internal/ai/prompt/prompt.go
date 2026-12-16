@@ -16,6 +16,22 @@ import (
 //go:embed system.md
 var base string
 
+// Identity is the prompt's last section: the model the conversation
+// asks and the connector it goes through. A model asked which it is
+// answers from its training - gpt-oss-20b called itself ChatGPT, GPT-4
+// -: the connector's name is the truth, and the Controller shows it at
+// the top of the conversation too. Not part of the version: the same
+// prompt for every model.
+func Identity(model, connector, kind, host string) string {
+	via := kind
+	if host != "" {
+		via += ", " + host
+	}
+	return "\n# Who you are\n\nYou are the language model `" + model + "`, reached through the Controller's connector \"" + connector + "\" (" + via + "). " +
+		"Asked which model you are, say exactly that: `" + model + "`. Never give another model's or company's name for yourself - " +
+		"what your training says of you may be wrong; this line is right.\n"
+}
+
 // System is the prompt and its version (a hash of it).
 func System(docs *knowledge.Index, compact bool) (text, version string) {
 	var b strings.Builder

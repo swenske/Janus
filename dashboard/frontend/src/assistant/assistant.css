@@ -53,6 +53,9 @@ body.ai-pushed { padding-right: var(--ai-width, 440px); }
 .ai-tool summary, .ai-thinking summary { cursor: pointer; display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
 .ai-tool summary code { font-family: var(--mono); }
 .ai-tool[open] { display: flex; flex-direction: column; gap: 0.3rem; }
+.ai-identity { display: flex; gap: 0.35rem; align-items: baseline; padding: 0.1rem 0.2rem; }
+.ai-identity svg { flex: none; position: relative; top: 0.1rem; }
+.ai-identity strong { color: var(--text); font-weight: 600; }
 .ai-error { display: flex; gap: 0.4rem; align-items: flex-start; color: var(--danger); background: var(--danger-soft); border-radius: var(--radius-sm); padding: 0.4rem 0.6rem; }
 .ai-warn { color: var(--warn); background: var(--warn-soft); border-radius: var(--radius-sm); padding: 0.3rem 0.5rem; margin: 0; }
 .ai-notice { display: flex; flex-direction: column; gap: 0.5rem; }

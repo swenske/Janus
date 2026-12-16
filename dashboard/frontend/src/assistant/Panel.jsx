@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDown, Brain, ChevronDown, EyeOff, KeyRound, Lock, MessageSquarePlus, Send, ShieldCheck, Square, Trash2, Wrench, X } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Bot, Brain, ChevronDown, EyeOff, KeyRound, Lock, MessageSquarePlus, Send, ShieldCheck, Square, Trash2, Wrench, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { aiFetch, aiPost } from './api.js'
 import Markdown from './Markdown.jsx'
@@ -266,6 +266,7 @@ export default function Panel({ open, status, onClose, onStatus, waiting, onDeci
           {chosen && (
             <span className="badge info" title={chosen.host ? `Questions and what the tools read go to ${chosen.host}` : chosen.name}>
               {chosen.name}
+              {conv?.model ? ` · ${conv.model}` : ''}
               {chosen.host ? ` · ${chosen.host}` : ''}
             </span>
           )}
@@ -494,6 +495,19 @@ function Entry({ e }) {
     return (
       <div className="ai-error">
         <AlertTriangle size={14} /> {e.text}
+      </div>
+    )
+  }
+  if (e.kind === 'identity') {
+    // Who answers, said by the Controller - not by the model, whose own
+    // idea of what it is may be wrong.
+    return (
+      <div className="ai-identity muted small" title="The model the provider says answered, and the connector it was asked through">
+        <Bot size={12} />
+        <span>
+          Answered by <strong>{e.model}</strong>
+          {e.text && e.text.startsWith(e.model) ? e.text.slice(e.model.length) : ''}
+        </span>
       </div>
     )
   }

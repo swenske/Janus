@@ -28,6 +28,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/machines"
 	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
+	"github.com/swenske/Janus/internal/haproxy"
 )
 
 // The AI assistant (docs/guide/ai-assistant.md): an admin connects a
@@ -437,7 +438,7 @@ func (a *app) handleAIMessage(w http.ResponseWriter, r *http.Request) {
 		Page:     in.Page,
 		Context:  a.aiContext(p, in.Page, s),
 		Env:      env,
-		Names:    map[string][]string{"host": a.nodeNames(p)},
+		Names:    map[string][]string{"host": a.nodeNames(p), "cluster": a.clusterNames(p)},
 		Check:    func() error { return a.aiRecheck(cookie.Value, env) },
 		Audit: func(tool, node string, err error) {
 			a.aiAudit(p, "assistant", "/api/ai/conversations/"+r.PathValue("id")+"/tools/"+tool, node, err)
@@ -517,8 +518,9 @@ func (a *app) aiAudit(p principal, via, path, node string, err error) {
 }
 
 func (a *app) aiFindNode(p principal, nameOrID string) *store.Node {
+	name := tools.NormalizeName(nameOrID)
 	for _, n := range a.visibleNodes(p) {
-		if n.ID == nameOrID || strings.EqualFold(n.Name, nameOrID) {
+		if n.ID == name || strings.EqualFold(n.Name, name) {
 			return n
 		}
 	}
@@ -548,9 +550,93 @@ func (e *aiEnv) principal() principal {
 func (e *aiEnv) Nodes() []tools.NodeInfo {
 	out := []tools.NodeInfo{}
 	for _, n := range e.a.visibleNodes(e.principal()) {
-		out = append(out, tools.NodeInfo{ID: n.ID, Name: n.Name, Labels: e.a.nodeLabels(n), InFleet: n.TrustsFleet()})
+		out = append(out, tools.NodeInfo{ID: n.ID, Name: n.Name, Labels: e.a.nodeLabels(n), InFleet: n.TrustsFleet(), Cluster: e.a.clusterNameOf(n.ID)})
 	}
 	return out
+}
+
+// clusterNameOf is the name of the cluster node id is a member of.
+func (a *app) clusterNameOf(id string) string {
+	if a.clusters == nil {
+		return ""
+	}
+	if c, ok := a.clusters.Store.Get(a.clusters.Store.ClusterOf(id)); ok {
+		return c.Name
+	}
+	return ""
+}
+
+// clusterNames are the clusters with a member p sees: aliased like the
+// nodes' names.
+func (a *app) clusterNames(p principal) []string {
+	var out []string
+	for _, c := range a.aiClusters(p) {
+		out = append(out, c.Name)
+	}
+	return out
+}
+
+func (e *aiEnv) Clusters() []tools.ClusterInfo { return e.a.aiClusters(e.principal()) }
+
+// aiClusters are the clusters with a member p sees, as fleet_clusters
+// tells them: only those members, the pending version's haproxy.cfg
+// change masked like a node's configuration.
+func (a *app) aiClusters(p principal) []tools.ClusterInfo {
+	if a.clusters == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, n := range a.visibleNodes(p) {
+		seen[n.ID] = true
+	}
+	var out []tools.ClusterInfo
+	for _, c := range a.clusters.Store.List() {
+		st := a.clusters.Store.State(c.ID)
+		ci := tools.ClusterInfo{Name: c.Name, Managed: c.Managed, Desired: c.Desired, Phase: c.Phase, Error: c.Error, Busy: a.clusters.isBusy(c.ID)}
+		for _, m := range c.Members {
+			if !seen[m.NodeID] {
+				continue
+			}
+			ms := st.Members[m.Name]
+			ci.Members = append(ci.Members, tools.ClusterMember{Name: m.Name, Applied: ms.Applied, Drift: ms.Drift, Released: ms.Released,
+				Drained: ms.Drained, PeersUp: ms.PeersUp, Peers: ms.PeersTotal, Release: ms.Release, Slot: ms.Slot})
+		}
+		if len(ci.Members) == 0 {
+			continue
+		}
+		versions, _ := a.clusters.Store.Versions(c.ID)
+		sort.Slice(versions, func(i, j int) bool { return versions[i].Version > versions[j].Version })
+		for i, v := range versions {
+			if v.Version > ci.Latest {
+				ci.Latest = v.Version
+			}
+			if i < 5 {
+				ci.Versions = append(ci.Versions, tools.ClusterVersion{Number: v.Version, Note: v.Note, Author: v.Author, Created: v.Created})
+			}
+		}
+		if ci.Latest > ci.Desired && ci.Desired > 0 {
+			ci.Pending = a.clusterPendingDiff(c.ID, ci.Desired, ci.Latest)
+		}
+		out = append(out, ci)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// clusterPendingDiff is what version to changes in haproxy.cfg against
+// from, both masked (passwords never leave).
+func (a *app) clusterPendingDiff(id string, from, to int) string {
+	vf, err1 := a.clusters.Store.Version(id, from)
+	vt, err2 := a.clusters.Store.Version(id, to)
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	before := string(haproxy.RedactConfig(vf.Content["haproxy.cfg"]))
+	after := string(haproxy.RedactConfig(vt.Content["haproxy.cfg"]))
+	if before == after {
+		return "(no change to haproxy.cfg; other files: " + strings.Join(vt.Files, ", ") + ")"
+	}
+	return tools.Cap(proposals.Diff(before, after, 2), 4000)
 }
 
 func (e *aiEnv) Node(nameOrID string) (*store.Node, nodeproxy.User, error) {
@@ -591,7 +677,76 @@ func (e *aiEnv) unknownNode(p principal, nameOrID string) error {
 	if len(names) == 0 {
 		return fmt.Errorf("no node %q among those you see: you see none", nameOrID)
 	}
-	return fmt.Errorf("no node %q among those you see - give a node's name: %s", nameOrID, strings.Join(names, ", "))
+	if near := nearNames(tools.NormalizeName(nameOrID), names); len(near) > 0 {
+		return fmt.Errorf("no node %q among those you see - did you mean %s? Copy a name exactly: %s",
+			nameOrID, strings.Join(near, " or "), strings.Join(names, ", "))
+	}
+	return fmt.Errorf("no node %q among those you see - give a node's name, copied exactly: %s", nameOrID, strings.Join(names, ", "))
+}
+
+// nearNames are the names a mistyped one may mean: the nearest, two
+// edits away at most ("egde-2", "sdlpbub01"), or matched with its '?' and '...' as
+// unknown characters (a model's "edge-??" when it lost the digit).
+func nearNames(typed string, names []string) []string {
+	typed = strings.ToLower(typed)
+	var re *regexp.Regexp
+	if parts := unknownRun.Split(typed, -1); len(parts) > 1 {
+		for i := range parts {
+			parts[i] = regexp.QuoteMeta(parts[i])
+		}
+		re = regexp.MustCompile("^" + strings.Join(parts, ".*") + "$")
+	}
+	var out []string
+	best := 3 // the nearest names only, two edits at most
+	for _, n := range names {
+		ln := strings.ToLower(n)
+		if re != nil {
+			if re.MatchString(ln) {
+				out = append(out, n)
+			}
+			continue
+		}
+		switch d := editDistance(typed, ln); {
+		case d < best:
+			best, out = d, []string{n}
+		case d == best:
+			out = append(out, n)
+		}
+	}
+	if len(out) > 5 {
+		out = out[:5]
+	}
+	return out
+}
+
+// unknownRun is what a model writes for characters it lost.
+var unknownRun = regexp.MustCompile(`[?…]+|\.{2,}`)
+
+// editDistance counts insertions, deletions, substitutions and swaps of
+// two neighbours ("egde": one).
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	d := make([][]int, len(ra)+1)
+	for i := range d {
+		d[i] = make([]int, len(rb)+1)
+		d[i][0] = i
+	}
+	for j := range d[0] {
+		d[0][j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			d[i][j] = min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
+			if i > 1 && j > 1 && ra[i-1] == rb[j-2] && ra[i-2] == rb[j-1] {
+				d[i][j] = min(d[i][j], d[i-2][j-2]+1)
+			}
+		}
+	}
+	return d[len(ra)][len(rb)]
 }
 
 func (e *aiEnv) Docs() *knowledge.Index { return e.a.ai.docs }

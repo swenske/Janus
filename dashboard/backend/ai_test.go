@@ -121,7 +121,7 @@ func TestAIRoutesNeedTheirRole(t *testing.T) {
 		Running bool
 	}
 	_ = json.Unmarshal([]byte(body), &got)
-	if len(got.Entries) != 4 || got.Entries[2].Tool != "fleet_nodes" || !strings.Contains(got.Entries[3].Text, "test connector") || got.Running {
+	if len(got.Entries) != 5 || got.Entries[1].Kind != "identity" || got.Entries[3].Tool != "fleet_nodes" || !strings.Contains(got.Entries[4].Text, "test connector") || got.Running {
 		t.Errorf("conversation: %s", body)
 	}
 	// Only its author sees it.
@@ -248,10 +248,31 @@ func TestAIUnknownNodeNamesThem(t *testing.T) {
 	}
 	e := &aiEnv{a: a.app, p: principal{User: "admin", Role: auth.Admin, Base: auth.Admin}}
 	_, _, err := e.Node("bfe...")
-	if err == nil || !strings.Contains(err.Error(), `no node "bfe..." among those you see - give a node's name: edge-1, edge-2`) {
+	if err == nil || !strings.Contains(err.Error(), `no node "bfe..." among those you see - give a node's name, copied exactly: edge-1, edge-2`) {
 		t.Fatalf("%v", err)
 	}
 	if _, _, err := e.Change("1b7c7510e.."); err == nil || !strings.Contains(err.Error(), "edge-1, edge-2") {
 		t.Fatalf("%v", err)
+	}
+	// A typo, a lost digit: the error says which it may be.
+	for typed, want := range map[string]string{"egde-2": "did you mean edge-2?", "edge-??": "did you mean edge-1 or edge-2?"} {
+		if _, _, err := e.Node(typed); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v", typed, err)
+		}
+	}
+	// gpt-oss writes a non-breaking hyphen.
+	if n, _, err := e.Node("Edge\u20111"); err != nil || n.Name != "edge-1" {
+		t.Errorf("Edge\u20111: %v", err)
+	}
+}
+
+func TestEditDistance(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		d    int
+	}{{"egde-2", "edge-2", 1}, {"sdlpbub01", "sdlbpub01", 1}, {"edge-1", "edge-1", 0}, {"edge", "edge-12", 3}, {"", "ab", 2}} {
+		if got := editDistance(c.a, c.b); got != c.d {
+			t.Errorf("%q %q: %d, want %d", c.a, c.b, got, c.d)
+		}
 	}
 }

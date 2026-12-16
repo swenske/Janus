@@ -44,10 +44,11 @@ func nodeRead(name, desc, method string, fn func(context.Context, *grpc.ClientCo
 
 func init() {
 	register(&Tool{
-		Name:        "fleet_nodes",
-		Description: "List the nodes you may see: name, ID, labels, whether each trusts the fleet. Start here; give the other tools a node's name.",
-		Effect:      Read,
-		Schema:      schema(""),
+		Name: "fleet_nodes",
+		Description: "List the nodes you may see: name, ID, labels, the cluster each is a member of, whether each trusts the fleet. " +
+			"Give the other tools a node's name, copied exactly. For the nodes' versions and servers down, fleet_status.",
+		Effect: Read,
+		Schema: schema(""),
 		run: func(_ context.Context, env Env, in json.RawMessage) (string, error) {
 			if err := decode(in, &struct{}{}); err != nil {
 				return "", err
@@ -57,11 +58,6 @@ func init() {
 		},
 	})
 
-	nodeRead("node_version", "A node's Janus version, kernel, HAProxy branch and version, schematic, extensions and boot slots.",
-		pb.SystemService_Version_FullMethodName,
-		func(ctx context.Context, cc *grpc.ClientConn) (proto.Message, error) {
-			return sys(cc).Version(ctx, empty)
-		})
 	nodeRead("node_load", "A node's load average, CPU time counters (busy, steal...) and memory.",
 		pb.SystemService_SystemStat_FullMethodName,
 		func(ctx context.Context, cc *grpc.ClientConn) (proto.Message, error) {
@@ -117,11 +113,6 @@ func init() {
 		pb.HAProxyService_ConfigHistory_FullMethodName,
 		func(ctx context.Context, cc *grpc.ClientConn) (proto.Message, error) {
 			return hap(cc).ConfigHistory(ctx, &pb.ConfigHistoryRequest{Limit: 20})
-		})
-	nodeRead("haproxy_tables", "A node's stick tables: name, type, size, entries in use.",
-		pb.HAProxyService_TableList_FullMethodName,
-		func(ctx context.Context, cc *grpc.ClientConn) (proto.Message, error) {
-			return hap(cc).TableList(ctx, empty)
 		})
 	nodeRead("haproxy_certificates", "The certificates a node's HAProxy serves: subjects, names, expiry - never keys.",
 		pb.HAProxyService_CertificateList_FullMethodName,

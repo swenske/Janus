@@ -77,6 +77,50 @@ type NodeInfo struct {
 	Labels  map[string]string `json:"labels,omitempty"`
 	InFleet bool              `json:"trusts_fleet"`
 	Machine bool              `json:"controller_machine,omitempty"`
+	// Cluster is the Controller's cluster the node is a member of.
+	Cluster string `json:"cluster,omitempty"`
+}
+
+// ClusterInfo is one of the Controller's clusters, as fleet_clusters
+// tells it: what the Controller holds, not what a member says.
+type ClusterInfo struct {
+	Name    string
+	Managed []string // the domains it manages: haproxy, files, vrrp...
+	// Members the user sees, with the version each applied.
+	Members []ClusterMember
+	// Desired is the version the members should have; Latest the newest
+	// saved - above Desired, versions not applied yet.
+	Desired, Latest int
+	// Versions, newest first (a few).
+	Versions []ClusterVersion
+	// Pending is what the newest version changes in haproxy.cfg against
+	// the desired one, a unified diff of the masked texts, when Latest >
+	// Desired.
+	Pending string
+	Busy    bool
+	Phase   string
+	Error   string
+}
+
+// ClusterMember is a member and its state.
+type ClusterMember struct {
+	Name     string
+	Applied  int
+	Drift    []string
+	Released []string
+	Drained  bool
+	PeersUp  int
+	Peers    int
+	Release  string // the Janus release it reported
+	Slot     string
+}
+
+// ClusterVersion is one saved version.
+type ClusterVersion struct {
+	Number  int
+	Note    string
+	Author  string
+	Created time.Time
 }
 
 // Env is the user's view of the fleet, given by dashboardd per turn.
@@ -89,6 +133,9 @@ type Env interface {
 	// Change is the same for a change: refused when the user may not
 	// change the node.
 	Change(nameOrID string) (*store.Node, nodeproxy.User, error)
+	// Clusters are the Controller's clusters with a member the user
+	// sees.
+	Clusters() []ClusterInfo
 	// Docs is the documentation index.
 	Docs() *knowledge.Index
 	// Learn tells the conversation's scrubber the exact secrets a tool
@@ -201,6 +248,14 @@ func schema(props string, required ...string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` + props + `},"required":` + string(req) + `,"additionalProperties":false}`)
 }
 
+// NormalizeName is a node's name as a model may write it: the
+// typographic dashes some print (gpt-oss's "edge‑1", U+2011) as '-',
+// spaces and quotes around it gone.
+func NormalizeName(s string) string {
+	s = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2012", "-", "\u2013", "-", "\u2014", "-", "\u2212", "-").Replace(s)
+	return strings.Trim(strings.TrimSpace(s), "`\"'*")
+}
+
 const nodeProp = `"node":{"type":"string","description":"The node's name or ID, as fleet_nodes lists it."}`
 
 // call makes one RPC on a node for the user through nodecall, and turns
@@ -233,6 +288,7 @@ func stableJSON(msg proto.Message) (string, error) {
 	if err := json.Unmarshal(b, &v); err != nil {
 		return "", err
 	}
+	v = tidy(v)
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	enc.SetEscapeHTML(false)
@@ -240,6 +296,57 @@ func stableJSON(msg proto.Message) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(out.String()), nil
+}
+
+// tidy makes a node's answer readable as it is meant: a "..._unix"
+// field (seconds) becomes the time it is, its key without the suffix -
+// a small model read 1797364170 as a version -, and a PEM carried as
+// base64 bytes (a CA certificate) is said, not shown: kilobytes the
+// model can't use.
+func tidy(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			if name, ok := strings.CutSuffix(k, "_unix"); ok {
+				if t, ok := unixTime(val); ok {
+					out[name] = t
+					continue
+				}
+			}
+			out[k] = tidy(val)
+		}
+		return out
+	case []any:
+		for i := range x {
+			x[i] = tidy(x[i])
+		}
+		return x
+	case string:
+		// "-----BEGIN" in base64.
+		if strings.HasPrefix(x, "LS0tLS1CRUdJTi") {
+			return fmt.Sprintf("[a PEM block, %d bytes - not shown]", len(x)*3/4)
+		}
+	}
+	return v
+}
+
+func unixTime(v any) (string, bool) {
+	var sec int64
+	switch x := v.(type) {
+	case string:
+		if _, err := fmt.Sscan(x, &sec); err != nil {
+			return "", false
+		}
+	case float64:
+		sec = int64(x)
+	default:
+		return "", false
+	}
+	if sec <= 0 {
+		return "never", true
+	}
+	return time.Unix(sec, 0).UTC().Format(time.RFC3339), true
 }
 
 func nodecallDo(ctx context.Context, n *store.Node, u nodeproxy.User, method string, fn func(context.Context, *grpc.ClientConn) error) error {

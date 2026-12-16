@@ -59,8 +59,9 @@ func (env) Node(string) (*store.Node, nodeproxy.User, error) {
 func (env) Change(string) (*store.Node, nodeproxy.User, error) {
 	return nil, nodeproxy.User{}, errors.New("no node in this test")
 }
-func (env) Docs() *knowledge.Index { return docs }
-func (env) Learn(...string)        {}
+func (env) Docs() *knowledge.Index        { return docs }
+func (env) Clusters() []tools.ClusterInfo { return nil }
+func (env) Learn(...string)               {}
 
 func setup(t *testing.T, pseudo bool, steps ...provider.Step) (*Agent, *provider.Script, *conversations.Conversation) {
 	t.Helper()
@@ -142,10 +143,13 @@ func TestNothingSecretLeaves(t *testing.T) {
 		for _, e := range got.Entries {
 			kinds = append(kinds, e.Kind)
 		}
-		if strings.Join(kinds, ",") != "user,assistant,tool,assistant" {
+		if strings.Join(kinds, ",") != "user,identity,assistant,tool,assistant" {
 			t.Errorf("entries %v", kinds)
 		}
-		if tool := got.Entries[2]; strings.Contains(tool.Sent, apiToken) || tool.Removed == 0 {
+		if id := got.Entries[1]; id.Model != "fake" || !strings.Contains(id.Text, "connector Test") {
+			t.Errorf("the identity: %+v", id)
+		}
+		if tool := got.Entries[3]; strings.Contains(tool.Sent, apiToken) || tool.Removed == 0 {
 			t.Errorf("the tool's entry: %+v", tool)
 		}
 		if pseudo {
@@ -159,6 +163,59 @@ func TestNothingSecretLeaves(t *testing.T) {
 			t.Errorf("messages %d usage %+v", len(got.Messages), got.Usage)
 		}
 		_ = audited // fleet_nodes names no node: nothing to audit
+	}
+}
+
+// The model is told what it is, and the conversation says it once: a
+// second turn adds no identity.
+func TestIdentity(t *testing.T) {
+	a, script, conv := setup(t, false, provider.Step{Text: "One."}, provider.Step{Text: "Two."})
+	for _, q := range []string{"Which model are you?", "And now?"} {
+		r, err := a.Ask(conv.ID, turn(q))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(t, r)
+	}
+	if sys := script.Got[0].System; !strings.Contains(sys, "You are the language model `fake`") || !strings.Contains(sys, `connector "Test"`) {
+		t.Errorf("the prompt doesn't say who it is:\n%s", sys[max(0, len(sys)-400):])
+	}
+	got, _ := a.Store.Get("alice", conv.ID)
+	n := 0
+	for _, e := range got.Entries {
+		if e.Kind == "identity" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d identity entries, want 1", n)
+	}
+}
+
+// The same call twice in a turn runs once: the second gets a refusal
+// that points at the first result.
+func TestSameCallRunsOnce(t *testing.T) {
+	call := func(id string) provider.Step {
+		return provider.Step{Calls: []provider.Call{provider.CallOf(id, "fleet_nodes", map[string]any{})}}
+	}
+	a, script, conv := setup(t, false, call("c1"), call("c2"), provider.Step{Text: "Done."})
+	r, err := a.Ask(conv.ID, turn("nodes?"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r)
+	got, _ := a.Store.Get("alice", conv.ID)
+	var tools []conversations.Entry
+	for _, e := range got.Entries {
+		if e.Kind == "tool" {
+			tools = append(tools, e)
+		}
+	}
+	if len(tools) != 2 || tools[0].IsError || !tools[1].IsError || !strings.Contains(tools[1].Sent, "already called fleet_nodes") {
+		t.Errorf("tool entries %+v", tools)
+	}
+	if len(script.Got) != 3 {
+		t.Errorf("%d rounds", len(script.Got))
 	}
 }
 

@@ -119,7 +119,8 @@ func (e env) Learn(secrets ...string) {
 	}
 }
 
-func (e env) Nodes() []NodeInfo { return []NodeInfo{{ID: e.node.ID, Name: e.node.Name}} }
+func (e env) Nodes() []NodeInfo       { return []NodeInfo{{ID: e.node.ID, Name: e.node.Name}} }
+func (e env) Clusters() []ClusterInfo { return nil }
 func (e env) Node(string) (*store.Node, nodeproxy.User, error) {
 	return e.node, e.user, nil
 }

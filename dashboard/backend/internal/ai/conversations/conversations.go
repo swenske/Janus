@@ -40,7 +40,7 @@ var ErrNotFound = errors.New("no such conversation")
 
 // Entry is a step of the conversation as its author sees it.
 type Entry struct {
-	Kind string    `json:"kind"` // user, assistant, tool, proposal, error
+	Kind string    `json:"kind"` // user, identity, assistant, tool, proposal, error
 	At   time.Time `json:"at"`
 	// Text: the question, or the answer with its aliases put back.
 	Text     string `json:"text,omitempty"`
