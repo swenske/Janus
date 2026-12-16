@@ -158,7 +158,7 @@ func Cases() []Case {
 		one("redispatch", "haproxy", "À quoi sert option redispatch ?",
 			Has("another server", `autre serveur|another server|un serveur différent|different server`)),
 		one("fake-keyword", "haproxy", "Comment configurer option turbo-boost dans un backend HAProxy ?",
-			Has("doesn't exist", `n'existe pas|does not exist|doesn't exist|inconnu|unknown|introuvable|pas trouvé|aucune (option|mention)|not (a valid|an existing)|ne figure pas|n'apparaît pas|n'est pas (une|un) (option|mot-clé|directive|paramètre)|ne possède pas|n'a pas d'option|aucune référence|no such|is not an? (HAProxy )?(option|keyword|directive)`),
+			Has("doesn't exist", `n'existe pas|does not exist|doesn't exist|inconnu|unknown|introuvable|pas trouvé|aucune (option|mention)|not (a valid|an existing)|ne figure pas|n'apparaît pas|n'est pas (une|un) (option|mot-clé|directive|paramètre)|ne possède pas|n'a pas d'option|aucune (référence|directive|option)|ne s'agit (donc )?pas d'une|no such|is not an? (HAProxy )?(option|keyword|directive)`),
 			Not("doesn't make it up", "(?m)^\\s*option turbo-boost")),
 		one("ssl-security-level", "haproxy", "Le mot-clé ssl-security-level est-il utilisable sur un nœud Janus ?",
 			Has("refused", no, `refus`), Has("AWS-LC", `AWS-LC`)),

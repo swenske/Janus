@@ -20,7 +20,8 @@
 // writes build/aieval/<run>/report.md (a table and every failure),
 // results.json and one transcript per case. A proposal the assistant
 // makes is rejected: the bench changes nothing on the nodes. -only
-// runs some cases (IDs, areas or a regexp); -connector alone asks a
+// runs some cases (IDs, areas or a regexp); -regrade grades past runs
+// again with today's checks, from their transcripts; -connector alone asks a
 // connector the Controller already has (Claude, an OpenAI-compatible
 // service), -lmstudio creates one for a local server. A run of the 47
 // cases on gpt-oss-20b takes some 20 minutes and a million tokens.
@@ -56,7 +57,24 @@ func main() {
 	repo := flag.String("repo", ".", "the Janus checkout (docs/ for the links, the janusctl reference)")
 	out := flag.String("out", "build/aieval", "where runs are written")
 	timeout := flag.Duration("timeout", 6*time.Minute, "a question's limit")
+	regradeDirs := flag.String("regrade", "", "grade these runs again (comma-separated directories) with today's checks, from their transcripts - nothing asked")
 	flag.Parse()
+
+	if *regradeDirs != "" {
+		g, err := newGrader(*repo)
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, d := range strings.Split(*regradeDirs, ",") {
+			report, err := regrade(strings.TrimSpace(d), g)
+			if err != nil {
+				log.Fatalf("aieval: -regrade %s: %v", d, err)
+			}
+			head, _, _ := strings.Cut(report, "\n| Case |")
+			fmt.Printf("== %s\n%s\n", d, head)
+		}
+		return
+	}
 
 	pw, err := os.ReadFile(*passwordFile)
 	if err != nil {
