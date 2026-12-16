@@ -394,7 +394,9 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 						r.publish(Event{Type: "thinking", Text: s})
 					}
 				case provider.EventCall:
-					r.publish(Event{Type: "tool", Text: e.Text})
+					if e.Text != skipLookup {
+						r.publish(Event{Type: "tool", Text: e.Text})
+					}
 				}
 			})
 		}
@@ -426,6 +428,16 @@ func (a *Agent) run(ctx context.Context, r *Run, conv *conversations.Conversatio
 		conv.Usage.Add(ans.Usage)
 		if a.Budget != nil && !c.Personal {
 			a.Budget.Add(t.Account, ans.Usage.Input+ans.Usage.Output, a.now())
+		}
+		// Nothing to look up (skipLookup): the round leaves nothing
+		// behind - the next one offers every tool.
+		if req.Choice == provider.ChoiceTool {
+			if rest, skipped := withoutSkip(ans.Message.Calls); skipped {
+				if len(rest) == 0 {
+					continue
+				}
+				ans.Message.Calls = rest
+			}
 		}
 		conv.Messages = append(conv.Messages, ans.Message)
 		// Who answers: said by the Controller on the conversation's

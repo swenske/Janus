@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 
@@ -39,8 +40,26 @@ func choice(round, refused int, overLimit bool, kind provider.Kind, t Turn, node
 // one: the documentation, the HAProxy manual, the releases.
 var lookupTools = []string{"docs_search", "docs_read", "haproxy_keyword", "janus_releases", "janus_release_notes"}
 
-// roundTools are the tools a round offers: the lookups alone when it
-// must call one (all of them if the conversation has none of those).
+// skipLookup is offered beside the lookups: a question about the
+// assistant itself, or small talk, has nothing to look up. A server
+// that holds its model to tool_choice "required" with a grammar
+// (llama.cpp) doesn't let it end its turn without a call: asked which
+// model it was, qwen3-30b wrote 12,000 tokens of made-up turns before
+// it called one. Called, the round doesn't count - nothing is kept of
+// it - and the next one offers every tool, the model's choice.
+const skipLookup = "nothing_to_look_up"
+
+var skipLookupTool = provider.Tool{
+	Name: skipLookup,
+	Description: "Call this instead of a search only when the question needs nothing looked up: it asks which model you are, " +
+		"or it is small talk (a greeting, thanks). Never for a question about Janus, HAProxy, the nodes, the fleet, " +
+		"the releases or the documentation: search for those.",
+	Schema: json.RawMessage(`{"type":"object","properties":{}}`),
+}
+
+// roundTools are the tools a round offers: the lookups alone, and
+// skipLookup, when it must call one (all of them if the conversation
+// has none of those).
 func roundTools(c provider.Choice, defs []provider.Tool) []provider.Tool {
 	if c != provider.ChoiceTool {
 		return defs
@@ -54,7 +73,22 @@ func roundTools(c provider.Choice, defs []provider.Tool) []provider.Tool {
 	if len(out) == 0 {
 		return defs
 	}
-	return out
+	return append(out, skipLookupTool)
+}
+
+// withoutSkip takes skipLookup's calls out of a round's calls, and says
+// whether there was one.
+func withoutSkip(calls []provider.Call) ([]provider.Call, bool) {
+	var rest []provider.Call
+	skipped := false
+	for _, c := range calls {
+		if c.Name == skipLookup {
+			skipped = true
+			continue
+		}
+		rest = append(rest, c)
+	}
+	return rest, skipped
 }
 
 // nodePage is a node's page in the Controller (#/nodes/<id>...).

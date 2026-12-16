@@ -20,15 +20,16 @@ var base string
 // asks and the connector it goes through. A model asked which it is
 // answers from its training - gpt-oss-20b called itself ChatGPT, GPT-4
 // -: the connector's name is the truth, and the Controller shows it at
-// the top of the conversation too. Not part of the version: the same
-// prompt for every model.
+// the top of the conversation too. "Say exactly that" had gpt-oss-20b
+// and qwen3-30b answer the name alone, in no language. Not part of the
+// version: the same prompt for every model.
 func Identity(model, connector, kind, host string) string {
 	via := kind
 	if host != "" {
 		via += ", " + host
 	}
 	return "\n# Who you are\n\nYou are the language model `" + model + "`, reached through the Controller's connector \"" + connector + "\" (" + via + "). " +
-		"Asked which model you are, say exactly that: `" + model + "`. Never give another model's or company's name for yourself - " +
+		"Asked which model you are, say so in the user's language, naming `" + model + "` as written here. Never give another model's or company's name for yourself - " +
 		"what your training says of you may be wrong; this line is right.\n"
 }
 

@@ -52,7 +52,7 @@ func TestChoice(t *testing.T) {
 		}
 	}
 	defs := []provider.Tool{{Name: "fleet_nodes"}, {Name: "docs_search"}, {Name: "node_version"}, {Name: "janus_releases"}}
-	if got := roundTools(provider.ChoiceTool, defs); len(got) != 2 || got[0].Name != "docs_search" || got[1].Name != "janus_releases" {
+	if got := roundTools(provider.ChoiceTool, defs); len(got) != 3 || got[0].Name != "docs_search" || got[1].Name != "janus_releases" || got[2].Name != skipLookup {
 		t.Errorf("lookups %+v", got)
 	}
 	if got := roundTools(provider.ChoiceAuto, defs); len(got) != 4 {
@@ -79,8 +79,16 @@ func TestTurnChoices(t *testing.T) {
 	for _, req := range script.Got {
 		got = append(got, req.Choice)
 	}
-	if len(script.Got) > 1 && (len(script.Got[0].Tools) >= len(script.Got[1].Tools) || script.Got[0].Tools[0].Name != "docs_read") {
-		t.Errorf("first round's tools %+v", script.Got[0].Tools)
+	if len(script.Got) > 1 {
+		first := script.Got[0].Tools
+		if len(first) >= len(script.Got[1].Tools) || first[0].Name != "docs_read" || first[len(first)-1].Name != skipLookup {
+			t.Errorf("first round's tools %+v", first)
+		}
+		for _, tl := range script.Got[1].Tools {
+			if tl.Name == skipLookup {
+				t.Errorf("%s offered past the first round", skipLookup)
+			}
+		}
 	}
 	want := []provider.Choice{provider.ChoiceTool, provider.ChoiceAuto, provider.ChoiceAuto, provider.ChoiceNone}
 	if len(got) != len(want) {
@@ -128,5 +136,71 @@ func TestEmptyAnswerAskedAgain(t *testing.T) {
 	}
 	if got.Usage.Input != 200 {
 		t.Errorf("usage %+v: both answers count", got.Usage)
+	}
+}
+
+func TestNothingToLookUp(t *testing.T) {
+	// The question is about the assistant: it calls skipLookup, and the
+	// round leaves nothing behind - the next offers every tool.
+	a, script, conv := setup(t, false,
+		provider.Step{Text: "(thinking out loud)", Calls: []provider.Call{provider.CallOf("s1", skipLookup, map[string]any{})}},
+		provider.Step{Text: "Je suis fake."})
+	r, err := a.Ask(conv.ID, turn("Quel modèle es-tu ?"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r)
+	if len(script.Got) != 2 || script.Got[0].Choice != provider.ChoiceTool || script.Got[1].Choice != provider.ChoiceAuto {
+		t.Fatalf("rounds %+v", script.Got)
+	}
+	if n := len(script.Got[1].Tools); n <= len(script.Got[0].Tools)-1 {
+		t.Errorf("second round offers %d tools: not every one", n)
+	}
+	for _, m := range script.Got[1].Messages {
+		for _, c := range m.Calls {
+			if c.Name == skipLookup {
+				t.Errorf("the skipped round is still in the conversation: %+v", m)
+			}
+		}
+		if len(m.Results) > 0 {
+			t.Errorf("a result for the skipped round: %+v", m)
+		}
+	}
+	got, _ := a.Store.Get("alice", conv.ID)
+	var answers []string
+	for _, e := range got.Entries {
+		switch e.Kind {
+		case "assistant":
+			answers = append(answers, e.Text)
+		case "tool":
+			t.Errorf("tool entry %+v", e)
+		}
+	}
+	if len(answers) != 1 || answers[0] != "Je suis fake." {
+		t.Errorf("answers %q", answers)
+	}
+
+	// Beside a search: the search runs, the skip is dropped.
+	a, script, conv = setup(t, false,
+		provider.Step{Calls: []provider.Call{
+			provider.CallOf("d1", "docs_search", map[string]any{"query": "ports"}),
+			provider.CallOf("s1", skipLookup, map[string]any{}),
+		}},
+		provider.Step{Text: "9505."})
+	r, err = a.Ask(conv.ID, turn("Quel port ?"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r)
+	if len(script.Got) != 2 {
+		t.Fatalf("rounds %+v", script.Got)
+	}
+	var calls, results int
+	for _, m := range script.Got[1].Messages {
+		calls += len(m.Calls)
+		results += len(m.Results)
+	}
+	if calls != 1 || results != 1 {
+		t.Errorf("%d calls, %d results in the conversation, want the search alone", calls, results)
 	}
 }
