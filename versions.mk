@@ -55,8 +55,8 @@ ZLIB_SHA256  := 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
 # from source and linked statically). AWS-LC publishes no signed release
 # artifact (the tag's commit only carries GitHub's merge signature):
 # sha256 of GitHub's tag archive.
-AWSLC_VERSION := 5.17.0
-AWSLC_SHA256  := c3b70500ed9e693ee9174bf5eb6a0c56210ceed7389dd4b72d0ad1a707836ff5
+AWSLC_VERSION := 5.18.0
+AWSLC_SHA256  := f42816a0882ad20bf6d510d5fbafc5976840aa1e6127736d2907ee41b0d06f13
 
 # Optional extensions (extensions/<name>/, see docs/image-factory.md).
 # node_exporter: built from source with this tree's Go (the pinned golang
