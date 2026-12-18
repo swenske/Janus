@@ -8,6 +8,7 @@
 //
 // Prints each page's scores and the JavaScript it loads (gzipped), and
 // fails on a page under its budget.
+import { createServer } from 'node:net'
 import { chromium } from 'playwright'
 import lighthouse from 'lighthouse'
 import desktopConfig from 'lighthouse/core/config/desktop-config.js'
@@ -28,7 +29,19 @@ const BUDGET = {
 }
 const MOBILE_WITH_DIAGRAMS = 85
 const JS_KB = 50
-const PORT = 9333
+
+// Chromium's DevTools port: a free one the system gives, never a fixed
+// number. The self-hosted runners share their machine with other jobs:
+// on 2026-12-18 a SeaweedFS master held 9333, the port this used to
+// take, and Lighthouse asked it for /json/version ("HTTP Not Found").
+const PORT = await new Promise((resolve, reject) => {
+  const probe = createServer()
+  probe.once('error', reject)
+  probe.listen(0, '127.0.0.1', () => {
+    const { port } = probe.address()
+    probe.close(() => resolve(port))
+  })
+})
 
 const browser = await chromium.launch({ args: [`--remote-debugging-port=${PORT}`] })
 const problems = []
