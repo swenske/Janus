@@ -1,8 +1,11 @@
 package nodeproxy
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,7 +60,11 @@ func resetMirror(t *testing.T, url string) {
 	seedRelease(t, &ReleaseInfo{TagName: "v2"})
 	prev, prevTry := ImageFactoryMirrorURL, factoryTryTimeout
 	ImageFactoryMirrorURL, factoryTryTimeout = url, 300*time.Millisecond
-	t.Cleanup(func() { ImageFactoryMirrorURL, factoryTryTimeout = prev, prevTry })
+	factoryDownLog.answered()
+	t.Cleanup(func() {
+		ImageFactoryMirrorURL, factoryTryTimeout = prev, prevTry
+		factoryDownLog.answered()
+	})
 }
 
 // A factory that can't be reached - 5xx, no answer in time, nothing
@@ -147,5 +154,145 @@ func TestResolveBundleFromMirror(t *testing.T) {
 	}
 	if mirrored.Load() != n {
 		t.Error("the mirror was asked for a disk image")
+	}
+}
+
+// stagedFactory answers like site/backend, each answer delay late:
+// schematics registered by content, GET /api/v1/images/... with
+// imageStatus and imageBody, GET /api/v1/updates/... with updateStatus
+// and updateBody. A negative delay: no answer at all.
+func stagedFactory(t *testing.T, delay time.Duration, imageStatus int, imageBody string, updateStatus int, updateBody string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wait := delay
+		if wait < 0 {
+			wait = time.Minute
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(wait):
+		}
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/schematics":
+			data, _ := io.ReadAll(r.Body)
+			sc, err := schematic.Parse(data)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": sc.ID()})
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/images/"):
+			w.WriteHeader(imageStatus)
+			_, _ = io.WriteString(w, imageBody)
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/updates/"):
+			w.WriteHeader(updateStatus)
+			_, _ = io.WriteString(w, updateBody)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+const mirrorHasNone = "this mirror has no build of this schematic for v2: it holds the update bundles the image factory had built for its newest releases"
+
+// The factory failing and its mirror without the image: the answer says
+// both - the mirror's "no build" alone read as if the image didn't
+// exist, when the factory builds it once it answers (#916).
+func TestMirrorShortSaysTheFactoryFailed(t *testing.T) {
+	gh := `{"error":"GitHub release v2: 502 Bad Gateway"}`
+	resetFactory(t, stagedFactory(t, 0, http.StatusBadGateway, gh, http.StatusBadGateway, gh).URL)
+	var mirrored atomic.Int32
+	none := `{"state":"unavailable","message":"` + mirrorHasNone + `"}`
+	resetMirror(t, fakeMirror(t, &mirrored, http.StatusOK, none, none).URL)
+	want := []string{"the image factory couldn't be reached (image factory: GitHub release v2: 502 Bad Gateway)", mirrorHasNone, "try again once the factory answers"}
+
+	sc := &schematic.Schematic{Customization: schematic.Customization{Extensions: []string{"node-exporter"}}}
+	_, state, err := ResolveBundle(context.Background(), "v2", sc)
+	if err == nil || state != "unavailable" {
+		t.Fatalf("bundle: state %q, %v", state, err)
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("bundle error %q lacks %q", err, w)
+		}
+	}
+
+	uc := checkUpdate(context.Background(), nodeWith("node-exporter"))
+	if uc.State != "unavailable" || uc.Via != "mirror" {
+		t.Fatalf("update check = %+v", uc)
+	}
+	for _, w := range want {
+		if !strings.Contains(uc.Message, w) {
+			t.Errorf("update check message %q lacks %q", uc.Message, w)
+		}
+	}
+}
+
+// Each call to the factory has its own budget: registering the
+// schematic, then asking for its image, each answered within it but not
+// both, is the factory's answer - not the mirror's (#916: one budget for
+// the whole exchange sent a new image to the mirror).
+func TestFactoryBudgetPerCall(t *testing.T) {
+	sum := strings.Repeat("e", 64)
+	image := `{"state":"ready","files":[{"name":"rootfs.squashfs","url":"https://factory.invalid/image/x/v2/amd64/rootfs.squashfs","size":4,"sha256":"` + sum + `"}]}`
+	resetFactory(t, stagedFactory(t, 200*time.Millisecond, http.StatusOK, image, http.StatusOK, `{}`).URL) // budget 300 ms a call
+	var mirrored atomic.Int32
+	resetMirror(t, fakeMirror(t, &mirrored, http.StatusOK, "", `{"state":"unavailable","message":"`+mirrorHasNone+`"}`).URL)
+
+	sc := &schematic.Schematic{Customization: schematic.Customization{Extensions: []string{"node-exporter"}}}
+	b, _, err := ResolveBundle(context.Background(), "v2", sc)
+	if err != nil || b.BaseURL != "https://factory.invalid/image/x/v2/amd64" {
+		t.Fatalf("bundle = %+v, %v", b, err)
+	}
+	if n := mirrored.Load(); n != 0 {
+		t.Errorf("the mirror was asked %d times", n)
+	}
+}
+
+// A factory that doesn't answer: said so, in words, with the call that
+// waited.
+func TestFactoryNoAnswerSaysSo(t *testing.T) {
+	resetFactory(t, stagedFactory(t, -1, http.StatusOK, `{}`, http.StatusOK, `{}`).URL)
+	var mirrored atomic.Int32
+	resetMirror(t, fakeMirror(t, &mirrored, http.StatusOK, "", `{"state":"unavailable","message":"`+mirrorHasNone+`"}`).URL)
+	sc := &schematic.Schematic{Customization: schematic.Customization{Extensions: []string{"node-exporter"}}}
+	_, _, err := ResolveBundle(context.Background(), "v2", sc)
+	if err == nil || !strings.Contains(err.Error(), "(image factory: no answer to POST /api/v1/schematics within 300ms)") {
+		t.Fatalf("bundle error = %v", err)
+	}
+}
+
+// The factory's failure is logged when its mirror is asked instead -
+// once, until the factory answers again (#916: the Controller's log had
+// no word of it).
+func TestFactoryDownLogged(t *testing.T) {
+	var out bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(prev) })
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "no server", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(down.Close)
+	resetFactory(t, down.URL)
+	var mirrored atomic.Int32
+	m := fakeMirror(t, &mirrored, http.StatusOK, "", `{"state":"unavailable","message":"`+mirrorHasNone+`"}`)
+	resetMirror(t, m.URL)
+	sc := &schematic.Schematic{Customization: schematic.Customization{Extensions: []string{"node-exporter"}}}
+	for range 2 {
+		_, _, _ = ResolveBundle(context.Background(), "v2", sc)
+	}
+	line := "image factory: 503 Service Unavailable - asking its mirror " + m.URL
+	if n := strings.Count(out.String(), line); n != 1 {
+		t.Fatalf("logged %d times, want once:\n%s", n, out.String())
+	}
+	factoryDownLog.answered() // the factory answered in between
+	_, _, _ = ResolveBundle(context.Background(), "v2", sc)
+	if n := strings.Count(out.String(), line); n != 2 {
+		t.Fatalf("logged %d times after the factory answered, want twice:\n%s", n, out.String())
 	}
 }

@@ -110,7 +110,10 @@ func factoryImage(ctx context.Context, img *VMImage, sc *schematic.Schematic, fi
 		// The mirror has update bundles, no disk images.
 		return ask(ctx, base, false)
 	}
-	_, err := withMirror(ctx, base, ask)
+	down, err := withMirror(ctx, base, ask)
+	if err == nil && down != nil && img.State != "ready" {
+		img.Message = mirrorShort(down, img.Message)
+	}
 	return err
 }
 

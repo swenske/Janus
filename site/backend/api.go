@@ -242,6 +242,12 @@ func (a *app) handlePostSchematic(w http.ResponseWriter, r *http.Request) {
 // checkKnown refuses a schematic naming an extension, a HAProxy branch or
 // a kernel track no release offers - stored schematics stay meaningful.
 // A variant some release retired still counts: older releases build it.
+//
+// The newest release's catalog settles most schematics by itself (the
+// pre-build keeps it fetched); the others are fetched only for what it
+// lacks, together. One by one, a restarted site's thirty cold catalogs
+// took 10.5 s, and a Controller gave up on the factory before it
+// answered (#916).
 func (a *app) checkKnown(ctx context.Context, sc *schematic.Schematic) error {
 	exts := sc.Extensions()
 	if len(exts) == 0 && sc.HAProxyBranch() == "" && sc.KernelTrack() == "" {
@@ -251,15 +257,17 @@ func (a *app) checkKnown(ctx context.Context, sc *schematic.Schematic) error {
 	if err != nil {
 		return err
 	}
+	var versions []string // newest first
+	for _, rel := range rels {
+		if rel.Schematics {
+			versions = append(versions, rel.Version)
+		}
+	}
 	known := map[string]bool{}
 	variants := map[string]bool{} // "<component> <name>"
-	for _, rel := range rels {
-		if !rel.Schematics {
-			continue
-		}
-		c, err := a.gh.Catalog(ctx, rel.Version)
-		if err != nil || c == nil {
-			continue
+	learn := func(c *schematic.Catalog) {
+		if c == nil {
+			return
 		}
 		for _, e := range c.Extensions {
 			known[e.Name] = true
@@ -274,18 +282,33 @@ func (a *app) checkKnown(ctx context.Context, sc *schematic.Schematic) error {
 			variants[r.Component+" "+r.Name] = true
 		}
 	}
-	for _, e := range exts {
-		if !known[e] {
-			return fmt.Errorf("no release offers the extension %q", e)
+	unknown := func() error {
+		for _, e := range exts {
+			if !known[e] {
+				return fmt.Errorf("no release offers the extension %q", e)
+			}
 		}
+		if b := sc.HAProxyBranch(); b != "" && !variants[schematic.ComponentHAProxy+" "+b] {
+			return fmt.Errorf("no release offers HAProxy %s", b)
+		}
+		if t := sc.KernelTrack(); t != "" && !variants[schematic.ComponentKernel+" "+t] {
+			return fmt.Errorf("no release offers the kernel track %q", t)
+		}
+		return nil
 	}
-	if b := sc.HAProxyBranch(); b != "" && !variants[schematic.ComponentHAProxy+" "+b] {
-		return fmt.Errorf("no release offers HAProxy %s", b)
+	if len(versions) == 0 {
+		return unknown()
 	}
-	if t := sc.KernelTrack(); t != "" && !variants[schematic.ComponentKernel+" "+t] {
-		return fmt.Errorf("no release offers the kernel track %q", t)
+	if c, err := a.gh.Catalog(ctx, versions[0]); err == nil {
+		learn(c)
 	}
-	return nil
+	if unknown() == nil {
+		return nil
+	}
+	for _, c := range a.gh.Catalogs(ctx, versions[1:]) {
+		learn(c)
+	}
+	return unknown()
 }
 
 func (a *app) handleGetSchematic(w http.ResponseWriter, r *http.Request) {
