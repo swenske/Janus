@@ -45,6 +45,11 @@ type mirrorIndex struct {
 type mirrorRelease struct {
 	Version string `json:"version"`
 	URL     string `json:"url"`
+	// Catalog is what the release builds (GET
+	// /api/v1/versions/{version}/extensions): the mirror answers it when
+	// the site can't be reached, so a node's Change the image still lists
+	// the choices - nil when the site couldn't read it.
+	Catalog *schematic.Catalog `json:"catalog,omitempty"`
 }
 
 // mirrorBuild is a schematic's update bundle for one release.
@@ -94,7 +99,11 @@ func (a *app) handleMirrorIndex(w http.ResponseWriter, r *http.Request) {
 	idx := mirrorIndex{Releases: []mirrorRelease{}, Builds: []mirrorBuild{}}
 	for _, rel := range rels { // newest first
 		if !rel.Prerelease && rel.Schematics && len(idx.Releases) < mirrorReleases {
-			idx.Releases = append(idx.Releases, mirrorRelease{Version: rel.Version, URL: rel.URL})
+			mr := mirrorRelease{Version: rel.Version, URL: rel.URL}
+			if c, err := a.gh.Catalog(r.Context(), rel.Version); err == nil {
+				mr.Catalog = c
+			}
+			idx.Releases = append(idx.Releases, mr)
 		}
 	}
 	ids, err := a.store.SchematicIDs()
@@ -174,6 +183,8 @@ func (m *mirror) load() {
 }
 
 func (m *mirror) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/versions", m.handleVersions)
+	mux.HandleFunc("GET /api/v1/versions/{version}/extensions", m.handleExtensions)
 	mux.HandleFunc("GET /api/v1/updates/{id}", m.handleUpdates)
 	mux.HandleFunc("GET /api/v1/images/{id}/{version}/{arch}", m.handleImageStatus)
 	mux.HandleFunc("GET /image/{id}/{version}/{arch}/{file}", m.handleDownload)
@@ -187,6 +198,40 @@ func (m *mirror) releases() []mirrorRelease {
 		return nil
 	}
 	return m.index.Releases
+}
+
+// mirrorVersion is a release as GET /api/v1/versions lists it on the
+// site (release): what a Controller reads of it.
+type mirrorVersion struct {
+	Version    string `json:"version"`
+	URL        string `json:"url"`
+	Prerelease bool   `json:"prerelease"`
+	Schematics bool   `json:"schematics"`
+}
+
+// handleVersions lists the releases the mirror holds a catalog of,
+// newest first - a Controller takes the first for the newest release's.
+func (m *mirror) handleVersions(w http.ResponseWriter, _ *http.Request) {
+	out := []mirrorVersion{}
+	for _, rel := range m.releases() {
+		if rel.Catalog != nil {
+			out = append(out, mirrorVersion{Version: rel.Version, URL: rel.URL, Schematics: true})
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handleExtensions answers a release's catalog as the site does - for
+// the releases the mirror holds only.
+func (m *mirror) handleExtensions(w http.ResponseWriter, r *http.Request) {
+	version := r.PathValue("version")
+	for _, rel := range m.releases() {
+		if rel.Version == version && rel.Catalog != nil {
+			writeJSON(w, http.StatusOK, rel.Catalog)
+			return
+		}
+	}
+	writeError(w, http.StatusNotFound, "this mirror has no catalog of "+version+": it holds the image factory's two newest releases")
 }
 
 // handleUpdates answers as the site does: the newest release the mirror

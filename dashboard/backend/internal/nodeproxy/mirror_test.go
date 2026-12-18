@@ -164,6 +164,10 @@ func TestResolveBundleFromMirror(t *testing.T) {
 func stagedFactory(t *testing.T, delay time.Duration, imageStatus int, imageBody string, updateStatus int, updateBody string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Read first: an HTTP/1.1 handler sees its client go only once the
+		// body is read - else a call given up waited out the minute, and
+		// the server's Close with it.
+		data, _ := io.ReadAll(r.Body)
 		wait := delay
 		if wait < 0 {
 			wait = time.Minute
@@ -175,7 +179,6 @@ func stagedFactory(t *testing.T, delay time.Duration, imageStatus int, imageBody
 		}
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/schematics":
-			data, _ := io.ReadAll(r.Body)
 			sc, err := schematic.Parse(data)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -294,5 +297,114 @@ func TestFactoryDownLogged(t *testing.T) {
 	_, _, _ = ResolveBundle(context.Background(), "v2", sc)
 	if n := strings.Count(out.String(), line); n != 2 {
 		t.Fatalf("logged %d times after the factory answered, want twice:\n%s", n, out.String())
+	}
+}
+
+// A node running a pre-release changes its image: the factory's exchange
+// has its own time, not what's left of the route's - lab campaign 106's
+// page read "context deadline exceeded" twice, after the route's 10
+// seconds, and the mirror was never asked.
+func TestPrereleaseImageChangeAsksTheMirror(t *testing.T) {
+	resetFactory(t, stagedFactory(t, -1, http.StatusOK, `{}`, http.StatusOK, `{}`).URL) // never answers
+	var mirrored atomic.Int32
+	none := `{"state":"unavailable","message":"` + mirrorHasNone + `"}`
+	resetMirror(t, fakeMirror(t, &mirrored, http.StatusOK, none, none).URL) // budget 300 ms a call
+	releasesWithPrereleases(t)
+	if _, err := getLatestRelease(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	onPre := nodeWith("node-exporter")
+	onPre.Version = "v2026.10.05"
+	sc := birdImage(t, "bird", "node-exporter")
+	// The route's deadline, shorter than the factory's budget.
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	eu := updateFor(ctx, onPre, sc)
+	if !eu.TargetPrerelease || eu.State != "unavailable" {
+		t.Fatalf("update: %+v", eu)
+	}
+	for _, w := range []string{"(image factory: no answer to POST /api/v1/schematics within 300ms)", mirrorHasNone, "try again once the factory answers"} {
+		if !strings.Contains(eu.Message, w) {
+			t.Errorf("message %q lacks %q", eu.Message, w)
+		}
+	}
+	if mirrored.Load() == 0 {
+		t.Error("the mirror wasn't asked")
+	}
+}
+
+// catalogMirror answers a catalog as the site in mirror mode does: the
+// releases it holds, v2's catalog.
+func catalogMirror(t *testing.T, calls *atomic.Int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/versions":
+			_, _ = io.WriteString(w, `[{"version":"v2","url":"https://github.invalid/r/v2","prerelease":false,"schematics":true}]`)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/versions/v2/extensions":
+			_, _ = io.WriteString(w, `{"version":"v2","extensions":[{"name":"node-exporter"}]}`)
+		default:
+			http.Error(w, `{"error":"this mirror has no catalog of that release"}`, http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// The factory out, a node's Change the image lists its mirror's catalog
+// - said to be the mirror's, and why, for a minute only; the factory's
+// own when it answers; both out, both said, without waiting for the
+// whole fetch (it was 30 seconds and "context deadline exceeded").
+func TestFactoryCatalogFromMirror(t *testing.T) {
+	mute := stagedFactory(t, -1, http.StatusOK, `{}`, http.StatusOK, `{}`)
+	resetFactory(t, mute.URL)
+	resetCatalog(t)
+	var mirrored atomic.Int32
+	resetMirror(t, catalogMirror(t, &mirrored).URL)
+
+	start := time.Now()
+	view, err := factoryCatalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Via != "mirror" || view.Factory != mute.URL || view.Version != "v2" || len(view.Extensions) != 1 || view.Extensions[0].Name != "node-exporter" ||
+		!strings.Contains(view.Down, "no answer to GET /api/v1/versions within 300ms") {
+		t.Fatalf("catalog: %+v", view)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %s", d)
+	}
+	catalogCache.mu.Lock()
+	e := catalogCache.entries[mute.URL+" "]
+	catalogCache.mu.Unlock()
+	if left := time.Until(e.expires); left > time.Minute {
+		t.Errorf("the mirror's catalog kept %s", left)
+	}
+
+	// The factory answers: its own, the mirror not asked.
+	var calls atomic.Int32
+	resetFactory(t, fakeCatalogFactory(t, &calls).URL)
+	resetCatalog(t)
+	asked := mirrored.Load()
+	if view, err := factoryCatalog(context.Background()); err != nil || view.Via != "" || view.Down != "" {
+		t.Fatalf("the factory's catalog: %+v, %v", view, err)
+	}
+	if mirrored.Load() != asked {
+		t.Error("the mirror was asked although the factory answered")
+	}
+
+	// Both out: both said.
+	resetFactory(t, mute.URL)
+	resetCatalog(t)
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "no server", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(down.Close)
+	resetMirror(t, down.URL)
+	_, err = factoryCatalog(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "image factory: no answer to GET /api/v1/versions within 300ms") || !strings.Contains(err.Error(), "the image factory's mirror: 503 Service Unavailable") {
+		t.Fatalf("both out: %v", err)
 	}
 }

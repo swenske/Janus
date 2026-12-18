@@ -941,6 +941,12 @@ function ChangeExtensions({ uc, onReady, onClose }) {
               )}{' '}
               and signs it with the Janus release key; installing it is the usual update below - A/B, with automatic rollback.
             </p>
+            {catalog.data.via === 'mirror' && (
+              <div className="notice warn small">
+                The image factory can&apos;t be reached ({catalog.data.down}): these choices come from its mirror, which holds only the images the
+                factory had built for its newest releases. Another image is built once the factory answers again.
+              </div>
+            )}
             {catalog.data.haproxy?.length > 0 && (
               <div className="grid grid-2">
                 <VariantSelect
