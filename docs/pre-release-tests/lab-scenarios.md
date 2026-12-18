@@ -2008,6 +2008,27 @@ a real boot, on a throwaway machine rather than a lab node.
 | The rescue volumes on a boot | each attached to the throwaway machine (the FAT image as a virtio disk, the ISO as a SATA CD-ROM), a cold boot, the console read through the Controller (the codes masked) | init's `rescue` line and the device, janusd's window and its end; detached, a cold boot: no window |
 | Destroyed | `DELETE /api/machines/<id>` | the time to 404; the domain, its disk and its ISO gone from the host, the image kept in its cache |
 
+### The image factory unreachable, its mirror answering
+
+Since v2026.12.18 (#926, #916): when the image factory doesn't answer,
+the Controller asks the factory's mirror, says why when the mirror
+can't serve the image, and logs the fallback. Only the lab Controller
+is touched: its `compose.yaml` saved first, `JANUS_CONTROLLER_IMAGE_FACTORY`
+pointed at a listener on its own host, and
+`JANUS_CONTROLLER_IMAGE_FACTORY_MIRROR` set to the public mirror (with
+another factory, `auto` gives no mirror); `docker compose up -d` after
+each change. A node with an extension (the Let's Encrypt machine), and
+an image nobody built - its extensions plus two others - that the
+mirror doesn't hold.
+
+| Step | How | Measured |
+|---|---|---|
+| A mute factory | a listener that accepts and never answers (`blackhole.py`) | the node's update check (time, its source line, `via`); `GET /api/factory/catalog` (time, status, message); the Controller's log lines |
+| The factory of #916 | a relay to the public factory that holds only `POST /api/v1/schematics` (`slowschem.py`): the catalog answers, registering a schematic doesn't | *Update › Change the image…* in the browser (`factpage`): the extensions ticked, *Prepare the update*, how long the button says "Asking the image factory…", the card's notice |
+| The log's pace | `POST /api/factory/update` again (`logcad2`): within 5 minutes, after the factory answered once (the relay told to let one through), 5 minutes later | each "image factory: … - asking its mirror …" line against the calls |
+| The real factory back | the saved `compose.yaml` again, the listeners stopped, `docker compose up -d`; the same *Change the image…* | the update check's source; the time to "building", then to "ready" - the update itself not installed |
+| Afterwards | | the compose file identical to the saved one, no listener left, no factory variable in the container |
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
@@ -2457,3 +2478,15 @@ of what ran:
   stage, release and slot as the Controller sees them; `p3a3run`: both
   under probes with the router read; `swatch` counts the events each
   tab shows and logs its visibility (v2026.12.14-3).
+- `blackhole.py PORT`: a listener that never answers; `slowschem.py
+  PORT UPSTREAM`: a relay to the factory that holds `POST
+  /api/v1/schematics` (unless a flag file exists); `factpage NAME NODE
+  EXTENSIONS` (`FOLLOW=SECS`): a node's *Change the image…* in the
+  browser, timed; `logcad`, `logcad2`: one update check or one image
+  change through the Controller, then its fallback log lines;
+  `tlscheck`, `tls13resume.py`: a node's HTTPS front - versions,
+  groups, TLS 1.2 and 1.3 resumption, ALPN, the API's mTLS; `abvip`,
+  `abwarm`, `abboot`: node 01 rolled back and forth between the two
+  releases, the VIP measured after each boot - at once, after a
+  settling time with the node's CPU per request, or in 10 s slices with
+  HAProxy's server timings (v2026.12.18).
