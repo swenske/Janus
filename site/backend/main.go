@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -107,7 +108,7 @@ func main() {
 		close(counted)
 	}()
 
-	srv := &http.Server{Addr: *addr, Handler: securityHeaders(mux), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *addr, Handler: securityHeaders(logTrouble(mux)), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -181,6 +182,82 @@ func securityHeaders(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// slowAnswer is how long an API answer may take before logTrouble logs
+// it.
+var slowAnswer = 5 * time.Second
+
+// logTrouble logs an API answer (or an image download's) that went
+// wrong: a 5xx with its error, one that took slowAnswer or more, one
+// whose client had gone before it. The site logged none of them, and a
+// Controller's update fell back to the mirror after waiting 10 s on a
+// request nobody could see in its journal (#916).
+func logTrouble(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/image/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := &troubleRecorder{ResponseWriter: w, r: r}
+		start := time.Now()
+		next.ServeHTTP(rec, r)
+		took := time.Since(start)
+		if rec.status == 0 { // nothing written: net/http answers 200
+			rec.answer()
+		}
+		if rec.status < 500 && took < slowAnswer && !rec.gone {
+			return
+		}
+		line := fmt.Sprintf("%s %s: %d in %s", r.Method, r.URL.Path, rec.status, took.Round(time.Millisecond))
+		if rec.status >= 500 {
+			var e struct {
+				Error string `json:"error"`
+			}
+			if json.Unmarshal(rec.body, &e) == nil && e.Error != "" {
+				line += " (" + e.Error + ")"
+			}
+		}
+		if rec.gone {
+			line += " - its client had gone"
+		}
+		log.Print(line)
+	})
+}
+
+// troubleRecorder notes the answer's status, whether its client was
+// still there, and a 5xx's body.
+type troubleRecorder struct {
+	http.ResponseWriter
+	r      *http.Request
+	status int
+	gone   bool
+	body   []byte
+}
+
+func (t *troubleRecorder) answer() {
+	if t.status == 0 {
+		t.status = http.StatusOK
+		t.gone = t.r.Context().Err() != nil
+	}
+}
+
+func (t *troubleRecorder) WriteHeader(code int) {
+	if t.status == 0 {
+		t.status = code
+		t.gone = t.r.Context().Err() != nil
+	}
+	t.ResponseWriter.WriteHeader(code)
+}
+
+func (t *troubleRecorder) Write(b []byte) (int, error) {
+	t.answer()
+	if t.status >= 500 && len(t.body) < 512 {
+		t.body = append(t.body, b[:min(len(b), 512-len(t.body))]...)
+	}
+	return t.ResponseWriter.Write(b)
+}
+
+func (t *troubleRecorder) Unwrap() http.ResponseWriter { return t.ResponseWriter }
 
 // maintain runs the site's periodic work: when a release appears, build
 // its update bundle for every schematic already in use, so nodes find
@@ -310,7 +387,7 @@ func runMirror(addr, dataDir, site, token, publicURL string) {
 		stats.run(ctx)
 		close(counted)
 	}()
-	srv := &http.Server{Addr: addr, Handler: securityHeaders(mux), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: securityHeaders(logTrouble(mux)), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)

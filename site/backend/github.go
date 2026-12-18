@@ -280,6 +280,31 @@ func (g *gitHub) Catalog(ctx context.Context, version string) (*schematic.Catalo
 	return c, nil
 }
 
+// catalogFetches bounds the catalogs Catalogs fetches at once.
+const catalogFetches = 8
+
+// Catalogs returns several releases' catalogs, in versions' order,
+// fetched at once - catalogFetches at a time; one that can't be had is
+// nil.
+func (g *gitHub) Catalogs(ctx context.Context, versions []string) []*schematic.Catalog {
+	out := make([]*schematic.Catalog, len(versions))
+	slots := make(chan struct{}, catalogFetches)
+	var wg sync.WaitGroup
+	for i, v := range versions {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			if c, err := g.Catalog(ctx, v); err == nil {
+				out[i] = c
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
 // Dispatch starts the schematic build workflow.
 func (g *gitHub) Dispatch(ctx context.Context, inputs map[string]string) error {
 	if g.token == "" {
