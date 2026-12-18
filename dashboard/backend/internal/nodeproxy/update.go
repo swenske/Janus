@@ -691,14 +691,19 @@ func fetchFactoryUpdate(ctx context.Context, base string, uc *updateCheck) (*fac
 		return nil, fmt.Errorf("the node's extensions (%s) don't make up its schematic %s, and its image doesn't say what it is", strings.Join(uc.Extensions, ", "), short(uc.SchematicID))
 	}
 	var up factoryUpdateResponse
-	via, err := withMirror(ctx, base, func(ctx context.Context, base string, mirror bool) error {
+	down, err := withMirror(ctx, base, func(ctx context.Context, base string, mirror bool) error {
 		up = factoryUpdateResponse{}
 		return askFactoryUpdate(ctx, base, mirror, uc, &up)
 	})
 	if err != nil {
 		return nil, err
 	}
-	up.Via = via
+	if down != nil {
+		up.Via = "mirror"
+		if up.State != "ready" {
+			up.Message = mirrorShort(down, up.Message)
+		}
+	}
 	return &up, nil
 }
 
@@ -734,13 +739,33 @@ func factoryCall(ctx context.Context, method, u string, body []byte, out any) er
 
 // factoryCallAs calls the image factory (or its mirror: who, in errors).
 // An error that isn't the factory's answer - no connection, a timeout, a
-// 5xx - is an *unreachableError.
+// 5xx - is an *unreachableError. A call withMirror makes has
+// factoryTryTimeout to get its answer.
 func factoryCallAs(ctx context.Context, who, method, u string, body []byte, out any) error {
+	budget, _ := ctx.Value(tryBudget{}).(time.Duration)
+	callCtx := ctx
+	if budget > 0 {
+		var cancel context.CancelFunc
+		callCtx, cancel = context.WithTimeout(ctx, budget)
+		defer cancel()
+	}
+	// failed says a call that ran out of its budget as that, not as
+	// "context deadline exceeded".
+	failed := func(err error) error {
+		if budget > 0 && ctx.Err() == nil && callCtx.Err() != nil {
+			path := u
+			if p, perr := url.Parse(u); perr == nil {
+				path = p.Path
+			}
+			err = fmt.Errorf("no answer to %s %s within %s", method, path, budget)
+		}
+		return &unreachableError{fmt.Errorf("%s: %w", who, err)}
+	}
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u, rd)
+	req, err := http.NewRequestWithContext(callCtx, method, u, rd)
 	if err != nil {
 		return err
 	}
@@ -749,12 +774,12 @@ func factoryCallAs(ctx context.Context, who, method, u string, body []byte, out 
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return &unreachableError{fmt.Errorf("%s: %w", who, err)}
+		return failed(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if err != nil {
-		return &unreachableError{fmt.Errorf("%s: %w", who, err)}
+		return failed(err)
 	}
 	if resp.StatusCode/100 != 2 {
 		var e struct {
