@@ -131,7 +131,26 @@ func TestMirror(t *testing.T) {
 	if st.State != "unavailable" {
 		t.Errorf("a build it hasn't got: %+v", st)
 	}
-	for _, p := range []string{"/", "/builder", "/api/v1/versions", "/image/" + id + "/v2026.10.02/amd64/janus.qcow2"} {
+	// The catalogs of the releases it holds, as the site gives them - a
+	// node's Change the image lists the choices while the site is out.
+	var vers []mirrorVersion
+	if code := call(t, "GET", mirrorSrv.URL+"/api/v1/versions", "", &vers); code != http.StatusOK || len(vers) != 1 || vers[0].Version != "v2026.10.02" || !vers[0].Schematics || vers[0].Prerelease {
+		t.Errorf("versions: %d %+v", code, vers)
+	}
+	var cat schematic.Catalog
+	if code := call(t, "GET", mirrorSrv.URL+"/api/v1/versions/v2026.10.02/extensions", "", &cat); code != http.StatusOK || len(cat.Extensions) != 2 {
+		t.Errorf("catalog: %d %+v", code, cat)
+	}
+	if code, body := authGet(t, mirrorSrv.URL+"/api/v1/versions/v2026.10.03/extensions", ""); code != http.StatusNotFound || !strings.Contains(body, "no catalog of v2026.10.03") {
+		t.Errorf("a pre-release's catalog: %d %s", code, body)
+	}
+	// Kept across a restart, with the index.
+	m2 := &mirror{store: m.store, stats: m.stats, site: site.URL, token: "mtok", publicURL: "https://mirror.test", client: http.DefaultClient}
+	m2.load()
+	if rels := m2.releases(); len(rels) != 1 || rels[0].Catalog == nil || len(rels[0].Catalog.Extensions) != 2 {
+		t.Errorf("the catalog after a restart: %+v", rels)
+	}
+	for _, p := range []string{"/", "/builder", "/image/" + id + "/v2026.10.02/amd64/janus.qcow2"} {
 		if code, _ := authGet(t, mirrorSrv.URL+p, ""); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
 			t.Errorf("the mirror answers %s: %d", p, code)
 		}
