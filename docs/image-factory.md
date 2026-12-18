@@ -260,7 +260,12 @@ from it. A refusal from the factory itself is its answer: the mirror
 isn't asked. When the mirror hasn't the image either - a schematic or a
 release the factory hasn't built yet, which only the factory can build -
 the answer says why the factory couldn't be reached and that it builds
-the image once it answers: try again then. The Controller logs the
+the image once it answers: try again then. The mirror also keeps what
+its two releases build (`GET /api/v1/versions/<version>/extensions`):
+a node's **Update › Change the image…** still lists the extensions,
+HAProxy branches and kernel tracks while the factory is out, says the
+list is the mirror's, and prepares an image the mirror holds. The
+Controller logs the
 factory's failure when it turns to the mirror (`image factory: … -
 asking its mirror …`, then at most every five minutes while the factory
 stays out). Nothing else changes - the node checks the bundle's SHA-256

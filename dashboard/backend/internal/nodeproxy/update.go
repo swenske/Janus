@@ -459,7 +459,14 @@ func resolvePrerelease(ctx context.Context, uc *updateCheck, pre *ReleaseInfo) {
 		uc.State, uc.Message = "unavailable", "updates are published for amd64 only"
 		return
 	}
-	b, state, err := ResolveBundle(ctx, pre.TagName, uc.schematic)
+	// The factory's exchange gets its own time, as the release's does
+	// (factoryUpdate): under POST /api/factory/update's 10 seconds, a
+	// factory that didn't answer used them all and left its mirror a
+	// context already over - "context deadline exceeded" twice, on a node
+	// running a pre-release (lab campaign 106).
+	fctx, cancel := sharedFetchContext(ctx)
+	defer cancel()
+	b, state, err := ResolveBundle(fctx, pre.TagName, uc.schematic)
 	switch {
 	case err == nil:
 		uc.State, uc.BundleURL, uc.SHA256 = "ready", b.BaseURL, b.SHA256
@@ -507,6 +514,11 @@ type factoryCatalogView struct {
 	// Prerelease: Version is a pre-release, the one a node running a
 	// pre-release changes its image to (imageCatalog).
 	Prerelease bool `json:"prerelease,omitempty"`
+	// Via is "mirror" when the factory's mirror answered, the factory
+	// down - Down says why: the mirror lists what the release builds, and
+	// holds only the images the factory had built.
+	Via  string `json:"via,omitempty"`
+	Down string `json:"down,omitempty"`
 }
 
 // catalogCache keeps the catalogs asked for, by factory and version (""
@@ -547,8 +559,11 @@ func factoryCatalogFor(ctx context.Context, version string) (*factoryCatalogView
 	defer cancel()
 	view, err := fetchFactoryCatalog(fctx, base, version)
 	ttl := releaseCacheTTL
-	if err != nil {
+	switch {
+	case err != nil:
 		ttl = errorCacheTTL
+	case view.Via == "mirror":
+		ttl = time.Minute // the factory's own once it answers
 	}
 	if catalogCache.entries == nil {
 		catalogCache.entries = map[string]catalogCacheEntry{}
@@ -576,15 +591,37 @@ func imageCatalog(ctx context.Context, version string) (*factoryCatalogView, err
 }
 
 // fetchFactoryCatalog fetches the catalog of version - "": of the newest
-// release that publishes one, pre-releases left out.
+// release that publishes one, pre-releases left out - from the image
+// factory at base, or when it can't be reached from its mirror, which
+// has its two newest releases' (a node's Change the image showed only
+// "context deadline exceeded", after 30 seconds, while the factory was
+// out - lab campaign 106).
 func fetchFactoryCatalog(ctx context.Context, base, version string) (*factoryCatalogView, error) {
+	var view *factoryCatalogView
+	down, err := withMirror(ctx, base, func(ctx context.Context, from string, mirror bool) (err error) {
+		view, err = askFactoryCatalog(ctx, from, factoryName(mirror), version)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	view.Factory = base
+	if down != nil {
+		view.Via, view.Down = "mirror", down.Error()
+	}
+	return view, nil
+}
+
+// askFactoryCatalog asks the image factory (or its mirror: who, in
+// errors) at base for version's catalog, as fetchFactoryCatalog.
+func askFactoryCatalog(ctx context.Context, base, who, version string) (*factoryCatalogView, error) {
 	if version == "" {
 		var versions []struct {
 			Version    string `json:"version"`
 			Schematics bool   `json:"schematics"`
 			Prerelease bool   `json:"prerelease"`
 		}
-		if err := factoryCall(ctx, http.MethodGet, base+"/api/v1/versions", nil, &versions); err != nil {
+		if err := factoryCallAs(ctx, who, http.MethodGet, base+"/api/v1/versions", nil, &versions); err != nil {
 			return nil, err
 		}
 		for _, v := range versions { // newest first
@@ -594,11 +631,11 @@ func fetchFactoryCatalog(ctx context.Context, base, version string) (*factoryCat
 			}
 		}
 		if version == "" {
-			return nil, fmt.Errorf("image factory: no release offers extensions")
+			return nil, fmt.Errorf("%s: no release offers extensions", who)
 		}
 	}
 	var c schematic.Catalog
-	if err := factoryCall(ctx, http.MethodGet, base+"/api/v1/versions/"+url.PathEscape(version)+"/extensions", nil, &c); err != nil {
+	if err := factoryCallAs(ctx, who, http.MethodGet, base+"/api/v1/versions/"+url.PathEscape(version)+"/extensions", nil, &c); err != nil {
 		return nil, err
 	}
 	if c.Extensions == nil {
@@ -731,10 +768,6 @@ func factoryName(mirror bool) string {
 		return "the image factory's mirror"
 	}
 	return "image factory"
-}
-
-func factoryCall(ctx context.Context, method, u string, body []byte, out any) error {
-	return factoryCallAs(ctx, "image factory", method, u, body, out)
 }
 
 // factoryCallAs calls the image factory (or its mirror: who, in errors).
