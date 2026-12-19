@@ -95,8 +95,8 @@ KEEPALIVED_SHA256  := a0faef8e401c143487b131b526df7541c1e33d9b8814642fa9dfe8bb25
 # QEMU source for qemu-ga: sha256 of the tarball, pinned after checking its
 # GPG signature (release key CEACC9E15534EBABB82D3FA03353C9CEF108B584,
 # Michael Roth).
-QEMU_VERSION := 11.1.4
-QEMU_SHA256  := 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
+QEMU_VERSION := 11.2.0
+QEMU_SHA256  := baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5
 
 # BIRD for the BGP extension: the 2.x branch, single-threaded and still
 # maintained - BIRD 3.3.2 (multithreaded) aborted on an assertion
