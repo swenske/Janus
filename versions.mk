@@ -15,10 +15,10 @@
 # sha256sums.asc (Kernel.org checksum autosigner,
 # B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1), which agree. Every track is
 # built with kernel/patches/ applied - its README says which and why.
-KERNEL_LONGTERM_VERSION := 6.18.68
-KERNEL_LONGTERM_SHA256  := 9d7f704852de64d324b3583de3c639762895dfb4a00ef788a7109ac6591e340b
-KERNEL_STABLE_VERSION   := 7.3.9
-KERNEL_STABLE_SHA256    := 0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae
+KERNEL_LONGTERM_VERSION := 6.18.69
+KERNEL_LONGTERM_SHA256  := c69bc4aeda5eb41d8b150b2a019b9fdddffb6286c772ff6631a88c1f42c93a04
+KERNEL_STABLE_VERSION   := 7.3.10
+KERNEL_STABLE_SHA256    := 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
 
 # HAProxy, one pin per LTS branch an image can be built with (variants.mk,
 # haproxy.org). HAProxy doesn't sign its tarballs: sha256 as published by
@@ -95,8 +95,8 @@ KEEPALIVED_SHA256  := a0faef8e401c143487b131b526df7541c1e33d9b8814642fa9dfe8bb25
 # QEMU source for qemu-ga: sha256 of the tarball, pinned after checking its
 # GPG signature (release key CEACC9E15534EBABB82D3FA03353C9CEF108B584,
 # Michael Roth).
-QEMU_VERSION := 11.1.4
-QEMU_SHA256  := 2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458
+QEMU_VERSION := 11.2.0
+QEMU_SHA256  := baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5
 
 # BIRD for the BGP extension: the 2.x branch, single-threaded and still
 # maintained - BIRD 3.3.2 (multithreaded) aborted on an assertion
