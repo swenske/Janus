@@ -3,7 +3,7 @@
 # browsers that version drives, so the build fails when Dependabot bumps
 # one without the other. Used by make docs-smoke (hack/docs-smoke.sh) and
 # make docs-screenshots (hack/docs-screenshots.sh).
-FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
 # The fonts the screenshots show for the system's own (fonts.conf).
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-inter fonts-jetbrains-mono \

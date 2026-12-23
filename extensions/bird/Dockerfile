@@ -42,7 +42,7 @@ if readelf -l /out/usr/local/sbin/bird | grep -q INTERP; then echo "bird isn't s
 if readelf -rW /out/usr/local/sbin/bird | grep -Eq 'R_X86_64_TPOFF|R_AARCH64_TLS_TPREL'; then echo "bird has TLS relocations a static PIE doesn't apply" >&2; exit 1; fi
 SCRIPT
 
-FROM --platform=linux/amd64 alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS build
+FROM --platform=linux/amd64 alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS build
 RUN apk add --no-cache build-base linux-headers flex bison m4
 COPY --from=fetch /src /src
 RUN STRIP=strip /src/build.sh
