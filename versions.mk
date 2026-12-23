@@ -152,8 +152,8 @@ DOCKER_COMPOSE_SHA256_ARM64 := e169103deb35aa6633a78eca0a2a0658275d573dd689a33c8
 # Checked against these, from tofu_<version>_SHA256SUMS, whose signature
 # by OpenTofu's key E3E6 E43D 84CB 852E ADB0 051D 0C0A F313 E5FD 9F80
 # was checked when pinning.
-OPENTOFU_VERSION      := 1.13.11
-OPENTOFU_SHA256_AMD64 := a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44
+OPENTOFU_VERSION      := 1.13.12
+OPENTOFU_SHA256_AMD64 := febcebe26ebe2929634b30af516666aa37ca41a96d327c05282180e3f135eaa7
 
 # Pebble, Let's Encrypt's ACME test server, and its DNS test server: the
 # CA hack/qemu-acme-test.sh issues certificates from (go install'ed at
