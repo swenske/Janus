@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -202,6 +204,115 @@ func TestMachineSecureBootTurnedOffAgain(t *testing.T) {
 	}
 	if !slices.Equal(fake.secureBoot, []bool{true, false}) {
 		t.Errorf("driver %v", fake.secureBoot)
+	}
+	// Its console said nothing of a firmware: neither does the failure.
+	if strings.Contains(got.Error, "firmware") || strings.Contains(eventsOf(got), "firmware") || strings.Contains(eventsOf(got), "its console says why") {
+		t.Errorf("a firmware nobody heard:\n%s\n%s", got.Error, eventsOf(got))
+	}
+}
+
+// What the firmware said of the image it refused is in the failure and
+// in the machine's history (#954): the Controller reads the console
+// itself from the start on - refused twice, as a machine being started
+// refuses it - and nobody else was reading.
+func TestMachineSecureBootFailureSaysTheFirmware(t *testing.T) {
+	prev, prevRetry := secureBootBootTimeout, firmwareRetry
+	secureBootBootTimeout, firmwareRetry = 50*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { secureBootBootTimeout, firmwareRetry = prev, prevRetry })
+	a, fake, m, f := secureBootMachine(t)
+	const refusal = `BdsDxe: failed to load Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x3)/Pci(0x0,0x0): Access Denied`
+	fake.mu.Lock()
+	first := fake.consoles
+	fake.consoleFn = func(ctx context.Context, n int, w io.Writer) error {
+		switch n - first {
+		case 1:
+			return errors.New("Requested operation is not valid: domain is not running")
+		case 2:
+			return errors.New("operation failed: PTY device is not yet assigned")
+		}
+		// The firmware, as OVMF prints it: the screen cleared first, the
+		// line in two packets.
+		for _, p := range []string{
+			"\x1b[2J\x1b[01;01H\x1b[=3h\x1b[2J\x1b[01;01HBdsDxe: loading Boot0001 \"UEFI Misc Device\" from PciRoot(0x0)/Pci(0x2,0x3)/Pci(0x0,0x0)\r\n",
+			refusal[:40], refusal[40:] + "\r\n",
+			"BdsDxe: No bootable option or device was found.\r\nBdsDxe: Press any key to enter the Boot Manager Menu.\r\n",
+		} {
+			if _, err := io.WriteString(w, p); err != nil {
+				return err
+			}
+		}
+		<-ctx.Done()
+		return nil
+	}
+	fake.mu.Unlock()
+	f.mu.Lock()
+	f.refusesSigned = true
+	f.mu.Unlock()
+	if code, body := patch(t, a, m.ID, map[string]any{"secure_boot": true}); code != http.StatusAccepted {
+		t.Fatalf("PATCH: %d %s", code, body)
+	}
+	got := waitReady(t, a, m.ID)
+	want := " - its firmware said: " + refusal + " (with Secure Boot on, an image that isn't signed by a certificate its variables trust) - turned off again, the node is back"
+	if !strings.HasSuffix(got.Error, want) || got.Spec.SecureBoot || got.SecureBoot != "off" {
+		t.Fatalf("%q spec %v node %q", got.Error, got.Spec.SecureBoot, got.SecureBoot)
+	}
+	if h := eventsOf(got); !strings.Contains(h, "its firmware said: "+refusal) || !strings.Contains(h, "; turning Secure Boot off again") {
+		t.Errorf("history:\n%s", h)
+	}
+	// It stopped listening before the machine was stopped again: the
+	// console it had is the last one opened.
+	fake.mu.Lock()
+	opened := fake.consoles - first
+	fake.mu.Unlock()
+	if opened != 3 {
+		t.Errorf("%d consoles opened, 3 expected (refused twice, then the firmware's)", opened)
+	}
+}
+
+// What a firmware says, as a failure ends with it.
+func TestFirmwareEar(t *testing.T) {
+	const denied = `BdsDxe: failed to load Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x3)/Pci(0x0,0x0): Access Denied`
+	const notFound = `BdsDxe: failed to start Boot0002 "UEFI PXEv4 (MAC:525400123456)" from PciRoot(0x0)/Pci(0x3,0x0)/MAC(525400123456,0x1)/IPv4(0.0.0.0,0x0,DHCP,0.0.0.0,0.0.0.0,0.0.0.0): Not Found`
+	var ear firmwareEar
+	if got := ear.words(true); got != "" {
+		t.Errorf("nothing heard: %q", got)
+	}
+	for _, l := range []string{
+		`BdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x3)/Pci(0x0,0x0)`,
+		"BdsDxe: No bootable option or device was found.",
+		"BdsDxe: Press any key to enter the Boot Manager Menu.",
+		"2026/12/24 07:50:40 netmgr: hostname plain",
+		"",
+	} {
+		ear.hear(l)
+	}
+	if got := ear.words(true); got != "" {
+		t.Errorf("nothing it failed at: %q", got)
+	}
+	ear.hear(notFound)
+	if got := ear.words(true); got != " - its firmware said: "+notFound {
+		t.Errorf("not found is no refusal: %q", got)
+	}
+	ear.hear("  " + denied + " ")
+	ear.hear(denied)
+	if got, want := ear.words(false), " - its firmware said: "+notFound+"; "+denied; got != want {
+		t.Errorf("Secure Boot off:\n got %q\nwant %q", got, want)
+	}
+	if got := ear.words(true); !strings.HasSuffix(got, denied+" (with Secure Boot on, an image that isn't signed by a certificate its variables trust)") {
+		t.Errorf("Secure Boot on: %q", got)
+	}
+	// Three lines at most, none longer than a line.
+	ear.hear("BdsDxe: failed to load Boot0003 " + strings.Repeat("x", 1000) + ": Not Found")
+	ear.hear("BdsDxe: failed to load Boot0004: Not Found")
+	if ear.mu.Lock(); len(ear.said) != maxFirmwareLines || len(ear.said[2]) > maxFirmwareLine+len("…") {
+		t.Errorf("%d lines, the last one %d bytes", len(ear.said), len(ear.said[len(ear.said)-1]))
+	}
+	ear.mu.Unlock()
+	// A violation is a refusal too.
+	var other firmwareEar
+	other.hear(`BdsDxe: failed to start Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x3)/Pci(0x0,0x0): Security Violation`)
+	if got := other.words(true); !strings.Contains(got, "isn't signed by a certificate") {
+		t.Errorf("a security violation: %q", got)
 	}
 }
 

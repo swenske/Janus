@@ -203,10 +203,17 @@ func (r *machineRunner) secureBootStep(ctx context.Context, id string, drv hyper
 	if err := stopMachine(ctx, drv, node, ref); err != nil {
 		return err
 	}
+	// Whoever reads the machine's console reads the one of its next
+	// start: the Controller itself, for what the firmware says of an
+	// image it refuses (hearFirmware) - listening before the start, to
+	// be there as soon as the console is.
+	r.a.consoles.end(id)
 	if err := drv.SetSecureBoot(ctx, ref, vars); err != nil {
 		_ = drv.Power(ctx, ref, hypervisor.PowerStart)
 		return fmt.Errorf("turning Secure Boot %s: %w", want, err)
 	}
+	firmware, deaf := r.hearFirmware(id)
+	defer deaf()
 	if err := drv.Power(ctx, ref, hypervisor.PowerStart); err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
@@ -223,22 +230,27 @@ func (r *machineRunner) secureBootStep(ctx context.Context, id string, drv hyper
 		})
 		return err
 	}
+	// The machine is stopped again below: its console has said what it
+	// had to.
+	deaf()
+	said := firmware.words(on)
 	if !on || errors.Is(err, context.Canceled) {
-		return fmt.Errorf("turning Secure Boot %s: %w", want, err)
+		return fmt.Errorf("turning Secure Boot %s: %w%s", want, err, said)
 	}
-	r.logEvent(id, "%v - its console says why; turning Secure Boot off again", err)
-	if rerr := r.secureBootOff(ctx, drv, node, ref); rerr != nil {
-		return fmt.Errorf("turning Secure Boot on: %v - and turning it off again failed: %w", err, rerr)
+	r.logEvent(id, "%v%s; turning Secure Boot off again", err, said)
+	if rerr := r.secureBootOff(ctx, id, drv, node, ref); rerr != nil {
+		return fmt.Errorf("turning Secure Boot on: %v%s - and turning it off again failed: %w", err, said, rerr)
 	}
-	return fmt.Errorf("turning Secure Boot on: %v - turned off again, the node is back", err)
+	return fmt.Errorf("turning Secure Boot on: %v%s - turned off again, the node is back", err, said)
 }
 
 // secureBootOff puts a machine's blank variable store back and waits
 // for its node.
-func (r *machineRunner) secureBootOff(ctx context.Context, drv hypervisor.Driver, node *store.Node, ref hypervisor.MachineRef) error {
+func (r *machineRunner) secureBootOff(ctx context.Context, id string, drv hypervisor.Driver, node *store.Node, ref hypervisor.MachineRef) error {
 	if err := stopMachine(ctx, drv, node, ref); err != nil {
 		return err
 	}
+	r.a.consoles.end(id) // whoever follows its console reads the next start's
 	if err := drv.SetSecureBoot(ctx, ref, nil); err != nil {
 		_ = drv.Power(ctx, ref, hypervisor.PowerStart)
 		return err

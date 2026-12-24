@@ -65,6 +65,9 @@ type fakeDriver struct {
 	// it stays open; consoles counts the consoles opened.
 	console  string
 	consoles int
+	// consoleFn, when set, is every machine's console instead: n counts
+	// the consoles opened, from 1.
+	consoleFn func(ctx context.Context, n int, w io.Writer) error
 	// hostID, when set, is the physical host it says it reaches;
 	// hostCPUFlags its processor's flags, as Proxmox VE says them.
 	hostID       string
@@ -221,8 +224,11 @@ func (f *fakeDriver) Resize(_ context.Context, ref hypervisor.MachineRef, vcpus,
 func (f *fakeDriver) Console(ctx context.Context, _ hypervisor.MachineRef, w io.Writer) error {
 	f.mu.Lock()
 	f.consoles++
-	out := f.console
+	out, fn, n := f.console, f.consoleFn, f.consoles
 	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, n, w)
+	}
 	if out == "" {
 		_, err := w.Write([]byte("-----BEGIN EC PRIVATE KEY-----\nsecret\n-----END EC PRIVATE KEY-----\nok\n"))
 		return err

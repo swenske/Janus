@@ -1,14 +1,23 @@
 import { SquareTerminal, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ansiSegments } from './ansi.js'
+import { ansiSegments, consoleNote } from './ansi.js'
 import { useSSE } from './shared/sse.js'
 import { Badge, stateTone } from './shared/ui.jsx'
 
 const MAX_CHARS = 256 * 1024
+const clip = (t) => (t.length > MAX_CHARS ? t.slice(t.length - MAX_CHARS) : t)
+
+// What the stream says besides the console's output: "closed", when the
+// console closed or can't be opened.
+const EVENTS = ['closed']
 
 // MachineConsole follows a machine's serial console (GET
-// /api/machines/{id}/console): read-only - a Janus node has no shell -
-// and only from when it's opened, the hypervisor keeps no history of it.
+// /api/machines/{id}/console?follow=1): read-only - a Janus node has no
+// shell - and only from when it's opened, the hypervisor keeps no
+// history of it. It follows the machine through a stop or a restart
+// (#954): the console closes with it - a note says so in the output -
+// and is opened again by the Controller as soon as the machine has one,
+// so what a firmware says in its first seconds is read.
 export default function MachineConsole({ machine, onClose }) {
   // The raw output, read as a whole: an escape sequence can still be cut
   // across two messages. Its colors are kept (ansi.js) - the node's
@@ -17,7 +26,7 @@ export default function MachineConsole({ machine, onClose }) {
   const segments = useMemo(() => ansiSegments(raw), [raw])
   const [failure, setFailure] = useState(null)
   const box = useRef(null)
-  const status = useSSE(`/api/machines/${machine.id}/console`, {
+  const status = useSSE(`/api/machines/${machine.id}/console?follow=1`, {
     onMessage: (data) => {
       let chunk = ''
       try {
@@ -25,11 +34,10 @@ export default function MachineConsole({ machine, onClose }) {
       } catch {
         return
       }
-      setRaw((t) => {
-        const next = t + chunk
-        return next.length > MAX_CHARS ? next.slice(next.length - MAX_CHARS) : next
-      })
+      setRaw((t) => clip(t + chunk))
     },
+    events: EVENTS,
+    onEvent: (_name, reason) => setRaw((t) => clip(t + consoleNote(t, reason))),
     onFailure: setFailure,
   })
   useEffect(() => {
@@ -72,7 +80,7 @@ export default function MachineConsole({ machine, onClose }) {
         </pre>
         {failure && <div className="error-box small">{failure}</div>}
         <p className="muted small" style={{ margin: 0 }}>
-          The serial console, read-only. Private keys are hidden: a node from before the pairing code prints its admin credential on its first boot, and the Controller never keeps it.
+          The serial console, read-only, from when it's opened: it follows the machine through a stop or a restart. Private keys are hidden: a node from before the pairing code prints its admin credential on its first boot, and the Controller never keeps it.
         </p>
       </div>
     </div>

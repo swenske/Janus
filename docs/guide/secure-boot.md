@@ -93,8 +93,10 @@ hypervisor.
   down cleanly, the firmware gets the variables, it starts again, and
   it must say Secure Boot is on within 5 minutes: otherwise the
   Controller puts a blank store back - Secure Boot off, as before - and
-  the change fails with what happened. The machine's history says each
-  step.
+  the change fails with what happened. The Controller reads the
+  machine's console while it waits: when the firmware refused the
+  image, the failure quotes it (`BdsDxe: failed to load … : Access
+  Denied`). The machine's history says each step.
 - **Off** - the same restart with a blank store: no check of the slots,
   so it's also the way back for a node whose firmware refuses what it
   boots - the Controller stops it whether it answers or not.
