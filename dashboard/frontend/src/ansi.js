@@ -95,6 +95,15 @@ function style(s) {
   return Object.keys(css).length ? css : null
 }
 
+// consoleNote is a line of the page's own in a console's output - its
+// machine stopped, the console closed -, dimmed and on a line of its
+// own after text: what the machine printed before it.
+export function consoleNote(text, note) {
+  // eslint-disable-next-line no-control-regex
+  const clean = String(note).replace(/[\x00-\x1f\x7f]/g, ' ').trim()
+  return `${text === '' || text.endsWith('\n') ? '' : '\r\n'}\x1b[0;2m── ${clean} ──\x1b[0m\r\n`
+}
+
 // ansiSegments splits a console's output into [{text, style}], adjacent
 // ones with the same style merged.
 export function ansiSegments(raw) {

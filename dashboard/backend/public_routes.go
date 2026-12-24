@@ -62,7 +62,7 @@ var publicRoutes = []publicGroup{
 			{"POST /api/machines/{id}/power", "`start`, `shutdown`, `force-off` or `reset`."},
 			{"POST /api/machines/{id}/retry", "A failed creation, again."},
 			{"POST /api/machines/{id}/apply-settings", "Gives a machine the hypervisor settings it drifted from: a clean shutdown, then a start."},
-			{"GET /api/machines/{id}/console", "A machine's serial console, as server-sent events."},
+			{"GET /api/machines/{id}/console", "A machine's serial console, as server-sent events; `?follow=1` follows it across the machine's restarts."},
 			{"GET /api/machines/{id}/autoscale", "A machine's auto-scaling journal."},
 			{"GET /api/catalog", "The newest release and the image factory's extensions."},
 		},

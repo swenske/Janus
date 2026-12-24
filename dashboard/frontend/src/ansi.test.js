@@ -1,7 +1,7 @@
 // node --test (npm test)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ansiSegments, color256 } from './ansi.js'
+import { ansiSegments, color256, consoleNote } from './ansi.js'
 
 const ESC = '\x1b'
 
@@ -39,4 +39,19 @@ test('16, 256 and true colors, backgrounds, resets', () => {
 test('other sequences dropped, a cut one hidden until complete', () => {
   assert.deepEqual(ansiSegments(`${ESC}[2J${ESC}[H${ESC}]0;title\x07screen${ESC}[38;5`), [{ text: 'screen', style: null }])
   assert.deepEqual(ansiSegments(`a${ESC}`), [{ text: 'a', style: null }])
+})
+
+test("the page's own note in a console's output", () => {
+  // After a line cut short: on a line of its own, dimmed, the output's
+  // colors put back to none.
+  const text = `${ESC}[31mreboot: Power down`
+  assert.deepEqual(ansiSegments(text + consoleNote(text, 'the console closed') + 'BdsDxe: loading\r\n'), [
+    { text: 'reboot: Power down\n', style: { color: '#e06c75' } },
+    { text: '── the console closed ──', style: { opacity: 0.6 } },
+    { text: '\nBdsDxe: loading\n', style: null },
+  ])
+  // Nothing printed yet, or a whole line: no empty line before it; a
+  // reason is one line of plain text, whatever it holds.
+  assert.equal(consoleNote('', 'off'), `${ESC}[0;2m── off ──${ESC}[0m\r\n`)
+  assert.equal(consoleNote('ok\r\n', `a\nb${ESC}[31m`), `${ESC}[0;2m── a b [31m ──${ESC}[0m\r\n`)
 })

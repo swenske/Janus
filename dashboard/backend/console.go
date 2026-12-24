@@ -325,6 +325,14 @@ func (c *coalescer) flushLocked() {
 	c.pending = c.pending[:0]
 }
 
+// Flush passes on what's waiting, now.
+func (c *coalescer) Flush() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.flushLocked()
+	return c.err
+}
+
 // Close stops the timer and passes on what's left.
 func (c *coalescer) Close() error {
 	close(c.stop)

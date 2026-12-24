@@ -114,6 +114,32 @@ func (h *consoleHub) unsubscribe(sub *consoleSub) {
 	}
 }
 
+// open says whether the machine id's console is being read: whoever
+// joins it then asks its hypervisor nothing.
+func (h *consoleHub) open(id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.streams[id] != nil
+}
+
+// end closes the machine id's console, if it's open: its readers are
+// told it closed, and whoever follows the machine opens it again - on
+// the machine as it runs then. Called once a machine is stopped to be
+// started again: a hypervisor may keep a stopped machine's console open
+// for a moment (Proxmox's, until its next check), and a reader joining
+// that one would get nothing of the start.
+func (h *consoleHub) end(id string) {
+	h.mu.Lock()
+	s := h.streams[id]
+	if s != nil {
+		delete(h.streams, id)
+	}
+	h.mu.Unlock()
+	if s != nil {
+		s.cancel()
+	}
+}
+
 // fanout writes to every reader of a stream. Readers don't block: a
 // page's coalescer only buffers, the registration watcher only scans.
 type fanout struct{ s *consoleStream }

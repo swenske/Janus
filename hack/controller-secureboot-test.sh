@@ -16,8 +16,11 @@
 #   3. a machine from the unsigned image, Secure Boot turned on: its
 #      firmware refuses the image ("Access Denied" on its console), the
 #      node never answers, and the Controller turns Secure Boot off again
-#      after 5 minutes - the node back, the change failed saying so, its
-#      setting off;
+#      after 5 minutes - the node back, its setting off, the change
+#      failed saying so with what the firmware said (the Controller read
+#      the console itself, #954); a console followed all along
+#      (?follow=1) is one stream through both restarts, with the
+#      firmware's line in it;
 #   4. destroyed, each leaves nothing but the base images - the variable
 #      store's volume gone with its machine.
 #
@@ -92,21 +95,22 @@ node_says() {
   done
   fail "the node of machine $1 says Secure Boot is '$sb', not $2: $(api "$API/api/machines/$1")"
 }
-# console_follow ID OUT: the machine's console appended to OUT,
-# reconnected whenever it closes - stopping the machine closes it -
-# until console_stop. CONSOLE_PID is the follower.
+# console_follow ID OUT: the machine's console appended to OUT, followed
+# as a page does (?follow=1) until console_stop: stopping the machine
+# closes its console, and the Controller opens it again - one stream.
+# CONSOLE_PID is the follower.
 #
-# Tried again ten times a second: a console gives only what is printed
-# while someone reads it, and a firmware that refuses its image says so
-# once, 1.7 to 3 s after libvirt has the machine's console (measured).
-# With a second between two tries the follower could be back 1.2 s after
-# the console was there, and later on a busy runner: v2026.12.24's first
-# build never read the firmware's "Access Denied".
+# A console gives only what is printed while someone reads it, and a
+# firmware that refuses its image says so once, 1.7 to 3 s after libvirt
+# has the machine's console (measured): v2026.12.24's first build, whose
+# follower came back by itself a second after each refusal, never read
+# the firmware's "Access Denied". Should the stream itself break, it is
+# asked for again at once.
 console_follow() {
   rm -f "$WORKDIR/console-stop"
   (
     while [ ! -e "$WORKDIR/console-stop" ]; do
-      curl -skN --max-time 900 -b "$JAR" "$API/api/machines/$1/console" >>"$2" 2>/dev/null &
+      curl -skN --max-time 900 -b "$JAR" "$API/api/machines/$1/console?follow=1" >>"$2" 2>/dev/null &
       echo $! >"$WORKDIR/console.pid"
       wait $! || true
       sleep 0.1
@@ -119,12 +123,33 @@ console_stop() {
   kill "$(cat "$WORKDIR/console.pid" 2>/dev/null)" 2>/dev/null || true
   wait "$CONSOLE_PID" 2>/dev/null || true
 }
+# console_text OUT: the console's output as OUT's stream gave it, its
+# chunks decoded and joined - a line can be cut across two of them.
+console_text() {
+  python3 - "$1" <<'PYEOF'
+import json, sys
+name, out = "", []
+for line in open(sys.argv[1], errors="replace"):
+    line = line.rstrip("\n")
+    if line.startswith("event: "):
+        name = line[7:]
+    elif line.startswith("data: ") and not name:
+        try:
+            out.append(json.loads(line[6:]))
+        except ValueError:
+            pass
+    elif not line:
+        name = ""
+sys.stdout.write("".join(out))
+PYEOF
+}
 # after_stop OUT: what the follower got from the machine's stop on - why
-# each try ended (a line each, however many), then the first 3000 bytes
-# the console gave again: the firmware's part, for a failure to show.
+# its console closed or the stream ended (a line each, however many
+# times), then the first 3000 bytes the console gave again: the
+# firmware's part, for a failure to show.
 after_stop() {
   awk '
-    /^event: failure/ { on = 1; getline; tries[$0]++; next }
+    /^event: (closed|failure)/ { on = 1; getline; tries[$0]++; next }
     on && /^data: "/ { n += length($0) + 1; if (n <= 3000) out = out $0 "\n" }
     END {
       for (t in tries) printf "%d x %s\n", tries[t], t
@@ -155,11 +180,11 @@ in_host virsh vol-list janus | grep -q "janus-sb1-.*-nvram.fd" || fail "sb1's st
 docker cp "$NAME:$nvram" "$WORKDIR/nvram.fd"
 (cd "$(dirname "$0")/.." && go run ./hack/ovmfvars -check "$WORKDIR/nvram.fd" internal/releasetrust/certs/*.pem "$CERT") || fail "sb1's store doesn't hold the Controller's variables"
 for _ in $(seq 1 30); do
-  grep -q "Secure boot enabled" "$WORKDIR/console1.sse" && break
+  grep -q "Secure boot enabled" <<<"$(console_text "$WORKDIR/console1.sse")" && break
   sleep 1
 done
 console_stop
-grep -q "Secure boot enabled" "$WORKDIR/console1.sse" || fail "sb1's kernel didn't say Secure Boot is enabled: $(tail -c 2000 "$WORKDIR/console1.sse")"
+grep -q "Secure boot enabled" <<<"$(console_text "$WORKDIR/console1.sse")" || fail "sb1's kernel didn't say Secure Boot is enabled: $(console_text "$WORKDIR/console1.sse" | tail -c 2000)"
 echo "Part 1 OK: sb1 created with Secure Boot - OVMF's Secure Boot build unlocked, SMM, its own store in the pool holding the Controller's variables; its kernel and its node say Secure Boot is on"
 
 # =========================================================================
@@ -195,13 +220,34 @@ code="$(patch_sb "$M2" true)"
 [ "$(settle "$M2")" = ready ] || fail "plain after the failed change: $(api "$API/api/machines/$M2")"
 api "$API/api/machines/$M2" >"$WORKDIR/m2.json"
 grep -q "turned off again, the node is back" <<<"$(json "d.get('error','')" <"$WORKDIR/m2.json")" || fail "the change didn't fail saying Secure Boot was turned off again: $(cat "$WORKDIR/m2.json")"
+# What the firmware said, read by the Controller itself while it waited:
+# in the failure and in the machine's history, whoever read the console.
+said='its firmware said: BdsDxe: failed to load Boot[0-9A-F]* .*: Access Denied (with Secure Boot on, an image that isn.t signed by a certificate its variables trust)'
+grep -q -- "- $said - turned off again, the node is back" <<<"$(json "d.get('error','')" <"$WORKDIR/m2.json")" || fail "the failure doesn't say what the firmware said: $(json "d.get('error','')" <"$WORKDIR/m2.json") - the console since its stop: $(after_stop "$WORKDIR/console2.sse")"
+grep -q -- "- $said; turning Secure Boot off again" <<<"$(json "'\n'.join(e['message'] for e in d['events'])" <"$WORKDIR/m2.json")" || fail "plain's history doesn't say what the firmware said: $(cat "$WORKDIR/m2.json")"
 [ "$(json "d['spec'].get('secure_boot', False)" <"$WORKDIR/m2.json")" = False ] || fail "plain's setting stayed on: $(cat "$WORKDIR/m2.json")"
 node_says "$M2" off
 took=$(($(date +%s) - started))
 [ "$took" -ge 300 ] || fail "turned off again after ${took} s, before the node had its 5 minutes"
+# The followed console: the node back with Secure Boot off is the second
+# restart it went through.
+for _ in $(seq 1 30); do
+  [ "$(grep -c '^event: closed' "$WORKDIR/console2.sse")" -ge 2 ] && grep -q "listening on :9505" <<<"$(console_text "$WORKDIR/console2.sse" | tail -c 20000)" && break
+  sleep 1
+done
 console_stop
-grep -q "Access Denied" "$WORKDIR/console2.sse" || fail "plain's firmware didn't refuse its image on its console - since its stop: $(after_stop "$WORKDIR/console2.sse")"
-echo "Part 3 OK: the unsigned image refused by the firmware (Access Denied), Secure Boot turned off again after ${took} s, the node back, the change failed saying so"
+console_text "$WORKDIR/console2.sse" >"$WORKDIR/console2.txt"
+grep -q "Access Denied" "$WORKDIR/console2.txt" || fail "plain's firmware didn't refuse its image on its followed console - since its stop: $(after_stop "$WORKDIR/console2.sse")"
+streams="$(grep -c '^: console$' "$WORKDIR/console2.sse" || true)"
+closed="$(grep -c '^event: closed' "$WORKDIR/console2.sse" || true)"
+if [ "$streams" != 1 ] || [ "$closed" -lt 2 ]; then
+  fail "plain's followed console: $streams stream(s), closed $closed time(s) - one stream through both restarts expected: $(after_stop "$WORKDIR/console2.sse")"
+fi
+if grep -q '^event: failure' "$WORKDIR/console2.sse"; then
+  fail "plain's followed console ended: $(after_stop "$WORKDIR/console2.sse")"
+fi
+grep -q "listening on :9505" <<<"$(tail -c 20000 "$WORKDIR/console2.txt")" || fail "plain's followed console doesn't show the node back: $(tail -c 2000 "$WORKDIR/console2.txt")"
+echo "Part 3 OK: the unsigned image refused by the firmware (Access Denied) - the failure and the history quote it -, Secure Boot turned off again after ${took} s, the node back; its console followed in one stream through both restarts ($closed closings)"
 
 # =========================================================================
 # 4. Destroyed: nothing but the base images.

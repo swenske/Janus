@@ -17,10 +17,14 @@ import { RETRY_LEAST_MS, nextRetry } from './sseRetry.js'
 // again at once when it changes: a node gone without closing its
 // connections leaves the stream looking open until the Controller finds
 // that connection dead.
-export function useSSE(url, { enabled = true, onMessage, onFailure, onReconnect, down = false, restart }) {
+//
+// A stream may have events of its own besides (a followed console's
+// "closed"): events names them, onEvent gets each (name, data) - the
+// stream goes on.
+export function useSSE(url, { enabled = true, onMessage, onFailure, onReconnect, events, onEvent, down = false, restart }) {
   const [status, setStatus] = useState('connecting')
-  const handlers = useRef({ onMessage, onFailure, onReconnect })
-  handlers.current = { onMessage, onFailure, onReconnect }
+  const handlers = useRef({ onMessage, onFailure, onReconnect, events, onEvent })
+  handlers.current = { onMessage, onFailure, onReconnect, events, onEvent }
   // A message came on an earlier stream of this url: the first one of a
   // stream opened again is a reconnection.
   const received = useRef({ url: null, any: false })
@@ -59,6 +63,9 @@ export function useSSE(url, { enabled = true, onMessage, onFailure, onReconnect,
         handlers.current.onFailure?.(e.data)
         src.close()
       })
+      for (const name of handlers.current.events || []) {
+        src.addEventListener(name, (e) => handlers.current.onEvent?.(name, e.data))
+      }
       src.addEventListener('unavailable', () => {
         src.close()
         setStatus('reconnecting')

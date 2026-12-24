@@ -815,8 +815,9 @@ On the machine's card, and on its node's card:
   reboot is on the node's own page (Power), through its API.
 - **Console**: the serial console, read-only (a node has no shell),
   from the moment it's opened. It closes when the machine stops or
-  starts again, and the page opens it again on the machine as it then
-  runs. Private keys are hidden - an older
+  starts again: the page says so in the output, and the Controller
+  opens it again as soon as the machine has one - so what a firmware
+  says in its first seconds shows too. Private keys are hidden - an older
   node's first boot printed its admin credential there -: the Controller
   never holds a node's admin credential, even passing through. So are
   pairing and rescue codes: a rescue code is an admin certificate of the
@@ -1015,7 +1016,7 @@ the one a Terraform provider needs, for the planned one:
 | `POST /api/machines/{id}/power` | `{action: "start" \| "shutdown" \| "force-off" \| "reset"}` - `shutdown` is asked, not waited for: 204 once the hypervisor has it, the machine's `power` turns `off` once the node is down; 409 for a cluster member in service |
 | `POST /api/machines/{id}/retry` | a failed creation, again |
 | `POST /api/machines/{id}/apply-settings` | gives it the hypervisor settings in its `hardware_drift`: a clean shutdown, then a start (`202`, phase `updating`); `200` when there's nothing to apply, `409` for a cluster member that isn't drained, or for a CPU model its host's processor can't run |
-| `GET /api/machines/{id}/console` | Server-Sent Events, one JSON string per chunk; `failure` when it closes |
+| `GET /api/machines/{id}/console` | Server-Sent Events, one JSON string per chunk; `failure` when it closes. With `?follow=1` it goes on across the machine's stops and restarts instead: the event `closed` says why the console closed or can't be opened, the Controller opens it again, and `failure` comes only once the machine is gone |
 | `GET /api/catalog` | the newest release and the image factory's extensions |
 | `GET`, `POST /api/tokens`, `DELETE /api/tokens/{id}` | API tokens (`{name, expires_in_days, role}`; the token is in the answer, once) - each account's own, from its session only, never a token; an admin sees everyone's |
 

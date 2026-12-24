@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -298,6 +300,13 @@ func (a *app) handleMachinePower(w http.ResponseWriter, r *http.Request) {
 // hold -, and so are pairing and rescue codes (codeRedactor): the
 // machine's operators read it. The console is shared with every
 // other reader (consoleHub).
+//
+// A console closes with its machine - stopped, or started again - and
+// the stream ends there with the event "failure". With ?follow=1 it goes
+// on instead (#954): the event "closed" says why the console closed, or
+// can't be opened, and it is opened again - at once after a restart,
+// what a firmware says comes in its first seconds and only to who is
+// reading - until the reader leaves or the machine is gone.
 func (a *app) handleMachineConsole(w http.ResponseWriter, r *http.Request) {
 	m, ok := a.getMachine(w, r)
 	if !ok {
@@ -312,6 +321,7 @@ func (a *app) handleMachineConsole(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
+	follow, _ := strconv.ParseBool(r.URL.Query().Get("follow"))
 	sse, ok := nodeproxy.NewSSE(w, r)
 	if !ok {
 		return
@@ -322,22 +332,121 @@ func (a *app) handleMachineConsole(w http.ResponseWriter, r *http.Request) {
 		return sse.Send("", string(chunk))
 	}}
 	batch := newCoalescer(out, 100*time.Millisecond)
-	sub := a.consoles.subscribe(m.ID, open, batch)
-	select {
-	case <-r.Context().Done():
-		a.consoles.unsubscribe(sub)
-	case err = <-sub.done:
+	defer func() {
+		_ = batch.Close()
+		_ = out.Flush()
+	}()
+	// told: the last "closed" sent, and when; closedAt: since when the
+	// console has been closed.
+	var told string
+	var toldAt, closedAt time.Time
+	for {
+		opened := time.Now()
+		got := &written{w: batch}
+		sub := a.consoles.subscribe(m.ID, open, got)
+		select {
+		case <-r.Context().Done():
+			a.consoles.unsubscribe(sub)
+			return // the browser left
+		case err = <-sub.done:
+		}
+		_ = batch.Flush()
+		_ = out.Flush()
+		msg := "the console closed"
+		if err != nil {
+			msg = err.Error()
+		}
+		if !follow {
+			_ = sse.Send("failure", msg)
+			return
+		}
+		now := time.Now()
+		// It was open - it gave something, or lasted: this is a console
+		// closing, said each time. Otherwise it is one that can't be
+		// opened: said at once to a reader who has seen nothing yet,
+		// else only once it lasts, and again when the reason changes -
+		// a restart goes through two or three refusals in a second.
+		wasOpen := got.any || now.Sub(opened) >= consoleStayedOpen
+		switch {
+		case wasOpen && (got.any || msg != told),
+			told == "",
+			msg != told && now.Sub(toldAt) >= consoleRetell:
+			_ = sse.Send("closed", msg)
+			told, toldAt = msg, now
+		}
+		if wasOpen || closedAt.IsZero() {
+			closedAt = now
+		}
+		// Its machine may be gone meanwhile, or its virtual machine.
+		cur, ok := a.machines.Get(m.ID)
+		if !ok {
+			_ = sse.Send("failure", "the machine no longer exists")
+			return
+		}
+		if open, err = a.machineConsole(cur); err != nil {
+			_ = sse.Send("failure", err.Error())
+			return
+		}
+		// Until the next try - or until someone else has it open: the
+		// Controller itself reads a machine's console while it starts it
+		// again (hearFirmware), and joining that one costs its
+		// hypervisor nothing.
+		next := time.NewTimer(consoleRetry(now.Sub(closedAt)))
+		join := time.NewTicker(consoleJoin)
+		for waiting := true; waiting; {
+			select {
+			case <-r.Context().Done():
+				next.Stop()
+				join.Stop()
+				return
+			case <-next.C:
+				waiting = false
+			case <-join.C:
+				waiting = !a.consoles.open(m.ID)
+			}
+		}
+		next.Stop()
+		join.Stop()
 	}
-	_ = batch.Close()
-	_ = out.Flush()
-	if r.Context().Err() != nil {
-		return // the browser left
+}
+
+// consoleStayedOpen: a console open this long was open, even silent - a
+// refused one answers at once. consoleRetell: how long a console must
+// have been closed before a reader who follows it is told why it can't
+// be opened again.
+const (
+	consoleStayedOpen = time.Second
+	consoleRetell     = 10 * time.Second
+)
+
+// consoleRetry is the wait before a followed console, closed for that
+// long, is opened again: at once while its machine may be restarting,
+// then less and less often - each try asks the hypervisor.
+var consoleRetry = func(closed time.Duration) time.Duration {
+	switch {
+	case closed < 10*time.Second:
+		return 250 * time.Millisecond
+	case closed < 2*time.Minute:
+		return 2 * time.Second
 	}
-	msg := "the console closed"
-	if err != nil {
-		msg = err.Error()
+	return 10 * time.Second
+}
+
+// consoleJoin is how often a followed console, closed, is looked for
+// among those someone else has open meanwhile.
+var consoleJoin = 100 * time.Millisecond
+
+// written passes a console's output on, and says whether there was any.
+type written struct {
+	w   io.Writer
+	any bool
+}
+
+func (c *written) Write(p []byte) (int, error) {
+	if len(p) > 0 {
+		c.any = true
 	}
-	_ = sse.Send("failure", msg)
+	return c.w.Write(p)
 }
 
 // handleCatalog is what the "create a node" form offers: the newest
