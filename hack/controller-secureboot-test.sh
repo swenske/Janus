@@ -95,6 +95,13 @@ node_says() {
 # console_follow ID OUT: the machine's console appended to OUT,
 # reconnected whenever it closes - stopping the machine closes it -
 # until console_stop. CONSOLE_PID is the follower.
+#
+# Tried again ten times a second: a console gives only what is printed
+# while someone reads it, and a firmware that refuses its image says so
+# once, 1.7 to 3 s after libvirt has the machine's console (measured).
+# With a second between two tries the follower could be back 1.2 s after
+# the console was there, and later on a busy runner: v2026.12.24's first
+# build never read the firmware's "Access Denied".
 console_follow() {
   rm -f "$WORKDIR/console-stop"
   (
@@ -102,7 +109,7 @@ console_follow() {
       curl -skN --max-time 900 -b "$JAR" "$API/api/machines/$1/console" >>"$2" 2>/dev/null &
       echo $! >"$WORKDIR/console.pid"
       wait $! || true
-      sleep 1
+      sleep 0.1
     done
   ) &
   CONSOLE_PID=$!
@@ -111,6 +118,18 @@ console_stop() {
   touch "$WORKDIR/console-stop"
   kill "$(cat "$WORKDIR/console.pid" 2>/dev/null)" 2>/dev/null || true
   wait "$CONSOLE_PID" 2>/dev/null || true
+}
+# after_stop OUT: what the follower got from the machine's stop on - why
+# each try ended (a line each, however many), then the first 3000 bytes
+# the console gave again: the firmware's part, for a failure to show.
+after_stop() {
+  awk '
+    /^event: failure/ { on = 1; getline; tries[$0]++; next }
+    on && /^data: "/ { n += length($0) + 1; if (n <= 3000) out = out $0 "\n" }
+    END {
+      for (t in tries) printf "%d x %s\n", tries[t], t
+      printf "%s", out
+    }' "$1"
 }
 
 # =========================================================================
@@ -181,7 +200,7 @@ node_says "$M2" off
 took=$(($(date +%s) - started))
 [ "$took" -ge 300 ] || fail "turned off again after ${took} s, before the node had its 5 minutes"
 console_stop
-grep -q "Access Denied" "$WORKDIR/console2.sse" || fail "plain's firmware didn't refuse its image on its console: $(tail -c 3000 "$WORKDIR/console2.sse")"
+grep -q "Access Denied" "$WORKDIR/console2.sse" || fail "plain's firmware didn't refuse its image on its console - since its stop: $(after_stop "$WORKDIR/console2.sse")"
 echo "Part 3 OK: the unsigned image refused by the firmware (Access Denied), Secure Boot turned off again after ${took} s, the node back, the change failed saying so"
 
 # =========================================================================
