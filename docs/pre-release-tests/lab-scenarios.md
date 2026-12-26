@@ -2029,6 +2029,36 @@ mirror doesn't hold.
 | The real factory back | the saved `compose.yaml` again, the listeners stopped, `docker compose up -d`; the same *Change the image…* | the update check's source; the time to "building", then to "ready" - the update itself not installed |
 | Afterwards | | the compose file identical to the saved one, no listener left, no factory variable in the container |
 
+### A Secure Boot change the firmware refuses (libvirt)
+
+Since v2026.12.24-2 (#954, PR #956): the Controller reads a machine's
+console itself while a Secure Boot change starts it, quotes the
+firmware when the node doesn't come back, and `?follow=1` keeps one
+console stream across restarts. On the lab host with libvirt,
+throwaway machines (1 vCPU, 1 GiB, DHCP), each change watched on
+`curl -N …/console?follow=1` opened before it, every line timed on
+arrival (`sbtool.sh`, `stamp.py`).
+
+| Step | How | Measured |
+|---|---|---|
+| The normal path | a machine of the release's default (signed) image; `PATCH secure_boot` true, then false | 202, the time to ready, what the node and its kernel say; the followed stream: one `: console`, one `closed` per restart, no `failure` |
+| Without the parameter | the console opened without `follow` before a restart | the stream ends with `event: failure` |
+| The refusal | the lab Controller's `compose.yaml` and `.env` saved, a throwaway certificate given through `JANUS_CONTROLLER_SECURE_BOOT_CERTS`, a machine made from an unsigned `make kvm-image` at the pre-release's commit (served from the Controller's host on loopback); `PATCH secure_boot: true` | the firmware's "Access Denied" on the followed stream and how long after the start; after the 5 minutes the history's and the error's words, `secure_boot` false again, the node back; "Access Denied" between two `closed` |
+| Afterwards | the saved files copied back, `docker compose up -d`, both machines deleted | `cmp` with the saved files, no such variable in the container, no domain left, the unsigned image gone from the pool |
+
+### A dual-stack listener and reloads
+
+Since v2026.12.24-2 (kernel 7.3.11's IPv4-mapped IPv6 fix): on a node
+of each kernel track, a temporary frontend `bind :::PORT v4v6` that
+answers with `%[src]` and `%[dst]`, added to the running configuration
+with `apply-config -if-sha256` and taken away the same way.
+
+| Step | How | Measured |
+|---|---|---|
+| Both families | from a lab host on the same segment: IPv4, and IPv6 to the node's link-local address; IPv4 routed from the build box | the addresses HAProxy sees (`::ffff:` for IPv4), 200 of N each |
+| Reloads | 10 reloads every 3 s while IPv4 and IPv6 clients run for 35 s | non-200 answers per family, `"handover"` of each `haproxy.started` |
+| Afterwards | the saved configuration applied | `get-config` identical to the campaign's start, the port closed |
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
@@ -2490,3 +2520,9 @@ of what ran:
   releases, the VIP measured after each boot - at once, after a
   settling time with the node's CPU per request, or in 10 s slices with
   HAProxy's server timings (v2026.12.18).
+- `sbtool.sh`, `stamp.py`: a Controller machine's Secure Boot change
+  with its console followed (`?follow=1`) or not, every line timed;
+  `drboot NAME [firmware|kexec]`: node 02 then node 01 rebooted under
+  probes from an idle runner, the router read; `tbab`: node 12 rolled
+  back and forth for TLS, with its CPU per request and per handshake;
+  `abwarm` takes `CLIENT=` (v2026.12.24-2).
