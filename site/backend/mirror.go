@@ -29,6 +29,13 @@ import (
 // the bundles' files. It builds nothing, knows nothing of GitHub: what
 // the site's index says, it copies; what isn't there, it hasn't got.
 //
+// It copies without understanding: nothing redeploys it with the site,
+// so its binary may be older than the schematics and catalogs it's
+// given. It keeps both as the bytes the index gives - decoded and
+// encoded again, a field this binary doesn't know would be refused or
+// lost (#931: 12 builds of 78 missing for four days). GET /healthz/sync
+// says when copying fails.
+//
 // The site's side: GET /api/v1/mirror/index (what to copy) and POST
 // /api/v1/mirror/stats (the mirror's download counts), both behind
 // -mirror-token-file's bearer token - and its downloads with that token
@@ -48,8 +55,13 @@ type mirrorRelease struct {
 	// Catalog is what the release builds (GET
 	// /api/v1/versions/{version}/extensions): the mirror answers it when
 	// the site can't be reached, so a node's Change the image still lists
-	// the choices - nil when the site couldn't read it.
-	Catalog *schematic.Catalog `json:"catalog,omitempty"`
+	// the choices - absent when the site couldn't read it. Raw: the
+	// mirror serves it as it came.
+	Catalog json.RawMessage `json:"catalog,omitempty"`
+}
+
+func (r mirrorRelease) hasCatalog() bool {
+	return len(r.Catalog) > 0 && string(r.Catalog) != "null"
 }
 
 // mirrorBuild is a schematic's update bundle for one release.
@@ -100,8 +112,11 @@ func (a *app) handleMirrorIndex(w http.ResponseWriter, r *http.Request) {
 	for _, rel := range rels { // newest first
 		if !rel.Prerelease && rel.Schematics && len(idx.Releases) < mirrorReleases {
 			mr := mirrorRelease{Version: rel.Version, URL: rel.URL}
-			if c, err := a.gh.Catalog(r.Context(), rel.Version); err == nil {
-				mr.Catalog = c
+			if c, err := a.gh.Catalog(r.Context(), rel.Version); err == nil && c != nil {
+				if mr.Catalog, err = json.Marshal(c); err != nil {
+					writeError(w, http.StatusInternalServerError, err.Error())
+					return
+				}
 			}
 			idx.Releases = append(idx.Releases, mr)
 		}
@@ -165,8 +180,65 @@ type mirror struct {
 	publicURL string // https://janus-mirror.sw-servers.net
 	client    *http.Client
 
-	mu    sync.Mutex
-	index *mirrorIndex // the last index synced
+	started time.Time // when it started: its first syncs' grace (syncStatus)
+
+	mu       sync.Mutex
+	index    *mirrorIndex // the last index synced
+	lastSync time.Time    // the last sync's end, complete or not
+	lastGood time.Time    // the last complete sync's: nothing failed in it
+	failed   int          // the builds the last index read lists and the mirror couldn't copy
+}
+
+// Syncs run every syncEvery; the mirror says it's falling behind once
+// none has been complete for syncLate - a site restarting in the middle
+// of one isn't news.
+const (
+	syncEvery = 15 * time.Minute
+	syncLate  = time.Hour
+)
+
+// syncStatus is GET /healthz/sync: public, so counts and times only -
+// what failed, and why, is in the mirror's journal.
+type syncStatus struct {
+	OK bool `json:"ok"`
+	// LastSync is when the last sync ended, LastComplete the last one in
+	// which nothing failed - absent: none since the mirror started.
+	LastSync     *time.Time `json:"last_sync,omitempty"`
+	LastComplete *time.Time `json:"last_complete_sync,omitempty"`
+	// Builds is how many builds the site's index lists, Failed how many
+	// of them the mirror couldn't copy.
+	Builds int `json:"builds"`
+	Failed int `json:"failed"`
+}
+
+func (m *mirror) syncStatus(now time.Time) syncStatus {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := syncStatus{Failed: m.failed}
+	if m.index != nil {
+		st.Builds = len(m.index.Builds)
+	}
+	since := m.started
+	if t := m.lastSync; !t.IsZero() {
+		st.LastSync = &t
+	}
+	if t := m.lastGood; !t.IsZero() {
+		st.LastComplete, since = &t, t
+	}
+	st.OK = now.Sub(since) < syncLate
+	return st
+}
+
+// handleSyncHealth answers 503 once the mirror's copy is falling behind.
+// Not /healthz: that one is for the front end, and a mirror missing a
+// build still serves the others.
+func (m *mirror) handleSyncHealth(w http.ResponseWriter, _ *http.Request) {
+	st, code := m.syncStatus(time.Now()), http.StatusOK
+	if !st.OK {
+		code = http.StatusServiceUnavailable
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, code, st)
 }
 
 func (m *mirror) indexPath() string { return filepath.Join(m.store.dir, "mirror-index.json") }
@@ -189,6 +261,7 @@ func (m *mirror) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/images/{id}/{version}/{arch}", m.handleImageStatus)
 	mux.HandleFunc("GET /image/{id}/{version}/{arch}/{file}", m.handleDownload)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
+	mux.HandleFunc("GET /healthz/sync", m.handleSyncHealth)
 }
 
 func (m *mirror) releases() []mirrorRelease {
@@ -214,7 +287,7 @@ type mirrorVersion struct {
 func (m *mirror) handleVersions(w http.ResponseWriter, _ *http.Request) {
 	out := []mirrorVersion{}
 	for _, rel := range m.releases() {
-		if rel.Catalog != nil {
+		if rel.hasCatalog() {
 			out = append(out, mirrorVersion{Version: rel.Version, URL: rel.URL, Schematics: true})
 		}
 	}
@@ -226,8 +299,9 @@ func (m *mirror) handleVersions(w http.ResponseWriter, _ *http.Request) {
 func (m *mirror) handleExtensions(w http.ResponseWriter, r *http.Request) {
 	version := r.PathValue("version")
 	for _, rel := range m.releases() {
-		if rel.Version == version && rel.Catalog != nil {
-			writeJSON(w, http.StatusOK, rel.Catalog)
+		if rel.Version == version && rel.hasCatalog() {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(append(slices.Clone(rel.Catalog), '\n')) // the site's answer, byte for byte
 			return
 		}
 	}
@@ -323,22 +397,43 @@ func (m *mirror) get(ctx context.Context, path string) (*http.Response, error) {
 // sync copies what the site's index lists and drops the rest, then
 // sends the site the mirror's download counts.
 func (m *mirror) sync(ctx context.Context) error {
+	err := m.copyIndex(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastSync = time.Now()
+	if err == nil {
+		m.lastGood = m.lastSync
+	}
+	return err
+}
+
+func (m *mirror) copyIndex(ctx context.Context) error {
 	resp, err := m.get(ctx, "/api/v1/mirror/index")
 	if err != nil {
 		return err
 	}
-	var idx mirrorIndex
-	err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&idx)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	resp.Body.Close()
+	var idx mirrorIndex
+	if err == nil {
+		err = json.Unmarshal(data, &idx)
+	}
 	if err != nil {
 		return fmt.Errorf("index: %w", err)
 	}
 	kept := map[string]bool{} // "<id> <version>"
 	var errs []error
+	for _, rel := range idx.Releases {
+		if !rel.hasCatalog() {
+			errs = append(errs, fmt.Errorf("index: no catalog of %s: the site couldn't read it", rel.Version))
+		}
+	}
+	failed := 0
 	for _, b := range idx.Builds {
 		key, err := m.fetch(ctx, b)
 		if err != nil {
 			errs = append(errs, err)
+			failed++
 			continue
 		}
 		kept[key] = true
@@ -348,18 +443,16 @@ func (m *mirror) sync(ctx context.Context) error {
 	if err := m.prune(kept); err != nil {
 		errs = append(errs, err)
 	}
-	data, err := json.Marshal(idx)
-	if err == nil {
-		tmp := m.indexPath() + ".tmp"
-		if err = os.WriteFile(tmp, data, 0o644); err == nil {
-			err = os.Rename(tmp, m.indexPath())
-		}
+	// Kept as it came, like what it holds.
+	tmp := m.indexPath() + ".tmp"
+	if err = os.WriteFile(tmp, data, 0o644); err == nil {
+		err = os.Rename(tmp, m.indexPath())
 	}
 	if err != nil {
 		errs = append(errs, err)
 	}
 	m.mu.Lock()
-	m.index = &idx
+	m.index, m.failed = &idx, failed
 	m.mu.Unlock()
 	if err := m.pushStats(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("download counts: %w", err))
@@ -371,11 +464,10 @@ func (m *mirror) sync(ctx context.Context) error {
 // manifest's size and SHA-256, the schematic, then the manifest - last,
 // the build's completion marker here as on the site.
 func (m *mirror) fetch(ctx context.Context, b mirrorBuild) (string, error) {
-	sc, err := schematic.Parse([]byte(b.Schematic))
-	if err != nil {
-		return "", fmt.Errorf("index: %w", err)
-	}
-	id, man := sc.ID(), b.Manifest
+	// Never parsed: the ID is the SHA-256 of the canonical JSON the index
+	// gives, whatever this binary knows of its fields.
+	sum := sha256.Sum256([]byte(b.Schematic))
+	id, man := hex.EncodeToString(sum[:]), b.Manifest
 	if man.Schematic != id || !validVersion(man.Version) || man.Arch != "amd64" {
 		return "", fmt.Errorf("index: a build of %s that isn't one (%s %s %s)", short(id), short(man.Schematic), man.Version, man.Arch)
 	}
@@ -396,7 +488,7 @@ func (m *mirror) fetch(ctx context.Context, b mirrorBuild) (string, error) {
 			return "", fmt.Errorf("%s %s %s: %w", short(id), man.Version, f.Name, err)
 		}
 	}
-	if _, err := m.store.PutSchematic(sc); err != nil {
+	if err := m.store.putCanonical(id, []byte(b.Schematic)); err != nil {
 		return "", err
 	}
 	data, err := json.Marshal(man)
@@ -521,7 +613,7 @@ func (m *mirror) pushStats(ctx context.Context) error {
 	return nil
 }
 
-// run syncs now, then every 15 minutes until ctx ends.
+// run syncs now, then every syncEvery until ctx ends.
 func (m *mirror) run(ctx context.Context) {
 	for {
 		sctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -532,7 +624,7 @@ func (m *mirror) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(15 * time.Minute):
+		case <-time.After(syncEvery):
 		}
 	}
 }

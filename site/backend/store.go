@@ -159,15 +159,21 @@ func newStore(dir string) (*store, error) {
 // PutSchematic stores s and returns its ID.
 func (s *store) PutSchematic(sc *schematic.Schematic) (string, error) {
 	id := sc.ID()
+	return id, s.putCanonical(id, sc.Canonical())
+}
+
+// putCanonical stores a schematic's canonical JSON as it is, under its
+// ID - which the caller has checked is its SHA-256.
+func (s *store) putCanonical(id string, canonical []byte) error {
 	path := filepath.Join(s.dir, "schematics", id+".json")
 	if _, err := os.Stat(path); err == nil {
-		return id, nil
+		return nil
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(sc.Canonical(), '\n'), 0o644); err != nil {
-		return "", err
+	if err := os.WriteFile(tmp, append(slices.Clone(canonical), '\n'), 0o644); err != nil {
+		return err
 	}
-	return id, os.Rename(tmp, path)
+	return os.Rename(tmp, path)
 }
 
 // Schematic loads a stored schematic; the default one always exists.

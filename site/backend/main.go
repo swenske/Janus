@@ -374,7 +374,7 @@ func runMirror(addr, dataDir, site, token, publicURL string) {
 	if err != nil {
 		log.Fatalf("download counts: %v", err)
 	}
-	m := &mirror{store: st, stats: stats, site: site, token: token, publicURL: publicURL, client: &http.Client{Timeout: 5 * time.Minute}}
+	m := &mirror{store: st, stats: stats, site: site, token: token, publicURL: publicURL, client: &http.Client{Timeout: 5 * time.Minute}, started: time.Now()}
 	m.load()
 	mux := http.NewServeMux()
 	m.routes(mux)

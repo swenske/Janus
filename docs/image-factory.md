@@ -272,6 +272,15 @@ stays out). Nothing else changes - the node checks the bundle's SHA-256
 and the signature of its UKIs, wherever they come from, so the mirror
 needs no more trust than the factory.
 
+The mirror copies the factory every 15 minutes, schematics and catalogs
+byte for byte: it needn't know a choice a newer release adds to copy the
+images made with it. `GET /healthz/sync` says how that goes - when the
+last sync ended, when the last complete one did, how many builds the
+factory lists and how many of them couldn't be copied - and answers 503
+once no sync has been complete for an hour (the reasons are in the
+mirror's journal). `GET /healthz` only says the mirror is up: one that
+misses a build still serves the others.
+
 `dashboardd -image-factory-mirror` (`JANUS_CONTROLLER_IMAGE_FACTORY_MIRROR`)
 names it: `auto`, the default, is this mirror with the default
 `-image-factory` and none with another; empty, none. A network that only
