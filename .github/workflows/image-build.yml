@@ -1171,6 +1171,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: make qemu-lifecycle-upgrade-from-release-test
 
+      # The same from the oldest release that updates directly (Makefile,
+      # OLDEST_UPDATABLE): what docs/guide/updates.md promises whoever
+      # skipped releases.
+      - name: Updating a node of the oldest updatable release, and back
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make qemu-lifecycle-upgrade-from-oldest-test
+
   test-hardware:
     name: "Tests: Secure Boot, bare metal"
     runs-on: [self-hosted, docker, janus]
@@ -1233,6 +1241,15 @@ jobs:
       # it - before anything is published.
       - name: Controller self-update test (Docker Compose)
         run: make controller-self-update-test
+
+      # The published Controllers of the previous release and of the oldest
+      # that updates directly (Makefile, OLDEST_UPDATABLE), each with its
+      # documentation's compose.yaml, its own updater, accounts, a fleet
+      # and a node.
+      - name: Updating a Controller of the previous and the oldest updatable release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make controller-update-from-release-test controller-update-from-oldest-test
 
       # The Controller creating its own node on a libvirt/KVM host (a
       # privileged container with libvirtd and sshd), admitting it on its

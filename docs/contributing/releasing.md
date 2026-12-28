@@ -24,6 +24,16 @@ a release cut or promoted at once, tested on the lab when the target
 leaves the time - and, while the previous release is supported, a
 maintenance release of it.
 
+## Updating from an older release
+
+Every beta release updates directly to the newest one
+([the rule](../guide/updates.md#which-releases-update-directly)).
+`OLDEST_UPDATABLE`, in the `Makefile`, is the oldest release it holds
+for: every image build updates a node and a Controller of it to the tree,
+besides the previous release's. It is an alpha release until the first
+beta is out; then set it to that first beta, for the whole beta. Raising
+it again breaks the promise.
+
 ## Cutting one
 
 1. **The notes**: `.github/release-notes/<version>.md`, written by hand
