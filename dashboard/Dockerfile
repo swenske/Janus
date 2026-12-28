@@ -96,6 +96,11 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 # the Controller runs as").
 COPY --from=build --chown=65532:65532 /out/data /data
 VOLUME /data
+# Where the documented compose.yaml mounts the master key's own volume: a
+# new one takes this directory's owner too - root's otherwise, and the
+# Controller couldn't create its key ("permission denied") at the first
+# start of a new installation.
+COPY --from=build --chown=65532:65532 /out/data /secrets
 # :8080 - the main port, HTTPS-only (the page, the API, every node's
 # page under /nodes/<id>/ - behind the accounts, see internal/auth).
 # :8443 - node self-registration (see internal/pending and
