@@ -2059,6 +2059,76 @@ with `apply-config -if-sha256` and taken away the same way.
 | Reloads | 10 reloads every 3 s while IPv4 and IPv6 clients run for 35 s | non-200 answers per family, `"handover"` of each `haproxy.started` |
 | Afterwards | the saved configuration applied | `get-config` identical to the campaign's start, the port closed |
 
+### HTTP/2 clients that misbehave, under load
+
+Since v2026.12.28 (HAProxy 3.4.11's HTTP/2 fixes): a client written for
+it (`h2abuse`, Go, on `x/net/http2`'s framer) against the VIP of a node on
+the **new release only**, with a temporary configuration that routes two
+prefixes to a small server of the same program on a lab backend - one
+over HTTP/1.1, one with `proto h2` - and refuses a path with a 403.
+
+| Step | How | Measured |
+|---|---|---|
+| Resets | 20 downloads of 32 MiB per connection, each stream reset after a random amount of data and replaced by another | the streams and resets sent |
+| Departures | the same downloads, the connection closed or reset in the middle | the connections left |
+| Trailers | uploads ending with trailers: whole ones, on a stream already answered (413, 403), after the stream's own reset, after a wrong `content-length`; answers with trailers, some reset meanwhile | the trailers sent, the resets and GOAWAY received |
+| Everybody else, meanwhile (60 s) | `wrk` in keep-alive and `h2load` on the VIP; two well-behaved HTTP/2 clients whose uploads, trailers and 32 MiB downloads are checked | failed requests; HAProxy's pid and uptime, and the node's events, before and after |
+
+With `proto h2` and shared connections, a server that answers a reset
+stream by closing its whole connection takes the other streams with it
+(Go's does, for trailers on a stream it closed): the same run with
+`http-reuse never` tells that from a fault of HAProxy.
+
+### Rewrites that reuse a client's header
+
+Since v2026.12.28 (HAProxy 3.4.11's `replace-*` fix), on the **new
+release only**: the previous one is vulnerable, the test isn't run on
+it. A temporary configuration on a node, a listener on a lab backend
+that keeps the raw bytes it receives.
+
+| Step | How | Measured |
+|---|---|---|
+| An ordinary value | `replace-header x-forwarded-for ^ "%[req.fhdr(x-forwarded-for)], %[src]"`, then `replace-value`, `-path`, `-pathq` and `-uri` with a client's header | the header or path the server receives |
+| The text `\x0d\x0a` in it | the same requests over HTTP/1.1 and HTTP/2 | the client's code (500), the bytes the server received (none) |
+| `strict-mode off` | the same rule | the request goes on, the header unchanged |
+
+### The campaigns' configurations on a new HAProxy
+
+Since v2026.12.28: every distinct `haproxy.cfg` the campaigns kept (79),
+through `POST /api/haproxy/validate` of one node on each release
+(nothing applied): the ones accepted, and any whose answer differs
+between the two.
+
+### A direct update from the oldest release supported
+
+Since v2026.12.28 (#961): a throwaway machine created by the Controller
+on v2026.11.03 with a real configuration - TLS with a certificate file,
+a map, an error page, a stick table, VRRP, BIRD, nftables, a saved kernel
+parameter - updated straight to the pre-release from the Controller (its
+page's relay), rolled back, updated again. Measured: each time, and
+after each step the network, HAProxy, BIRD, keepalived and nftables
+configurations, the routes, the kernel parameter, HTTP and HTTPS
+through it, its VRRP state and its health.
+
+### A new Controller from the documented Compose file
+
+Since v2026.12.28 (#960): the `compose.yaml` of `dashboard/README.md` as
+published - only its directory and its ports changed - in a throwaway
+Compose project with new volumes: the time to `/api/version`, both
+containers' state, the first account made and signed in, the master
+key's owner and mode, what the updater says of the project; then the
+containers and volumes removed. The previous release the same way, for
+the failure it fixes.
+
+### HAProxy's cost per request, the binaries alone
+
+Since v2026.12.28, when a node's CPU per request differs between two
+releases: each release's `haproxy-<branch>-amd64.tar` run on the build
+box, pinned to cores of its own, the two alternating (`binab`, one and
+four threads) - HAProxy's own CPU time per request, without the node.
+And the node's two slots swapped (each release installed in the other's
+slot), to tell a release from the slot it was in.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
