@@ -174,8 +174,10 @@ services:
     environment:
       JANUS_CONTROLLER_ADDR: "127.0.0.1:$MAIN_PORT"
       JANUS_CONTROLLER_RELEASES_URL: "http://127.0.0.1:$GH_PORT/releases"
+      JANUS_CONTROLLER_MASTER_KEY_FILE: /secrets/master.key
     volumes:
       - janus-controller-data:/data
+      - janus-controller-secrets:/secrets
       - janus-controller-updater:/run/janus-updater
 
   janus-controller-updater:
@@ -200,6 +202,7 @@ $1
 
 volumes:
   janus-controller-data:
+  janus-controller-secrets:
   janus-controller-updater:
   janus-controller-updater-state:
 EOF
