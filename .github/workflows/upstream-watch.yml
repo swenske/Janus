@@ -6,7 +6,9 @@
 # - a "🔒 Security fixes waiting for a release" issue while main fixes
 #   vulnerabilities the latest release still has;
 # - a pull request per component with a newer release it follows
-#   (hack/upstream-watch.sh), every download checked first.
+#   (hack/upstream-watch.sh), every download checked first;
+# - a "⚠️ Upstream releases that need a hand" issue, assigned to the
+#   repository's owner, while a bump that matters can't be proposed.
 #
 # GitHub-hosted, never self-hosted, and never on pull requests: it only
 # runs main's own code. UPSTREAM_BOT_TOKEN (a fine-grained token: contents
@@ -64,6 +66,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.UPSTREAM_BOT_TOKEN }}
           NOT_PROPOSED: build/not-proposed.md
+          BLOCKED: build/blocked.md
         run: |
           if [ -z "$GH_TOKEN" ] && [ -z "$DRY_RUN" ]; then
             echo "::notice::no UPSTREAM_BOT_TOKEN: no pull request proposed"
@@ -73,6 +76,18 @@ jobs:
           if [ -s build/not-proposed.md ]; then
             { echo "### Not proposed"; echo; cat build/not-proposed.md; } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # The status issue is edited in place, which notifies nobody: for
+      # eleven days it alone said that HAProxy's security releases weren't
+      # proposed (2026-12-18 to 28). Skipped without a token to propose.
+      - name: Say which releases need a hand
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROPOSES: ${{ secrets.UPSTREAM_BOT_TOKEN != '' && 'yes' || '' }}
+        run: |
+          if [ -z "$PROPOSES" ] && [ -z "$DRY_RUN" ]; then exit 0; fi
+          ./hack/upstream-blocked.sh build/blocked.md ${DRY_RUN:+--dry-run}
 
       - name: Update the status issue
         if: ${{ !cancelled() && env.DRY_RUN == '' }}
