@@ -16,6 +16,47 @@ a vulnerability fixed in those days gets a
 [maintenance release](#maintenance-releases) of it. Install security
 updates promptly ([security policy](../../SECURITY.md)).
 
+## Which releases update directly
+
+**Every beta release updates directly to the newest one**: whatever was
+skipped in between, there is no intermediate release to install.
+
+- **A node** keeps its STATE: its CA and the fleet it trusts, its HAProxy,
+  network and extension configurations, its certificates.
+- **The Controller** migrates its data directory by itself when the new
+  version starts: accounts, tokens, the fleet, nodes, clusters.
+
+**Until the first beta is out, and to move to it, the same holds from
+v2026.11.03**: a node or a Controller of any release since then updates
+directly. Every release is tested from v2026.11.03 and from the release
+before it, nodes and Controller alike.
+
+Having skipped releases, before you update:
+
+1. **Read the "⚠️ Upgrade notes"** of the releases in between
+   ([releases](https://github.com/swenske/Janus/releases)): each says what
+   to change by hand, if anything. Coming from before v2026.11.05, for
+   one, a Controller that orders the nodes' Let's Encrypt certificates
+   waits for its
+   [name policy](letsencrypt-controller.md#ordering-for-the-nodes).
+2. **Update the Controller first, then the nodes**: it answers for nodes
+   still on the older release meanwhile. A Controller installed before
+   v2026.12.09 needs a line added to its `compose.yaml` first
+   ([updating the
+   Controller](../../dashboard/README.md#from-an-older-release)).
+3. **Update the nodes** one at a time, the automatic revert on.
+
+From an alpha release **before v2026.11.03**, nothing is promised:
+
+- a node's direct update to v2026.12.24-2 was tried from releases as old
+  as v2026.10.02-4 and went through, its configuration kept. Its slots
+  stay 64 MiB: a release with the heaviest extensions may not fit
+  ([when a release doesn't fit](#when-a-release-doesnt-fit)). Replacing
+  the node with a new one gives it today's disk layout
+  ([replacing a node](replacing-a-node.md));
+- a Controller from before v2026.10.07-3 crosses that release [by
+  hand](../../dashboard/README.md#who-the-controller-runs-as).
+
 ## From the Controller
 
 On the node's page, **System › Update**:

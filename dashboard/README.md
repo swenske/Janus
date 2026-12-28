@@ -872,6 +872,25 @@ with what to do, for example:
 The updater's own log (`docker logs janus-controller-updater`) says the
 same at startup, and logs every update step.
 
+### From an older release
+
+Every beta release updates directly to the newest one, however many were
+skipped: the new version migrates the data directory by itself when it
+starts. Until the first beta is out, and to move to it, the same holds
+from **v2026.11.03**
+([which releases update directly](../docs/guide/updates.md#which-releases-update-directly)).
+
+A `compose.yaml` copied from these docs before v2026.12.09 needs one line
+first, in `janus-controller-updater`, under its `cap_drop: [ALL]` - without
+it the update stops at its backup, and nothing is changed:
+
+```yaml
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+```
+
+Then `docker compose up -d`, and update from the page. Update the
+Controller before its nodes: it answers for nodes of an older release.
+
 ### What an update does
 
 From the page, only the newest release can be installed - or, for an

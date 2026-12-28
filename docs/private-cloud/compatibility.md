@@ -35,7 +35,7 @@ one of them is announced before it's made.
 | The release bundle | the asset names (`rootfs.squashfs`, `rootfs.squashfs.sha256`, `rootfs.verity`, `uki-a.efi`, `uki-b.efi`), their signature, `image.json` inside the image | - |
 | First contact | the console line `pki: this node's CA: SHA-256 <hex>`, the registration protocol, the pairing window ([first contact](first-contact.md)) | - |
 | Certificates ([the profile](orchestrator-certificates.md)) | roles in the subject's Organization, a cluster member's SAN URI, the scoped extension | the scoped extension's OID: `2.999.1.1` is provisional and will move to Janus's own arc - nodes will accept both, announced like any change |
-| STATE, a node's persistent partition | a release reads the STATE any older supported release left and carries it forward; the release before it still starts on it (a rollback: both slots share STATE) | how its files are laid out |
+| STATE, a node's persistent partition | a release reads the STATE any older release of the beta left and carries it forward ([which releases update directly](../guide/updates.md#which-releases-update-directly)); the release before it still starts on it (a rollback: both slots share STATE) | how its files are laid out |
 | [Metrics](../metrics.md#metrics) | the `janus_*` names and their labels | values' precision |
 | Logs and events | the fields [sent to a log target](../guide/log-forwarding.md#whats-sent) (ECS for Elasticsearch, syslog's), the events' types and their payload's fields | the text of a log line |
 | `janusctl` | its commands and flags, and what they do; what a command prints as data (a file, a configuration, a capture) | the text it prints for people, colours, the TUI |
@@ -82,8 +82,11 @@ call's path changes, `/janus.v1beta1.SystemService/Version` instead of
 - The contracts of [your own orchestrator](own-orchestrator.md) - the
   console line, the registration protocol, the bundle, the certificate
   profile - are what `make qemu-orchestrator-test` and the nodes' own
-  tests check; STATE carried from the previous release is what
-  `make qemu-lifecycle-upgrade-from-release-test` checks.
+  tests check; STATE carried from the previous release and from the
+  oldest that updates directly is what
+  `make qemu-lifecycle-upgrade-from-release-test` and
+  `make qemu-lifecycle-upgrade-from-oldest-test` check - and
+  `make controller-update-from-oldest-test` a Controller's data.
 
 ## Announcing a change
 

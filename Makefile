@@ -61,7 +61,7 @@ GEN_DIR := gen
 	qemu-verity-boot-test state-image qemu-state-persist-test \
 	disk-image qemu-ab-boot-test uki-image qemu-uefi-boot-test \
 	qemu-uefi-ab-boot-test qemu-lifecycle-rollback-test qemu-secureboot-test \
-	qemu-lifecycle-upgrade-test qemu-lifecycle-upgrade-health-test qemu-lifecycle-upgrade-variant-test qemu-lifecycle-upgrade-from-release-test release-bundle release-images release-image-files qemu-orchestrator-test \
+	qemu-lifecycle-upgrade-test qemu-lifecycle-upgrade-health-test qemu-lifecycle-upgrade-variant-test qemu-lifecycle-upgrade-from-release-test qemu-lifecycle-upgrade-from-oldest-test controller-update-from-release-test controller-update-from-oldest-test release-bundle release-images release-image-files qemu-orchestrator-test \
 	qemu-lifecycle-upgrade-url-test qemu-lifecycle-slots-test qemu-lifecycle-upgrade-relay-test qemu-lifecycle-upgrade-https-test qemu-probe-test qemu-packet-capture-test qemu-system-api-test qemu-fleet-trust-test qemu-fleetctl-test qemu-pairing-test qemu-rescue-test qemu-cluster-test qemu-state-migrate-test qemu-controller-cluster-test qemu-clusterctl-test qemu-cluster-upgrade-test qemu-cluster-upgrade-bgp-test qemu-cluster-handoff-test qemu-controller-cluster-upgrade-test qemu-self-register-fleet-test qemu-self-register-enroll-test qemu-self-register-legacy-test qemu-network-config-test qemu-dhcp-test \
 	lifecycle-install-test qemu-hardening-test selinux-policy qemu-selinux-test \
 	proxmox-image qemu-system-info-test qemu-cpu-features-test qemu-cpu-mitigations-test dashboard-frontend-build dashboard-build dashboard-bin \
@@ -1095,6 +1095,13 @@ dashboard-image:
 controller-self-update-test:
 	./hack/controller-self-update-test.sh
 
+# A published Controller updated to this tree by its own updater, its data
+# kept: the previous release's, and the oldest that updates directly.
+controller-update-from-release-test:
+	./hack/controller-update-from-release-test.sh $(PREV_RELEASE)
+controller-update-from-oldest-test:
+	./hack/controller-update-from-release-test.sh $(OLDEST_UPDATABLE)
+
 # The Janus Terraform provider (terraform-provider-janus/, its own Go
 # module) - docs/terraform.md.
 terraform-provider-build:
@@ -1665,6 +1672,14 @@ release-image-files:
 PREV_RELEASE ?= $(shell go run ./hack/releases newest -reachable-from HEAD 2>/dev/null || git describe --tags --abbrev=0 --match 'v20*' 2>/dev/null)
 qemu-lifecycle-upgrade-from-release-test: build release-bundle
 	./hack/qemu-lifecycle-upgrade-from-release-test.sh $(PREV_RELEASE) $(BUILD_DIR)/release $(BIN_DIR)/janusctl
+
+# The oldest release that updates directly to this tree - nodes and the
+# Controller (docs/guide/updates.md, "Which releases update directly", and
+# dashboard/README.md name it: TestOldestUpdatableIsDocumented). An alpha
+# release until the first beta is out, then that beta, for the whole beta.
+OLDEST_UPDATABLE := v2026.11.03
+qemu-lifecycle-upgrade-from-oldest-test: build release-bundle
+	./hack/qemu-lifecycle-upgrade-from-release-test.sh $(OLDEST_UPDATABLE) $(BUILD_DIR)/release $(BIN_DIR)/janusctl
 
 # A node moved to another kernel track (variants.mk: the first that isn't
 # the default) through an A/B update, and rolled back.
