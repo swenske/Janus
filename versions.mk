@@ -24,12 +24,12 @@ KERNEL_STABLE_SHA256    := 8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356c
 # haproxy.org). HAProxy doesn't sign its tarballs: sha256 as published by
 # haproxy.org (the .sha256 file and the branch's releases.json, over
 # HTTPS).
-HAPROXY_3_4_VERSION := 3.4.9
-HAPROXY_3_4_SHA256  := 896c55b6029ec2a841617e92a327a335f36a8968e7d51a47eada159673c2f320
-HAPROXY_3_2_VERSION := 3.2.28
-HAPROXY_3_2_SHA256  := 56d08f65cfa756e95e8b64b76e28bdd5163c52d8a633dfa6a553f641e575698e
-HAPROXY_3_0_VERSION := 3.0.32
-HAPROXY_3_0_SHA256  := e9e93866280b8c8ef115eefe519ea17b1d7a2d893cc80c159251009dba5fd2a1
+HAPROXY_3_4_VERSION := 3.4.11
+HAPROXY_3_4_SHA256  := 1aa2b702e4a8a9ee59840cfc93ee267df0184b8d8405807c54795ef91972efb7
+HAPROXY_3_2_VERSION := 3.2.31
+HAPROXY_3_2_SHA256  := 74779f18382b71097b422342cdf336bffc31a306a8934049706ba4090a17f83d
+HAPROXY_3_0_VERSION := 3.0.35
+HAPROXY_3_0_SHA256  := d4e04fdf9a57244d524309857c7a4c0dc39fdc03a81d90135b5e1843e858ce88
 
 # Single Board Computer tranche follow-up: pkgs/musl-toolchain builds a
 # real aarch64-linux-musl cross-toolchain (musl-cross-make, pinned by

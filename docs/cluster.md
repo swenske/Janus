@@ -932,9 +932,8 @@ peers janus
   the build box, 20 to 80 per key and reload at 11,500 to 23,000 new
   connections a second on that key). **A reloaded HAProxy pushes
   nothing before its resync is finished** (HAProxy's fix for
-  [haproxy#3613](https://github.com/haproxy/haproxy/issues/3613),
-  carried by `pkgs/haproxy/patches` on all three branches until their
-  releases have it): it used to push those first small values to the
+  [haproxy#3613](https://github.com/haproxy/haproxy/issues/3613), in
+  HAProxy 3.4.10, 3.2.29 and 3.0.33): it used to push those first small values to the
   remote peers at once, and a member counting the same key meanwhile - an
   active/active cluster, a VIP that moved, a few anycast requests of
   that client - pushed its bump of the small value back over the
