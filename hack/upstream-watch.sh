@@ -13,7 +13,10 @@
 # proposed again, and an older one still open is closed in its favor.
 # A bump that can't be checked yet (no independent checksum) is left for
 # a later run - with NOT_PROPOSED set, listed in that file with the
-# reason (the status issue shows it).
+# reason (the status issue shows it). What nobody would notice there -
+# the pinned version has known vulnerabilities, or the bump failed on
+# something else than a checksum still to come - is listed in BLOCKED too:
+# hack/upstream-blocked.sh makes an issue of it.
 set -euo pipefail
 
 STATUS="${1:?usage: $0 STATUS.json [--dry-run]}"
@@ -32,6 +35,16 @@ not_proposed() {
   echo "::warning::$1 $2 not proposed: $3"
   if [ -n "${NOT_PROPOSED:-}" ]; then
     echo "- **$1** $2: $3" >>"$NOT_PROPOSED"
+  fi
+  if [ -n "${BLOCKED:-}" ]; then
+    local pinned vulns
+    pinned="$(jq -r --arg n "$1" '.[] | select(.name == $n) | .pinned' "$STATUS")"
+    vulns="$(jq -r --arg n "$1" '[.[] | select(.name == $n) | .vulns[]?.severity] | group_by(.) | map("\(length) \(.[0])") | join(", ")' "$STATUS")"
+    if [ -n "$vulns" ]; then
+      echo "- 🔒 **$1** $pinned → $2: $3 - known vulnerabilities in $pinned: $vulns" >>"$BLOCKED"
+    elif [[ "$3" != *"no independent checksum"* ]]; then
+      echo "- **$1** $pinned → $2: $3" >>"$BLOCKED"
+    fi
   fi
   git checkout --quiet --force "$base"
 }
@@ -110,7 +123,7 @@ while read -r name latest <&3; do
     # (TestHAProxyDataMatchesPins).
     make ai-knowledge >"$WORK/knowledge.log" 2>&1 || {
       tail -20 "$WORK/knowledge.log"
-      not_proposed "$name" "$latest" "make ai-knowledge failed"; continue
+      not_proposed "$name" "$latest" "make ai-knowledge failed: $(grep -v '^make\|^exit status' "$WORK/knowledge.log" | tail -1 | cut -c1-300)"; continue
     }
     ;;
   esac

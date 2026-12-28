@@ -197,6 +197,18 @@ only):
   branch, as for any change. A newer release it can't propose yet (no
   independent checksum, a check failing) is listed in the status issue
   under **Not proposed**, with the reason.
+- opens a **⚠️ Upstream releases that need a hand** issue, assigned to
+  the repository's owner, when one of those matters: the pinned version
+  has known vulnerabilities, or the bump failed on something else than a
+  checksum still to come. A comment says each change of the list, and the
+  issue closes by itself once it's empty. The status issue is edited in
+  place, which notifies nobody.
+
+A server that answers 429 (asked too much) is asked again up to three
+times - after its `Retry-After`, two minutes at most, or 10, 30 and 60
+seconds. A HAProxy tarball the bump has checked is read from
+`build/upstream-cache` for the AI assistant's manuals, not downloaded a
+second time.
 
 Pull requests need `UPSTREAM_BOT_TOKEN`: a fine-grained token on this
 repository with **Contents**, **Pull requests** and **Repository security

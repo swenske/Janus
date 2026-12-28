@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -47,25 +48,52 @@ func newHTTPFetcher() *httpFetcher {
 	}
 }
 
-// request sends a request, retried up to three times when the network or
-// the server fails (not when it answers 4xx).
+// The waits before a request is sent again: when the network or the server
+// failed, and when the server says it's asked too much (429) - its
+// Retry-After instead, up to maxRetryAfter, if it gives one. Variables:
+// the tests don't wait.
+var (
+	failureWaits  = []time.Duration{2 * time.Second, 8 * time.Second}
+	busyWaits     = []time.Duration{10 * time.Second, 30 * time.Second, 60 * time.Second}
+	maxRetryAfter = 2 * time.Minute
+)
+
+// request sends a request, again when the network or the server fails or
+// when it's asked too much - not when it answers another 4xx.
 func (f *httpFetcher) request(ctx context.Context, method, url string, body []byte) (*http.Response, error) {
-	var err error
-	for attempt := range 3 {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(time.Duration(attempt*attempt) * 2 * time.Second):
-			}
+	failures, busy := 0, 0
+	for {
+		resp, err := f.try(ctx, method, url, body)
+		if err == nil {
+			return resp, nil
 		}
-		var resp *http.Response
-		resp, err = f.try(ctx, method, url, body)
-		if he, ok := err.(*httpError); err == nil || (ok && he.status < 500) {
-			return resp, err
+		var wait time.Duration
+		he, isHTTP := err.(*httpError)
+		switch {
+		case isHTTP && he.status == http.StatusTooManyRequests:
+			if busy == len(busyWaits) {
+				return nil, err
+			}
+			wait = busyWaits[busy]
+			if he.retryAfter > 0 {
+				wait = min(he.retryAfter, maxRetryAfter)
+			}
+			busy++
+		case isHTTP && he.status < 500:
+			return nil, err
+		default:
+			if failures == len(failureWaits) {
+				return nil, err
+			}
+			wait = failureWaits[failures]
+			failures++
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
 		}
 	}
-	return nil, err
 }
 
 func (f *httpFetcher) try(ctx context.Context, method, url string, body []byte) (*http.Response, error) {
@@ -94,7 +122,11 @@ func (f *httpFetcher) try(ctx context.Context, method, url string, body []byte) 
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
-		return nil, &httpError{url: url, status: resp.StatusCode, body: strings.TrimSpace(string(msg))}
+		he := &httpError{url: url, status: resp.StatusCode, body: strings.TrimSpace(string(msg))}
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
+			he.retryAfter = time.Duration(s) * time.Second
+		}
+		return nil, he
 	}
 	return resp, nil
 }
@@ -103,6 +135,8 @@ type httpError struct {
 	url    string
 	status int
 	body   string
+	// retryAfter: how long the server asked to wait, if it did.
+	retryAfter time.Duration
 }
 
 func (e *httpError) Error() string {
