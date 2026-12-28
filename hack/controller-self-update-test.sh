@@ -223,8 +223,22 @@ controller_up() { curl -sk -o /dev/null "https://127.0.0.1:$MAIN_PORT/api/auth/s
 wait_for 60 "the Controller" controller_up
 api -o /dev/null -H 'Content-Type: application/json' -d "{\"password\":\"$PASSWORD\",\"mfa_required\":\"nobody\"}" "https://127.0.0.1:$MAIN_PORT/api/auth/setup"
 [ "$(login)" = 204 ] || fail "can't sign in"
-identity() { echo | openssl s_client -connect "127.0.0.1:$MAIN_PORT" 2>/dev/null | openssl x509 -noout -fingerprint -sha256; }
-IDENTITY=$(identity)
+# The Controller's identity is the CA it serves after its certificate, not
+# that certificate: it renews it by itself when the host gets an address it
+# doesn't name - another job on the runner making a Docker network is
+# enough (v2026.12.23's build). So the CA of the first start must verify
+# what's served later, as it does for a node.
+served() { echo | openssl s_client -connect "127.0.0.1:$MAIN_PORT" -showcerts "$@" 2>&1; }
+served | awk '/BEGIN CERTIFICATE/ { n++ } n == 2 { print } /END CERTIFICATE/ && n == 2 { exit }' > "$WORK/identity-ca.crt"
+openssl x509 -in "$WORK/identity-ca.crt" -noout 2>/dev/null || fail "the Controller doesn't serve its identity CA: $(served)"
+same_identity() { # same_identity WHAT-IF-NOT
+	local out
+	out=$(served -CAfile "$WORK/identity-ca.crt" -verify_return_error) || fail "$1 - the CA before:
+$(openssl x509 -in "$WORK/identity-ca.crt" -noout -subject -dates -fingerprint -sha256)
+served now:
+$out"
+}
+same_identity "the Controller's certificate isn't its identity CA's"
 
 status() { api "https://127.0.0.1:$MAIN_PORT/api/controller/update"; }
 field() { python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
@@ -302,7 +316,7 @@ grep -qx "JANUS_CONTROLLER_IMAGE=$B_IMAGE" "$WORK/.env" || fail ".env: $(cat "$W
 grep -qx 'TZ=Europe/Paris' "$WORK/.env" && grep -qx '# Janus Controller' "$WORK/.env" || fail ".env lost its other lines: $(cat "$WORK/.env")"
 [ "$(stat -c %U "$WORK/.env")" = "$(id -un)" ] || fail ".env changed owner"
 [ "$(compose ps --format '{{.Image}}' janus-controller)" = "$B_IMAGE" ] || fail "running $(compose ps --format '{{.Image}}' janus-controller)"
-[ "$(identity)" = "$IDENTITY" ] || fail "the TLS identity changed - /data wasn't kept"
+same_identity "the TLS identity changed - /data wasn't kept"
 [ "$(docker run --rm -v "$PROJECT"_janus-controller-data:/data busybox stat -c %u /data/nodes)" = 65532 ] || fail "the updater didn't give root's files to the Controller's user"
 logs=$(compose logs --no-color janus-controller-updater 2>/dev/null)
 grep -q "given to user 65532:65532" <<<"$logs" || fail "the updater's log doesn't say it gave the data away"
@@ -337,7 +351,7 @@ S=$(status)
 grep -q "$C didn't start within 45s" <<<"$S" || fail "rollback reason: $S"
 grep -qx "JANUS_CONTROLLER_IMAGE=$B_IMAGE" "$WORK/.env" || fail ".env not restored: $(cat "$WORK/.env")"
 [ "$(compose ps --format '{{.Image}}' janus-controller)" = "$B_IMAGE" ] || fail "running $(compose ps --format '{{.Image}}' janus-controller) after the rollback"
-[ "$(identity)" = "$IDENTITY" ] || fail "the TLS identity changed across the rollback"
+same_identity "the TLS identity changed across the rollback"
 [ "$(field 'not d["update_available"] and d["prerelease"]["version"] == "'"$C"'"' <<<"$S")" = True ] || fail "after the rollback: $S"
 docker image inspect "$C_IMAGE" >/dev/null 2>&1 || fail "the rollback removed an image"
 echo "ok: $C rolled back by itself - $B, its .env and data are back"
