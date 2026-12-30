@@ -295,6 +295,8 @@ func main() {
 		runLifecycle(conn, args[1:])
 	case "network":
 		runNetwork(conn, *endpoint, redial, args[1:])
+	case "security":
+		runSecurity(conn, *endpoint, redial, args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "janusctl: unknown command %q\n", cmd)
 		usage()
