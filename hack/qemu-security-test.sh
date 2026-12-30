@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+# Proves the security extension (docs/guide/security-extension.md) on a real node
+# built with it and nftables: UEFI, SELinux enforcing. The node sees one
+# client, QEMU's own address (10.0.2.2): it is who gets blocked.
+#
+# A broken policy is refused with what is wrong; a valid one is applied on
+# trial and confirmed over a new connection. Blocking one's own address
+# needs force; once blocked, HAProxy's port is refused in the kernel while
+# the node's API still answers and says why; unblocked, or its time over,
+# the port answers again. Observing refuses nothing and counts. A list
+# the node fetches from the client's address blocks it - the node still
+# reaches the list's host, a refused address is only refused what it
+# opens -, a source's credential is never read back, and the list
+# refreshed without the address lets it in again. A policy left
+# unconfirmed reverts by itself. With the documented lines in haproxy.cfg
+# the node blocks by itself whoever probes it, an AI crawler is denied,
+# and the ladder gives the second block a longer time. The decisions and
+# the mode survive a reboot; an operator's firewall ruleset leaves the
+# module's table in place and may not use its name. No AVC denial.
+#
+# Usage: hack/qemu-security-test.sh <disk.img> <janusctl-bin>
+set -euo pipefail
+# shellcheck source=state-read.sh
+. "$(dirname "$0")/state-read.sh"
+
+export PATH="$PATH:/usr/sbin:/sbin"
+
+SRC_DISK="${1:?usage: $0 <disk.img> <janusctl-bin>}"
+CTL_BIN="${2:?usage: $0 <disk.img> <janusctl-bin>}"
+TIMEOUT="${QEMU_SECURITY_TIMEOUT:-60}"
+P_HTTP="${QEMU_SECURITY_HTTP_PORT:-$((18471 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_GRPC="${QEMU_SECURITY_GRPC_PORT:-$((18472 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_LIST="${QEMU_SECURITY_LIST_PORT:-$((18473 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_TLS="${QEMU_SECURITY_TLS_PORT:-$((18474 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+CLIENT=10.0.2.2 # what the node sees every connection of this test come from
+
+OVMF_CODE="${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}"
+OVMF_VARS_TEMPLATE="${OVMF_VARS_TEMPLATE:-/usr/share/OVMF/OVMF_VARS_4M.fd}"
+
+WORKDIR="$(mktemp -d)"
+QEMU_PID=""
+LIST_PID=""
+cleanup() {
+  [ -n "$QEMU_PID" ] && kill "$QEMU_PID" 2>/dev/null || true
+  if [ -n "$LIST_PID" ]; then
+    kill "$LIST_PID" 2>/dev/null || true
+    wait "$LIST_PID" 2>/dev/null || true
+  fi
+  if [ "${QEMU_SECURITY_KEEP:-}" = 1 ]; then echo "kept $WORKDIR" >&2; else rm -rf "$WORKDIR"; fi
+}
+trap cleanup EXIT
+LOG="$WORKDIR/boot.log"
+fail() {
+  echo "Security test FAILED: $*" >&2
+  [ -f "$LOG" ] && { echo "--- console output (last lines) ---" >&2; tail -80 "$LOG" >&2; }
+  exit 1
+}
+
+# The lists' host: this machine, which the node reaches at the client's
+# address. One list asks for a credential.
+mkdir "$WORKDIR/lists"
+printf '# a list\n%s\n198.51.100.0/24\n8.8.8.8 ; someone else\nnot-an-address\n0.0.0.0/0\n' "$CLIENT" > "$WORKDIR/lists/bad.txt"
+printf '{"cidr":"203.0.113.0/24"}\n{"cidr":"2001:db8:5::/48"}\n' > "$WORKDIR/lists/private.json"
+# The same lists over HTTPS, under an authority of the test's own.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=security test CA" -days 2 \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+  -keyout "$WORKDIR/ca-list.key" -out "$WORKDIR/ca-list.crt" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=lists" -keyout "$WORKDIR/list.key" -out "$WORKDIR/list.csr" 2>/dev/null
+printf 'subjectAltName=IP:%s\nextendedKeyUsage=serverAuth\n' "$CLIENT" > "$WORKDIR/list.ext"
+openssl x509 -req -in "$WORKDIR/list.csr" -CA "$WORKDIR/ca-list.crt" -CAkey "$WORKDIR/ca-list.key" -CAcreateserial -days 2 \
+  -extfile "$WORKDIR/list.ext" -out "$WORKDIR/list.crt" 2>/dev/null
+python3 - "$P_LIST" "$WORKDIR/lists" "$P_TLS" "$WORKDIR/list.crt" "$WORKDIR/list.key" > "$WORKDIR/lists.log" 2>&1 <<'PY' &
+import http.server, os, ssl, sys, threading
+port, root, tls_port, cert, key = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        name = os.path.basename(self.path.split("?")[0])
+        path = os.path.join(root, name)
+        if name == "private.json" and self.headers.get("X-List-Key") != "s3cret-key":
+            self.send_error(403, "no key")
+            return
+        if not os.path.isfile(path):
+            self.send_error(404)
+            return
+        data = open(path, "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+    def log_message(self, fmt, *args):
+        sys.stdout.write("%s %s\n" % (self.headers.get("User-Agent", "-"), fmt % args))
+        sys.stdout.flush()
+secure = http.server.ThreadingHTTPServer(("127.0.0.1", tls_port), H)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain(cert, key)
+secure.socket = ctx.wrap_socket(secure.socket, server_side=True)
+threading.Thread(target=secure.serve_forever, daemon=True).start()
+http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+PY
+LIST_PID=$!
+
+DISK="$WORKDIR/disk.img"
+cp "$SRC_DISK" "$DISK"
+cp "$OVMF_VARS_TEMPLATE" "$WORKDIR/OVMF_VARS.fd"
+boot() {
+  qemu-system-x86_64 -accel kvm -accel tcg \
+    -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
+    -drive if=pflash,format=raw,file="$WORKDIR/OVMF_VARS.fd" \
+    -drive file="$DISK",format=raw,if=virtio \
+    -nographic -display none -m 512M \
+    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505" \
+    -device virtio-net-pci,netdev=net0 \
+    -serial file:"$LOG" </dev/null &
+  QEMU_PID=$!
+}
+boot
+
+http() { curl -s -m 3 -o /dev/null -w '%{http_code}' "$@" "http://127.0.0.1:${P_HTTP}/" || true; }
+get() { curl -s -m 3 -o /dev/null -w '%{http_code}' "${@:2}" "http://127.0.0.1:${P_HTTP}$1" || true; }
+# wait_for SECONDS WHAT COMMAND...: polls COMMAND every second.
+wait_for() {
+  local timeout=$1 what=$2
+  shift 2
+  local deadline=$((SECONDS + timeout))
+  until "$@"; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "$what - not within ${timeout}s"
+    sleep 1
+  done
+}
+answers() { [ "$(http)" = "200" ]; }
+refused() { [ "$(http)" = "000" ]; }
+wait_for "$TIMEOUT" "HAProxy to answer" answers
+wait_for "$TIMEOUT" "janusd to listen" grep -aq "listening on .* (mTLS required)" "$LOG"
+
+state_pki "$DISK" "$WORKDIR" || fail "couldn't extract the node's pki/ from STATE"
+ctl() { "$CTL_BIN" -endpoint "127.0.0.1:${P_GRPC}" -ca "$WORKDIR/ca.crt" -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" "$@"; }
+has() { # has DESCRIPTION PATTERN TEXT
+  grep -Eq -- "$2" <<<"$3" || fail "$1 (no match for $2 in: $3)"
+}
+
+daemon_answers() { ctl security status | grep -Eq "Daemon: +janus-guard "; }
+wait_for 20 "the daemon to answer janusd" daemon_answers
+out="$(ctl security status)"
+has "the module before any policy" "State: +stopped" "$out"
+has "the module before any policy" "Mode: +off" "$out"
+has "the module before any policy" "Saved: +no" "$out"
+has "the security service runs" "security +running" "$(ctl system services)"
+echo "  ok: the module is there and off, its daemon runs"
+
+# A broken policy says what is wrong, every complaint at once.
+cat > "$WORKDIR/bad.json" <<'JSON'
+{"mode": "blok", "allow": ["example.org"], "lists": [{"name": "A B", "url": "ftp://x.example/l"}], "detection": {"ban": ["1h", "10m"]}}
+JSON
+if out="$(ctl security policy check "$WORKDIR/bad.json" 2>&1)"; then fail "a broken policy passed the check"; fi
+has "the mode's complaint" 'mode "blok": off, observe or block' "$out"
+has "the allow list's complaint" "isn't an address or a prefix" "$out"
+has "the list's complaint" "lowercase letters, digits and dashes" "$out"
+has "the ladder's complaint" "shorter than the block before it" "$out"
+echo "  ok: a broken policy is refused, with everything that is wrong"
+
+# Blocking mode, applied on trial and confirmed over a new connection.
+echo '{"mode": "block"}' > "$WORKDIR/block.json"
+out="$(ctl security policy apply "$WORKDIR/block.json" 2>&1)" || fail "apply: $out"
+has "the policy's confirmation" "confirmed over a new connection" "$out"
+out="$(ctl security status)"
+has "blocking mode" "State: +running" "$out"
+has "blocking mode" "Mode: +block" "$out"
+has "blocking mode" "Saved: +yes" "$out"
+answers || fail "HAProxy's port doesn't answer with an empty policy in blocking mode"
+echo "  ok: a policy applied on trial and confirmed over a new connection"
+
+# One's own address: only with force. Then the kernel refuses it
+# HAProxy's port; the API still answers, and says why.
+if out="$(ctl security block "$CLIENT" 2>&1)"; then fail "blocked the address the request came from without force"; fi
+has "the refusal to block oneself" "say force to block yourself" "$out"
+if out="$(ctl security block 127.0.0.1 2>&1)"; then fail "blocked the loopback"; fi
+if out="$(ctl security block 10.0.2.15 2>&1)"; then fail "blocked the node's own address"; fi
+has "the refusal to block the node" "an address of this node" "$out"
+if out="$(ctl security block 16.0.0.0/7 2>&1)"; then fail "blocked a /7"; fi
+out="$(ctl security block -force -for 1h -note "the test's own client" "$CLIENT" 2>&1)" || fail "block: $out"
+has "the decision as recorded" "^$CLIENT +block +manual " "$out"
+wait_for 10 "HAProxy's port to be refused" refused
+ctl version >/dev/null || fail "the API doesn't answer a blocked address: the node would be cut from its operators"
+out="$(ctl security explain "$CLIENT")"
+has "the verdict" "Verdict: +block" "$out"
+has "the reason" "a decision blocks $CLIENT \(manual, by " "$out"
+http >/dev/null
+http >/dev/null
+out="$(ctl security decisions)"
+has "the decision" "^$CLIENT +block +manual .*the test's own client" "$out"
+decision_matched() { ctl security decisions | awk -v c="$CLIENT" '$1 == c && $7 + 0 > 0 {found = 1} END {exit !found}'; }
+wait_for 10 "the decision's own count of refusals" decision_matched
+status_refused() { ctl security status | grep -Eq "Refused: +[1-9][0-9]* by decisions"; }
+wait_for 10 "the status to count the refusals" status_refused
+recent() { ctl security status | grep -Eq "$CLIENT +8080 +decision +refused"; }
+wait_for 15 "the last matches to show the refusal" recent
+echo "  ok: blocked with force - HAProxy's port refused in the kernel, the API open, the reason told, the refusals counted and shown"
+
+out="$(ctl security unblock "$CLIENT")"
+has "the unblock" "1 decision\(s\) ended" "$out"
+wait_for 10 "HAProxy's port to answer once unblocked" answers
+out="$(ctl security block -force -for 6s "$CLIENT" 2>&1)" || fail "block for 6s: $out"
+wait_for 5 "HAProxy's port to be refused" refused
+wait_for 15 "HAProxy's port to answer once the block's time is over" answers
+has "the decisions once it ended" "no decision" "$(ctl security decisions)"
+echo "  ok: unblocked at once; a block of six seconds ends by itself"
+
+# Observing: nothing is refused, everything is counted.
+echo '{"mode": "observe"}' > "$WORKDIR/observe.json"
+out="$(ctl security policy apply "$WORKDIR/observe.json" 2>&1)" || fail "apply observe: $out"
+out="$(ctl security block -force "$CLIENT" 2>&1)" || fail "block while observing: $out"
+has "the warning that nothing is refused" "nothing is refused: the module's mode is observe" "$out"
+http >/dev/null
+answers || fail "observe mode refused a connection"
+has "the verdict while observing" "Verdict: +observe" "$(ctl security explain "$CLIENT")"
+observed() { ctl security status | grep -Eq "; [1-9][0-9]* observed without refusing"; }
+wait_for 10 "the observed count" observed
+ctl security unblock "$CLIENT" >/dev/null
+echo "  ok: observe mode refuses nothing and counts what it would have"
+
+# A list fetched from the client's own address: the node still reaches
+# it, the client is refused. A source's credential is never read back.
+cat > "$WORKDIR/lists.json" <<JSON
+{"mode": "block", "lists": [
+  {"name": "bad", "url": "http://$CLIENT:$P_LIST/bad.txt", "allow_private": true, "cause": "attack", "refresh": "5m"},
+  {"name": "private", "url": "http://$CLIENT:$P_LIST/private.json", "action": "observe", "allow_private": true,
+   "header": {"name": "X-List-Key", "value": "s3cret-key"}},
+  {"name": "gone", "url": "http://$CLIENT:$P_LIST/nothing.txt"},
+  {"name": "ours", "url": "https://$CLIENT:$P_TLS/private.json", "action": "observe", "allow_private": true,
+   "header": {"name": "X-List-Key", "value": "s3cret-key"}, "ca_cert": $(python3 -c 'import json,sys; print(json.dumps(open(sys.argv[1]).read()))' "$WORKDIR/ca-list.crt")},
+  {"name": "untrusted", "url": "https://$CLIENT:$P_TLS/bad.txt"},
+  {"name": "nowhere", "url": "http://lists.janus-security-test.invalid/list.txt"}
+]}
+JSON
+out="$(ctl security policy apply "$WORKDIR/lists.json" 2>&1)" || fail "apply lists: $out"
+has "the lists' policy confirmed" "confirmed over a new connection" "$out"
+list_loaded() { ctl security lists | awk -v n="$1" -v want="$2" '$1 == n && $3 == want {found = 1} END {exit !found}'; }
+wait_for 30 "list bad's three prefixes" list_loaded bad 3
+wait_for 30 "list private's two prefixes" list_loaded private 2
+out="$(ctl security lists)"
+has "what list bad left out" "^bad +block +3 +2 " "$out"
+has "the missing list's error" "^gone .*404" "$out"
+# A source of one's own, under its own authority; the same host without
+# it isn't trusted; and a name is asked of the node's resolver.
+wait_for 30 "the list fetched over HTTPS under its own authority" list_loaded ours 2
+list_says() { ctl security lists | grep -E "^$1 " | grep -Eq "$2"; }
+wait_for 30 "the untrusted source's error" list_says untrusted "certificate"
+wait_for 60 "the unknown host's error" list_says nowhere "lookup|no such host"
+grep -q "janus-guard/" "$WORKDIR/lists.log" || fail "the daemon doesn't name itself to the lists' host"
+wait_for 10 "HAProxy's port to be refused by the list" refused
+ctl version >/dev/null || fail "the API doesn't answer an address a list blocks"
+out="$(ctl security explain "$CLIENT")"
+has "the list's verdict" "Verdict: +block" "$out"
+has "the list's reason" "list bad holds it" "$out"
+has "an address of the observing list" "Verdict: +observe" "$(ctl security explain 203.0.113.9)"
+out="$(ctl security policy get)"
+if grep -q "s3cret-key" <<<"$out"; then fail "the policy read back shows a source's credential"; fi
+has "the credential's mask" '"value": "\*{8}"' "$out"
+if out="$(ctl system cat /etc/janus/config/security.json 2>&1)"; then fail "the file calls serve the policy and its credential: $out"; fi
+if out="$(ctl system cat /run/janus/security/policy.json 2>&1)"; then fail "the file calls serve the daemon's copy of the policy: $out"; fi
+# The policy read back, changed and applied: the credential is kept.
+ctl security policy get | sed 's/"refresh": "5m"/"refresh": "10m"/' > "$WORKDIR/back.json"
+out="$(ctl security policy apply "$WORKDIR/back.json" 2>&1)" || fail "the policy applied back with its mask: $out"
+wait_for 30 "list private fetched again with its kept credential" list_loaded private 2
+# The list without the client, fetched now: let in again.
+printf '198.51.100.0/24\n' > "$WORKDIR/lists/bad.txt"
+ctl security refresh bad >/dev/null || fail "refresh"
+wait_for 30 "list bad's one prefix" list_loaded bad 1
+wait_for 10 "HAProxy's port to answer once the list has no such address" answers
+if out="$(ctl security refresh nosuch 2>&1)"; then fail "refreshed a list the policy doesn't have"; fi
+echo "  ok: a list blocks its addresses and the node still reaches the list's host; its credential stays on the node; refreshed, the list lets the address in again"
+
+# Left unconfirmed, a policy reverts by itself.
+out="$(ctl security policy apply -no-confirm -timeout 10s "$WORKDIR/observe.json" 2>&1)" || fail "apply -no-confirm: $out"
+has "the trial" "On trial: +reverts at" "$(ctl security status)"
+has "the mode on trial" "Mode: +observe" "$(ctl security status)"
+reverted() { ctl security status | grep -Eq "Mode: +block"; }
+wait_for 20 "the unconfirmed policy to revert" reverted
+grep -aq "security: not confirmed in time - reverted to the previous policy" "$LOG" || fail "the revert isn't in the node's log"
+echo "  ok: a policy left unconfirmed reverts by itself"
+
+# Detection: the documented lines in haproxy.cfg, and a policy that
+# blocks whoever probes. Six requests for /.env are a score of 30.
+# The example the docs show, its backend replaced by an answer of
+# HAProxy's own - this node has no server behind it.
+sed 's|^    default_backend app$|    http-request return status 200 content-type text/plain string "ok\\n"|' \
+  "$(dirname "$0")/../examples/security/haproxy.cfg" > "$WORKDIR/haproxy.cfg"
+grep -q 'http-request return status 200' "$WORKDIR/haproxy.cfg" || fail "the example's default_backend line wasn't found"
+out="$(ctl haproxy apply-config "$WORKDIR/haproxy.cfg" 2>&1)" || fail "apply-config with the security lines: $out"
+cat > "$WORKDIR/detect.json" <<'JSON'
+{"mode": "block", "detection": {"probes": {"over": 20}, "ban": ["10m", "1h"], "rules": {"paths": {"/my-trap": 30}}}}
+JSON
+out="$(ctl security policy apply "$WORKDIR/detect.json" 2>&1)" || fail "apply detection: $out"
+has "the detection's policy confirmed" "confirmed over a new connection" "$out"
+wait_for 20 "HAProxy to answer with the new configuration" answers
+has "the protected frontends" "tracked in HAProxy: web, passthrough" "$(ctl security status)"
+[ "$(http -A 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)')" = "403" ] || fail "an AI crawler isn't denied"
+[ "$(http -A 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0')" = "200" ] || fail "a browser is denied"
+for _ in 1 2 3 4 5 6; do get /.env >/dev/null; done
+has "the score HAProxy counts" "Counted: .*probe [1-9]" "$(ctl security explain "$CLIENT")"
+wait_for 30 "the node to block whoever probes it" refused
+out="$(ctl security decisions)"
+has "the engine's decision" "^$CLIENT +block +probe +detection .*of known probes in a minute \(more than 20\)" "$out"
+grep -aq "security: $CLIENT blocked until .*: probe, .* (time 1)" "$LOG" || fail "the block isn't in the node's log"
+ctl version >/dev/null || fail "the API doesn't answer an address the detection blocked"
+ctl security unblock "$CLIENT" >/dev/null
+wait_for 10 "HAProxy's port to answer once unblocked" answers
+# The policy's own rule, and the ladder: a second time is an hour.
+sleep 61 # the first probes leave HAProxy's one-minute window
+get /my-trap/x >/dev/null
+wait_for 30 "the node to block the second probe" refused
+until_of() { ctl security decisions | awk -v c="$CLIENT" '$1 == c {print $6}'; }
+left=$(( $(date -d "$(until_of)" +%s) - $(date +%s) ))
+[ "$left" -gt 3000 ] && [ "$left" -le 3600 ] || fail "the second block lasts ${left}s, want about an hour"
+ctl security unblock "$CLIENT" >/dev/null
+wait_for 10 "HAProxy's port to answer once unblocked" answers
+echo "  ok: with the documented lines, an AI crawler is denied and whoever probes is blocked by the node itself - ten minutes, then an hour"
+
+# An operator's firewall ruleset replaces every table but the module's,
+# and may not use its name.
+out="$(ctl security block -force -for 1h "$CLIENT" 2>&1)" || fail "block: $out"
+ctl security block -for 2h -note kept 198.51.100.77 >/dev/null || fail "block a second address"
+wait_for 10 "HAProxy's port to be refused" refused
+printf 'table inet filter {\n\tchain input {\n\t\ttype filter hook input priority filter; policy accept;\n\t}\n}\n' > "$WORKDIR/ruleset.nft"
+out="$(ctl network firewall apply -timeout 30s "$WORKDIR/ruleset.nft" 2>&1)" || fail "firewall apply: $out"
+has "the firewall's confirmation" "confirmed over a new connection" "$out"
+refused || fail "an operator's firewall ruleset removed the security rules"
+printf 'table inet janus_security {\n}\n' > "$WORKDIR/taken.nft"
+if out="$(ctl network firewall check "$WORKDIR/taken.nft" 2>&1)"; then fail "a ruleset may use the module's table name"; fi
+has "the reserved name" "janus_security is janusd's own table name" "$out"
+echo "  ok: a firewall ruleset leaves the module's table in place, and can't take its name"
+
+# After a reboot: the mode, the decisions with what is left of them.
+boots="$(grep -ac "J A N U S" "$LOG" || true)"
+ctl system reboot >/dev/null || fail "reboot"
+deadline=$((SECONDS + TIMEOUT + 30))
+until [ "$(grep -ac "J A N U S" "$LOG" || true)" -gt "$boots" ] && ctl version >/dev/null 2>&1; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "the node didn't come back"
+  sleep 2
+done
+grep -aq "security: rules loaded, mode block, 2 decision(s)" "$LOG" || fail "the rules weren't loaded at boot with the two decisions"
+out="$(ctl security decisions)"
+has "the kept decision" "^198.51.100.77 +block +manual .*kept" "$out"
+has "the client's decision" "^$CLIENT +block " "$out"
+refused || fail "HAProxy's port answers a blocked address after the reboot"
+ctl security unblock "$CLIENT" >/dev/null
+wait_for 20 "HAProxy's port to answer once unblocked" answers
+echo "  ok: after a reboot, the mode and the decisions are back"
+
+# The policy removed: the module off, nothing refused.
+ctl security block -force "$CLIENT" >/dev/null || fail "block"
+wait_for 10 "HAProxy's port to be refused" refused
+out="$(ctl security policy remove 2>&1)" || fail "policy remove: $out"
+has "the removal confirmed" "confirmed over a new connection" "$out"
+wait_for 10 "HAProxy's port to answer with the module off" answers
+has "the module off" "Mode: +off" "$(ctl security status)"
+has "the verdict with the module off" "the module is off" "$(ctl security explain "$CLIENT")"
+echo "  ok: without a policy the module is off and refuses nothing"
+
+if grep -aq "avc:.*denied" "$LOG"; then
+  grep -a "avc:.*denied" "$LOG" | sort | uniq -c >&2
+  fail "AVC denials under enforcing"
+fi
+echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"

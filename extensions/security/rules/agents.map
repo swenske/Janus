@@ -1,0 +1,40 @@
+# Known probes, by User-Agent: a request whose User-Agent holds a key -
+# compared in lowercase - adds the key's weight to its address's probe
+# score (docs/guide/security-extension.md "Known probes"). Tools that scan for
+# holes and name themselves; a browser never does. Libraries a site's own
+# clients may use (curl, python-requests, Go's client) are not here.
+sqlmap 10
+nikto 10
+nuclei 10
+masscan 10
+zgrab 10
+nmap 10
+wpscan 10
+acunetix 10
+nessus 10
+openvas 10
+qualys 5
+dirbuster 10
+gobuster 10
+feroxbuster 10
+ffuf 10
+wfuzz 10
+dirsearch 10
+whatweb 10
+joomscan 10
+jndi: 10
+${jndi 10
+hydra 10
+medusa 10
+havij 10
+arachni 10
+w3af 10
+commix 10
+xsstrike 10
+zmeu 10
+morfeus 10
+l9explore 10
+l9tcpid 10
+expanse 3
+censysinspect 3
+internetmeasurement 3
