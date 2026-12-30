@@ -107,6 +107,16 @@ frontend web
 				t.Fatalf("a bind on a taken port: %v %v", errs, err)
 			}
 			serves("after the refusal")
+			// Refused again: a new incident, its first wait the first one.
+			if _, err := m.Apply(cfg(more)); !errors.As(err, new(*StartError)) {
+				t.Fatalf("refused again: %v", err)
+			}
+			serves("after a second refusal")
+			m.mu.Lock()
+			if m.restartDelay != restartFirst {
+				t.Errorf("the wait after a second refusal: %s, want %s", m.restartDelay, restartFirst)
+			}
+			m.mu.Unlock()
 			if disk, _ := os.ReadFile(m.ConfigPath); string(disk) != string(cfg("")) {
 				t.Error("the refused configuration stayed on disk")
 			}
@@ -147,6 +157,11 @@ frontend web
 			}
 			defer last.Close()
 			before := m.Pid()
+			// The first janusd is gone: its Manager doesn't start HAProxy
+			// again once the second one's took over.
+			m.mu.Lock()
+			m.cur.stopping = true
+			m.mu.Unlock()
 			m2 := NewManager(bin, m.ConfigPath, m.PidPath, m.StatsSocketPath)
 			m2.Output, m2.Handover, m2.RestartFirst = m.Output, m.Handover, 100*time.Millisecond
 			if err := os.WriteFile(m2.ConfigPath, cfg(fmt.Sprintf("frontend more\n    bind %s\n    http-request deny\n", last.Addr())), 0o644); err != nil {
@@ -165,6 +180,23 @@ frontend web
 			m = m2
 			serves("after the takeover")
 		})
+	}
+}
+
+// A process killed while it starts - the OOM killer - says nothing: the
+// refusal does.
+func TestKilledStart(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "haproxy")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n[ \"$1\" = -c ] && exit 0\nkill -9 $$\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(bin, filepath.Join(dir, "haproxy.cfg"), filepath.Join(dir, "haproxy.pid"), filepath.Join(dir, "admin.sock"))
+	m.Output = &syncBuffer{}
+	t.Cleanup(func() { _ = m.Stop(time.Second) })
+	errs, err := m.Apply([]byte("global\n"))
+	if !errors.As(err, new(*StartError)) || !strings.Contains(err.Error(), "was killed while it started (killed): out of memory") || !strings.Contains(strings.Join(errs, "\n"), "out of memory") {
+		t.Errorf("a killed start: %v %q", err, errs)
 	}
 }
 
