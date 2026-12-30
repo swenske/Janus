@@ -613,7 +613,9 @@ func (e *Engine) Pull(ctx context.Context, id string, only []string, items []jan
 		if m.Name == c.SecretsFrom || (only != nil && !slices.Contains(only, m.Name)) {
 			continue
 		}
-		lines, err := e.Nodes.ClusterPull(ctx, m, c.SecretsFrom, items)
+		pctx, cancel := context.WithTimeout(ctx, TellTimeout)
+		lines, err := e.Nodes.ClusterPull(pctx, m, c.SecretsFrom, items)
+		cancel()
 		if err == nil {
 			e.Journal(id, actor, "pull", m.Name, 0, "%s pulled from %s: %s", m.Name, c.SecretsFrom, ListOrNone(lines))
 			continue
