@@ -2,7 +2,6 @@ package haproxy
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 )
 
@@ -162,26 +161,10 @@ func (p *GlobalPolicy) checkStatsSocket(args []string) error {
 	return nil
 }
 
-// bindsPort reports whether a bind line's addresses (comma-separated,
-// each "address:port" or "address:first-last") take port.
+// bindsPort reports whether a bind line's addresses take port.
 func bindsPort(addrs string, port int) bool {
-	for _, a := range strings.Split(addrs, ",") {
-		i := strings.LastIndexByte(a, ':')
-		if i < 0 {
-			continue // a unix socket, an abstract one
-		}
-		first, last, ok := strings.Cut(a[i+1:], "-")
-		lo, err := strconv.Atoi(first)
-		if err != nil {
-			continue
-		}
-		hi := lo
-		if ok {
-			if hi, err = strconv.Atoi(last); err != nil {
-				continue
-			}
-		}
-		if lo <= port && port <= hi {
+	for _, r := range portsOf(addrs) {
+		if r.Lo <= int64(port) && int64(port) <= r.Hi {
 			return true
 		}
 	}

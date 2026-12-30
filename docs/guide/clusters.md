@@ -266,7 +266,13 @@ the new HAProxy sends the other members nothing, so what it counted
 before its lesson can't overwrite their counts). The
 first failure stops it:
 the members before run the new version, the others the one they ran,
-and the cluster says which. Going back is applying an older version.
+and the cluster says which - and says so when the HAProxy of the member
+that refused doesn't answer any more. Going back is applying an older
+version: a member that has its `haproxy.cfg` already, but whose HAProxy
+doesn't answer, gets it again, and the apply only succeeds once it
+answers. What the check only warns of (a `bind`
+[inside the source port range](../haproxy-config.md#what-the-node-checks))
+is in the cluster's journal.
 
 ## Locks and drift
 

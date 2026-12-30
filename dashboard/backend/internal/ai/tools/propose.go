@@ -184,6 +184,9 @@ func init() {
 					"To undo: HAProxy › Configuration › History keeps the version before it.",
 				},
 			}
+			for _, w := range check.GetWarnings() {
+				p.Notes = append(p.Notes, "Warning: "+w+".")
+			}
 			apply := func(ctx context.Context, u nodeproxy.User) (string, error) {
 				return applyConfig(ctx, n, u, next, base)
 			}

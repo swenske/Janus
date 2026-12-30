@@ -96,6 +96,7 @@ type clusterFake struct {
 	unreach  map[[2]string]bool     // node -> target name
 	byAddr   map[string]string      // API address -> node name
 	silent   map[string]bool        // API addresses nothing answers at
+	warnings []string               // HAProxyValidate's
 	notAfter time.Time              // the member certificates' expiry ClusterGet reports
 }
 
@@ -594,8 +595,8 @@ func (f *clusterFake) HAProxyConfig(_ context.Context, m clusters.Member) ([]byt
 	return f.nodes[m.Name].cfg, nil
 }
 
-func (f *clusterFake) HAProxyValidate(_ context.Context, m clusters.Member, cfg []byte) error {
-	return f.call(m, "HAProxyValidate", "")
+func (f *clusterFake) HAProxyValidate(_ context.Context, m clusters.Member, cfg []byte) ([]string, error) {
+	return f.warnings, f.call(m, "HAProxyValidate", "")
 }
 
 func (f *clusterFake) HAProxyApply(_ context.Context, m clusters.Member, cfg []byte) error {
@@ -894,7 +895,7 @@ func TestClusterApply(t *testing.T) {
 	// Checked on the first member before any is touched; then, on each:
 	// the locks back, the files, HAProxy, the old file gone, VRRP - and
 	// its stick tables learnt back before the next member.
-	want := []string{"HAProxyValidate", "ModuleApply vrrp check", "ClusterSet lb-1,lb-2,lb-3", "Files", "FilePut maps/new.map", "HAProxyApply", "FileDelete maps/old.map", "ModuleConfig vrrp", "ModuleApply vrrp", "ClusterStatus"}
+	want := []string{"HAProxyValidate", "ModuleApply vrrp check", "ClusterSet lb-1,lb-2,lb-3", "Files", "FilePut maps/new.map", "HAProxyApply", "Healthy", "FileDelete maps/old.map", "ModuleConfig vrrp", "ModuleApply vrrp", "ClusterStatus"}
 	if got := f.callsOf("lb-1", mark); !slices.Equal(got, want) {
 		t.Errorf("lb-1:\n got  %v\n want %v", got, want)
 	}
@@ -921,6 +922,42 @@ func TestClusterApply(t *testing.T) {
 	}
 	if string(f.nodes["lb-3"].cfg) != "global # v2\n" {
 		t.Error("lb-3 was touched after lb-2 failed")
+	}
+	if strings.Contains(err.Error(), "doesn't answer") {
+		t.Errorf("lb-2 still serves: %v", err)
+	}
+	// Refused, and lb-2 doesn't serve any more (#971): said.
+	f.nodes["lb-2"].healthy = false
+	err = a.clusters.Apply(ctx, c.ID, v3.Version, nil, "admin")
+	if err == nil || !strings.Contains(err.Error(), "unknown keyword") || !strings.Contains(err.Error(), "lb-2's HAProxy doesn't answer now") {
+		t.Errorf("a member out of service: %v", err)
+	}
+	if e := a.clusters.Store.State(c.ID).Members["lb-2"].Error; !strings.Contains(e, "doesn't answer now") {
+		t.Errorf("lb-2's error: %q", e)
+	}
+	// Back to version 2, which lb-2 has already: applied again all the
+	// same, and no success while its HAProxy doesn't answer.
+	delete(f.fail, "lb-2 HAProxyApply")
+	mark = f.mark()
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err == nil || !strings.Contains(err.Error(), "HAProxy doesn't answer") {
+		t.Errorf("version 2 over an HAProxy that doesn't answer: %v", err)
+	}
+	if !slices.Contains(f.callsOf("lb-2", mark), "HAProxyApply") {
+		t.Errorf("lb-2's haproxy.cfg wasn't applied again: %v", f.callsOf("lb-2", mark))
+	}
+	f.nodes["lb-2"].healthy = true
+	f.warnings = []string{"bind on 55536-55899"}
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Errorf("version 2 once lb-2's HAProxy answers: %v", err)
+	}
+	f.warnings = nil
+	if e := a.clusters.Store.State(c.ID).Members["lb-2"].Error; e != "" {
+		t.Errorf("lb-2's error stayed: %q", e)
+	}
+	if !slices.ContainsFunc(a.clusters.Store.Entries(c.ID, 100), func(e clusters.Entry) bool {
+		return e.Action == "warning" && strings.Contains(e.Message, "55536-55899")
+	}) {
+		t.Error("the check's warning isn't in the journal")
 	}
 	if c, _ = a.clusters.Store.Get(c.ID); c.Desired != 2 {
 		t.Errorf("a failed apply moved the desired version: %d", c.Desired)

@@ -419,8 +419,12 @@ func (e *Engine) Apply(ctx context.Context, id string, n int, only []string, act
 	first := targets[0]
 	r := rendered[first.Name]
 	if c.Manages("haproxy") {
-		if err := e.Nodes.HAProxyValidate(ctx, first, r.HAProxy); err != nil {
+		warnings, err := e.Nodes.HAProxyValidate(ctx, first, r.HAProxy)
+		if err != nil {
 			return fmt.Errorf("version %d, checked on %s: %v", n, first.Name, err)
+		}
+		for _, w := range warnings {
+			e.Journal(id, actor, "warning", first.Name, n, "version %d's haproxy.cfg, checked on %s: %s", n, first.Name, w)
 		}
 	}
 	if c.Manages("acme") {
@@ -455,6 +459,16 @@ func (e *Engine) Apply(ctx context.Context, id string, n int, only []string, act
 			err = e.waitLearnt(ctx, c, m, actor)
 		}
 		if err != nil {
+			// The operator is to know when the member doesn't serve any more:
+			// a refusal is expected to leave it as it was.
+			if c.Manages("haproxy") {
+				hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+				herr := e.Nodes.Healthy(hctx, m)
+				cancel()
+				if herr != nil {
+					err = fmt.Errorf("%w - and %s's HAProxy doesn't answer now: %v", err, m.Name, herr)
+				}
+			}
 			_ = e.Store.UpdateState(id, func(s *State) {
 				ms := s.Members[m.Name]
 				ms.Error = err.Error()
@@ -549,13 +563,18 @@ func (e *Engine) applyMember(ctx context.Context, c *Cluster, v *Version, m Memb
 		same := false
 		if !filesPut {
 			have, err := e.Nodes.HAProxyConfig(ctx, m)
-			same = err == nil && bytes.Equal(have, r.HAProxy)
+			// The right configuration on a member whose HAProxy doesn't
+			// answer isn't enough: applied again, HAProxy starts again.
+			same = err == nil && bytes.Equal(have, r.HAProxy) && e.Nodes.Healthy(ctx, m) == nil
 		}
 		if !same {
 			if err := e.Nodes.HAProxyApply(ctx, m, r.HAProxy); err != nil {
 				return false, err
 			}
 			reloaded = true
+			if err := e.Nodes.Healthy(ctx, m); err != nil {
+				return false, fmt.Errorf("haproxy.cfg is applied, but HAProxy doesn't answer: %v", err)
+			}
 		}
 	}
 	for _, name := range obsolete {
