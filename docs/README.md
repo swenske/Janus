@@ -50,6 +50,7 @@ Install, configure and operate Janus nodes and the Controller.
 
 - [Network configuration](network-configuration.md)
 - [Firewall (nftables)](firewall.md)
+- [Security (blocking addresses)](guide/security-extension.md)
 - [VRRP (keepalived)](vrrp.md)
 - [BGP (BIRD)](bgp.md)
 - [Consul](consul.md)

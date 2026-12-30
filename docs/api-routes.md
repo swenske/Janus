@@ -204,6 +204,27 @@ Optional modules:
 | `ConsulManagedGet` | | ✅ | The layer a Controller manages ([consul.md](consul.md#from-the-controller)) - its gossip key and ACL token left out (`has_*`) - and how the registration of the node's own services stands |
 | `ConsulManagedSet` | | ✅ | Replace the managed layer (admin): checked by `consul validate` with the operator's configuration, the agent restarts when what it reads changed, the node registers its services with the layer's token; empty removes it and them |
 
+## SecurityService
+
+The security extension ([guide/security-extension.md](guide/security-extension.md),
+`internal/security`): who the node refuses, why, and the policy that
+says what it finds hostile by itself. Without the extension in the
+image, `SecurityStatus` says `MODULE_STATE_NOT_ENABLED` and the other
+calls answer FailedPrecondition.
+
+| Method | Streaming | Status | Purpose |
+|---|---|---|---|
+| `SecurityStatus` | | ✅ | The mode, what was refused - by decisions, by lists -, each list's state, the frontends HAProxy tracks, the last refusals |
+| `SecurityGetPolicy` | | ✅ | The saved policy (JSON), its list sources' credentials masked |
+| `SecurityApplyPolicy` | | ✅ | Check (`validate_only`) or apply a policy **on trial**: reverts by itself unless confirmed in time (60 s default); an empty one removes it |
+| `SecurityConfirm` | | ✅ | Keeps and saves the policy on trial - only over a connection opened after the apply |
+| `SecurityDecisions` | | ✅ | The decisions in force: target, action, cause, who, since, until, refusals |
+| `SecurityDecide` | | ✅ | Blocks or allows addresses and prefixes, for a time or until revoked; refuses the caller's own address without `force`, the node's and the policy's allowed ones always |
+| `SecurityRevoke` | | ✅ | Ends decisions before their time |
+| `SecurityExplain` | | ✅ | What a new connection from one address gets, and why: decisions, lists, what HAProxy counts, last refusals |
+| `SecurityReport` | | ✅ | Adds weight against an address - a failed sign-in an application saw: over the policy's threshold, the node blocks it |
+| `SecurityListRefresh` | | ✅ | Fetches a list now rather than at its next turn |
+
 ## ClusterService
 
 The node as a member of a cluster ([cluster.md](cluster.md),

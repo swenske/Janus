@@ -1,0 +1,446 @@
+# Security: refusing hostile addresses
+
+A node built with the **security** [extension](../image-factory.md)
+refuses the connections of hostile addresses before HAProxy takes them:
+addresses you block, addresses of lists it fetches, and addresses it
+finds hostile by itself. It observes before it blocks, and every decision
+says why and until when.
+
+It needs the **nftables** extension in the same image. Without the
+security extension the image has none of it, and its calls say so.
+
+## Why
+
+Behind a load balancer an application no longer sees its clients'
+addresses - never, when the node passes TCP through as it is. What the
+application did about a client that hammers it or guesses passwords,
+blocking its address, stops working: every connection comes from the
+node. The extension takes that role over, on the node, where the
+addresses are.
+
+What the node sees of a client: its address, how many connections it
+opens and how fast, and for HTTP its requests and their answers. It never
+sees accounts or failed sign-ins inside a connection it passes through
+encrypted - an application can [report](#reports) those.
+
+## Modes
+
+| Mode | What happens to a match |
+|---|---|
+| `off` | Nothing is looked at. A node without a policy is off. |
+| `observe` | Counted and logged, never refused. What the node would block is recorded as a decision that refuses nothing. |
+| `block` | Refused. |
+
+Start with `observe`, read what it would have refused for a few days
+(`janusctl security decisions`, `janusctl security status`), then switch
+to `block`. A policy that names no mode observes.
+
+## The policy
+
+The policy is one JSON document: the mode, the addresses never refused,
+the lists, and what the node detects by itself.
+
+```json title="examples/security/policy.json"
+{
+  "mode": "observe",
+  "allow": [
+    "2001:db8:100::/48",
+    "203.0.113.0/24"
+  ],
+  "lists": [
+    {
+      "name": "spamhaus-drop",
+      "url": "https://www.spamhaus.org/drop/drop_v4.json",
+      "cause": "reputation",
+      "refresh": "24h"
+    },
+    {
+      "name": "spamhaus-drop-v6",
+      "url": "https://www.spamhaus.org/drop/drop_v6.json",
+      "cause": "reputation",
+      "refresh": "24h"
+    },
+    {
+      "name": "ours",
+      "url": "https://lists.example.net/collections/blocked.tsv",
+      "format": "tsv",
+      "field": "1",
+      "cause": "abuse",
+      "refresh": "10m",
+      "header": {
+        "name": "Authorization",
+        "value": "Bearer replace-me"
+      }
+    },
+    {
+      "name": "googlebot",
+      "url": "https://developers.google.com/static/crawling/ipranges/common-crawlers.json",
+      "action": "allow",
+      "refresh": "24h"
+    }
+  ],
+  "detection": {
+    "connections": {
+      "over": 300
+    },
+    "errors": {
+      "over": 100
+    },
+    "probes": {
+      "over": 20
+    },
+    "auth": {
+      "over": 20
+    },
+    "reports": {
+      "over": 10
+    },
+    "ban": [
+      "10m",
+      "1h",
+      "24h",
+      "7d"
+    ],
+    "forget": "7d",
+    "rules": {
+      "ai_bots": "block",
+      "paths": {
+        "/internal-only/": 10,
+        "/wp-login.php": 0
+      }
+    }
+  }
+}
+```
+
+```sh
+janusctl security policy check policy.json   # what is wrong with it, if anything
+janusctl security policy apply policy.json   # on trial, then confirmed
+janusctl security policy get                 # the saved one
+janusctl security policy remove              # no policy: the module off
+```
+
+A policy is applied **on trial**, like a firewall ruleset: unless it is
+confirmed within a minute over a connection opened after it was applied,
+the node puts the previous one back. `janusctl` confirms by itself; a
+policy that would cut you off undoes itself. The policy is saved on the
+node and applied again at every boot.
+
+| Key | What it says |
+|---|---|
+| `mode` | `off`, `observe` or `block`. |
+| `allow` | Addresses and prefixes never refused, whatever blocks them elsewhere. |
+| `lists` | Addresses fetched from elsewhere - [below](#lists). |
+| `detection` | What the node finds hostile by itself - [below](#what-the-node-detects). Without it, the node detects nothing. |
+| `table` | HAProxy's stick table: `size` (50 000 addresses) and `expire` (`"1h"`). |
+| `max_decisions` | How many decisions may be in force (50 000). |
+
+A list source's credential (`header`) is written to the node and never
+read back: `policy get` shows `********` in its place, and applying a
+policy that still has the mask keeps the saved value.
+
+## Decisions
+
+A decision is one address or prefix, what is done with it - `block` or
+`allow` -, why, by whom, and until when.
+
+```sh
+janusctl security block -for 12h -note "scanning the shop" 198.51.100.7
+janusctl security block 198.51.100.0/24 2001:db8:bad::/48
+janusctl security allow 203.0.113.50
+janusctl security unblock 198.51.100.7
+janusctl security decisions
+janusctl security explain 198.51.100.7
+```
+
+`explain` says what a new connection from an address gets now, and why:
+the decision or the list that holds it, what HAProxy counts against it,
+and its last refusals.
+
+The node refuses to block, unless you say `-force`:
+
+- the address your own request comes from - a slip must not lock you out;
+- a prefix wider than a /16 (a /32 in IPv6).
+
+And it never blocks, force or not: an address of the node itself, a
+loopback or link-local address, an address the policy allows - take it
+out of `allow` first -, or a prefix wider than a /8 (a /16 in IPv6).
+
+Decisions are kept on the node across reboots, with what is left of
+their time. In IPv6 the node's own detection blocks a /64, not one
+address: a host picks its addresses inside the prefix it was given.
+
+> [!NOTE]
+> Decisions are each node's own. The members of a cluster and the nodes
+> of a fleet don't share them: block an address on each, or put it in a
+> list they all fetch.
+
+## Lists
+
+A list is a URL the node fetches at its own pace and reads into
+addresses.
+
+| Key | What it says |
+|---|---|
+| `name` | Lowercase letters, digits and dashes. |
+| `url` | `https://`, or `http://`. |
+| `format` | `text` (the default), `json`, `csv` or `tsv`. A list that begins with `{` or `[` is read as JSON without being told. |
+| `field` | Where the address is: a key's name for JSON, a column's number (from 1) or its header's name for CSV and TSV. |
+| `action` | `block` (the default), `allow`, or `observe` - counted only, in block mode too. |
+| `cause` | One word that says what the list is about, shown with what it refuses. |
+| `refresh` | How often it is fetched (`"6h"`); five minutes at least. |
+| `header` | A request header, for a source that wants a credential. |
+| `ca_cert` | The certificate authority (PEM) of a source of your own: with it, that authority alone is trusted for this list. |
+| `allow_private` | Keeps the list's private and reserved ranges. |
+| `max_entries` | The most prefixes it may hold (500 000): a longer list is refused whole. |
+| `enabled` | `false` keeps the list in the policy, unused. |
+
+What the formats read:
+
+- **text** - an address or a prefix first on each line; `first last` or
+  `first - last` is a range; what follows a `#` or a `;` is a comment.
+  FireHOL's netsets, DShield's block list and most published lists read
+  as they are.
+- **json** - every string that is an address or a prefix, under the key
+  `field` names, or anywhere when it names none: an array, one object a
+  line, or an object that holds the array - the ranges the crawlers'
+  operators publish read as they are.
+- **csv**, **tsv** - one column of delimited lines.
+
+A list compressed with gzip is read as it is.
+
+What a list can't do:
+
+- **Block the node's own networks.** Private, loopback, link-local and
+  reserved ranges are left out of a list that blocks - some published
+  lists hold them (bogon lists do) -, unless the list says
+  `allow_private`. An allow list keeps them.
+- **Block a tenth of the Internet in one line.** A prefix wider than a
+  /8 (a /16 in IPv6) is left out.
+- **Empty itself by accident.** A fetch that fails, or an answer with no
+  address in it - a maintenance page -, leaves the list as it was last
+  fetched, says why (`janusctl security lists`), and is tried again
+  sooner than the list's pace.
+
+```sh
+janusctl security lists         # entries, what was left out, matches, last fetch
+janusctl security refresh       # fetch every list now
+janusctl security refresh ours  # or one
+```
+
+The node fetches the lists itself, with its own resolver and its system
+certificate store. The lists are not kept across a reboot: they are
+fetched again when the node starts, and block nothing until then.
+
+A list costs kernel memory in proportion to its size: `max_entries`
+bounds each, and a node's memory bounds them all.
+
+### Lists worth knowing
+
+Each belongs to its publisher: read its terms before using it, and fetch
+it no more often than they ask.
+
+| List | What it is | Worth knowing |
+|---|---|---|
+| [Spamhaus DROP](https://www.spamhaus.org/blocklists/do-not-route-or-peer/) | Networks hijacked or leased by professional spam and cyber-crime operations: `drop_v4.json`, `drop_v6.json` | Very few false positives. Once a day is enough; Spamhaus asks to be credited. |
+| [FireHOL level 1](https://github.com/firehol/blocklist-ipsets) | A sum of lists made for "minimum false positives" | It names the private ranges: the node leaves them out by itself. Levels 2 and 3 are more aggressive - observe them first. |
+| [IPsum](https://github.com/stamparm/ipsum) | Addresses that 30 lists or more report, with how many lists name each | Its `levels/3.txt` holds those named by three lists at least. |
+| [blocklist.de](https://www.blocklist.de/en/export.html) | Addresses that attacked its contributors in the last 48 hours | Short-lived by nature: fetch it often, observe it first. |
+| [Team Cymru fullbogons](https://www.team-cymru.com/bogon-reference-http) | Address space nobody was given | Only for traffic from the Internet - and never more often than every 4 hours. |
+| The crawlers' own ranges | [Google](https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests), Bing, Apple, OpenAI and others publish theirs as JSON | As `allow` lists, so a crawler you want is never caught by the detection. |
+
+## In HAProxy
+
+The kernel refuses what a decision or a list blocks, whatever the port.
+HAProxy has its own part: counting what each client does - what the
+node's detection reads -, and refusing a blocked client where the kernel
+can't tell it apart, behind a proxy that passes the client's address
+(the PROXY protocol).
+
+The node gives HAProxy one stick table, `janus_security`, and the maps
+its rules read, under `/etc/haproxy/janus-security/`. They are the
+node's: it writes them, your `haproxy.cfg` only uses them - with these
+lines in each frontend you want protected.
+
+```haproxy title="examples/security/haproxy.cfg"
+# The security extension in a haproxy.cfg (docs/guide/security-extension.md):
+# the lines marked "security" make a frontend count its clients in the
+# node's janus_security table - what the node's detection reads - and
+# refuse those the node blocked. The table and the maps under
+# /etc/haproxy/janus-security/ are the node's own: it writes them, this
+# file only uses them. Applied to a real node by make qemu-security-test.
+global
+    log stdout format raw local0
+    stats socket /run/janus/haproxy-admin.sock mode 660 level admin
+    chroot /var/empty
+    uid 1000
+    gid 1000
+
+defaults
+    mode http
+    log global
+    option httplog
+    timeout connect 5s
+    timeout client 30s
+    timeout server 30s
+
+frontend web
+    bind :8080
+    # security: count each client - an IPv4 address, an IPv6 /64 - and
+    # refuse the ones the node blocked (sc2, or any counter this
+    # configuration doesn't use).
+    tcp-request connection track-sc2 src,ipmask(32,64) table janus_security
+    tcp-request connection reject if { sc2_get_gpt0 eq 1 }
+    # security: the crawlers of AI companies, while the policy blocks them.
+    http-request deny deny_status 403 if { req.fhdr(user-agent),lower,map_sub_int(/etc/haproxy/janus-security/ai-bots.map,0) gt 0 }
+    # security: known probes add to the client's score - by the path asked
+    # for, by the User-Agent of a scanner.
+    http-request sc-add-gpc(0,2) path,lower,map_beg_int(/etc/haproxy/janus-security/paths.map,0)
+    http-request sc-add-gpc(0,2) req.fhdr(user-agent),lower,map_sub_int(/etc/haproxy/janus-security/agents.map,0)
+    # security: a refused sign-in counts against the client.
+    http-after-response sc-inc-gpc(1,2) if { status 401 403 }
+    default_backend app
+
+# TCP passed as it is - TLS to the server itself: only the first two lines
+# apply, HAProxy sees no request.
+frontend passthrough
+    mode tcp
+    bind :6690
+    option tcplog
+    # security
+    tcp-request connection track-sc2 src,ipmask(32,64) table janus_security
+    tcp-request connection reject if { sc2_get_gpt0 eq 1 }
+    default_backend files
+
+backend app
+    server app1 192.0.2.10:8080 check
+
+backend files
+    mode tcp
+    server nas 192.0.2.20:6690 check
+```
+
+`janusctl security status` names the frontends that track the table and
+those that don't: nothing a frontend without the lines sees is detected.
+The kernel still refuses, there too, what a decision or a list blocks.
+
+A configuration that uses the table is valid only on a node with the
+extension: `haproxy.cfg` checked on a node without it has no such table.
+
+## What the node detects
+
+With a `detection` section, the node reads every few seconds what
+HAProxy counted for each client of the protected frontends, and blocks
+the addresses over a threshold.
+
+| Detection | What is counted | Default |
+|---|---|---|
+| `connections` | New connections from one address within 10 seconds | 300 |
+| `errors` | Requests of one address answered 4xx within 10 seconds | 100 |
+| `probes` | The score of its known probes within a minute | 20 |
+| `auth` | Sign-ins refused to it (answers 401 and 403) within a minute | 20 |
+| `reports` | The weight [reported](#reports) against it within 10 minutes | 10 |
+
+`{"over": N}` changes a threshold, `{"off": true}` turns a detection
+off.
+
+An address over a threshold is blocked for the first duration of `ban`;
+if it comes back after that, for the next one, and so on - ten minutes,
+an hour, a day, a week by default. The node forgets an address's past
+blocks after `forget`. In `observe` mode the same decisions are
+recorded, marked as what the node *would* block, and nothing is refused.
+
+An address the policy allows is never blocked by the detection.
+
+> [!NOTE]
+> `probes` and `auth` need HAProxy 3.2 or later: an older HAProxy counts
+> them, but doesn't let the node read the counts. `connections` and
+> `errors` work with every HAProxy a node can run. `policy check` says so
+> on a node it concerns.
+
+### Known probes
+
+The image ships the paths only a scanner asks for - `/.env`, `/.git/`,
+`/vendor/phpunit/`, a router's `/cgi-bin/luci` - and the names scanning
+tools give themselves in `User-Agent` - sqlmap, nuclei, nikto. A request
+for one adds its weight to its address's score: 5 for what no visitor
+ever asks for, 3 for what a site may legitimately serve.
+
+`detection.rules` adds your own and changes the image's:
+
+- `paths` - request paths and their weight; a path that begins with a
+  key matches. A weight of 0 takes a key out: `"/wp-login.php": 0` on a
+  node that serves a WordPress.
+- `agents` - parts of `User-Agent` values, in lowercase, and their
+  weight.
+- `builtin: false` leaves the image's rules out.
+
+### AI crawlers
+
+The crawlers of AI companies that name themselves - GPTBot, ClaudeBot,
+CCBot, Bytespider and the others - are **denied by default** (403) on
+the frontends that have the line for it. `detection.rules.ai_bots` says
+otherwise: `"score"` counts each of their requests as a probe, `"allow"`
+lets them in. The [ai.robots.txt](https://github.com/ai-robots-txt/ai.robots.txt)
+project keeps the reference list of these names.
+
+A crawler that doesn't name itself is not caught by this: it is a client
+like another, and the other detections apply to it.
+
+## Reports
+
+What the node can't see - a sign-in an application refused inside an
+encrypted connection - the application, or whoever reads its logs, can
+report:
+
+```sh
+janusctl security report -cause auth -note "3 failed sign-ins on the NAS" 198.51.100.7
+```
+
+Each report adds its weight (1 unless `-weight` says more) to what is
+held against the address; over the `reports` threshold within 10
+minutes, the address is blocked like any other detection, with the
+report's cause and note. A report needs the operator role
+(`SecurityService/SecurityReport`).
+
+## How it refuses
+
+- **In the kernel, before HAProxy.** A table of the node's own,
+  `janus_security`, beside your [firewall](../firewall.md) ruleset:
+  applying a ruleset leaves it in place, and a ruleset can't use its
+  name.
+- **Only a connection being opened.** The rules judge a TCP SYN and
+  nothing else: what the node itself opened towards a blocked address -
+  a backend, a list's host - keeps working, without connection tracking.
+  A connection established before its address was blocked is not cut.
+- **Never the node's own API.** Ports 9505 and 9506 are not judged:
+  their callers prove who they are, and a wrong list must not cut a node
+  from its operators.
+- **Allowed first.** The policy's `allow`, the allow decisions and the
+  allow lists leave before anything can refuse them - and so do the
+  node's own addresses.
+
+A rescue volume (`janusctl image rescue-volume -skip-firewall`) that tells the node
+to skip its firewall ruleset skips the security rules too, for that
+boot: they are loaded when the rescue window closes.
+
+## Metrics, events and logs
+
+The node's [exporter](../metrics.md) reports the mode, the decisions in
+force, what was refused - by decisions, by lists - and each list's size,
+matches and last fetch (`janus_security_*`).
+
+Every decision made, revoked or ended is an event of the node
+(`security.decided`, `security.detected`, `security.revoked`,
+`security.expired`), and so is a policy on trial, confirmed or reverted:
+they follow the node's events wherever its
+[logs are forwarded](log-forwarding.md). The kernel logs a sample of the
+refusals - ten a second at most -, which `janusctl security status`
+shows as the last matches.
+
+## The API
+
+`SecurityService`, in the node's [API](../private-cloud/api-reference.md):
+reading the status, the decisions and the policy is a reader's; blocking,
+unblocking, reporting and refreshing a list an operator's; the policy an
+admin's.

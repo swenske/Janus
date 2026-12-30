@@ -61,6 +61,7 @@ topics:
             pages:
               - { file: docs/network-configuration.md, label: Network configuration }
               - { file: docs/firewall.md, label: Firewall (nftables) }
+              - { file: docs/guide/security-extension.md, label: Security (blocking addresses) }
               - { file: docs/vrrp.md, label: VRRP (keepalived) }
               - { file: docs/bgp.md, label: BGP (BIRD) }
               - { file: docs/consul.md, label: Consul }
