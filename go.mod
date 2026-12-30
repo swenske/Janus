@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	filippo.io/age v1.4.0
-	github.com/anthropics/anthropic-sdk-go/v2 v2.25.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.27.0
 	github.com/beevik/ntp v1.6.0
 	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
