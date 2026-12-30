@@ -288,7 +288,7 @@ func NewHandoff(c *Cluster) *handoff.Manager {
 			return handoff.ParseCounters(outs...)
 		},
 	}
-	firewall.Reserved = m.Document
+	firewall.AddReserved(m.Document)
 	// A janusd that restarted finds the tables its previous run left:
 	// it hands nothing over yet.
 	if firewall.Available() {

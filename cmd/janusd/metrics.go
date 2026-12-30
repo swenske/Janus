@@ -22,6 +22,7 @@ import (
 	"github.com/swenske/Janus/internal/exporter"
 	"github.com/swenske/Janus/internal/extensions"
 	"github.com/swenske/Janus/internal/firewall"
+	"github.com/swenske/Janus/internal/security"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/kmsgwatch"
 	"github.com/swenske/Janus/internal/logship"
@@ -44,6 +45,7 @@ type metricsSources struct {
 	time       *timesync.Service
 	kmsg       *kmsgwatch.Counts
 	firewall   *firewall.Manager
+	guard      *security.Manager // the security extension; nil without it
 	vrrp       *vrrp.Manager
 	bgp        *bgp.Manager
 	acme       *acme.Manager
@@ -65,7 +67,7 @@ type metricsSources struct {
 const haproxyCertTTL = time.Minute
 
 func (m *metricsSources) collectors() []exporter.Collector {
-	return []exporter.Collector{m.node, m.certificates, m.haproxyMetrics, m.services, m.network, m.firewallMetrics, m.vrrpMetrics, m.bgpMetrics, m.acmeMetrics, m.clusterMetrics, m.security, m.apiRequests, m.logshipMetrics, m.consoleMetrics}
+	return []exporter.Collector{m.node, m.certificates, m.haproxyMetrics, m.services, m.network, m.firewallMetrics, m.guardMetrics, m.vrrpMetrics, m.bgpMetrics, m.acmeMetrics, m.clusterMetrics, m.security, m.apiRequests, m.logshipMetrics, m.consoleMetrics}
 }
 
 func gauge(name, help string, samples ...exporter.Sample) exporter.Family {
@@ -306,6 +308,44 @@ func (m *metricsSources) firewallMetrics() []exporter.Family {
 }
 
 var vrrpStates = []string{"MASTER", "BACKUP", "FAULT", "INIT", "STOP"}
+
+// guardMetrics are the security extension's: what it refuses, its lists.
+func (m *metricsSources) guardMetrics() []exporter.Family {
+	if m.guard == nil || !security.Available() {
+		return nil
+	}
+	st := m.guard.Status()
+	mode := map[string]float64{security.ModeOff: 0, security.ModeObserve: 1, security.ModeBlock: 2}[st.Mode]
+	var byLists uint64
+	var entries, matches, fetched, failing []exporter.Sample
+	for _, l := range st.Lists {
+		byLists += l.Hits
+		entries = append(entries, sample(float64(l.Guard.Entries), "list", l.List.Name))
+		matches = append(matches, sample(float64(l.Hits), "list", l.List.Name))
+		if !l.Guard.FetchedAt.IsZero() {
+			fetched = append(fetched, sample(float64(l.Guard.FetchedAt.Unix()), "list", l.List.Name))
+		}
+		failing = append(failing, sample(exporter.Bool(l.Guard.Error != ""), "list", l.List.Name))
+	}
+	fams := []exporter.Family{
+		gauge("janus_security_mode", "The security extension's mode: 0 off, 1 observe (counts, refuses nothing), 2 block.", sample(mode)),
+		gauge("janus_security_trial_pending", "1 while a security policy is on trial: it reverts unless confirmed.", sample(exporter.Bool(st.TrialPending))),
+		gauge("janus_security_decisions", "Decisions in force: addresses and prefixes blocked, allowed, or that the node would block.", sample(float64(st.Decisions))),
+		counter("janus_security_refused_total", "Connections refused since the rules were loaded, by what refused them: a decision, or a list.",
+			sample(float64(st.Counters.Decisions), "by", "decisions"), sample(float64(byLists), "by", "lists")),
+		counter("janus_security_observed_total", "Connections that matched without being refused since the rules were loaded: the module, or the list, only observes.", sample(float64(st.Counters.Observed))),
+	}
+	if len(entries) > 0 {
+		fams = append(fams,
+			gauge("janus_security_list_entries", "Prefixes each list of the security policy holds.", entries...),
+			counter("janus_security_list_matches_total", "Connections each list matched since the rules were loaded.", matches...),
+			gauge("janus_security_list_error", "1 when a list's last fetch failed: what was fetched before is kept.", failing...))
+	}
+	if len(fetched) > 0 {
+		fams = append(fams, gauge("janus_security_list_fetched_timestamp_seconds", "When each list was last fetched.", fetched...))
+	}
+	return fams
+}
 
 func (m *metricsSources) vrrpMetrics() []exporter.Family {
 	if m.vrrp == nil || !m.vrrp.Available() {

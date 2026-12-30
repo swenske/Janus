@@ -40,6 +40,7 @@ func TestRequiredRolesCoversEveryRPC(t *testing.T) {
 	apicompat.Register(srv, &janusv1beta1.AccessService_ServiceDesc, &Access{})
 	apicompat.Register(srv, &janusv1beta1.ClusterService_ServiceDesc, &Cluster{})
 	apicompat.Register(srv, &janusv1beta1.PairingService_ServiceDesc, &Pairing{})
+	apicompat.Register(srv, &janusv1beta1.SecurityService_ServiceDesc, &Security{})
 
 	seen := map[string]bool{}
 	for serviceName, info := range srv.GetServiceInfo() {

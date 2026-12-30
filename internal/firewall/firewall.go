@@ -55,15 +55,20 @@ const (
 	maxRulesetBytes = 1 << 20
 )
 
-// Reserved, when set, is the document of the tables janusd keeps itself
-// beside the ruleset - the cluster's connection handoff
-// (internal/handoff). The ruleset is applied with "flush ruleset", which
-// drops every table: the document is applied after it, in the same
-// transaction.
-var Reserved func() string
+// reserved are the documents of the tables janusd keeps itself beside
+// the ruleset - the cluster's connection handoff (internal/handoff), the
+// security extension's (internal/security). The ruleset is applied with
+// "flush ruleset", which drops every table: the documents are applied
+// after it, in the same transaction.
+var reserved []func() string
+
+// AddReserved names one more document of janusd's own tables: what doc
+// returns when a ruleset is applied comes back with it. Before the
+// managers start, never after.
+func AddReserved(doc func() string) { reserved = append(reserved, doc) }
 
 // ReservedTables are the table names a ruleset may not use.
-var ReservedTables = regexp.MustCompile(`\bjanus_handoff\b`)
+var ReservedTables = regexp.MustCompile(`\bjanus_(handoff|security)\b`)
 
 // nftMu orders the ruleset's replacements and the reserved tables'.
 var nftMu sync.Mutex
@@ -167,8 +172,8 @@ func Check(ruleset string) ([]string, error) {
 	if len(ruleset) > maxRulesetBytes {
 		return []string{fmt.Sprintf("the ruleset is over %d bytes", maxRulesetBytes)}, errors.New("invalid ruleset")
 	}
-	if ReservedTables.MatchString(ruleset) {
-		return []string{"janus_handoff is janusd's own table name (the cluster's connection handoff): call yours otherwise"}, errors.New("invalid ruleset")
+	if name := ReservedTables.FindString(ruleset); name != "" {
+		return []string{name + " is janusd's own table name (the cluster's connection handoff, the security extension): call yours otherwise"}, errors.New("invalid ruleset")
 	}
 	return runDocument(ruleset, true)
 }
@@ -206,8 +211,8 @@ func runDocument(ruleset string, check bool) ([]string, error) {
 		// transaction.
 		nftMu.Lock()
 		defer nftMu.Unlock()
-		if Reserved != nil {
-			wrapper += Reserved()
+		for _, doc := range reserved {
+			wrapper += doc()
 		}
 	}
 	_, stderr, err := run(wrapper, args...)

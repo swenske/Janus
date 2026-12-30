@@ -247,6 +247,15 @@ func main() {
 	// itself, until here.
 	firewall.Dir = *configDir
 	fwMgr := firewall.New()
+	// The security extension's rules with it: a table of janusd's own
+	// beside the ruleset, loaded before anything listens too - and left
+	// out, like the ruleset, by a rescue volume that says skip: a wrong
+	// list must not shut the rescue window either.
+	secSkip := ""
+	if rescue != nil && rescue.Firewall == "skip" {
+		secSkip = "the rescue volume says skip"
+	}
+	secMgr := newSecurity(*manageHost, *configDir, *haproxyCfg, apiPorts(*addr, pairingListen(*pairingAddr, *manageHost)), secSkip)
 	switch {
 	case *manageHost && rescue != nil && rescue.Firewall == "skip":
 		log.Printf("firewall: the rescue volume says skip - the saved ruleset isn't applied this boot")
@@ -255,6 +264,7 @@ func main() {
 			log.Printf("firewall: %v - the node runs without its saved ruleset", err)
 		}
 	}
+	bootSecurity(secMgr)
 
 	// Network, hostname and clock come first: the node's certificates
 	// are issued for its hostname and addresses, and dated by its clock.
@@ -395,7 +405,15 @@ func main() {
 				if _, err := clusterStore.WritePeersFile(peersFile); err != nil {
 					log.Printf("cluster: %v", err)
 				}
-				return []string{peersFile}
+				files := []string{peersFile}
+				// The security extension's stick table, written again
+				// like the peers section.
+				if secMgr != nil {
+					if f := secMgr.HAProxyFiles(); f != "" {
+						files = append(files, f)
+					}
+				}
+				return files
 			}
 			haproxyMgr.LocalPeer = clusterStore.LocalPeer
 			haproxyMgr.Policy.PeersSection = cluster.Section
@@ -745,7 +763,7 @@ func main() {
 	// The node's own Prometheus exporter (internal/exporter). The kernel
 	// log and STATE are only this node's to report when janusd runs it.
 	metrics := &metricsSources{version: version, started: started, ca: local.CA, serverCert: serverCert, console: console,
-		haproxy: haproxyMgr, ext: extMgr, net: netMgr, time: timeSvc, firewall: fwMgr, vrrp: vrrpMgr, bgp: bgpMgr, acme: acmeMgr, cluster: clusterStore}
+		haproxy: haproxyMgr, ext: extMgr, net: netMgr, time: timeSvc, firewall: fwMgr, guard: secMgr, vrrp: vrrpMgr, bgp: bgpMgr, acme: acmeMgr, cluster: clusterStore}
 	if *manageHost {
 		metrics.kmsg = &kmsgwatch.Counts{ToldFile: "/run/janus/kmsg-oom-told", OnOOMKill: func(pid int, process string) {
 			log.Printf("kernel: out of memory - killed %s (%d)", process, pid)
@@ -754,6 +772,7 @@ func main() {
 		metrics.statePath = "/etc/.state"
 		metrics.logVol = logVol
 		metrics.ship = ship
+		startSecurity(secMgr, haproxyMgr, metrics.kmsg)
 		go kmsgwatch.Watch("/dev/kmsg", metrics.kmsg)
 	}
 	exp := exporter.New(metrics.collectors()...)
@@ -814,6 +833,7 @@ func main() {
 		clusterAPI.Handoff = api.NewHandoff(clusterAPI)
 	}
 	apicompat.Register(srv, &janusv1beta1.ClusterService_ServiceDesc, clusterAPI)
+	apicompat.Register(srv, &janusv1beta1.SecurityService_ServiceDesc, &api.Security{Manager: secMgr})
 
 	// A node that trusts nothing yet: its pairing window, the one way in
 	// without a certificate (internal/pairing).
@@ -836,6 +856,11 @@ func main() {
 					log.Printf("firewall: applying the saved ruleset after the rescue window closed: %v - the node runs without it", err)
 				} else {
 					log.Printf("firewall: the rescue window closed - the saved ruleset is applied now")
+				}
+				if secMgr != nil {
+					if err := secMgr.Unskip(); err != nil {
+						log.Printf("security: loading the rules after the rescue window closed: %v", err)
+					}
 				}
 			}
 		}

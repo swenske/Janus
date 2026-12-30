@@ -43,6 +43,7 @@ func TestAPIReferenceDoc(t *testing.T) {
 var referenceServices = []struct{ name, file string }{
 	{"HAProxyService", "haproxy.proto"},
 	{"NetworkService", "network.proto"},
+	{"SecurityService", "security.proto"},
 	{"SystemService", "system.proto"},
 	{"LifecycleService", "lifecycle.proto"},
 	{"AccessService", "access.proto"},

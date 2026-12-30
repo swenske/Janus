@@ -157,6 +157,20 @@ var Required = map[string][]string{
 	"/janus.v1beta1.NetworkService/FirewallConfirm":      adminOnly,
 	"/janus.v1beta1.NetworkService/FirewallSets":         readers,
 	"/janus.v1beta1.NetworkService/FirewallSetUpdate":    adminOnly,
+
+	// The security extension: who is refused is read by everyone, decided
+	// by operators; the policy - what the node does by itself, and from
+	// which lists - is an admin's.
+	"/janus.v1beta1.SecurityService/SecurityStatus":      readers,
+	"/janus.v1beta1.SecurityService/SecurityGetPolicy":   readers, // its sources' credentials are masked
+	"/janus.v1beta1.SecurityService/SecurityApplyPolicy": adminOnly,
+	"/janus.v1beta1.SecurityService/SecurityConfirm":     adminOnly,
+	"/janus.v1beta1.SecurityService/SecurityDecisions":   readers,
+	"/janus.v1beta1.SecurityService/SecurityDecide":      operators,
+	"/janus.v1beta1.SecurityService/SecurityRevoke":      operators,
+	"/janus.v1beta1.SecurityService/SecurityExplain":     readers,
+	"/janus.v1beta1.SecurityService/SecurityReport":      operators,
+	"/janus.v1beta1.SecurityService/SecurityListRefresh": operators,
 	"/janus.v1beta1.NetworkService/NetworkConfigGet":     readers, // no secrets in it
 	"/janus.v1beta1.NetworkService/NetworkConfigApply":   adminOnly,
 	"/janus.v1beta1.NetworkService/NetworkConfigConfirm": adminOnly,

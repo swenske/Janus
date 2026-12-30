@@ -146,6 +146,20 @@ var Domain = map[string]string{
 	"NetworkService/FirewallConfirm":      DomainNetwork,
 	"NetworkService/FirewallSets":         DomainNetwork,
 	"NetworkService/FirewallSetUpdate":    DomainNetwork,
+
+	// The security extension is the firewall's neighbour. A domain of its
+	// own waits for the day a Controller can tell which domains a node's
+	// release knows: a node refuses a caller that names one it doesn't.
+	"SecurityService/SecurityStatus":      DomainObserve,
+	"SecurityService/SecurityGetPolicy":   DomainObserve,
+	"SecurityService/SecurityApplyPolicy": DomainNetwork,
+	"SecurityService/SecurityConfirm":     DomainNetwork,
+	"SecurityService/SecurityDecisions":   DomainObserve,
+	"SecurityService/SecurityDecide":      DomainNetwork,
+	"SecurityService/SecurityRevoke":      DomainNetwork,
+	"SecurityService/SecurityExplain":     DomainObserve,
+	"SecurityService/SecurityReport":      DomainNetwork,
+	"SecurityService/SecurityListRefresh": DomainNetwork,
 	"NetworkService/NetworkConfigGet":     DomainNetwork,
 	// Other hosts' addresses and MACs on the node's links: the network
 	// domain's, like the configuration.
