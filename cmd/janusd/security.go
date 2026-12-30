@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/swenske/Janus/internal/api"
 	"github.com/swenske/Janus/internal/firewall"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/kmsgwatch"
@@ -89,6 +90,17 @@ func startSecurity(m *security.Manager, hap *haproxy.Manager, counts *kmsgwatch.
 			if h, ok := security.ParseHit(msg); ok {
 				h.At = booted.Add(time.Duration(usec) * time.Microsecond)
 				m.AddHit(h)
+			}
+		}
+	}
+	// The node reports who misbehaves towards itself: a wrong pairing
+	// code weighs five, so three of them are a block with the default
+	// threshold - of HAProxy's ports; the pairing window keeps its own
+	// pause.
+	api.ReportHostile = func(addr, cause, note string) {
+		if a, err := netip.ParseAddr(addr); err == nil {
+			if _, _, err := m.Report(a, cause, 5, note, "janusd"); err != nil {
+				log.Printf("security: %v", err)
 			}
 		}
 	}

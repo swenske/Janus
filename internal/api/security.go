@@ -25,6 +25,12 @@ type Security struct {
 	Manager *security.Manager
 }
 
+// ReportHostile, when set, is told of an address that misbehaved towards
+// the node itself - a wrong pairing code: on a node with the security
+// extension it adds to what the extension holds against the address
+// (cmd/janusd). addr is the address alone, without a port.
+var ReportHostile func(addr, cause, note string)
+
 func (s *Security) manager() (*security.Manager, error) {
 	if !security.Available() {
 		return nil, status.Error(codes.FailedPrecondition, security.ErrNotAvailable.Error())

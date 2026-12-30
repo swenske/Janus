@@ -484,6 +484,9 @@ minutes, the address is blocked like any other detection, with the
 report's cause and note. A report needs the operator role
 (`SecurityService/SecurityReport`).
 
+The node reports against itself, too: an address that sends a wrong
+pairing code to a node waiting to be adopted weighs five each time.
+
 ## Across a fleet
 
 An address that hammers one node tries the next one a moment later. A
