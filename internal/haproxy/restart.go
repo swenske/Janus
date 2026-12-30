@@ -21,8 +21,8 @@ import (
 // a process ran restartSettled. A start or stop asked of the Manager in
 // the meantime (Apply, Reload, ServiceStart, Stop - a reboot's included)
 // cancels the planned restart. A process a refused start cost listeners
-// (refused.go) is replaced the same way. Manager's RestartFirst, RestartMax and
-// RestartSettled change them (tests); zero: these.
+// (refused.go) is replaced the same way. Manager's RestartFirst,
+// RestartMax and RestartSettled change them (tests); zero: these.
 const (
 	restartFirst   = time.Second
 	restartMax     = 30 * time.Second
@@ -51,10 +51,10 @@ func (m *Manager) planRestart(p *process) time.Duration {
 }
 
 // restart starts HAProxy again unless someone started or stopped it since
-// the exit (gen moved) or a process runs, all its listeners open. A start that fails is tried
-// again, waiting twice as long: a process that exits at once has its next
-// restart planned by startLocked (nothing serves, or not on every listener), one that couldn't even
-// be started here.
+// the exit (gen moved) or a process runs, all its listeners open. A start
+// that fails is tried again, waiting twice as long: a process that exits
+// at once has its next restart planned by startLocked (nothing serves, or
+// not on every listener), one that couldn't even be started here.
 func (m *Manager) restart(gen uint64, waited time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
