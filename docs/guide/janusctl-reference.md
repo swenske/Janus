@@ -1398,6 +1398,44 @@ janusctl security report [-cause WORD] [-weight N] [-note TEXT] ADDRESS
 | `-weight N` | how much it counts (1) |
 | `-note TEXT` | what was seen, kept with the decision it leads to |
 
+#### janusctl security fingerprints
+
+The TLS fingerprints HAProxy counted, the busiest first.
+
+```text
+janusctl security fingerprints [-limit N]
+```
+
+| Flag | |
+|---|---|
+| `-limit N` | how many at most (100) |
+
+#### janusctl security fingerprint-block
+
+Refuse a TLS fingerprint, whatever address it comes from.
+
+```text
+janusctl security fingerprint-block [-for DURATION] [-note TEXT] FINGERPRINT
+```
+
+| Flag | |
+|---|---|
+| `-for DURATION` | fingerprint-block: how long - 30m, 12h, 7d (default: until unblocked) |
+| `-note TEXT` | fingerprint-block: why, kept with the decision |
+
+#### janusctl security fingerprint-unblock
+
+Let a fingerprint in again.
+
+```text
+janusctl security fingerprint-unblock [-for DURATION] [-note TEXT] FINGERPRINT
+```
+
+| Flag | |
+|---|---|
+| `-for DURATION` | fingerprint-block: how long - 30m, 12h, 7d (default: until unblocked) |
+| `-note TEXT` | fingerprint-block: why, kept with the decision |
+
 #### janusctl security lists
 
 The policy's lists: entries, matches, last fetch.

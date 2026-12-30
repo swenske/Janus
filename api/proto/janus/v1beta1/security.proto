@@ -46,6 +46,14 @@ service SecurityService {
   rpc SecurityReport(SecurityReportRequest) returns (SecurityReportResponse);
   // SecurityListRefresh fetches a list now rather than at its next turn.
   rpc SecurityListRefresh(SecurityListRefreshRequest) returns (SecurityListRefreshResponse);
+  // SecurityFingerprints lists the TLS fingerprints HAProxy counted - how
+  // a client's software greets a server, whatever address it comes from -
+  // for the frontends that track them: the busiest first, and those
+  // refused.
+  rpc SecurityFingerprints(SecurityFingerprintsRequest) returns (SecurityFingerprintsResponse);
+  // SecurityFingerprintDecide refuses a TLS fingerprint on the frontends
+  // that track them, or lets it in again.
+  rpc SecurityFingerprintDecide(SecurityFingerprintDecideRequest) returns (SecurityFingerprintDecideResponse);
 }
 
 // SecurityMode is what the module does with a match.
@@ -212,3 +220,37 @@ message SecurityListRefreshRequest {
 }
 
 message SecurityListRefreshResponse {}
+
+// SecurityFingerprint is one TLS fingerprint: the MD5 of what a client's
+// software says in its ClientHello (JA3 on a frontend that ends TLS; the
+// node's own digest on TCP passed through).
+message SecurityFingerprint {
+  string fingerprint = 1; // 32 hexadecimal digits
+  uint64 seen = 2; // requests or connections counted since HAProxy holds it
+  uint32 rate = 3; // of them within the last minute
+  bool refused = 4;
+  string note = 5;
+  string by = 6;
+  int64 since_unix = 7;
+  int64 until_unix = 8; // 0: until let in again
+}
+
+message SecurityFingerprintsRequest {
+  uint32 limit = 1; // 0: 100
+}
+
+message SecurityFingerprintsResponse {
+  repeated SecurityFingerprint fingerprints = 1;
+  // tracked is false when HAProxy has no fingerprint table in use: no
+  // frontend has the lines for it.
+  bool tracked = 2;
+}
+
+message SecurityFingerprintDecideRequest {
+  string fingerprint = 1;
+  bool refuse = 2; // false: let it in again
+  uint32 duration_seconds = 3; // 0: until let in again
+  string note = 4;
+}
+
+message SecurityFingerprintDecideResponse {}

@@ -71,6 +71,10 @@ func TableConfig(size int, expire time.Duration, peers bool) string {
 		b.WriteString(" peers janus")
 	}
 	b.WriteString(" store gpt0,gpc(4),gpc_rate(4,1m),conn_cur,conn_rate(10s),http_req_rate(10s),http_err_rate(10s)\n")
+	// The clients by TLS fingerprint (fingerprint.go): a verdict, and how
+	// often each is seen.
+	fmt.Fprintf(&b, "\nbackend %s\n", FPTableName)
+	fmt.Fprintf(&b, "    stick-table type string len 32 size %d expire %ds store gpt0,gpc(1),gpc_rate(1,1m)\n", fpTableSize, int(expire.Seconds()))
 	return b.String()
 }
 
@@ -296,6 +300,15 @@ func (m *Manager) syncTable() {
 			_ = m.HAProxy.TableSet(TableName, key, []haproxy.TableValue{{Data: "gpt0", Value: 0}})
 		}
 	}
+}
+
+// syncTables brings both of HAProxy's tables in step with the decisions.
+func (m *Manager) syncTables() {
+	if m.HAProxy == nil || !m.HAProxy.Running() {
+		return
+	}
+	m.syncTable()
+	m.syncFingerprints()
 }
 
 // score is what HAProxy counts against addr now, by cause.

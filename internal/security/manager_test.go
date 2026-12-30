@@ -22,13 +22,23 @@ type fakeHAProxy struct {
 	gpt     map[string]int64
 	over    map[string][]haproxy.TableEntry // by the second filter's data
 	entries map[string]haproxy.TableEntry   // by key
+	fps     []haproxy.TableEntry            // the fingerprints' table
 }
 
 func (f *fakeHAProxy) Running() bool { return true }
 
-func (f *fakeHAProxy) TableSet(_, key string, values []haproxy.TableValue) error {
+// tableKey is a key of one of the two tables: the fingerprints' apart.
+func tableKey(table, key string) string {
+	if table == FPTableName {
+		return "fp:" + key
+	}
+	return key
+}
+
+func (f *fakeHAProxy) TableSet(table, key string, values []haproxy.TableValue) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	key = tableKey(table, key)
 	for _, v := range values {
 		if v.Data == "gpt0" {
 			if v.Value == 0 {
@@ -41,10 +51,22 @@ func (f *fakeHAProxy) TableSet(_, key string, values []haproxy.TableValue) error
 	return nil
 }
 
-func (f *fakeHAProxy) TableShow(_, key string, filters []haproxy.TableFilter, _ int) (haproxy.StickTable, []haproxy.TableEntry, bool, error) {
+func (f *fakeHAProxy) TableShow(table, key string, filters []haproxy.TableFilter, _ int) (haproxy.StickTable, []haproxy.TableEntry, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	head := haproxy.StickTable{Name: TableName, Type: "ipv6"}
+	head := haproxy.StickTable{Name: table, Type: "ipv6"}
+	if table == FPTableName {
+		var out []haproxy.TableEntry
+		if len(filters) == 1 { // the verdicts
+			for k := range f.gpt {
+				if fp, ok := strings.CutPrefix(k, "fp:"); ok {
+					out = append(out, haproxy.TableEntry{Key: fp})
+				}
+			}
+			return head, out, false, nil
+		}
+		return head, f.fps, false, nil
+	}
 	if key != "" {
 		if e, ok := f.entries[key]; ok {
 			return head, []haproxy.TableEntry{e}, false, nil
@@ -54,7 +76,9 @@ func (f *fakeHAProxy) TableShow(_, key string, filters []haproxy.TableFilter, _ 
 	if len(filters) == 1 && filters[0].Data == "gpt0" {
 		var out []haproxy.TableEntry
 		for k := range f.gpt {
-			out = append(out, haproxy.TableEntry{Key: k})
+			if !strings.HasPrefix(k, "fp:") {
+				out = append(out, haproxy.TableEntry{Key: k})
+			}
 		}
 		return head, out, false, nil
 	}
@@ -497,4 +521,70 @@ func TestHitsRing(t *testing.T) {
 		t.Errorf("one address's hits = %v", got)
 	}
 	_ = slices.Clone(tm.docs)
+}
+
+func TestFingerprints(t *testing.T) {
+	tm := newModule(t, `{"mode": "block"}`)
+	tm.HAProxyConfig = func() string {
+		return "frontend web\n    http-request track-sc1 var(txn.janus_fp),digest(md5),hex,lower table janus_security_fp\n"
+	}
+	curl, python := "7587a1ac9a4f17b4e4e5fe226716f4df", "a47a9c89d887de4fa164a0ed20429475"
+	tm.hap.fps = []haproxy.TableEntry{
+		entry(curl, "gpt0", "0", "gpc0", "40", "gpc0_rate(60000)", "3"),
+		entry(python, "gpt0", "0", "gpc0", "900", "gpc0_rate(60000)", "250"),
+		entry("not-a-fingerprint", "gpc0", "1"),
+	}
+	fps, tracked, err := tm.Fingerprints(0)
+	if err != nil || !tracked || len(fps) != 2 || fps[0].Key != python || fps[0].Rate != 250 || fps[0].Seen != 900 || fps[0].Refused {
+		t.Fatalf("Fingerprints = %+v %v %v", fps, tracked, err)
+	}
+	if err := tm.DecideFingerprint("  "+strings.ToUpper(python), true, time.Hour, "a scraper", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if tm.hap.verdict("fp:"+python) != verdictBlocked {
+		t.Error("the fingerprint table has no verdict for the refused fingerprint")
+	}
+	// One refused and never seen is listed too.
+	gone := "00000000000000000000000000000001"
+	if err := tm.DecideFingerprint(gone, true, 0, "", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	fps, _, _ = tm.Fingerprints(0)
+	if len(fps) != 3 || !fps[0].Refused || fps[0].Decision.Note != "a scraper" || fps[2].Key != gone || !fps[2].Refused {
+		t.Errorf("after two refusals: %+v", fps)
+	}
+	for _, bad := range []string{"", "xyz", python + "00", "7587a1ac9a4f17b4e4e5fe226716f4dg"} {
+		if err := tm.DecideFingerprint(bad, true, 0, "", ""); !errors.Is(err, ErrInvalid) {
+			t.Errorf("DecideFingerprint(%q) = %v", bad, err)
+		}
+	}
+	// A new HAProxy process starts with an empty table: the verdicts are
+	// written again, and one HAProxy kept without a decision is taken out.
+	tm.hap.mu.Lock()
+	delete(tm.hap.gpt, "fp:"+python)
+	tm.hap.gpt["fp:"+curl] = verdictBlocked
+	tm.hap.mu.Unlock()
+	tm.syncTables()
+	if tm.hap.verdict("fp:"+python) != verdictBlocked || tm.hap.verdict("fp:"+curl) != 0 {
+		t.Errorf("after a sync: %d, %d", tm.hap.verdict("fp:"+python), tm.hap.verdict("fp:"+curl))
+	}
+	// Kept across a restart; its hour passes; let in again by hand.
+	tm.Save()
+	again, err := OpenStore(filepath.Join(Dir, decisionsFile), tm.now)
+	if err != nil || len(again.Fingerprints()) != 2 {
+		t.Fatalf("reloaded: %+v %v", again.Fingerprints(), err)
+	}
+	tm.now = tm.now.Add(61 * time.Minute)
+	tm.expire()
+	if tm.hap.verdict("fp:"+python) != 0 || tm.hap.verdict("fp:"+gone) != verdictBlocked {
+		t.Error("a fingerprint's hour passed and it is still refused, or the one without an end was let in")
+	}
+	if err := tm.DecideFingerprint(gone, false, 0, "", "alice"); err != nil || tm.hap.verdict("fp:"+gone) != 0 {
+		t.Errorf("letting a fingerprint in again: %v", err)
+	}
+	// No frontend tracks them: said, not an error.
+	tm.HAProxyConfig = func() string { return "frontend web\n    bind :80\n" }
+	if _, tracked, err := tm.Fingerprints(0); tracked || err != nil {
+		t.Errorf("without the lines: tracked %v, %v", tracked, err)
+	}
 }

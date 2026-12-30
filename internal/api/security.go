@@ -294,6 +294,38 @@ func (s *Security) SecurityReport(ctx context.Context, req *janusv1beta1.Securit
 	return &janusv1beta1.SecurityReportResponse{Score: uint32(score), Blocked: blocked}, nil
 }
 
+func (s *Security) SecurityFingerprints(_ context.Context, req *janusv1beta1.SecurityFingerprintsRequest) (*janusv1beta1.SecurityFingerprintsResponse, error) {
+	m, err := s.manager()
+	if err != nil {
+		return nil, err
+	}
+	fps, tracked, err := m.Fingerprints(int(req.GetLimit()))
+	if err != nil {
+		return nil, securityError(err)
+	}
+	resp := &janusv1beta1.SecurityFingerprintsResponse{Tracked: tracked}
+	for _, f := range fps {
+		p := &janusv1beta1.SecurityFingerprint{Fingerprint: f.Key, Seen: f.Seen, Rate: f.Rate, Refused: f.Refused}
+		if d := f.Decision; d != nil {
+			p.Note, p.By, p.SinceUnix, p.UntilUnix = d.Note, d.By, unixOrZero(d.Since), unixOrZero(d.Until)
+		}
+		resp.Fingerprints = append(resp.Fingerprints, p)
+	}
+	return resp, nil
+}
+
+func (s *Security) SecurityFingerprintDecide(ctx context.Context, req *janusv1beta1.SecurityFingerprintDecideRequest) (*janusv1beta1.SecurityFingerprintDecideResponse, error) {
+	m, err := s.manager()
+	if err != nil {
+		return nil, err
+	}
+	err = m.DecideFingerprint(req.GetFingerprint(), req.GetRefuse(), time.Duration(req.GetDurationSeconds())*time.Second, req.GetNote(), callerName(ctx))
+	if err != nil {
+		return nil, securityError(err)
+	}
+	return &janusv1beta1.SecurityFingerprintDecideResponse{}, nil
+}
+
 func (s *Security) SecurityListRefresh(_ context.Context, req *janusv1beta1.SecurityListRefreshRequest) (*janusv1beta1.SecurityListRefreshResponse, error) {
 	m, err := s.manager()
 	if err != nil {

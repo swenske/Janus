@@ -57,8 +57,9 @@ type strike struct {
 
 // saved is the store's file.
 type saved struct {
-	Decisions []*Decision       `json:"decisions"`
-	Strikes   map[string]strike `json:"strikes,omitempty"`
+	Decisions    []*Decision            `json:"decisions"`
+	Strikes      map[string]strike      `json:"strikes,omitempty"`
+	Fingerprints []*FingerprintDecision `json:"fingerprints,omitempty"`
 }
 
 // Store holds the decisions in force and the engine's memory of who it
@@ -69,7 +70,9 @@ type Store struct {
 	path      string
 	decisions map[netip.Prefix]*Decision
 	strikes   map[netip.Prefix]strike
-	dirty     bool
+	// fingerprints are the TLS fingerprints refused (fingerprint.go).
+	fingerprints map[string]*FingerprintDecision
+	dirty        bool
 }
 
 // maxStrikes bounds the engine's memory.
@@ -108,6 +111,15 @@ func OpenStore(path string, now time.Time) (*Store, error) {
 		if pfx, err := ParseTarget(k); err == nil {
 			s.strikes[pfx] = st
 		}
+	}
+	for _, d := range f.Fingerprints {
+		if !fingerprintRE.MatchString(d.Fingerprint) || !d.Until.IsZero() && !d.Until.After(now) {
+			continue
+		}
+		if s.fingerprints == nil {
+			s.fingerprints = map[string]*FingerprintDecision{}
+		}
+		s.fingerprints[d.Fingerprint] = d
 	}
 	return s, nil
 }
@@ -276,6 +288,11 @@ func (s *Store) Save() error {
 	for k, st := range s.strikes {
 		f.Strikes[TargetString(k)] = st
 	}
+	for _, d := range s.fingerprints {
+		c := *d
+		f.Fingerprints = append(f.Fingerprints, &c)
+	}
+	slices.SortFunc(f.Fingerprints, func(a, b *FingerprintDecision) int { return cmp.Compare(a.Fingerprint, b.Fingerprint) })
 	s.dirty = false
 	s.mu.Unlock()
 	slices.SortFunc(f.Decisions, func(a, b *Decision) int { return cmp.Compare(a.Key, b.Key) })

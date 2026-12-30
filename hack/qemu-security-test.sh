@@ -14,7 +14,9 @@
 # refreshed without the address lets it in again. A policy left
 # unconfirmed reverts by itself. With the documented lines in haproxy.cfg
 # the node blocks by itself whoever probes it, an AI crawler is denied,
-# and the ladder gives the second block a longer time. The decisions and
+# the ladder gives the second block a longer time, and clients are counted
+# and refused by TLS fingerprint - on a frontend that ends TLS and on TCP
+# passed through. The decisions and
 # the mode survive a reboot; an operator's firewall ruleset leaves the
 # module's table in place and may not use its name. No AVC denial.
 #
@@ -32,6 +34,8 @@ P_HTTP="${QEMU_SECURITY_HTTP_PORT:-$((18471 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_GRPC="${QEMU_SECURITY_GRPC_PORT:-$((18472 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_LIST="${QEMU_SECURITY_LIST_PORT:-$((18473 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_TLS="${QEMU_SECURITY_TLS_PORT:-$((18474 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_HTTPS="${QEMU_SECURITY_HTTPS_PORT:-$((18475 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_PASS="${QEMU_SECURITY_PASS_PORT:-$((18476 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 CLIENT=10.0.2.2 # what the node sees every connection of this test come from
 
 OVMF_CODE="${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}"
@@ -108,7 +112,7 @@ boot() {
     -drive if=pflash,format=raw,file="$WORKDIR/OVMF_VARS.fd" \
     -drive file="$DISK",format=raw,if=virtio \
     -nographic -display none -m 512M \
-    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505" \
+    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_HTTPS}-:8443,hostfwd=tcp::${P_PASS}-:6690" \
     -device virtio-net-pci,netdev=net0 \
     -serial file:"$LOG" </dev/null &
   QEMU_PID=$!
@@ -281,11 +285,19 @@ echo "  ok: a policy left unconfirmed reverts by itself"
 
 # Detection: the documented lines in haproxy.cfg, and a policy that
 # blocks whoever probes. Six requests for /.env are a score of 30.
-# The example the docs show, its backend replaced by an answer of
-# HAProxy's own - this node has no server behind it.
-sed 's|^    default_backend app$|    http-request return status 200 content-type text/plain string "ok\\n"|' \
+# The example the docs show, its backends replaced: an answer of HAProxy's
+# own - this node has no server behind it - and, for the TCP it passes
+# through, its own TLS frontend.
+sed -e 's|^    default_backend app$|    http-request return status 200 content-type text/plain string "ok\\n"|' \
+  -e 's|^    server nas 192.0.2.20:6690 check$|    server self 127.0.0.1:8443|' \
   "$(dirname "$0")/../examples/security/haproxy.cfg" > "$WORKDIR/haproxy.cfg"
-grep -q 'http-request return status 200' "$WORKDIR/haproxy.cfg" || fail "the example's default_backend line wasn't found"
+[ "$(grep -c 'http-request return status 200' "$WORKDIR/haproxy.cfg")" = 2 ] || fail "the example's default_backend lines weren't found"
+grep -q 'server self 127.0.0.1:8443' "$WORKDIR/haproxy.cfg" || fail "the example's pass-through server wasn't found"
+# The certificate its TLS frontend names.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=site.test" -days 2 \
+  -keyout "$WORKDIR/site.key" -out "$WORKDIR/site.crt" 2>/dev/null
+cat "$WORKDIR/site.crt" "$WORKDIR/site.key" > "$WORKDIR/site.pem"
+ctl haproxy file-put certs/site.pem "$WORKDIR/site.pem" >/dev/null || fail "file-put the site's certificate"
 out="$(ctl haproxy apply-config "$WORKDIR/haproxy.cfg" 2>&1)" || fail "apply-config with the security lines: $out"
 cat > "$WORKDIR/detect.json" <<'JSON'
 {"mode": "block", "detection": {"probes": {"over": 20}, "ban": ["10m", "1h"], "rules": {"paths": {"/my-trap": 30}}}}
@@ -293,7 +305,7 @@ JSON
 out="$(ctl security policy apply "$WORKDIR/detect.json" 2>&1)" || fail "apply detection: $out"
 has "the detection's policy confirmed" "confirmed over a new connection" "$out"
 wait_for 20 "HAProxy to answer with the new configuration" answers
-has "the protected frontends" "tracked in HAProxy: web, passthrough" "$(ctl security status)"
+has "the protected frontends" "tracked in HAProxy: web, secure, passthrough" "$(ctl security status)"
 [ "$(http -A 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)')" = "403" ] || fail "an AI crawler isn't denied"
 [ "$(http -A 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0')" = "200" ] || fail "a browser is denied"
 for _ in 1 2 3 4 5 6; do get /.env >/dev/null; done
@@ -315,6 +327,37 @@ left=$(( $(date -d "$(until_of)" +%s) - $(date +%s) ))
 ctl security unblock "$CLIENT" >/dev/null
 wait_for 10 "HAProxy's port to answer once unblocked" answers
 echo "  ok: with the documented lines, an AI crawler is denied and whoever probes is blocked by the node itself - ten minutes, then an hour"
+
+# Fingerprints: the same program from any address. curl with TLS 1.3 and
+# curl held to TLS 1.2 greet the server differently - two fingerprints;
+# one refused, the other still gets in. Then the same on TCP passed
+# through, where HAProxy never ends TLS.
+https() { curl -sk -m 5 -o /dev/null -w '%{http_code}' "$@" "https://127.0.0.1:${P_HTTPS}/" || true; }
+pass() { curl -sk -m 5 -o /dev/null -w '%{http_code}' "$@" "https://127.0.0.1:${P_PASS}/" || true; }
+[ "$(https)" = "200" ] || fail "the TLS frontend doesn't answer"
+[ "$(https --tls-max 1.2)" = "200" ] || fail "the TLS frontend doesn't answer TLS 1.2"
+https >/dev/null
+fps="$(ctl security fingerprints)"
+[ "$(grep -Ec '^[0-9a-f]{32} ' <<<"$fps")" = 2 ] || fail "two fingerprints expected on the TLS frontend: $fps"
+busy="$(awk '$1 ~ /^[0-9a-f]{32}$/ {print $1; exit}' <<<"$fps")" # the busiest first: TLS 1.3, seen twice
+has "the busiest fingerprint's count" "^$busy +2 " "$fps"
+out="$(ctl security fingerprint-block -for 1h -note "the test's curl" "$busy" 2>&1)" || fail "fingerprint-block: $out"
+[ "$(https)" = "403" ] || fail "a refused fingerprint still gets in"
+[ "$(https --tls-max 1.2)" = "200" ] || fail "another fingerprint was refused with it"
+has "the refused fingerprint listed" "^$busy .* refused .*the test's curl" "$(ctl security fingerprints)"
+if out="$(ctl security fingerprint-block nonsense 2>&1)"; then fail "refused a fingerprint that isn't one"; fi
+ctl security fingerprint-unblock "$busy" >/dev/null || fail "fingerprint-unblock"
+[ "$(https)" = "200" ] || fail "a fingerprint let in again is still refused"
+[ "$(pass)" = "200" ] || fail "TCP passed through doesn't reach the TLS frontend"
+passed="$(ctl security fingerprints | awk '$1 ~ /^[0-9a-f]{32}$/ {print $1}' | grep -v "^$busy$" | while read -r fp; do
+  grep -qx "$fp" <<<"$(awk '$1 ~ /^[0-9a-f]{32}$/ {print $1}' <<<"$fps")" || echo "$fp"; done)"
+[ "$(wc -w <<<"$passed")" = 1 ] || fail "one more fingerprint expected for the TCP passed through, got: $passed"
+ctl security fingerprint-block "$passed" >/dev/null || fail "fingerprint-block of the pass-through one"
+[ "$(pass)" = "000" ] || fail "a refused fingerprint still gets through the TCP frontend"
+[ "$(https)" = "200" ] || fail "refusing the pass-through fingerprint refused the TLS frontend's"
+ctl security fingerprint-unblock "$passed" >/dev/null
+[ "$(pass)" = "200" ] || fail "the pass-through fingerprint let in again is still refused"
+echo "  ok: clients counted by TLS fingerprint - one refused whatever its address, another still in - on a frontend that ends TLS and on TCP passed through"
 
 # An operator's firewall ruleset replaces every table but the module's,
 # and may not use its name.
@@ -361,4 +404,4 @@ if grep -aq "avc:.*denied" "$LOG"; then
   grep -a "avc:.*denied" "$LOG" | sort | uniq -c >&2
   fail "AVC denials under enforcing"
 fi
-echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"
+echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, TLS fingerprints counted and refused, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"

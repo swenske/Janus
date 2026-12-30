@@ -156,6 +156,9 @@ janusctl -endpoint HOST:PORT -ca FILE -cert FILE -key FILE COMMAND ...
 - `janusctl security unblock ADDRESS|PREFIX...` - **changes** - end the decisions on them
 - `janusctl security explain ADDRESS` - reads - what a connection from it gets, and why
 - `janusctl security report [-cause WORD] [-weight N] [-note TEXT] ADDRESS` - **changes** - tell the node an address misbehaved: it adds to its score. Adds to an address's score: enough of it blocks the address
+- `janusctl security fingerprints [-limit N]` - reads - the TLS fingerprints HAProxy counted, the busiest first
+- `janusctl security fingerprint-block [-for DURATION] [-note TEXT] FINGERPRINT` - **changes** - refuse a TLS fingerprint, whatever address it comes from. The frontends that track fingerprints refuse every client with that one
+- `janusctl security fingerprint-unblock [-for DURATION] [-note TEXT] FINGERPRINT` - **changes** - let a fingerprint in again
 - `janusctl security lists` - reads - the policy's lists: entries, matches, last fetch
 - `janusctl security refresh [LIST]` - **changes** - fetch a list now, or every one. The node fetches the list from its host now
 - `janusctl security policy get` - reads - the saved policy, as JSON, its credentials masked

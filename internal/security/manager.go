@@ -92,6 +92,9 @@ type Manager struct {
 	HAProxyVersion func() string
 	// ReloadHAProxy reloads it: the stick table's size changed.
 	ReloadHAProxy func() error
+	// HAProxyPid is the running HAProxy's process: a new one starts with
+	// empty tables, and gets the verdicts again.
+	HAProxyPid func() int
 	// Peers reports whether HAProxy runs with janusd's peers section:
 	// the table is then kept across reloads and shared in a cluster.
 	Peers func() bool
@@ -297,7 +300,7 @@ func (m *Manager) Run(ctx context.Context) {
 	}
 	second := time.NewTicker(time.Second)
 	defer second.Stop()
-	var n int
+	var n, pid int
 	for {
 		select {
 		case <-ctx.Done():
@@ -307,6 +310,12 @@ func (m *Manager) Run(ctx context.Context) {
 		}
 		n++
 		m.expire()
+		if n%2 == 0 && m.HAProxyPid != nil {
+			if now := m.HAProxyPid(); now != 0 && now != pid {
+				pid = now
+				m.syncTables()
+			}
+		}
 		if n%3 == 0 {
 			m.syncLists()
 		}
@@ -315,7 +324,7 @@ func (m *Manager) Run(ctx context.Context) {
 			m.Save()
 		}
 		if n%30 == 0 {
-			m.syncTable()
+			m.syncTables()
 		}
 		if n%3600 == 0 {
 			m.forget()
@@ -358,6 +367,7 @@ func (m *Manager) expire() {
 	if m.store == nil {
 		return
 	}
+	m.expireFingerprints()
 	gone := m.store.Expire(m.now())
 	if len(gone) == 0 {
 		return

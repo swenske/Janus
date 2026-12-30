@@ -20,16 +20,18 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SecurityService_SecurityStatus_FullMethodName      = "/janus.v1beta1.SecurityService/SecurityStatus"
-	SecurityService_SecurityGetPolicy_FullMethodName   = "/janus.v1beta1.SecurityService/SecurityGetPolicy"
-	SecurityService_SecurityApplyPolicy_FullMethodName = "/janus.v1beta1.SecurityService/SecurityApplyPolicy"
-	SecurityService_SecurityConfirm_FullMethodName     = "/janus.v1beta1.SecurityService/SecurityConfirm"
-	SecurityService_SecurityDecisions_FullMethodName   = "/janus.v1beta1.SecurityService/SecurityDecisions"
-	SecurityService_SecurityDecide_FullMethodName      = "/janus.v1beta1.SecurityService/SecurityDecide"
-	SecurityService_SecurityRevoke_FullMethodName      = "/janus.v1beta1.SecurityService/SecurityRevoke"
-	SecurityService_SecurityExplain_FullMethodName     = "/janus.v1beta1.SecurityService/SecurityExplain"
-	SecurityService_SecurityReport_FullMethodName      = "/janus.v1beta1.SecurityService/SecurityReport"
-	SecurityService_SecurityListRefresh_FullMethodName = "/janus.v1beta1.SecurityService/SecurityListRefresh"
+	SecurityService_SecurityStatus_FullMethodName            = "/janus.v1beta1.SecurityService/SecurityStatus"
+	SecurityService_SecurityGetPolicy_FullMethodName         = "/janus.v1beta1.SecurityService/SecurityGetPolicy"
+	SecurityService_SecurityApplyPolicy_FullMethodName       = "/janus.v1beta1.SecurityService/SecurityApplyPolicy"
+	SecurityService_SecurityConfirm_FullMethodName           = "/janus.v1beta1.SecurityService/SecurityConfirm"
+	SecurityService_SecurityDecisions_FullMethodName         = "/janus.v1beta1.SecurityService/SecurityDecisions"
+	SecurityService_SecurityDecide_FullMethodName            = "/janus.v1beta1.SecurityService/SecurityDecide"
+	SecurityService_SecurityRevoke_FullMethodName            = "/janus.v1beta1.SecurityService/SecurityRevoke"
+	SecurityService_SecurityExplain_FullMethodName           = "/janus.v1beta1.SecurityService/SecurityExplain"
+	SecurityService_SecurityReport_FullMethodName            = "/janus.v1beta1.SecurityService/SecurityReport"
+	SecurityService_SecurityListRefresh_FullMethodName       = "/janus.v1beta1.SecurityService/SecurityListRefresh"
+	SecurityService_SecurityFingerprints_FullMethodName      = "/janus.v1beta1.SecurityService/SecurityFingerprints"
+	SecurityService_SecurityFingerprintDecide_FullMethodName = "/janus.v1beta1.SecurityService/SecurityFingerprintDecide"
 )
 
 // SecurityServiceClient is the client API for SecurityService service.
@@ -75,6 +77,14 @@ type SecurityServiceClient interface {
 	SecurityReport(ctx context.Context, in *SecurityReportRequest, opts ...grpc.CallOption) (*SecurityReportResponse, error)
 	// SecurityListRefresh fetches a list now rather than at its next turn.
 	SecurityListRefresh(ctx context.Context, in *SecurityListRefreshRequest, opts ...grpc.CallOption) (*SecurityListRefreshResponse, error)
+	// SecurityFingerprints lists the TLS fingerprints HAProxy counted - how
+	// a client's software greets a server, whatever address it comes from -
+	// for the frontends that track them: the busiest first, and those
+	// refused.
+	SecurityFingerprints(ctx context.Context, in *SecurityFingerprintsRequest, opts ...grpc.CallOption) (*SecurityFingerprintsResponse, error)
+	// SecurityFingerprintDecide refuses a TLS fingerprint on the frontends
+	// that track them, or lets it in again.
+	SecurityFingerprintDecide(ctx context.Context, in *SecurityFingerprintDecideRequest, opts ...grpc.CallOption) (*SecurityFingerprintDecideResponse, error)
 }
 
 type securityServiceClient struct {
@@ -185,6 +195,26 @@ func (c *securityServiceClient) SecurityListRefresh(ctx context.Context, in *Sec
 	return out, nil
 }
 
+func (c *securityServiceClient) SecurityFingerprints(ctx context.Context, in *SecurityFingerprintsRequest, opts ...grpc.CallOption) (*SecurityFingerprintsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SecurityFingerprintsResponse)
+	err := c.cc.Invoke(ctx, SecurityService_SecurityFingerprints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *securityServiceClient) SecurityFingerprintDecide(ctx context.Context, in *SecurityFingerprintDecideRequest, opts ...grpc.CallOption) (*SecurityFingerprintDecideResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SecurityFingerprintDecideResponse)
+	err := c.cc.Invoke(ctx, SecurityService_SecurityFingerprintDecide_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SecurityServiceServer is the server API for SecurityService service.
 // All implementations must embed UnimplementedSecurityServiceServer
 // for forward compatibility.
@@ -228,6 +258,14 @@ type SecurityServiceServer interface {
 	SecurityReport(context.Context, *SecurityReportRequest) (*SecurityReportResponse, error)
 	// SecurityListRefresh fetches a list now rather than at its next turn.
 	SecurityListRefresh(context.Context, *SecurityListRefreshRequest) (*SecurityListRefreshResponse, error)
+	// SecurityFingerprints lists the TLS fingerprints HAProxy counted - how
+	// a client's software greets a server, whatever address it comes from -
+	// for the frontends that track them: the busiest first, and those
+	// refused.
+	SecurityFingerprints(context.Context, *SecurityFingerprintsRequest) (*SecurityFingerprintsResponse, error)
+	// SecurityFingerprintDecide refuses a TLS fingerprint on the frontends
+	// that track them, or lets it in again.
+	SecurityFingerprintDecide(context.Context, *SecurityFingerprintDecideRequest) (*SecurityFingerprintDecideResponse, error)
 	mustEmbedUnimplementedSecurityServiceServer()
 }
 
@@ -267,6 +305,12 @@ func (UnimplementedSecurityServiceServer) SecurityReport(context.Context, *Secur
 }
 func (UnimplementedSecurityServiceServer) SecurityListRefresh(context.Context, *SecurityListRefreshRequest) (*SecurityListRefreshResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SecurityListRefresh not implemented")
+}
+func (UnimplementedSecurityServiceServer) SecurityFingerprints(context.Context, *SecurityFingerprintsRequest) (*SecurityFingerprintsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SecurityFingerprints not implemented")
+}
+func (UnimplementedSecurityServiceServer) SecurityFingerprintDecide(context.Context, *SecurityFingerprintDecideRequest) (*SecurityFingerprintDecideResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SecurityFingerprintDecide not implemented")
 }
 func (UnimplementedSecurityServiceServer) mustEmbedUnimplementedSecurityServiceServer() {}
 func (UnimplementedSecurityServiceServer) testEmbeddedByValue()                         {}
@@ -469,6 +513,42 @@ func _SecurityService_SecurityListRefresh_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SecurityService_SecurityFingerprints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SecurityFingerprintsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SecurityServiceServer).SecurityFingerprints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SecurityService_SecurityFingerprints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SecurityServiceServer).SecurityFingerprints(ctx, req.(*SecurityFingerprintsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SecurityService_SecurityFingerprintDecide_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SecurityFingerprintDecideRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SecurityServiceServer).SecurityFingerprintDecide(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SecurityService_SecurityFingerprintDecide_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SecurityServiceServer).SecurityFingerprintDecide(ctx, req.(*SecurityFingerprintDecideRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SecurityService_ServiceDesc is the grpc.ServiceDesc for SecurityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -515,6 +595,14 @@ var SecurityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SecurityListRefresh",
 			Handler:    _SecurityService_SecurityListRefresh_Handler,
+		},
+		{
+			MethodName: "SecurityFingerprints",
+			Handler:    _SecurityService_SecurityFingerprints_Handler,
+		},
+		{
+			MethodName: "SecurityFingerprintDecide",
+			Handler:    _SecurityService_SecurityFingerprintDecide_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

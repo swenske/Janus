@@ -294,7 +294,8 @@ func TestStore(t *testing.T) {
 
 func TestHAProxyParts(t *testing.T) {
 	cfg := TableConfig(50000, time.Hour, true)
-	if !strings.Contains(cfg, "backend janus_security\n    stick-table type ipv6 size 50000 expire 3600s peers janus store gpt0,gpc(4),gpc_rate(4,1m),conn_cur,conn_rate(10s),http_req_rate(10s),http_err_rate(10s)\n") {
+	if !strings.Contains(cfg, "backend janus_security\n    stick-table type ipv6 size 50000 expire 3600s peers janus store gpt0,gpc(4),gpc_rate(4,1m),conn_cur,conn_rate(10s),http_req_rate(10s),http_err_rate(10s)\n") ||
+		!strings.Contains(cfg, "backend janus_security_fp\n    stick-table type string len 32 size 20000 expire 3600s store gpt0,gpc(1),gpc_rate(1,1m)\n") {
 		t.Errorf("TableConfig:\n%s", cfg)
 	}
 	if strings.Contains(TableConfig(1000, time.Minute, false), "peers") {
@@ -397,7 +398,7 @@ func TestExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	protected, unprotected := Frontends(string(cfg))
-	if !slices.Equal(protected, []string{"web", "passthrough"}) || len(unprotected) != 0 {
+	if !slices.Equal(protected, []string{"web", "secure", "passthrough"}) || len(unprotected) != 0 {
 		t.Errorf("examples/security/haproxy.cfg: protected %v, unprotected %v", protected, unprotected)
 	}
 	// The maps it reads are the ones the node writes.

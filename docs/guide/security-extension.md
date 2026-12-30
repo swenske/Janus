@@ -275,6 +275,9 @@ global
     chroot /var/empty
     uid 1000
     gid 1000
+    # security: keep what each TLS client says when it greets the server,
+    # for the fingerprints below.
+    tune.ssl.capture-buffer-size 512
 
 defaults
     mode http
@@ -301,8 +304,27 @@ frontend web
     http-after-response sc-inc-gpc(1,2) if { status 401 403 }
     default_backend app
 
-# TCP passed as it is - TLS to the server itself: only the first two lines
-# apply, HAProxy sees no request.
+# A frontend that ends TLS: the same lines, and the clients counted by TLS
+# fingerprint too - what a client's software says when it greets the
+# server, whatever address it comes from (JA3). The fingerprint is there
+# only with tune.ssl.capture-buffer-size in the global section.
+frontend secure
+    bind :8443 ssl crt /etc/haproxy/files/certs/site.pem
+    # security
+    tcp-request connection track-sc2 src,ipmask(32,64) table janus_security
+    tcp-request connection reject if { sc2_get_gpt0 eq 1 }
+    # security: count each TLS fingerprint, refuse the ones refused (sc1,
+    # or any other counter this configuration doesn't use).
+    http-request set-var-fmt(txn.janus_fp) "%[ssl_fc_protocol_hello_id],%[ssl_fc_cipherlist_bin(1),be2dec(-,2)],%[ssl_fc_extlist_bin(1),be2dec(-,2)],%[ssl_fc_eclist_bin(1),be2dec(-,2)],%[ssl_fc_ecformats_bin,be2dec(-,1)]" if { ssl_fc_cipherlist_bin(1) -m found }
+    http-request track-sc1 var(txn.janus_fp),digest(md5),hex,lower table janus_security_fp if { var(txn.janus_fp) -m found }
+    http-request sc-inc-gpc(0,1)
+    http-request deny deny_status 403 if { sc1_get_gpt0 eq 1 }
+    default_backend app
+
+# TCP passed as it is - TLS to the server itself: HAProxy sees no request,
+# only the first two lines apply. With HAProxy 3.2 or later it can still
+# read how the client greets the server, without ending TLS: the clients
+# are counted, and refused, by that fingerprint too.
 frontend passthrough
     mode tcp
     bind :6690
@@ -310,6 +332,13 @@ frontend passthrough
     # security
     tcp-request connection track-sc2 src,ipmask(32,64) table janus_security
     tcp-request connection reject if { sc2_get_gpt0 eq 1 }
+    # security: the fingerprint of TLS passed through (HAProxy 3.2 and later).
+    tcp-request inspect-delay 5s
+    tcp-request content set-var-fmt(sess.janus_fp) "%[req.ssl_cipherlist,hex],%[req.ssl_supported_groups,hex],%[req.ssl_sigalgs,hex],%[req.ssl_keyshare_groups,hex],%[req.ssl_alpn]" if { req.ssl_hello_type 1 }
+    tcp-request content track-sc1 var(sess.janus_fp),digest(md5),hex,lower table janus_security_fp if { var(sess.janus_fp) -m found }
+    tcp-request content sc-inc-gpc(0,1) if { var(sess.janus_fp) -m found }
+    tcp-request content reject if { sc1_get_gpt0 eq 1 }
+    tcp-request content accept if { req.ssl_hello_type 1 }
     default_backend files
 
 backend app
@@ -386,6 +415,47 @@ project keeps the reference list of these names.
 
 A crawler that doesn't name itself is not caught by this: it is a client
 like another, and the other detections apply to it.
+
+## Fingerprints
+
+An address is easy to change; the software behind it less so. When a TLS
+client greets a server it says which ciphers it offers, in which order,
+with which extensions: a **fingerprint** of the program, the same from
+every address it uses. A frontend with the lines for it (above) counts
+its clients by fingerprint in a second table, `janus_security_fp`, and
+refuses the fingerprints you refuse:
+
+```sh
+janusctl security fingerprints                    # the busiest first
+janusctl security fingerprint-block -for 7d -note "the scraper of last night" 7587a1ac9a4f17b4e4e5fe226716f4df
+janusctl security fingerprint-unblock 7587a1ac9a4f17b4e4e5fe226716f4df
+```
+
+- On a frontend that **ends TLS**, the fingerprint is JA3's: the MD5 of
+  the ClientHello's version, ciphers, extensions, curves and point
+  formats, comparable with the JA3 values published elsewhere. It needs
+  `tune.ssl.capture-buffer-size` in the `global` section - HAProxy keeps
+  nothing of a ClientHello otherwise.
+- On **TCP passed through**, HAProxy 3.2 and later read the ClientHello
+  without ending TLS. The fingerprint is then the node's own digest of
+  what HAProxy shows of it - ciphers, groups, signature algorithms, key
+  shares, ALPN: as stable, and not comparable with JA3.
+
+What a fingerprint is good for, and what it isn't:
+
+- It names a **program**, not a person: every Firefox of one version
+  shares one. Refuse the fingerprint of a tool that has no business with
+  the site - not a browser's.
+- A scanner that changes address at every request keeps its fingerprint:
+  one refusal covers them all.
+- Browsers that shuffle their ClientHello on purpose (Chrome does, for
+  its extensions) show many JA3 values: what is stable is the tools'.
+- A client that imitates a browser's ClientHello has the browser's
+  fingerprint. It is one signal among the others.
+
+A refused fingerprint is refused by HAProxy on the frontends that track
+fingerprints - 403 on a frontend that ends TLS, the connection closed on
+TCP passed through. The kernel's rules know addresses only.
 
 ## Reports
 

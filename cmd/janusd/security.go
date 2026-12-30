@@ -73,6 +73,13 @@ func startSecurity(m *security.Manager, hap *haproxy.Manager, counts *kmsgwatch.
 		return info.Version
 	}
 	m.ReloadHAProxy = hap.Reload
+	m.HAProxyPid = func() int {
+		info, err := hap.ShowInfo()
+		if err != nil {
+			return 0
+		}
+		return info.Pid
+	}
 	// The kernel logs a sample of what the rules refuse: who, and by
 	// which rule (internal/security.ParseHit). Its clock counts from the
 	// boot.

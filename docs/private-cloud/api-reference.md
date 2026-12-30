@@ -148,6 +148,8 @@ SecurityService is the security extension ([docs/guide/security-extension.md](..
 | `SecurityExplain` | `SecurityExplainRequest` → `SecurityExplainResponse` | `os:reader` | observe | SecurityExplain says what the module knows of one address: the decision or the list that matches it, and what it did lately. |
 | `SecurityReport` | `SecurityReportRequest` → `SecurityReportResponse` | `os:operator` | network | SecurityReport tells the module that an address misbehaved - a failed sign-in an application saw, a probe a rule caught: it adds to the address's score, and the policy decides what a score is worth. |
 | `SecurityListRefresh` | `SecurityListRefreshRequest` → `SecurityListRefreshResponse` | `os:operator` | network | SecurityListRefresh fetches a list now rather than at its next turn. |
+| `SecurityFingerprints` | `SecurityFingerprintsRequest` → `SecurityFingerprintsResponse` | `os:reader` | observe | SecurityFingerprints lists the TLS fingerprints HAProxy counted - how a client's software greets a server, whatever address it comes from - for the frontends that track them: the busiest first, and those refused. |
+| `SecurityFingerprintDecide` | `SecurityFingerprintDecideRequest` → `SecurityFingerprintDecideResponse` | `os:operator` | network | SecurityFingerprintDecide refuses a TLS fingerprint on the frontends that track them, or lets it in again. |
 
 ## SystemService
 

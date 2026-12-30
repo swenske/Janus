@@ -127,6 +127,43 @@ func runSecurity(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		resp, err := client.SecurityExplain(c, &janusv1beta1.SecurityExplainRequest{Address: args[1]})
 		check("SecurityExplain", err)
 		printSecurityExplain(resp)
+	case "fingerprints":
+		fs := flag.NewFlagSet("security fingerprints", flag.ExitOnError)
+		limit := fs.Uint("limit", 0, "how many at most (100)")
+		_ = fs.Parse(args[1:])
+		if fs.NArg() != 0 {
+			fmt.Fprintln(os.Stderr, "usage: janusctl security fingerprints [-limit N]")
+			os.Exit(2)
+		}
+		c, cancel := ctx()
+		defer cancel()
+		resp, err := client.SecurityFingerprints(c, &janusv1beta1.SecurityFingerprintsRequest{Limit: uint32(*limit)})
+		check("SecurityFingerprints", err)
+		printSecurityFingerprints(resp)
+	case "fingerprint-block", "fingerprint-unblock":
+		fs := flag.NewFlagSet("security "+args[0], flag.ExitOnError)
+		forD := fs.String("for", "", "fingerprint-block: how long - 30m, 12h, 7d (default: until unblocked)")
+		note := fs.String("note", "", "fingerprint-block: why, kept with the decision")
+		_ = fs.Parse(args[1:])
+		if fs.NArg() != 1 {
+			fmt.Fprintf(os.Stderr, "usage: janusctl security %s [-for DURATION] [-note TEXT] FINGERPRINT\n", args[0])
+			os.Exit(2)
+		}
+		req := &janusv1beta1.SecurityFingerprintDecideRequest{Fingerprint: fs.Arg(0), Refuse: args[0] == "fingerprint-block", Note: *note}
+		if *forD != "" {
+			d, err := security.ParseDuration(*forD)
+			check("-for", err)
+			req.DurationSeconds = uint32(d.Seconds())
+		}
+		c, cancel := ctx()
+		defer cancel()
+		_, err := client.SecurityFingerprintDecide(c, req)
+		check("SecurityFingerprintDecide", err)
+		if req.GetRefuse() {
+			fmt.Println("refused on the frontends that track fingerprints")
+		} else {
+			fmt.Println("let in again")
+		}
 	case "report":
 		fs := flag.NewFlagSet("security report", flag.ExitOnError)
 		cause := fs.String("cause", "", "what was seen, one word: auth, probe, abuse (default: report)")
@@ -418,6 +455,32 @@ func printSecurityExplain(e *janusv1beta1.SecurityExplainResponse) {
 		fmt.Println("Last matches:")
 		printSecurityHits(e.GetRecent())
 	}
+}
+
+func printSecurityFingerprints(resp *janusv1beta1.SecurityFingerprintsResponse) {
+	if !resp.GetTracked() {
+		fmt.Fprintln(os.Stderr, "no frontend of haproxy.cfg tracks fingerprints: docs/guide/security-extension.md has the lines")
+	}
+	if len(resp.GetFingerprints()) == 0 {
+		fmt.Println("no fingerprint")
+		return
+	}
+	rows := [][]string{{"FINGERPRINT", "SEEN", "LAST MINUTE", "STATE", "UNTIL", "BY", "NOTE"}}
+	for _, f := range resp.GetFingerprints() {
+		state, until := "-", "-"
+		if f.GetRefused() {
+			state, until = "refused", "until unblocked"
+			if f.GetUntilUnix() != 0 {
+				until = securityWhen(f.GetUntilUnix())
+			}
+		}
+		by := f.GetBy()
+		if by == "" {
+			by = "-"
+		}
+		rows = append(rows, []string{f.GetFingerprint(), fmt.Sprint(f.GetSeen()), fmt.Sprint(f.GetRate()), state, until, by, f.GetNote()})
+	}
+	printColumns(rows)
 }
 
 // printColumns prints rows as a table (ui.go), the first one its header.
