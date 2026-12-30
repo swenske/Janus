@@ -364,8 +364,14 @@ backend files
 those that don't: nothing a frontend without the lines sees is detected.
 The kernel still refuses, there too, what a decision or a list blocks.
 
-A configuration that uses the table is valid only on a node with the
-extension: `haproxy.cfg` checked on a node without it has no such table.
+> [!WARNING]
+> A configuration that uses the table is valid only on a node with the
+> extension. Take the lines out of `haproxy.cfg` **before** a node gets an
+> image without it - another schematic, a release from before the
+> extension: HAProxy can't load a configuration that names a table it
+> doesn't have. A node with a saved policy refuses to go back to a
+> release that doesn't know it; a node with the lines and no policy has
+> nothing that stops it.
 
 ## What the node detects
 
