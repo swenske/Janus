@@ -217,12 +217,19 @@ type StartError struct {
 	Lost []string
 }
 
+// killedPrefix begins the line janusd adds to a refused start's output
+// when a signal ended the process: HAProxy itself had no time to say why.
+const killedPrefix = "janusd: the new HAProxy was killed"
+
 func (e *StartError) Error() string {
 	why := "exited at once"
 	for _, l := range e.Output {
 		if strings.Contains(l, "[ALERT]") {
 			why = l
 			break
+		}
+		if strings.HasPrefix(l, killedPrefix) {
+			why = l
 		}
 	}
 	return "haproxy refused to start: " + why
@@ -550,11 +557,25 @@ func (m *Manager) startLocked(wait bool) error {
 			m.cur = nil
 		}
 		se := &StartError{Output: output.lines()}
+		if st, ok := p.cmd.ProcessState.Sys().(syscall.WaitStatus); ok && st.Signaled() {
+			// It had no time to say why: the kernel's OOM killer, mostly -
+			// HAProxy grows as it tries again to bind many ports.
+			why := fmt.Sprintf(killedPrefix+" while it started (%s)", st.Signal())
+			if st.Signal() == syscall.SIGKILL {
+				why += ": out of memory, most likely - see the kernel's log"
+			}
+			se.Output = append(se.Output, why)
+		}
 		if m.cur != nil {
 			_ = os.WriteFile(m.PidPath, []byte(strconv.Itoa(old)+"\n"), 0o644)
 			// It paused its listeners for the new one to bind, and may not
 			// have got them all back.
 			if se.Lost = waitResumed(had, old); len(se.Lost) > 0 {
+				if m.cur.had == nil {
+					// The first refusal to cost this process anything: the
+					// waits start over, whatever an earlier one came to.
+					m.restartDelay = 0
+				}
 				m.cur.had = had
 				m.planRestart(p)
 			} else {
