@@ -310,7 +310,7 @@ boot. Bind below the range, or add the ports to
 what it has) - see [kernel parameters](guide/kernel-tuning.md):
 
 ```sh
-janusctl system sysctl set net.ipv4.ip_local_reserved_ports 55536-55899
+janusctl system sysctl set net.ipv4.ip_local_reserved_ports=55536-55899
 ```
 
 ## The history: who applied what, and going back
