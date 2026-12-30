@@ -334,3 +334,30 @@ func TestRunner(t *testing.T) {
 		t.Error("a list whose cause changed was fetched again")
 	}
 }
+
+func TestParseCrowdSec(t *testing.T) {
+	// What a CrowdSec Local API answers a bouncer that starts.
+	doc := `{"new": [
+	  {"duration": "3h59m", "id": 1, "origin": "crowdsec", "scenario": "crowdsecurity/http-probing", "scope": "Ip", "type": "ban", "value": "203.0.114.7"},
+	  {"duration": "23h", "id": 2, "origin": "cscli", "scenario": "manual", "scope": "Range", "type": "ban", "value": "198.41.0.0/24"},
+	  {"duration": "1h", "id": 3, "origin": "crowdsec", "scenario": "crowdsecurity/http-bad-user-agent", "scope": "Ip", "type": "captcha", "value": "203.0.114.8"},
+	  {"duration": "1h", "id": 4, "origin": "lists", "scenario": "country", "scope": "Country", "type": "ban", "value": "ZZ"},
+	  {"duration": "1h", "id": 5, "origin": "CAPI", "scenario": "community", "scope": "ip", "type": "ban", "value": "2001:db9::7"}
+	], "deleted": [
+	  {"duration": "-1h", "id": 0, "origin": "crowdsec", "scenario": "old", "scope": "Ip", "type": "ban", "value": "203.0.114.99"}
+	]}`
+	set := parse(t, doc, security.List{Name: "x", Format: "crowdsec"})
+	if want := prefixes(t, "198.41.0.0/24", "203.0.114.7/32"); !slices.Equal(set.V4, want) {
+		t.Errorf("v4 = %v, want %v", set.V4, want)
+	}
+	if want := prefixes(t, "2001:db9::7/128"); !slices.Equal(set.V6, want) || set.Skipped != 2 {
+		t.Errorf("v6 = %v, skipped %d", set.V6, set.Skipped)
+	}
+	if _, err := Parse(strings.NewReader(`["203.0.114.7"]`), security.List{Name: "x", Format: "crowdsec"}); err == nil {
+		t.Error("an array was read as a decisions stream")
+	}
+	// No decision at all is an answer too: "new" is null then.
+	if set := parse(t, `{"new": null, "deleted": null}`, security.List{Name: "x", Format: "crowdsec"}); set.Len() != 0 {
+		t.Errorf("an empty stream: %d prefixes", set.Len())
+	}
+}

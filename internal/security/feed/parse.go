@@ -104,6 +104,8 @@ func Parse(r io.Reader, l security.List) (*Set, error) {
 	switch format {
 	case "json":
 		err = parseJSON(br, l.Field, c)
+	case "crowdsec":
+		err = parseCrowdSec(br, c)
 	case "csv":
 		err = parseCSV(br, ',', l.Field, c)
 	case "tsv":
@@ -415,6 +417,37 @@ func looksLikeAddress(s string) bool {
 	}
 	_, err := security.ParseTarget(s)
 	return err == nil
+}
+
+// parseCrowdSec reads the answer of a CrowdSec Local API's decisions
+// stream (GET /v1/decisions/stream?startup=true, as a bouncer asks it):
+// the addresses and ranges it bans now - "new" -, and none of those it
+// says are over.
+func parseCrowdSec(br *bufio.Reader, c *collector) error {
+	var doc struct {
+		New []struct {
+			Scope string `json:"scope"`
+			Type  string `json:"type"`
+			Value string `json:"value"`
+		} `json:"new"`
+	}
+	dec := json.NewDecoder(br)
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("not a CrowdSec decisions stream: %v", err)
+	}
+	c.read = dec.InputOffset()
+	for _, d := range doc.New {
+		// Bans of addresses and ranges: a captcha isn't a block, and a
+		// decision on a country or an AS names no address.
+		if !strings.EqualFold(d.Type, "ban") || !strings.EqualFold(d.Scope, "ip") && !strings.EqualFold(d.Scope, "range") {
+			c.skipped++
+			continue
+		}
+		if !c.add(d.Value) {
+			return ErrTooLong
+		}
+	}
+	return nil
 }
 
 // parseCSV reads delimited lines; field is the column of the address:

@@ -98,7 +98,8 @@ type List struct {
 	// URL is where the list is fetched: https, or http.
 	URL string `json:"url"`
 	// Format: "text" (an address or a prefix first on each line, the
-	// default), "json" (an array, or one object a line), "csv", "tsv".
+	// default), "json" (an array, or one object a line), "csv", "tsv", or
+	// "crowdsec" (a CrowdSec Local API's decisions stream).
 	Format string `json:"format,omitempty"`
 	// Field names where the address is: an object's key for json ("cidr"
 	// when empty), a column for csv and tsv - its number from 1, or its
@@ -300,9 +301,9 @@ func (p *Policy) Check() []string {
 			bad("%s: %s", where, msg)
 		}
 		switch l.Format {
-		case "", "text", "json", "csv", "tsv":
+		case "", "text", "json", "csv", "tsv", "crowdsec":
 		default:
-			bad("%s: format %q: text, json, csv or tsv", where, l.Format)
+			bad("%s: format %q: text, json, csv, tsv or crowdsec", where, l.Format)
 		}
 		if (l.Format == "csv" || l.Format == "tsv") && l.Field == "" {
 			l.Field = "1"

@@ -997,6 +997,19 @@ jobs:
       - name: Firewall - nftables ruleset on trial, live sets
         run: make qemu-firewall-test
 
+      # The security extension on a real enforcing node: a policy on trial,
+      # an address blocked in the kernel with the API left open, lists
+      # fetched over HTTP and HTTPS, probes detected and blocked with a
+      # growing block, TLS fingerprints, a reboot. See
+      # hack/qemu-security-test.sh.
+      - name: Security - blocks, lists, detection, fingerprints
+        run: make qemu-security-test
+
+      # Its blocks shared across a fleet: two nodes and a native
+      # dashboardd. See hack/qemu-security-share-test.sh.
+      - name: Security - blocks shared across a fleet
+        run: make qemu-security-share-test
+
       # The rescue volume (JANUSRESCUE, docs/guide/recovery.md): a node
       # whose fleet is lost, behind a firewall, started with one - init
       # finds it, the code its console shows gives an hour's admin

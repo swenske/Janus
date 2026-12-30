@@ -182,7 +182,7 @@ addresses.
 |---|---|
 | `name` | Lowercase letters, digits and dashes. |
 | `url` | `https://`, or `http://`. |
-| `format` | `text` (the default), `json`, `csv` or `tsv`. A list that begins with `{` or `[` is read as JSON without being told. |
+| `format` | `text` (the default), `json`, `csv`, `tsv` or `crowdsec`. A list that begins with `{` or `[` is read as JSON without being told. |
 | `field` | Where the address is: a key's name for JSON, a column's number (from 1) or its header's name for CSV and TSV. |
 | `action` | `block` (the default), `allow`, or `observe` - counted only, in block mode too. |
 | `cause` | One word that says what the list is about, shown with what it refuses. |
@@ -204,6 +204,19 @@ What the formats read:
   line, or an object that holds the array - the ranges the crawlers'
   operators publish read as they are.
 - **csv**, **tsv** - one column of delimited lines.
+- **crowdsec** - the decisions of a CrowdSec you already run: its Local
+  API's stream, as a bouncer asks it. The node takes the addresses and
+  ranges it bans now.
+
+```json
+{
+  "name": "crowdsec",
+  "url": "https://crowdsec.example.net:8080/v1/decisions/stream?startup=true",
+  "format": "crowdsec",
+  "refresh": "5m",
+  "header": { "name": "X-Api-Key", "value": "the bouncer's key" }
+}
+```
 
 A list compressed with gzip is read as it is.
 

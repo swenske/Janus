@@ -262,9 +262,10 @@ func (r *Runner) get(ctx context.Context, l security.List, etag, modified string
 	if err != nil {
 		return nil, "", "", fmt.Errorf("reading %s: %v", l.Source(), err)
 	}
-	if set.Len() == 0 {
+	if set.Len() == 0 && l.Format != "crowdsec" {
 		// An empty list where there was one, or a page that isn't the
-		// list: never taken for "nothing to block any more".
+		// list: never taken for "nothing to block any more". A CrowdSec
+		// that bans nobody says so in its own format: that is an answer.
 		return nil, "", "", fmt.Errorf("reading %s: no address in it (%d entr(ies) left out)", l.Source(), set.Skipped)
 	}
 	return set, resp.Header.Get("ETag"), resp.Header.Get("Last-Modified"), nil
