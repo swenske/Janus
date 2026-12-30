@@ -2596,3 +2596,17 @@ of what ran:
   probes from an idle runner, the router read; `tbab`: node 12 rolled
   back and forth for TLS, with its CPU per request and per handshake;
   `abwarm` takes `CLIENT=` (v2026.12.24-2).
+- `bad NODE taken|range|small REPS WAIT`: configurations HAProxy refuses
+  because of a port already held (the API's, or a range around an
+  outgoing connection's source port), then a reload; `state NODE TAG`:
+  the listeners, admin socket and HAProxy processes against a reference;
+  `m109 NAME CMD`, `ana.py`: probes every 50 ms on any addresses, the
+  router read, each outage dated from the command's marks;
+  `stick NODE ADDR reload|taken`: the stick tables' counts before and
+  after; `grab NODE ADDR HOLD`: the start that fails too (a new HAProxy
+  killed for lack of memory, its port taken by the exporter);
+  `cl version|apply`: a cluster's versions, one refused;
+  `cfgpage NAME NODE THEME TEXT`: *Validate* and *Apply* in the browser;
+  `manyrl2 NODE ADDR N ROUNDS`: a reload timed with N connections open;
+  `rb4`: nodes 02 and 01 rebooted by firmware then kexec, under probes
+  (v2026.12.30).
