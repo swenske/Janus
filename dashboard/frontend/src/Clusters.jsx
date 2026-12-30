@@ -2106,7 +2106,7 @@ function Journal({ cluster }) {
               <td className="small">{when(e.time)}</td>
               <td>{e.actor}</td>
               <td>
-                <Badge tone={e.error ? 'danger' : e.action === 'drift' ? 'warn' : ''}>{e.action}</Badge>
+                <Badge tone={e.error ? 'danger' : e.action === 'drift' || e.action === 'warning' ? 'warn' : ''}>{e.action}</Badge>
               </td>
               <td>{e.member || ''}</td>
               <td className="mono">{e.version ? `v${e.version}` : ''}</td>

@@ -268,7 +268,9 @@ func writeApplyResult(w http.ResponseWriter, stream interface {
 		Stage    string `json:"stage"`
 		Message  string `json:"message"`
 		Accepted bool   `json:"accepted"`
-	}{Stage: last.GetStage(), Message: last.GetMessage(), Accepted: last.GetAccepted()})
+		// Applied all the same: what may keep HAProxy from starting.
+		Warnings []string `json:"warnings,omitempty"`
+	}{Stage: last.GetStage(), Message: last.GetMessage(), Accepted: last.GetAccepted(), Warnings: last.GetWarnings()})
 }
 
 func serverStateFromString(s string) (janusv1beta1.ServerSetStateRequest_State, bool) {

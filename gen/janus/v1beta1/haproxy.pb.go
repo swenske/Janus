@@ -271,7 +271,9 @@ type ApplyConfigResponse struct {
 	Accepted bool                   `protobuf:"varint,3,opt,name=accepted,proto3" json:"accepted,omitempty"`
 	// The node compared expected_sha256 with its configuration before
 	// applying - false from a node that doesn't know the field.
-	BaseChecked   bool `protobuf:"varint,4,opt,name=base_checked,json=baseChecked,proto3" json:"base_checked,omitempty"`
+	BaseChecked bool `protobuf:"varint,4,opt,name=base_checked,json=baseChecked,proto3" json:"base_checked,omitempty"`
+	// With "done": ValidateConfigResponse's warnings, applied all the same.
+	Warnings      []string `protobuf:"bytes,5,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -332,6 +334,13 @@ func (x *ApplyConfigResponse) GetBaseChecked() bool {
 		return x.BaseChecked
 	}
 	return false
+}
+
+func (x *ApplyConfigResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
 }
 
 type ConfigHistoryRequest struct {
@@ -786,9 +795,12 @@ func (x *ValidateConfigRequest) GetConfig() []byte {
 }
 
 type ValidateConfigResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Valid         bool                   `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
-	Errors        []string               `protobuf:"bytes,2,rep,name=errors,proto3" json:"errors,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Valid  bool                   `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
+	Errors []string               `protobuf:"bytes,2,rep,name=errors,proto3" json:"errors,omitempty"`
+	// What `haproxy -c` can't see and may keep HAProxy from starting with
+	// it: a bind inside the source port range, on a port not reserved.
+	Warnings      []string `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -833,6 +845,13 @@ func (x *ValidateConfigResponse) GetValid() bool {
 func (x *ValidateConfigResponse) GetErrors() []string {
 	if x != nil {
 		return x.Errors
+	}
+	return nil
+}
+
+func (x *ValidateConfigResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
 	}
 	return nil
 }
@@ -4772,12 +4791,13 @@ const file_janus_v1beta1_haproxy_proto_rawDesc = "" +
 	"\x12ApplyConfigRequest\x12\x16\n" +
 	"\x06config\x18\x01 \x01(\fR\x06config\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12'\n" +
-	"\x0fexpected_sha256\x18\x03 \x01(\tR\x0eexpectedSha256\"\x84\x01\n" +
+	"\x0fexpected_sha256\x18\x03 \x01(\tR\x0eexpectedSha256\"\xa0\x01\n" +
 	"\x13ApplyConfigResponse\x12\x14\n" +
 	"\x05stage\x18\x01 \x01(\tR\x05stage\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1a\n" +
 	"\baccepted\x18\x03 \x01(\bR\baccepted\x12!\n" +
-	"\fbase_checked\x18\x04 \x01(\bR\vbaseChecked\",\n" +
+	"\fbase_checked\x18\x04 \x01(\bR\vbaseChecked\x12\x1a\n" +
+	"\bwarnings\x18\x05 \x03(\tR\bwarnings\",\n" +
 	"\x14ConfigHistoryRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\rR\x05limit\"\xb1\x01\n" +
 	"\x15ConfigHistoryResponse\x12<\n" +
@@ -4809,10 +4829,11 @@ const file_janus_v1beta1_haproxy_proto_rawDesc = "" +
 	"\x06config\x18\x02 \x01(\fR\x06config\x12\x1a\n" +
 	"\bredacted\x18\x03 \x01(\bR\bredacted\"/\n" +
 	"\x15ValidateConfigRequest\x12\x16\n" +
-	"\x06config\x18\x01 \x01(\fR\x06config\"F\n" +
+	"\x06config\x18\x01 \x01(\fR\x06config\"b\n" +
 	"\x16ValidateConfigResponse\x12\x14\n" +
 	"\x05valid\x18\x01 \x01(\bR\x05valid\x12\x16\n" +
-	"\x06errors\x18\x02 \x03(\tR\x06errors\"D\n" +
+	"\x06errors\x18\x02 \x03(\tR\x06errors\x12\x1a\n" +
+	"\bwarnings\x18\x03 \x03(\tR\bwarnings\"D\n" +
 	"\x0eReloadResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"/\n" +

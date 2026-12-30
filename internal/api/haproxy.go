@@ -122,7 +122,7 @@ func (h *HAProxy) ApplyConfig(req *janusv1beta1.ApplyConfigRequest, stream janus
 	if h.ACME != nil {
 		h.ACME.HAProxyConfigChanged()
 	}
-	return stream.Send(&janusv1beta1.ApplyConfigResponse{Stage: "done", Accepted: true, BaseChecked: checked})
+	return stream.Send(&janusv1beta1.ApplyConfigResponse{Stage: "done", Accepted: true, BaseChecked: checked, Warnings: h.Manager.Warnings(cfg)})
 }
 
 // ConfigHistory lists the history's versions. Whoever may not apply a
@@ -224,7 +224,11 @@ func configVersionInfo(v haproxy.Version, cfg []byte, mask bool) *janusv1beta1.C
 
 func (h *HAProxy) ValidateConfig(_ context.Context, req *janusv1beta1.ValidateConfigRequest) (*janusv1beta1.ValidateConfigResponse, error) {
 	ok, errs := h.Manager.Validate(req.GetConfig())
-	return &janusv1beta1.ValidateConfigResponse{Valid: ok, Errors: errs}, nil
+	resp := &janusv1beta1.ValidateConfigResponse{Valid: ok, Errors: errs}
+	if ok {
+		resp.Warnings = h.Manager.Warnings(req.GetConfig())
+	}
+	return resp, nil
 }
 
 func (h *HAProxy) Reload(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.ReloadResponse, error) {

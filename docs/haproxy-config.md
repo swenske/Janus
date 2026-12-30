@@ -279,6 +279,13 @@ had.
 
 Every configuration goes through `haproxy -c` first, then through a real
 start: a configuration HAProxy refuses at either step changes nothing.
+`haproxy -c` doesn't bind: a `bind` on a port something else holds is
+only refused at the start, after the running HAProxy paused its listeners
+to make way. It doesn't always get them all back (`abns@` names, UNIX
+sockets), so janusd checks each one, and starts HAProxy again with the
+previous configuration when one is missing - within the same call, whose
+answer says so.
+
 Reloads are seamless (`-sf`, the listeners handed over - see
 [reloads](#reloads-and-idle-connections)), and the configuration is
 kept on the node across reboots and updates.
@@ -292,6 +299,18 @@ janusctl haproxy get-config > haproxy.cfg
 base=$(sha256sum < haproxy.cfg | cut -d' ' -f1)
 # ... edit haproxy.cfg ...
 janusctl haproxy apply-config haproxy.cfg -if-sha256 "$base"
+```
+
+A `bind` on ports the node also gives its outgoing connections
+(`net.ipv4.ip_local_port_range`, 10240 to 65023 by default) gets a
+**warning**, from a check as from an apply: a connection holding one of
+them when HAProxy starts makes it refuse to, at a reload or at the next
+boot. Bind below the range, or add the ports to
+`net.ipv4.ip_local_reserved_ports` first (it replaces the list: keep
+what it has) - see [kernel parameters](guide/kernel-tuning.md):
+
+```sh
+janusctl system sysctl set net.ipv4.ip_local_reserved_ports 55536-55899
 ```
 
 ## The history: who applied what, and going back

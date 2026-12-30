@@ -198,6 +198,8 @@ message ApplyConfigResponse {
   // The node compared expected_sha256 with its configuration before
   // applying - false from a node that doesn't know the field.
   bool base_checked = 4;
+  // With "done": ValidateConfigResponse's warnings, applied all the same.
+  repeated string warnings = 5;
 }
 
 message ConfigHistoryRequest {
@@ -262,6 +264,9 @@ message ValidateConfigRequest {
 message ValidateConfigResponse {
   bool valid = 1;
   repeated string errors = 2;
+  // What `haproxy -c` can't see and may keep HAProxy from starting with
+  // it: a bind inside the source port range, on a port not reserved.
+  repeated string warnings = 3;
 }
 
 message ReloadResponse {

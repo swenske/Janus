@@ -378,6 +378,44 @@ for _ in $(seq 25); do [ "$(haproxy_count)" -eq 1 ] && break; sleep 0.2; done
 [ "$(markers)" -eq 1 ] || fail "the machine rebooted during a janusd-only Restart"
 echo "  ok: Restart (HAProxy served every request, new janusd took haproxy over)"
 
+# --- a bind HAProxy can't have (janusd's own port): haproxy -c accepts it,
+# the new process pauses the running one, then gives up. What served
+# before serves right after - an abns@ frontend, a UNIX socket one, the
+# admin socket -, in the same call (#971) ---
+ctl haproxy get-config > "$WORKDIR/before-bind.cfg"
+cat "$WORKDIR/before-bind.cfg" - > "$WORKDIR/chained.cfg" <<'EOF2'
+
+listen chain
+    mode tcp
+    bind 127.0.0.1:8090
+    server web abns@janus-chained
+
+frontend chained
+    mode http
+    bind abns@janus-chained
+    bind unix@/run/janus/chained.sock
+    http-request return status 200 content-type text/plain string chained
+EOF2
+ctl haproxy apply-config "$WORKDIR/chained.cfg" >/dev/null || fail "a frontend chained through abns@ was refused"
+chained() { grep -q '200' <<<"$(ctl system probe http http://127.0.0.1:8090/ 2>&1)"; }
+chained || fail "the chained frontend doesn't answer: $(ctl system probe http http://127.0.0.1:8090/ 2>&1)"
+{ cat "$WORKDIR/chained.cfg"; printf '\nfrontend taken\n    mode http\n    bind :9505\n    http-request deny\n'; } > "$WORKDIR/taken.cfg"
+if out="$(ctl haproxy apply-config "$WORKDIR/taken.cfg" 2>&1)"; then fail "a bind on janusd's port was reported applied: $out"; fi
+grep -q "cannot bind socket" <<<"$out" || fail "the refusal doesn't give HAProxy's reason: $out"
+grep -q "started again with the previous configuration" <<<"$out" || fail "the refusal doesn't say HAProxy was started again: $out"
+ctl haproxy show-info >/dev/null || fail "the admin socket doesn't answer after a bind refused"
+chained || fail "the chained frontend doesn't answer after a bind refused: $(ctl system probe http http://127.0.0.1:8090/ 2>&1)"
+[ "$(http_code)" = 200 ] || fail "HAProxy doesn't serve after a bind refused"
+ctl haproxy get-config | cmp -s - "$WORKDIR/chained.cfg" || fail "the configuration whose bind was refused stayed"
+for _ in $(seq 25); do [ "$(haproxy_count)" -eq 1 ] && break; sleep 0.2; done
+[ "$(haproxy_count)" -eq 1 ] || fail "$(haproxy_count) haproxy processes after a bind refused: $(ctl system ps)"
+# A bind inside the source port range is applied with a warning.
+sed 's/127.0.0.1:8090/127.0.0.1:18090/' "$WORKDIR/chained.cfg" > "$WORKDIR/inside.cfg"
+out="$(ctl haproxy apply-config "$WORKDIR/inside.cfg" 2>&1)" || fail "a bind inside the source port range was refused: $out"
+grep -q "warning: bind on 18090, inside the source port range" <<<"$out" || fail "no warning for a bind inside the source port range: $out"
+ctl haproxy apply-config "$WORKDIR/before-bind.cfg" >/dev/null || fail "back to the configuration before"
+echo "  ok: a bind refused (HAProxy whole again in the same call), a bind inside the source port range (a warning)"
+
 # --- Reboot: PKI survives; the stop serves what's in flight, not what idles ---
 # A keep-alive client idle on :8080 (option idle-close-on-response, the
 # bootstrap's defaults, keeps it open through the soft-stop) and a

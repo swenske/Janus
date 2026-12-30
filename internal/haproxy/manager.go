@@ -199,14 +199,22 @@ type process struct {
 	// for its stick tables only when the next process is the same peer,
 	// the only one it can teach (waitLearnt).
 	peer string
+	// had is what it listened on before a refused start cost it some
+	// (refused.go), nil otherwise. Under Manager.mu.
+	had listeners
 }
 
 // StartError is a start or reload HAProxy refused although its
 // configuration checks out - `haproxy -c` doesn't apply the process
 // limits, for one (a "ulimit-n" above the node's): the new process exited
-// before taking over. The previous process, if any, still serves.
+// before taking over. The previous process, if any, still serves - but on
+// Lost.
 type StartError struct {
 	Output []string // what HAProxy printed
+	// Lost is what the previous process listened on and no longer does,
+	// having made way for the refused one (refused.go): HAProxy is to be
+	// started again.
+	Lost []string
 }
 
 func (e *StartError) Error() string {
@@ -366,6 +374,9 @@ func (m *Manager) ApplyIf(cfg []byte, base string) ([]string, error) {
 		}
 		syscall.Sync()
 		m.counters.ApplyRejected.Add(1)
+		if len(se.Lost) > 0 {
+			m.startAgain(se)
+		}
 		return se.Output, err
 	}
 	m.counters.ApplyAccepted.Add(1)
@@ -418,7 +429,14 @@ func (m *Manager) startLocked(wait bool) error {
 	old := m.previousPID()
 	reload := old > 0
 	handover := false
+	var had listeners // what old listens on, for a refused start
 	if reload {
+		if prev != nil {
+			had = prev.had // lost some already: to be whole again
+		}
+		if had == nil {
+			had = listenersOfPID(old)
+		}
 		// The running process teaches the next one its stick tables only
 		// once it has learnt them itself (#701): waited for when it can -
 		// started by this Manager as the same peer.
@@ -430,7 +448,8 @@ func (m *Manager) startLocked(wait bool) error {
 		// somaxconn...) opens new ones, its configuration applied - and
 		// the first reload after janusd restarted, which doesn't know
 		// what the running process opened them with.
-		if listen != "" && prev != nil && !prev.exited() && prev.cmd.Process.Pid == old && prev.listen == listen && m.handsOver(old) {
+		// Nor from a process that lost some of them.
+		if listen != "" && prev != nil && prev.had == nil && !prev.exited() && prev.cmd.Process.Pid == old && prev.listen == listen && m.handsOver(old) {
 			args = append(args, "-x", m.Handover)
 			handover = true
 		}
@@ -530,17 +549,33 @@ func (m *Manager) startLocked(wait bool) error {
 			prev.lost = true
 			m.cur = nil
 		}
+		se := &StartError{Output: output.lines()}
 		if m.cur != nil {
 			_ = os.WriteFile(m.PidPath, []byte(strconv.Itoa(old)+"\n"), 0o644)
+			// It paused its listeners for the new one to bind, and may not
+			// have got them all back.
+			if se.Lost = waitResumed(had, old); len(se.Lost) > 0 {
+				m.cur.had = had
+				m.planRestart(p)
+			} else {
+				m.cur.had = nil
+			}
 		} else {
-			// Nothing serves: HAProxy starts again (restart.go) - with the
-			// configuration Apply puts back meanwhile.
-			_ = os.Remove(m.PidPath)
-			m.serving.Store(false)
-			m.notifyChanged()
+			// HAProxy starts again (restart.go) - with the configuration
+			// Apply puts back meanwhile. Nothing serves until then, unless
+			// old is an earlier janusd's: still there, and still the one to
+			// take over from.
+			if reload && prev == nil {
+				_ = os.WriteFile(m.PidPath, []byte(strconv.Itoa(old)+"\n"), 0o644)
+			}
+			if prev != nil || m.previousPID() == 0 {
+				_ = os.Remove(m.PidPath)
+				m.serving.Store(false)
+				m.notifyChanged()
+			}
 			m.planRestart(p)
 		}
-		return &StartError{Output: output.lines()}
+		return se
 	}
 	if handover {
 		m.waitReleased(old, p, time.Now().Add(takeoverTimeout))

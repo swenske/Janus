@@ -131,7 +131,9 @@ release refuses ([updating nodes](updates.md#when-an-update-reverted)).
   configuration it was running: after 1 s, then twice as long each time
   it dies again soon after its start, 30 s at most
   (`janus_haproxy_restarts_total`, the `haproxy.restarted` event). A
-  stop through the API stays a stop.
+  stop through the API stays a stop. The same event with `lost_listeners`
+  is another case: a refused configuration cost the running HAProxy those
+  listeners, and janusd started it again with the previous one.
 - **An HAProxy janusd doesn't run, listening** - the `haproxy.untracked`
   event (its pid, arguments, addresses and start time) and
   `janus_haproxy_untracked_processes` above 0. janusd looks every 30

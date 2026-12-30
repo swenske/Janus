@@ -71,6 +71,7 @@ export default function Config() {
       }
       toast('Configuration applied')
       await load()
+      if (r.warnings?.length) setValidation({ valid: true, applied: true, warnings: r.warnings })
       setGeneration((g) => g + 1)
     })
   }
@@ -142,7 +143,14 @@ export default function Config() {
         {validation && (
           <div style={{ marginTop: '0.8rem' }}>
             {validation.valid ? (
-              <div className="notice">Valid: HAProxy accepts this configuration.</div>
+              <>
+                {!validation.applied && <div className="notice">Valid: HAProxy accepts this configuration.</div>}
+                {validation.warnings?.map((w) => (
+                  <div className="notice warn" key={w} style={{ marginTop: '0.5rem' }}>
+                    {validation.applied ? 'Applied, with a warning' : 'Warning'}: {w}.
+                  </div>
+                ))}
+              </>
             ) : (
               <div className="error-box">
                 {/* HAProxy prints notices too - put the actual [ALERT] lines first. */}

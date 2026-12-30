@@ -57,7 +57,8 @@ type Nodes interface {
 	ClusterPull(ctx context.Context, m Member, from string, items []janusv1beta1.ClusterItem) ([]string, error)
 	RotateTickets(ctx context.Context, m Member, renew bool) error
 	HAProxyConfig(ctx context.Context, m Member) ([]byte, error)
-	HAProxyValidate(ctx context.Context, m Member, cfg []byte) error
+	// HAProxyValidate also returns what m warns of in a valid cfg.
+	HAProxyValidate(ctx context.Context, m Member, cfg []byte) (warnings []string, err error)
 	HAProxyApply(ctx context.Context, m Member, cfg []byte) error
 	Files(ctx context.Context, m Member) ([]*janusv1beta1.HAProxyFile, error)
 	FileGet(ctx context.Context, m Member, name string) ([]byte, error)
@@ -484,19 +485,19 @@ func (g GRPC) HAProxyConfig(ctx context.Context, m Member) ([]byte, error) {
 	return resp.GetConfig(), nil
 }
 
-func (g GRPC) HAProxyValidate(ctx context.Context, m Member, cfg []byte) error {
+func (g GRPC) HAProxyValidate(ctx context.Context, m Member, cfg []byte) ([]string, error) {
 	c, err := g.haproxy(ctx, m)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	resp, err := c.ValidateConfig(ctx, &janusv1beta1.ValidateConfigRequest{Config: cfg})
 	if err != nil {
-		return nodeError(err)
+		return nil, nodeError(err)
 	}
 	if !resp.GetValid() {
-		return fmt.Errorf("haproxy.cfg: %s", strings.Join(resp.GetErrors(), "; "))
+		return nil, fmt.Errorf("haproxy.cfg: %s", strings.Join(resp.GetErrors(), "; "))
 	}
-	return nil
+	return resp.GetWarnings(), nil
 }
 
 func (g GRPC) HAProxyApply(ctx context.Context, m Member, cfg []byte) error {

@@ -30,6 +30,9 @@ func applyConfig(client janusv1beta1.HAProxyServiceClient, req *janusv1beta1.App
 		}
 		check("ApplyConfig", err)
 		fmt.Println(progressLine(os.Stdout, resp.GetStage(), 0, false, resp.GetMessage()))
+		for _, w := range resp.GetWarnings() {
+			fmt.Fprintln(os.Stderr, "janusctl: warning: "+w)
+		}
 		last = resp
 	}
 	if last != nil && !last.GetAccepted() {
