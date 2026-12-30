@@ -170,10 +170,8 @@ Decisions are kept on the node across reboots, with what is left of
 their time. In IPv6 the node's own detection blocks a /64, not one
 address: a host picks its addresses inside the prefix it was given.
 
-> [!NOTE]
-> Decisions are each node's own. The members of a cluster and the nodes
-> of a fleet don't share them: block an address on each, or put it in a
-> list they all fetch.
+Decisions are each node's own: a Controller [shares them](#across-a-fleet)
+across a fleet when told to.
 
 ## Lists
 
@@ -472,6 +470,50 @@ held against the address; over the `reports` threshold within 10
 minutes, the address is blocked like any other detection, with the
 report's cause and note. A report needs the operator role
 (`SecurityService/SecurityReport`).
+
+## Across a fleet
+
+An address that hammers one node tries the next one a moment later. A
+Controller can pass each node's blocks on to the others, so that all of
+them refuse it first. It is off until an admin turns it on:
+
+```sh
+curl -X PUT https://controller.example/api/security-sharing \
+  -H "Authorization: Bearer $JANUS_TOKEN" \
+  -d '{"enabled": true, "scope": "fleet", "lend": "15m"}'
+```
+
+| Setting | What it says |
+|---|---|
+| `enabled` | Whether blocks are shared. |
+| `scope` | `fleet` (the default): every node that has the extension. `cluster`: the other members of the node's cluster only. |
+| `lend` | How long a shared block lasts on the nodes that receive it before it must be renewed (`"15m"`; a minute at least). |
+| `per_node_per_hour` | The most new blocks one node may give the others in an hour (100). |
+| `manual`, `detected` | `false` leaves out the blocks operators made, or those the nodes' own detection made. Both are shared otherwise. |
+
+How it works, and what it never does:
+
+- **A shared block is lent, not given.** It lasts `lend` on the nodes
+  that receive it and is renewed while the node that decided it still
+  holds it. Unblocked there, or over, it lapses everywhere within `lend`
+  by itself. No node is ever told to unblock: a Controller that goes away
+  leaves nothing stuck.
+- **A received block is never passed on again.** It is recorded as the
+  fleet's, with the name of the node it comes from, its cause and its
+  note (`janusctl security decisions`, `security explain`).
+- **A node that goes wrong can't have the fleet refuse the world**: past
+  `per_node_per_hour` new blocks in an hour, the rest of its blocks stay
+  its own until the hour has passed.
+- **A node keeps its own rules.** It refuses to block what its policy
+  allows, its own addresses, and the Controller's address without force:
+  such a block is not recorded there, and the Controller says so
+  (`GET /api/security-sharing`, each node's `error`).
+- A node that only observes gives nothing - it blocks nothing - and
+  records what it receives.
+
+`GET /api/security-sharing` shows the settings and, for each node,
+whether it has the extension, how many blocks it gives and how many it
+holds from the others.
 
 ## How it refuses
 

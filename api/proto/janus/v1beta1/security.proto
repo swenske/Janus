@@ -172,6 +172,10 @@ message SecurityDecideRequest {
   // force blocks a target the node would otherwise refuse to: the
   // caller's own address, or a prefix wider than the policy admits.
   bool force = 6;
+  // shared_by names the node that made the decision, when a Controller
+  // passes it on to the rest of a fleet: recorded with the origin
+  // "fleet", and never passed on again.
+  string shared_by = 7;
 }
 
 message SecurityDecideResponse {

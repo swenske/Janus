@@ -228,10 +228,15 @@ func (s *Security) SecurityDecide(ctx context.Context, req *janusv1beta1.Securit
 	if action != security.ActionBlock && action != security.ActionAllow {
 		return nil, status.Error(codes.InvalidArgument, "action: SECURITY_ACTION_BLOCK or SECURITY_ACTION_ALLOW")
 	}
+	origin, by := security.OriginOperator, callerName(ctx)
+	if from := req.GetSharedBy(); from != "" {
+		// Another node's decision, passed on: said so, and by whom.
+		origin, by = security.OriginFleet, from
+	}
 	ds, err := m.Decide(security.DecideRequest{
 		Targets: req.GetTargets(), Action: action, Duration: time.Duration(req.GetDurationSeconds()) * time.Second,
 		Cause: req.GetCause(), Note: req.GetNote(), Force: req.GetForce(),
-		Origin: security.OriginOperator, By: callerName(ctx), Caller: peerNetAddr(ctx),
+		Origin: origin, By: by, Caller: peerNetAddr(ctx),
 	})
 	if err != nil {
 		return nil, securityError(err)

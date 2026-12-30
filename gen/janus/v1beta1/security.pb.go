@@ -949,7 +949,11 @@ type SecurityDecideRequest struct {
 	Cause           string                 `protobuf:"bytes,5,opt,name=cause,proto3" json:"cause,omitempty"` // empty: "manual"
 	// force blocks a target the node would otherwise refuse to: the
 	// caller's own address, or a prefix wider than the policy admits.
-	Force         bool `protobuf:"varint,6,opt,name=force,proto3" json:"force,omitempty"`
+	Force bool `protobuf:"varint,6,opt,name=force,proto3" json:"force,omitempty"`
+	// shared_by names the node that made the decision, when a Controller
+	// passes it on to the rest of a fleet: recorded with the origin
+	// "fleet", and never passed on again.
+	SharedBy      string `protobuf:"bytes,7,opt,name=shared_by,json=sharedBy,proto3" json:"shared_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1024,6 +1028,13 @@ func (x *SecurityDecideRequest) GetForce() bool {
 		return x.Force
 	}
 	return false
+}
+
+func (x *SecurityDecideRequest) GetSharedBy() string {
+	if x != nil {
+		return x.SharedBy
+	}
+	return ""
 }
 
 type SecurityDecideResponse struct {
@@ -1880,14 +1891,15 @@ const file_janus_v1beta1_security_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\"p\n" +
 	"\x19SecurityDecisionsResponse\x12=\n" +
 	"\tdecisions\x18\x01 \x03(\v2\x1f.janus.v1beta1.SecurityDecisionR\tdecisions\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\"\xd3\x01\n" +
+	"\x05total\x18\x02 \x01(\rR\x05total\"\xf0\x01\n" +
 	"\x15SecurityDecideRequest\x12\x18\n" +
 	"\atargets\x18\x01 \x03(\tR\atargets\x125\n" +
 	"\x06action\x18\x02 \x01(\x0e2\x1d.janus.v1beta1.SecurityActionR\x06action\x12)\n" +
 	"\x10duration_seconds\x18\x03 \x01(\rR\x0fdurationSeconds\x12\x12\n" +
 	"\x04note\x18\x04 \x01(\tR\x04note\x12\x14\n" +
 	"\x05cause\x18\x05 \x01(\tR\x05cause\x12\x14\n" +
-	"\x05force\x18\x06 \x01(\bR\x05force\"W\n" +
+	"\x05force\x18\x06 \x01(\bR\x05force\x12\x1b\n" +
+	"\tshared_by\x18\a \x01(\tR\bsharedBy\"W\n" +
 	"\x16SecurityDecideResponse\x12=\n" +
 	"\tdecisions\x18\x01 \x03(\v2\x1f.janus.v1beta1.SecurityDecisionR\tdecisions\"1\n" +
 	"\x15SecurityRevokeRequest\x12\x18\n" +
