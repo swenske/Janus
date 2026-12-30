@@ -322,7 +322,7 @@ func (b *Board) Await(ctx context.Context, id string) Proposal {
 		}
 		b.mu.Unlock()
 	}()
-	timer := time.NewTimer(time.Until(it.p.Expires))
+	timer := time.NewTimer(it.p.Expires.Sub(b.now()))
 	defer timer.Stop()
 	select {
 	case <-it.done:
