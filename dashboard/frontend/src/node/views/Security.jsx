@@ -91,7 +91,9 @@ export default function Security({ route }) {
   // The policy's draft outlives a look at another tab.
   const [draft, setDraft] = useState(null)
 
-  if (st?.state === 'not_enabled' || (status.error && /isn't in this node's image/.test(String(status.error.message)))) return <Module module="security" />
+  // Opened by hand on a node without the extension - its entry isn't
+  // listed there.
+  if (st?.state === 'not_enabled' || (status.error && /isn't in this node's image/.test(String(status.error.message)))) return <Module module="security" state={{ state: 'not_enabled' }} />
 
   const mode = MODES[st?.mode] || MODES.off
   return (

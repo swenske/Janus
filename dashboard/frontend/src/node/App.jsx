@@ -127,7 +127,7 @@ const NAV = [
       { path: '/apps/vrrp', label: 'VRRP · keepalived', icon: Boxes, view: VRRP, moduleKey: 'vrrp' },
       { path: '/apps/firewall', label: 'Firewall · nftables', icon: Shield, view: Firewall, moduleKey: 'firewall' },
       // Its tabs are routes (#/apps/security/lists), as HAProxy's.
-      { path: '/apps/security', label: 'Security', icon: ShieldAlert, view: Security, moduleKey: 'security', prefix: true },
+      { path: '/apps/security', label: 'Security', icon: ShieldAlert, view: Security, extension: ['security'], prefix: true },
       { path: '/apps/letsencrypt', label: "Let's Encrypt", icon: LockKeyhole, view: LetsEncrypt, extension: ['letsencrypt'], needs: 'HAProxyService/ACMEStatus' },
       { path: '/apps/consul', label: 'Consul', icon: Waypoints, view: Consul, extension: ['consul'] },
       { path: '/system/update?extensions', label: 'Add or remove apps…', icon: CirclePlus, link: true, needs: 'LifecycleService/Upgrade' },

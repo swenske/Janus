@@ -182,7 +182,9 @@ func registerSecurityRoutes(mux *http.ServeMux, node *store.Node) {
 	mux.HandleFunc("GET /api/security/status", sec(func(ctx context.Context, c janusv1beta1.SecurityServiceClient) (any, error) {
 		resp, err := c.SecurityStatus(ctx, empty)
 		if status.Code(err) == codes.Unimplemented {
-			// A release from before the extension: its image has none.
+			// A release from before the extension: its image has none. The
+			// page doesn't ask such a node - its entry shows by the image's
+			// extensions - unless its route is opened by hand.
 			return securityStatusOf(&janusv1beta1.SecurityStatusResponse{State: janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED}), nil
 		}
 		if err != nil {
@@ -379,16 +381,6 @@ func registerSecurityRoutes(mux *http.ServeMux, node *store.Node) {
 			return struct{}{}, nil
 		})(w, r)
 	})
-}
-
-// securityModule is the extension's state for /api/network/modules: a
-// node from before it has none.
-func securityModule(ctx context.Context, conn *grpc.ClientConn) (janusv1beta1.ModuleState, error) {
-	resp, err := janusv1beta1.NewSecurityServiceClient(conn).SecurityStatus(ctx, &emptypb.Empty{})
-	if status.Code(err) == codes.Unimplemented {
-		return janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED, nil
-	}
-	return resp.GetState(), err
 }
 
 // confirmSecurity confirms the policy on trial over fresh connections,

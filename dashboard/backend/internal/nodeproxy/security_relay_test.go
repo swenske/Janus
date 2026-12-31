@@ -112,6 +112,9 @@ func (f *fakeSecurity) SecurityDecisions(_ context.Context, req *janusv1beta1.Se
 }
 
 func (f *fakeSecurity) SecurityDecide(_ context.Context, req *janusv1beta1.SecurityDecideRequest) (*janusv1beta1.SecurityDecideResponse, error) {
+	if f.notInImage {
+		return nil, errNoSecurity
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.decides = append(f.decides, req)
@@ -197,7 +200,6 @@ func securityCalls(t *testing.T, node *store.Node) func(method, path, body strin
 	t.Helper()
 	mux := http.NewServeMux()
 	registerSecurityRoutes(mux, node)
-	registerSystemRoutes(mux, node)
 	return func(method, path, body string) (int, string, map[string]any) {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -362,33 +364,24 @@ func TestSecurityChanges(t *testing.T) {
 }
 
 // A node without the extension says so as the other optional modules
-// do, and the page's list of modules has it - whether its image lacks
-// the extension or its release is from before it.
+// do - whether its image lacks the extension or its release is from
+// before it: a state the page reads, not a 501.
 func TestSecurityNotInTheImage(t *testing.T) {
 	for name, node := range map[string]*store.Node{
 		"an image without the extension": securityNode(t, &fakeSecurity{notInImage: true}),
 		"a release from before it":       securityNode(t, nil),
 	} {
 		call := securityCalls(t, node)
-		if code, body, st := call("GET", "/api/security/status", ""); code != http.StatusOK || st["state"] != "not_enabled" {
+		if code, body, st := call("GET", "/api/security/status", ""); code != http.StatusOK || st["state"] != "not_enabled" || st["mode"] != "off" || !strings.Contains(body, `"lists":[]`) {
 			t.Errorf("%s, status: %d %s", name, code, body)
-		}
-		code, body, mods := call("GET", "/api/network/modules", "")
-		if code != http.StatusOK {
-			t.Fatalf("%s, modules: %d %s", name, code, body)
-		}
-		if got := mods["security"].(map[string]any)["state"]; got != "not_enabled" {
-			t.Errorf("%s, modules: security is %v", name, got)
 		}
 	}
 	call := securityCalls(t, securityNode(t, &fakeSecurity{notInImage: true}))
 	if code, body, _ := call("GET", "/api/security/policy", ""); code != http.StatusBadRequest || !strings.Contains(body, "isn't in this node's image") {
 		t.Errorf("the policy of a node without the extension: %d %s", code, body)
 	}
-	// A node with it is listed as it says.
-	call = securityCalls(t, securityNode(t, &fakeSecurity{}))
-	if _, body, mods := call("GET", "/api/network/modules", ""); mods["security"].(map[string]any)["state"] != "running" {
-		t.Errorf("modules of a node with the extension: %s", body)
+	if code, body, _ := call("POST", "/api/security/decisions", `{"targets":["198.51.100.7"],"action":"block"}`); code != http.StatusBadRequest || !strings.Contains(body, "isn't in this node's image") {
+		t.Errorf("a block on a node without the extension: %d %s", code, body)
 	}
 }
 

@@ -647,8 +647,8 @@ has its drawer. Its groups:
 - **Apps** - HAProxy (with its own tabs) and the Janus exporter (built
   into janusd: its settings and a scrape example), then only what the
   node's image has: the extensions' apps (Node exporter - status and
-  settings; QEMU guest agent - status, what the hypervisor may do) and
-  the modules (bird, keepalived, nftables, the security extension) -
+  settings; QEMU guest agent - status, what the hypervisor may do;
+  Security - below) and the modules (bird, keepalived, nftables) -
   HAProxy's tabs include
   Backends (a tile per backend, or a list - a row per server of every
   backend, filtered and sorted; the choice remembered per browser as
@@ -711,9 +711,11 @@ has its drawer. Its groups:
   remove).
   Security (`views/Security.jsx`, its words and the lines it offers in
   `src/node/security.js` - `npm test`; relayed by `nodeproxy/security.go`
-  under `/api/security/`; docs/guide/security-extension.md): the mode as
-  a pill, a policy on trial as a banner with **Confirm now**, the
-  module's error, the daemon's version; four tiles (decisions in force,
+  under `/api/security/`; docs/guide/security-extension.md; listed by
+  the image's `security` extension, so a node without it is never
+  asked): the mode as a pill, a policy on trial as a banner with
+  **Confirm now**, the module's error, the daemon's version; four tiles
+  (decisions in force,
   refused by decisions, by lists, observed); then tabs that are routes
   (`#/apps/security/lists`, as HAProxy's) - **Decisions** (`DataTable`;
   chips ask the node for one action; **Block an address…** and **Allow

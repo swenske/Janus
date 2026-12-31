@@ -22,7 +22,8 @@ const MODULES = {
     about: 'Filter traffic on the node itself with an nftables ruleset managed through the API.',
   },
   // The security extension has no daemon a user would name: its page's
-  // title is its own, and it isn't a network module.
+  // title is its own, and it isn't a network module - its view says
+  // what its state is (state), /api/network/modules doesn't list it.
   security: {
     title: 'Security',
     heading: 'Security',
@@ -33,10 +34,10 @@ const MODULES = {
   },
 }
 
-export default function Module({ module }) {
+export default function Module({ module, state: given }) {
   const m = MODULES[module]
-  const { data, loading } = usePoll('/api/network/modules', { every: 0 })
-  const state = data?.[module]
+  const { data, loading } = usePoll('/api/network/modules', { every: 0, enabled: !given })
+  const state = given || data?.[module]
   return (
     <>
       <PageHeader title={m.heading || `${m.title} · ${m.daemon}`} subtitle={m.kind || 'Optional network module'} />
@@ -47,7 +48,7 @@ export default function Module({ module }) {
         actions={state && <Badge tone={stateTone(state.state)}>{state.state === 'not_enabled' ? 'not in this image' : state.state}</Badge>}
       >
         <p style={{ marginTop: 0 }}>{m.about}</p>
-        {loading && !data ? (
+        {!given && loading && !data ? (
           <Loading />
         ) : state?.state === 'not_enabled' ? (
           <div className="notice">
