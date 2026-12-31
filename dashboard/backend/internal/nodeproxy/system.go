@@ -209,7 +209,9 @@ func registerSystemRoutes(mux *http.ServeMux, node *store.Node) {
 			v := state(vrrp.GetState(), err)
 			fw, err := c.FirewallList(ctx, empty)
 			f := state(fw.GetState(), err)
-			return map[string]any{"bgp": b, "vrrp": v, "firewall": f}, nil
+			// The security extension has its own service (security.go).
+			s := state(securityModule(ctx, conn))
+			return map[string]any{"bgp": b, "vrrp": v, "firewall": f, "security": s}, nil
 		})
 	})
 
