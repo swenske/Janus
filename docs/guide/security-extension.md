@@ -592,6 +592,13 @@ How it works, and what it never does:
 whether it has the extension, how many blocks it gives and how many it
 holds from the others.
 
+On the Controller's page, the **Blocks shared across the fleet** card
+of the Nodes tab is the same: an admin turns the sharing on, chooses who
+receives a node's blocks, how long a block is lent, the hourly bound and
+which blocks are shared; every account with a role over the whole fleet
+sees, node by node, what it gives, what it holds from the others, what
+was held back and why a block was refused there.
+
 ## How it refuses
 
 - **In the kernel, before HAProxy.** A table of the node's own,

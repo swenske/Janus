@@ -166,7 +166,9 @@ the **Fleet** card (its root, its issuing CA, the renewal: a `KitForm`
 for **Renew the issuing CA** and **Reach them with the recovery kit**,
 `POST /api/fleet/renew|rescue`; `fleetAlert.js` - a notice from 180
 days before the issuing CA ends, danger in the last 30, and from 60 a
-badge in the header for admins, beside the backups') and provisioning. A node the Controller created on a hypervisor shows its
+badge in the header for admins, beside the backups'), the security
+extension's **Blocks shared across the fleet** (below, [Live
+data](#live-data)) and provisioning. A node the Controller created on a hypervisor shows its
 virtual machine on its card (state, shut down/reset/force-off/start,
 console) and
 **Destroy** instead of Remove; a pending registration from a machine it
@@ -1251,6 +1253,31 @@ for every chart (`scheduler.js`).
   off, waiting), its agent in the LAN pool (alive, failed...), its
   services and URLs in the catalog, its token's accessor. Refreshed
   every 15 s as background requests; the draft is kept.
+- **Blocks shared across the fleet** (a card of the Nodes tab, under
+  the Fleet card; `src/SecuritySharing.jsx` in its own chunk, its model
+  in `src/securitySharing.js` - `npm test`;
+  docs/guide/security-extension.md "Across a fleet"): the blocks the
+  nodes' security extension makes, passed on across the fleet (`GET`/
+  `PUT /api/security-sharing`, `security_share.go`). A card there and
+  not a tab of its own, as the Controller's other services for the
+  nodes have: twelve tabs are what one row holds at 1280 px, and the
+  Nodes tab is where the fleet's own cards are - the Fleet card,
+  provisioning, the enrollment tokens. Like the enrollment tokens' it
+  has an address, `#/security-sharing`: the Nodes page scrolled to it.
+  It shows to every account with a role over everything, as the API
+  does - an operator's block on one node is what becomes every node's:
+  on or off, who receives a node's blocks (the fleet, its cluster), how
+  long a block is lent, the new blocks a node may give in an hour,
+  which blocks are shared (the operators', the nodes' own) - an admin's
+  to change (`useAct`), greyed for anyone else and while read-only;
+  **Save** and **Discard** in the card as the Nodes tab's other cards
+  have theirs (no `UnsavedBar`), every setting sent as shown, a 400's
+  `errors` under the fields. Then what each node gives, holds from the
+  others, had held back, and its last error - a node without the
+  extension dimmed; **Its decisions** opens the node's own Security
+  page. A fleet none of whose nodes has the extension, nothing shared:
+  one line. Asked every 5 s as a background request - the Controller
+  answers from its last round, no node is asked -, the draft kept.
 - **Previous boots** (Logs › Service logs, Logs › Kernel): a node with a
   LOGS partition lists its earlier boots (`/api/log-boots`) in a
   `BootSelect` next to the page's other controls - only once there is
