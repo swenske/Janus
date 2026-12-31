@@ -1,9 +1,9 @@
 import {
   CheckCircle2,
-  Copy,
   Download,
   ExternalLink,
   FileCode2,
+  Fingerprint,
   HelpCircle,
   History,
   List,
@@ -28,12 +28,14 @@ import {
   DURATIONS,
   HTTP_LINES,
   MODES,
+  POLL_MS,
   STARTER,
   TCP_LINES,
   actionLabel,
   actionTone,
   addressOf,
   byOf,
+  durationLabel,
   listState,
   needsForce,
   parseTargets,
@@ -44,9 +46,10 @@ import {
 import { DiffView, Editor } from '../../shared/Editor.jsx'
 import { hunks, lineDiff } from '../../shared/diff.js'
 import { useHold } from '../../shared/holds.js'
-import { useOverflows } from '../../shared/overflows.js'
 import { Badge, Card, ErrorBox, Loading, PageHeader, Stat, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 import Module from './Module.jsx'
+import CopyBlock from './security/CopyBlock.jsx'
+import Fingerprints from './security/Fingerprints.jsx'
 
 // Apps › Security: the security extension (docs/guide/security-
 // extension.md) - whom the node refuses before HAProxy takes the
@@ -64,12 +67,12 @@ const TABS = [
   { id: 'lists', label: 'Lists', icon: List },
   { id: 'frontends', label: 'Frontends', icon: Shuffle },
   { id: 'matches', label: 'Last matches', icon: History },
+  { id: 'fingerprints', label: 'Fingerprints', icon: Fingerprint },
   { id: 'policy', label: 'Policy', icon: FileCode2 },
 ]
 
-// Each answer has the node read its rules' counters, the lists' sets
-// with them: asked every 5 s, not at the page's pace.
-const EVERY = 5000
+// Asked every 5 s, not at the page's pace (security.js).
+const EVERY = POLL_MS
 
 export default function Security({ route }) {
   const status = usePoll('/api/security/status', { every: EVERY })
@@ -193,6 +196,8 @@ export default function Security({ route }) {
             <Frontends tracked={st.protected_frontends} untracked={st.unprotected_frontends} />
           ) : tab.id === 'matches' ? (
             <Matches hits={st.recent} why={why} />
+          ) : tab.id === 'fingerprints' ? (
+            <Fingerprints mode={st.mode} />
           ) : (
             <Policy draft={draft} setDraft={setDraft} onApplied={status.reload} />
           )}
@@ -443,7 +448,7 @@ function DecideDialog({ action, mode, onClose, onDone }) {
             <div className="segmented" role="group" aria-label="For how long">
               {DURATIONS.map((d) => (
                 <button key={d.seconds} type="button" className={seconds === d.seconds ? 'active' : ''} aria-pressed={seconds === d.seconds} onClick={() => setSeconds(d.seconds)}>
-                  {(!block && d.allow) || d.label}
+                  {durationLabel(d, action)}
                 </button>
               ))}
             </div>
@@ -739,35 +744,6 @@ function Lists({ lists, onRefreshed }) {
         />
       )}
     </Card>
-  )
-}
-
-function CopyBlock({ label, text }) {
-  const toast = useToast()
-  // Wider than a narrow window, the lines scroll in their box, which then
-  // takes the keyboard's focus.
-  const pre = useRef(null)
-  const scrolls = useOverflows(pre)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text + '\n')
-      toast(`${label} copied`)
-    } catch {
-      toast('Copy failed - select the text instead', 'warn')
-    }
-  }
-  return (
-    <div className="stack" style={{ gap: '0.3rem' }}>
-      <div className="spread">
-        <strong>{label}</strong>
-        <button className="small" onClick={copy}>
-          <Copy size={13} /> Copy
-        </button>
-      </div>
-      <pre ref={pre} className="code" {...(scrolls ? { tabIndex: 0, role: 'region', 'aria-label': label } : {})}>
-        {text}
-      </pre>
-    </div>
   )
 }
 

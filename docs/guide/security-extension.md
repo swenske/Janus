@@ -592,6 +592,13 @@ How it works, and what it never does:
 whether it has the extension, how many blocks it gives and how many it
 holds from the others.
 
+On the Controller's page, the **Blocks shared across the fleet** card
+of the Nodes tab is the same: an admin turns the sharing on, chooses who
+receives a node's blocks, how long a block is lent, the hourly bound and
+which blocks are shared; every account with a role over the whole fleet
+sees, node by node, what it gives, what it holds from the others, what
+was held back and why a block was refused there.
+
 ## How it refuses
 
 - **In the kernel, before HAProxy.** A table of the node's own,
@@ -630,7 +637,7 @@ shows as the last matches.
 ## From the Controller
 
 On a node's page, **Apps › Security** - listed only for a node whose
-image has the extension - shows the mode, what was refused, and five
+image has the extension - shows the mode, what was refused, and six
 tabs:
 
 - **Decisions** - the decisions in force, filtered by what they do or by
@@ -648,6 +655,11 @@ tabs:
 - **Frontends** - the frontends that track the table and those that
   don't, and the [lines to add](#in-haproxy), to copy.
 - **Last matches** - the sample of refusals the kernel logged.
+- **Fingerprints** - the [TLS fingerprints](#fingerprints) HAProxy
+  counted, the busiest first, each to copy. **Refuse…** takes a duration
+  and a note, **Let in again** ends a refusal, **Refuse a fingerprint…**
+  one published elsewhere. While no frontend has the lines that count
+  them, the tab says so and shows the lines.
 - **Policy** - the policy as JSON: **Check** has the node say what is
   wrong with it, **Apply…** applies it on trial and the Controller
   confirms it over a new connection - it tells you if it couldn't -,
@@ -655,9 +667,10 @@ tabs:
   elsewhere (`-no-confirm`) shows a banner with its countdown and
   **Confirm now**.
 
-Reading takes a reader's permission on the node, blocking, unblocking
-and fetching a list an operator's, the policy an admin's. A decision
-made from the page names the Controller account that asked for it.
+Reading takes a reader's permission on the node, blocking, unblocking,
+refusing a fingerprint and fetching a list an operator's, the policy an
+admin's. A decision made from the page names the Controller account
+that asked for it.
 
 ## The API
 

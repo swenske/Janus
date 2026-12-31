@@ -61,13 +61,31 @@ export const STARTER = `{
 }
 `
 
-// How long a block or an allow lasts: 0 is until it is taken back.
+// How long a block, an allow or a fingerprint's refusal lasts: 0 is
+// until it is taken back, said in each one's own words.
 export const DURATIONS = [
   { seconds: 3600, label: '1 h' },
   { seconds: 12 * 3600, label: '12 h' },
   { seconds: 7 * 86400, label: '7 d' },
-  { seconds: 0, label: 'Until unblocked', allow: 'Until removed' },
+  { seconds: 0, label: 'Until unblocked', allow: 'Until removed', refuse: 'Until let in again' },
 ]
+
+// durationLabel is a duration's choice for what is decided: "block",
+// "allow", or "refuse" - a fingerprint.
+export function durationLabel(d, kind) {
+  return d[kind] || d.label
+}
+
+// POLL_MS is how often the page asks the node for its status, its
+// decisions and its fingerprints, whatever the refresh interval: each
+// answer has the node read its rules' counters or HAProxy's tables.
+export const POLL_MS = 5000
+
+// isFingerprint: 32 hexadecimal digits, as the node shows a TLS
+// fingerprint - the MD5 of how a client's software greets a server.
+export function isFingerprint(s) {
+  return /^[0-9a-f]{32}$/i.test(String(s || '').trim())
+}
 
 // parseTargets reads the addresses and prefixes typed in a field - one a
 // line, or separated by commas or spaces - each once, in their order.

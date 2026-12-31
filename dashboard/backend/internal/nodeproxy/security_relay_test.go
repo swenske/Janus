@@ -40,6 +40,11 @@ type fakeSecurity struct {
 	revokes    []*janusv1beta1.SecurityRevokeRequest
 	reports    []*janusv1beta1.SecurityReportRequest
 	refreshes  []string
+	// Fingerprints: what was asked, what was decided, and whether a
+	// frontend counts them.
+	fpLimits  []uint32
+	fpDecides []*janusv1beta1.SecurityFingerprintDecideRequest
+	untracked bool
 	// The trial: how long an applied policy waits, what Confirm answers,
 	// and the connection and the user of each call.
 	trial        time.Duration
@@ -164,6 +169,29 @@ func (f *fakeSecurity) SecurityListRefresh(_ context.Context, req *janusv1beta1.
 	}
 	f.refreshes = append(f.refreshes, req.GetName())
 	return &janusv1beta1.SecurityListRefreshResponse{}, nil
+}
+
+func (f *fakeSecurity) SecurityFingerprints(_ context.Context, req *janusv1beta1.SecurityFingerprintsRequest) (*janusv1beta1.SecurityFingerprintsResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fpLimits = append(f.fpLimits, req.GetLimit())
+	if f.untracked {
+		return &janusv1beta1.SecurityFingerprintsResponse{}, nil
+	}
+	return &janusv1beta1.SecurityFingerprintsResponse{Tracked: true, Fingerprints: []*janusv1beta1.SecurityFingerprint{
+		{Fingerprint: "7587a1ac9a4f17b4e4e5fe226716f4df", Seen: 1200, Rate: 40, Refused: true, Note: "the scraper of last night", By: "rita", SinceUnix: 1700000000, UntilUnix: 1700604800},
+		{Fingerprint: "cd08e31494f9531f560d64c695473da9", Seen: 31, Rate: 2},
+	}}, nil
+}
+
+func (f *fakeSecurity) SecurityFingerprintDecide(_ context.Context, req *janusv1beta1.SecurityFingerprintDecideRequest) (*janusv1beta1.SecurityFingerprintDecideResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fpDecides = append(f.fpDecides, req)
+	if len(req.GetFingerprint()) != 32 {
+		return nil, status.Error(codes.InvalidArgument, "invalid request: a fingerprint is 32 hexadecimal digits, as `security fingerprints` shows them")
+	}
+	return &janusv1beta1.SecurityFingerprintDecideResponse{}, nil
 }
 
 func peerOf(ctx context.Context) string {
@@ -360,6 +388,55 @@ func TestSecurityChanges(t *testing.T) {
 		if !a.GetValidateOnly() {
 			t.Errorf("a check applied the policy %s", a.GetPolicy())
 		}
+	}
+}
+
+// The TLS fingerprints: listed as HAProxy counted them, refused for a
+// time with a note, let in again - and a node whose frontends count none
+// says so, for the page to show the lines.
+func TestSecurityFingerprints(t *testing.T) {
+	fake := &fakeSecurity{}
+	call := securityCalls(t, securityNode(t, fake))
+
+	code, body, out := call("GET", "/api/security/fingerprints?limit=50", "")
+	if code != http.StatusOK || out["tracked"] != true || len(out["fingerprints"].([]any)) != 2 {
+		t.Fatalf("fingerprints: %d %s", code, body)
+	}
+	first := out["fingerprints"].([]any)[0].(map[string]any)
+	if first["fingerprint"] != "7587a1ac9a4f17b4e4e5fe226716f4df" || first["seen"] != float64(1200) || first["rate"] != float64(40) || first["refused"] != true ||
+		first["note"] != "the scraper of last night" || first["by"] != "rita" || first["until_unix"] != float64(1700604800) {
+		t.Errorf("the first fingerprint: %v", first)
+	}
+	if second := out["fingerprints"].([]any)[1].(map[string]any); second["refused"] != false || second["until_unix"] != float64(0) || second["by"] != "" {
+		t.Errorf("the second fingerprint: %v", second)
+	}
+	if len(fake.fpLimits) != 1 || fake.fpLimits[0] != 50 {
+		t.Errorf("the node was asked for %v", fake.fpLimits)
+	}
+	// No frontend counts them: an empty list, never null, and tracked false.
+	fake.untracked = true
+	if code, body, out := call("GET", "/api/security/fingerprints", ""); code != http.StatusOK || out["tracked"] != false || !strings.Contains(body, `"fingerprints":[]`) {
+		t.Errorf("fingerprints of a node that counts none: %d %s", code, body)
+	}
+
+	if code, body, _ := call("POST", "/api/security/fingerprints", `{"fingerprint":" cd08e31494f9531f560d64c695473da9 ","duration_seconds":604800,"note":"a scanner"}`); code != http.StatusOK {
+		t.Fatalf("refuse: %d %s", code, body)
+	}
+	if got := fake.fpDecides[0]; got.GetFingerprint() != "cd08e31494f9531f560d64c695473da9" || !got.GetRefuse() || got.GetDurationSeconds() != 604800 || got.GetNote() != "a scanner" {
+		t.Errorf("the node was asked to refuse %v", got)
+	}
+	if code, body, _ := call("POST", "/api/security/fingerprints", `{"fingerprint":"nonsense"}`); code != http.StatusBadRequest || !strings.Contains(body, "32 hexadecimal digits") {
+		t.Errorf("refusing what isn't a fingerprint: %d %s", code, body)
+	}
+
+	if code, body, _ := call("DELETE", "/api/security/fingerprints?fingerprint=cd08e31494f9531f560d64c695473da9", ""); code != http.StatusOK {
+		t.Fatalf("let in again: %d %s", code, body)
+	}
+	if got := fake.fpDecides[2]; got.GetFingerprint() != "cd08e31494f9531f560d64c695473da9" || got.GetRefuse() || got.GetDurationSeconds() != 0 {
+		t.Errorf("the node was asked to let in %v", got)
+	}
+	if code, _, _ := call("DELETE", "/api/security/fingerprints", ""); code != http.StatusBadRequest || len(fake.fpDecides) != 3 {
+		t.Errorf("let in again without a fingerprint: %d, %d calls to the node", code, len(fake.fpDecides))
 	}
 }
 
