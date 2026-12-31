@@ -21,7 +21,10 @@ with a sidebar:
   against the running config, apply seamlessly), maps and ACLs,
   certificates; service start/stop/restart/reload. BGP (bird), VRRP
   (keepalived) and firewall (nftables) pages show whether the node's
-  image includes them.
+  image includes them. On a node with the security extension, Security:
+  the addresses it refuses and why, blocking and allowing by hand, its
+  lists and its policy (see
+  [`docs/guide/security-extension.md`](../docs/guide/security-extension.md)).
 - **Tools** - packet capture to a `.pcap` download (see
   [`docs/packet-capture.md`](../docs/packet-capture.md)), and a
   read-only file browser (preview, download a file or a folder as .tar).

@@ -647,8 +647,9 @@ has its drawer. Its groups:
 - **Apps** - HAProxy (with its own tabs) and the Janus exporter (built
   into janusd: its settings and a scrape example), then only what the
   node's image has: the extensions' apps (Node exporter - status and
-  settings; QEMU guest agent - status, what the hypervisor may do) and
-  the modules (bird, keepalived, nftables) - HAProxy's tabs include
+  settings; QEMU guest agent - status, what the hypervisor may do;
+  Security - below) and the modules (bird, keepalived, nftables) -
+  HAProxy's tabs include
   Backends (a tile per backend, or a list - a row per server of every
   backend, filtered and sorted; the choice remembered per browser as
   `janus-backends-view`, the same `ViewToggle` and `useStoredView` as
@@ -707,7 +708,34 @@ has its drawer. Its groups:
   conntrack keeps open whatever the ruleset), live sets, live ruleset.
   VRRP (and BGP): instances/sessions, then the daemon's configuration in
   the shared ModuleConfigEditor (check by the daemon itself, diff, apply,
-  remove)
+  remove).
+  Security (`views/Security.jsx`, its words and the lines it offers in
+  `src/node/security.js` - `npm test`; relayed by `nodeproxy/security.go`
+  under `/api/security/`; docs/guide/security-extension.md; listed by
+  the image's `security` extension, so a node without it is never
+  asked): the mode as a pill, a policy on trial as a banner with
+  **Confirm now**, the module's error, the daemon's version; four tiles
+  (decisions in force,
+  refused by decisions, by lists, observed); then tabs that are routes
+  (`#/apps/security/lists`, as HAProxy's) - **Decisions** (`DataTable`;
+  chips ask the node for one action; **Block an address…** and **Allow
+  an address…** in a dialog: targets, an hour / twelve / seven days /
+  until unblocked, a note - a block the node refuses unless forced comes
+  back as a 409 with its sentence, and the dialog offers **Block
+  anyway**; **Unblock…** asks first; **Why?** and **Explain an address**
+  show SecurityExplain, the address in the route:
+  `#/apps/security?explain=198.51.100.7`), **Lists** (**Fetch now**, **Fetch
+  all now**), **Frontends** (which track the table, and the lines to add
+  with **Copy** - `HTTP_LINES`/`TCP_LINES`, held to
+  `examples/security/haproxy.cfg` by `security.test.js`), **Last
+  matches**, **Policy** (the JSON in `Editor`, **Check**, **Apply…** with
+  its diff - on trial, confirmed by the Controller over a fresh
+  connection for the account that applied it -, **Remove the policy…**; a
+  credential reads back masked, kept when left as it is; the draft
+  outlives a look at another tab). Its status and decisions are asked
+  every 5 s whatever the refresh interval: each answer has the node list
+  its rules' counters. Reads are a reader's; `may` gives the decisions
+  and the lists' fetch to an operator, the policy to an admin.
 - **Tools** - packet capture, files, connectivity test (`views/Probe.jsx`:
   each step as the node streams it - POST `/api/system/probe`, NDJSON,
   read with fetch: an EventSource would run the probe again once it
@@ -1302,7 +1330,8 @@ janusctl and Terraform don't see it.
   A toast says it happened.
 - **Never in the middle of an action** (`shared/holds.js`): an open
   confirmation (`ConfirmProvider`), a request running (`useAction`), a
-  trial waiting for its Confirm (firewall, sysctl), an upgrade followed
+  trial waiting for its Confirm (firewall, sysctl, the security policy),
+  the security page's block dialog, an upgrade followed
   (`Update.jsx`) hold the edit mode; the delay counts from their end.
   Text typed in an editor stays: read-only only hides its Apply.
 
