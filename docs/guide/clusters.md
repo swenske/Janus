@@ -15,7 +15,8 @@ design](../cluster.md).
 ## What a cluster gives
 
 - **One configuration**, versioned: `haproxy.cfg`, HAProxy's files (maps,
-  error pages), and templates for `keepalived.conf`, `bird.conf` and
+  error pages), the [security policy](#the-security-policy), and
+  templates for `keepalived.conf`, `bird.conf` and
   `firewall.nft` rendered for each member - its VRRP priority, its
   router ID, its peers' addresses. A version is applied one member at a
   time, checked on the first before any is touched.
@@ -196,7 +197,9 @@ curl -X POST https://controller:8080/api/clusters/$CLUSTER/versions -H "Authoriz
 Its files: `haproxy.cfg`, `files/<name>` (HAProxy's files that hold no
 private key - those go through the cluster's certificates, below),
 `letsencrypt.json` (the [Let's Encrypt](#lets-encrypt) configuration,
-without its secrets), `keepalived.conf`, `bird.conf`, `firewall.nft`.
+without its secrets), `security.json` (the
+[security policy](#the-security-policy), without its lists'
+credentials), `keepalived.conf`, `bird.conf`, `firewall.nft`.
 The last three are templates
 ([Go's](https://pkg.go.dev/text/template)), rendered for each member:
 
@@ -251,7 +254,8 @@ as it is. The journal names each domain an apply takes on or lets go
 The version is rendered for every member first, checked on the first
 member (`haproxy -c`, each daemon's own check), then applied one member
 at a time: the files, Let's Encrypt, HAProxy, the files and certificates
-the version no longer has, the firewall on trial and confirmed, VRRP,
+the version no longer has, the firewall on trial and confirmed, the
+security policy the same way, VRRP,
 BGP - only what differs from what the member runs: a domain it has
 already is left alone, so a Let's Encrypt change reloads no HAProxy and
 an unchanged ruleset isn't put on trial again; a file that changes
@@ -300,7 +304,8 @@ sees it at its next look - every 10 minutes, or `POST
 /api/clusters/{id}/check` - and reports the member as drifted, its
 configuration left as it is. The next apply puts it back and locks it
 again. Runtime changes - a server's state, maps and ACLs, stick table
-entries, the firewall's sets, a Let's Encrypt renewal - are each node's
+entries, the firewall's sets, a Let's Encrypt renewal, the addresses and
+fingerprints the security extension blocks - are each node's
 and never locked.
 
 ## Certificates and keys
@@ -415,6 +420,48 @@ the orderer's configuration, secrets empty, and each member's state;
 Before the cluster manages it, configure Let's Encrypt on the member the
 secrets come from - or on a node before the cluster is
 [made from it](#from-a-node).
+
+## The security policy
+
+A cluster whose image has the [security extension](security-extension.md)
+can manage its policy: the domain `security`, the file `security.json`
+in a version - the policy as `janusctl security policy get` gives it.
+Every member then runs the same one, a member that joins gets it with
+the rest, and nobody changes it on one member alone.
+
+```sh
+janusctl -n lb-1 security policy get > edge/security.json
+janusctl cluster apply edge edge/ -manage haproxy,files,security -m "one policy"
+```
+
+A list's credential is a secret, and a version never holds one: in
+`security.json` a credential reads `********`, as the node gives it
+back, and the cluster keeps the real one apart - sealed with the
+Controller's master key, in a file only you read for `janusctl
+cluster`. Give it once; the cluster sends it to its members with the
+policy, to those that join too:
+
+```sh
+janusctl cluster security-secret edge ours token.txt   # the list "ours"; - reads the standard input
+janusctl cluster security-secret edge                  # the lists it holds one for, and those its version still needs
+janusctl cluster security-secret edge ours -remove
+```
+
+```sh
+curl -X PUT https://controller:8080/api/clusters/$CLUSTER/security/secrets/ours \
+  -H "Authorization: Bearer $JANUS_TOKEN" -d '{"value": "Bearer …"}'
+```
+
+A credential given or replaced reaches the members at once; it is never
+shown again, and the journal names the list, not the value. An apply
+whose policy asks for a credential the cluster doesn't hold stops before
+any member is touched, and says which list.
+
+The policy is the cluster's; what each member does with it stays its
+own: the addresses it blocks, what is reported against an address, the
+fingerprints it refuses. One member's blocks reach the others through
+the Controller's [sharing](security-extension.md#across-a-fleet) - set
+its scope to the cluster -, not through the cluster's version.
 
 ## Members
 
@@ -1057,7 +1104,8 @@ janusctl cluster create edge -source lb-1 -dir edge/ \
   -address lb-1=192.0.2.11 -address lb-2=192.0.2.12 lb-1 lb-2
 
 # The configuration is a directory - in git, say: haproxy.cfg, files/,
-# keepalived.conf, bird.conf, firewall.nft. Apply makes a version of it.
+# keepalived.conf, bird.conf, firewall.nft, security.json. Apply makes a
+# version of it.
 janusctl cluster vars edge lb-1 priority=150
 janusctl cluster vars edge lb-2 priority=100
 $EDITOR edge/keepalived.conf

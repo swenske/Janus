@@ -44,6 +44,7 @@ var whats = map[string]string{
 	"log-forwarding": "the log forwarding",
 	"cluster":        "the cluster membership",
 	"sysctl":         "the kernel parameters",
+	"security":       "the security policy",
 }
 
 // What says what settings document doc is, for a person: "the network

@@ -28,6 +28,7 @@ import (
 	"github.com/swenske/Janus/internal/exporter"
 	"github.com/swenske/Janus/internal/logship"
 	"github.com/swenske/Janus/internal/nodeexporter"
+	"github.com/swenske/Janus/internal/security"
 	"github.com/swenske/Janus/internal/settingscompat"
 	"github.com/swenske/Janus/internal/sysctl"
 )
@@ -63,6 +64,7 @@ var Documents = []Document{
 	{Name: "log-forwarding", Path: "config/logforward/config.json", Go: reflect.TypeFor[logship.Config]()},
 	{Name: "cluster", Path: "haproxy/cluster/cluster.json", Go: reflect.TypeFor[cluster.Membership]()},
 	{Name: "sysctl", Path: "config/sysctl.d/90-haproxy-tuning.conf", Lines: true, LinesKnown: sysctl.EditableNames},
+	{Name: "security", Path: "config/security.json", Go: reflect.TypeFor[security.Policy]()},
 }
 
 // Find is the document named name.

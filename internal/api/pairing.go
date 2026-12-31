@@ -84,6 +84,9 @@ func (p *Pairing) check(ctx context.Context, secret []byte) error {
 			return status.Error(codes.ResourceExhausted, err.Error())
 		}
 		log.Printf("pairing: a wrong code from %s - %d tries left", peerAddr(ctx), wrong.Left)
+		if ReportHostile != nil {
+			ReportHostile(peerIP(ctx), "auth", "a wrong pairing code")
+		}
 		return status.Error(codes.PermissionDenied, err.Error())
 	}
 	return status.Error(codes.FailedPrecondition, err.Error())

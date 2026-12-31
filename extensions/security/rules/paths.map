@@ -1,0 +1,87 @@
+# Known probes, by request path: a request whose path begins with a key
+# adds the key's weight to its address's probe score (docs/guide/
+# security.md "Known probes"). Lowercase - paths are compared in
+# lowercase. Nothing here is a path a visitor reaches by following a
+# link: 5 for what only a scanner asks for, 3 for what a site may
+# legitimately serve (a WordPress has a wp-login.php) - a policy takes a
+# key out with a weight of 0.
+#
+# Secrets and repositories left in a document root.
+/.env 5
+/.git/ 5
+/.gitconfig 5
+/.svn/ 5
+/.hg/ 5
+/.aws/ 5
+/.ssh/ 5
+/.docker/ 5
+/.kube/ 5
+/.npmrc 5
+/.htpasswd 5
+/.htaccess 5
+/.ds_store 5
+/.vscode/ 5
+/.idea/ 5
+/.bash_history 5
+/id_rsa 5
+/wp-config.php. 5
+/wp-config.bak 5
+/config.php.bak 5
+/backup.sql 5
+/dump.sql 5
+/database.sql 5
+/db.sql 5
+# Consoles and debug endpoints of frameworks.
+/actuator/ 5
+/_profiler/ 5
+/telescope/ 5
+/debug/pprof 5
+/server-status 5
+/server-info 5
+/phpinfo.php 5
+/info.php 5
+/_ignition/ 5
+/console/ 3
+/jmx-console 5
+/manager/html 5
+/solr/admin 5
+/hnap1 5
+/boaform/ 5
+/gponform/ 5
+/cgi-bin/luci 5
+/cgi-bin/.%2e 5
+/cgi-bin/%2e 5
+# Long-known holes still asked for every day.
+/vendor/phpunit/ 5
+/phpunit/ 5
+/eval-stdin.php 5
+/autodiscover/autodiscover.json 5
+/owa/auth/ 3
+/ecp/ 3
+/remote/fgt_lang 5
+/remote/login 3
+/dana-na/ 5
+/+cscoe+/ 5
+/global-protect/ 3
+/api/v1/pods 5
+/containers/json 5
+/v2/_catalog 3
+# Shells dropped by others.
+/shell.php 5
+/c99.php 5
+/r57.php 5
+/wso.php 5
+/alfa.php 5
+/cmd.php 5
+# Administration pages of software the site may not run.
+/phpmyadmin 3
+/pma/ 3
+/myadmin/ 3
+/adminer 3
+/wp-login.php 3
+/xmlrpc.php 3
+/wp-admin/install.php 5
+/wp-admin/setup-config.php 5
+/wp-content/plugins/hellopress/ 5
+/administrator/index.php 3
+/user/register 1

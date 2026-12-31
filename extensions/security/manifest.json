@@ -1,0 +1,19 @@
+{
+  "name": "security",
+  "description": "Refuses hostile addresses before HAProxy takes their connections: those an operator blocks, those of public or private lists the node fetches, and those the node itself finds hostile - floods, known probes, refused sign-ins. It observes before it blocks, and every decision says why and until when. Needs the nftables extension.",
+  "homepage": "https://janus.sw-servers.net/docs/guide/security-extension/",
+  "arches": ["amd64", "arm64"],
+  "requires": ["nftables"],
+  "services": [
+    {
+      "id": "security",
+      "description": "janus-guard: fetches the lists of the security policy",
+      "path": "/usr/local/sbin/janus-guard",
+      "args": ["-dir", "/run/janus/security"],
+      "wait_for": ["/run/janus/security/policy.json"]
+    }
+  ],
+  "selinux_labels": {
+    "usr/local/sbin/janus-guard": "guard_exec_t"
+  }
+}

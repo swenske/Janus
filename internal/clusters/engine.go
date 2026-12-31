@@ -381,7 +381,6 @@ func (e *Engine) Apply(ctx context.Context, id string, n int, only []string, act
 	if c.Manages("haproxy") && v.Content["haproxy.cfg"] == nil {
 		return fmt.Errorf("version %d has no haproxy.cfg, and the cluster manages HAProxy's configuration", n)
 	}
-	modules := []string{"firewall", "vrrp", "bgp"}
 	rendered := map[string]*Rendered{}
 	for _, m := range c.Members {
 		r, err := Render(v, c, m.Name)
@@ -404,6 +403,11 @@ func (e *Engine) Apply(ctx context.Context, id string, n int, only []string, act
 	}
 	if len(targets) == 0 {
 		return nil
+	}
+	if c.Manages("security") {
+		if err := e.lockable(ctx, targets, "security"); err != nil {
+			return err
+		}
 	}
 	if c.Manages("acme") {
 		if err := e.lockable(ctx, targets, "acme"); err != nil {
@@ -443,7 +447,11 @@ func (e *Engine) Apply(ctx context.Context, id string, n int, only []string, act
 	}
 	for _, d := range modules {
 		if c.Manages(d) {
-			if err := e.Nodes.ModuleApply(ctx, first, d, r.Modules[d], true); err != nil {
+			cfg, err := e.moduleBytes(c, d, r)
+			if err == nil {
+				err = e.Nodes.ModuleApply(ctx, first, d, cfg, true)
+			}
+			if err != nil {
 				return fmt.Errorf("version %d's %s, checked on %s: %v", n, d, first.Name, err)
 			}
 		}
@@ -587,14 +595,18 @@ func (e *Engine) applyMember(ctx context.Context, c *Cluster, v *Version, m Memb
 			return false, fmt.Errorf("the certificates gone from letsencrypt.json: %v", err)
 		}
 	}
-	for _, d := range []string{"firewall", "vrrp", "bgp"} {
+	for _, d := range modules {
 		if !c.Manages(d) {
 			continue
 		}
 		if have, err := e.Nodes.ModuleConfig(ctx, m, d); err == nil && bytes.Equal(have, r.Modules[d]) {
 			continue // what it runs already: no trial, no reload
 		}
-		if err := e.Nodes.ModuleApply(ctx, m, d, r.Modules[d], false); err != nil {
+		cfg, err := e.moduleBytes(c, d, r)
+		if err == nil {
+			err = e.Nodes.ModuleApply(ctx, m, d, cfg, false)
+		}
+		if err != nil {
 			return false, fmt.Errorf("%s: %v", d, err)
 		}
 	}
@@ -753,14 +765,18 @@ func (e *Engine) renderOthers(ctx context.Context, id, except, actor string) err
 		}
 		h := r.Hashes()
 		var changed []string
-		for _, d := range []string{"firewall", "vrrp", "bgp"} {
+		for _, d := range modules {
 			if !c.Manages(d) {
 				continue
 			}
 			if have, err := e.Nodes.ModuleConfig(ctx, o, d); err == nil && bytes.Equal(have, r.Modules[d]) {
 				continue // what it runs already
 			}
-			if err := e.Nodes.ModuleApply(ctx, o, d, r.Modules[d], false); err != nil {
+			cfg, err := e.moduleBytes(c, d, r)
+			if err == nil {
+				err = e.Nodes.ModuleApply(ctx, o, d, cfg, false)
+			}
+			if err != nil {
 				return fmt.Errorf("%s's %s with the members now: %v", o.Name, d, err)
 			}
 			changed = append(changed, d)

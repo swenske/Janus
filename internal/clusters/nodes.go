@@ -65,8 +65,9 @@ type Nodes interface {
 	FilePut(ctx context.Context, m Member, name string, data []byte) error
 	FileDelete(ctx context.Context, m Member, name string) error
 	CertificateUpload(ctx context.Context, m Member, req *janusv1beta1.CertificateUploadRequest) error
-	// ModuleConfig and ModuleApply: vrrp, bgp, firewall - the firewall's
-	// on trial, confirmed.
+	// ModuleConfig and ModuleApply: vrrp, bgp, firewall, security - the
+	// firewall's and the security policy's on trial, confirmed. A
+	// member's security policy is read with its credentials masked.
 	ModuleConfig(ctx context.Context, m Member, domain string) ([]byte, error)
 	ModuleApply(ctx context.Context, m Member, domain string, cfg []byte, validateOnly bool) error
 	// NetworkConfig and NetworkStatus: m's network configuration, and
@@ -103,6 +104,8 @@ type GRPC struct {
 	// ConfirmFirewall confirms the ruleset on trial on m until revertAt -
 	// over a connection opened after the apply, as the node wants.
 	ConfirmFirewall func(ctx context.Context, m Member, revertAt time.Time) error
+	// ConfirmSecurity does the same for a security policy on trial.
+	ConfirmSecurity func(ctx context.Context, m Member, revertAt time.Time) error
 }
 
 // nodeError is a node's answer as the operator reads it.
@@ -585,6 +588,19 @@ func (g GRPC) CertificateUpload(ctx context.Context, m Member, req *janusv1beta1
 }
 
 func (g GRPC) ModuleConfig(ctx context.Context, m Member, domain string) ([]byte, error) {
+	if domain == "security" {
+		conn, err := g.Conn(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		// Its credentials masked, as the node gives it to anyone; nothing
+		// when it has no policy.
+		resp, err := janusv1beta1.NewSecurityServiceClient(conn).SecurityGetPolicy(ctx, &emptypb.Empty{})
+		if err != nil || resp.GetIsDefault() {
+			return nil, nodeError(err)
+		}
+		return resp.GetPolicy(), nil
+	}
 	c, err := g.network(ctx, m)
 	if err != nil {
 		return nil, err
@@ -604,6 +620,29 @@ func (g GRPC) ModuleConfig(ctx context.Context, m Member, domain string) ([]byte
 }
 
 func (g GRPC) ModuleApply(ctx context.Context, m Member, domain string, cfg []byte, validateOnly bool) error {
+	if domain == "security" {
+		conn, err := g.Conn(ctx, m)
+		if err != nil {
+			return err
+		}
+		resp, err := janusv1beta1.NewSecurityServiceClient(conn).SecurityApplyPolicy(ctx, &janusv1beta1.SecurityApplyPolicyRequest{Policy: cfg, ValidateOnly: validateOnly})
+		if err != nil {
+			return nodeError(err)
+		}
+		if !resp.GetAccepted() {
+			return fmt.Errorf("%s: %s", SecurityFile, strings.Join(resp.GetErrors(), "; "))
+		}
+		if validateOnly || resp.GetRevertAtUnix() == 0 {
+			return nil
+		}
+		if g.ConfirmSecurity == nil {
+			return fmt.Errorf("%s: on trial, and nothing here confirms it - it reverts by itself", SecurityFile)
+		}
+		if err := g.ConfirmSecurity(ctx, m, time.Unix(resp.GetRevertAtUnix(), 0)); err != nil {
+			return fmt.Errorf("%s: not confirmed - %v", SecurityFile, err)
+		}
+		return nil
+	}
 	c, err := g.network(ctx, m)
 	if err != nil {
 		return err

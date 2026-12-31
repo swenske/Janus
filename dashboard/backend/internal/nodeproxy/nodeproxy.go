@@ -90,6 +90,7 @@ func newHandler(node *store.Node, st *store.Store) (http.Handler, error) {
 	registerSystemRoutes(mux, node)
 	registerNetworkRoutes(mux, node, st)
 	registerFirewallRoutes(mux, node)
+	registerSecurityRoutes(mux, node)
 	registerSysctlRoutes(mux, node)
 	registerVRRPRoutes(mux, node)
 	registerClusterRoutes(mux, node)

@@ -460,6 +460,18 @@
           "legendFormat": "firewall",
           "range": false,
           "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(janus_security_trial_pending{job=\"$job\", instance=~\"$instance\"}) or vector(0)",
+          "instant": true,
+          "legendFormat": "security",
+          "range": false,
+          "refId": "D"
         }
       ],
       "title": "Awaiting confirmation",
@@ -2520,7 +2532,8 @@
               "letsencrypt": 4,
               "nftables": 5,
               "prometheus-node-exporter": 6,
-              "qemu-guest-agent": 7
+              "qemu-guest-agent": 7,
+              "security": 8
             },
             "renameByName": {
               "instance\\extension": "Node"
@@ -2778,6 +2791,18 @@
           "legendFormat": "{{instance}} · firewall",
           "range": true,
           "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "max by (instance) (janus_security_trial_pending{job=\"$job\", instance=~\"$instance\"})",
+          "instant": false,
+          "legendFormat": "{{instance}} · security",
+          "range": true,
+          "refId": "D"
         }
       ],
       "title": "Awaiting confirmation",
@@ -4571,6 +4596,254 @@
             }
           ],
           "title": "Firewall sets",
+          "transformations": [
+            {
+              "id": "renameByRegex",
+              "options": {
+                "regex": "^([A-Za-z][A-Za-z0-9-]*)[.:][^ ]*( · .*)?$",
+                "renamePattern": "$1$2"
+              }
+            },
+            {
+              "id": "renameByRegex",
+              "options": {
+                "regex": "^([0-9.]+|\\[[0-9a-fA-F:]+\\]):[0-9]+( · .*)?$",
+                "renamePattern": "$1$2"
+              }
+            }
+          ],
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "New connections the node refused - by its decisions, by its lists - and those it only observed, counted where a refusal would have been ([security](https://janus.sw-servers.net/docs/guide/security-extension.md), the security extension). Nothing drawn: nothing refused.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisPlacement": "auto",
+                "barAlignment": -1,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "lineInterpolation": "stepAfter",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "min": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "none"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byFrameRefID",
+                  "options": "Z"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 108
+          },
+          "id": 38,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "sum by (instance, by) (increase(janus_security_refused_total{job=\"$job\", instance=~\"$instance\"}[$__rate_interval])) > 0",
+              "instant": false,
+              "legendFormat": "{{instance}} · {{by}}",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "sum by (instance) (increase(janus_security_observed_total{job=\"$job\", instance=~\"$instance\"}[$__rate_interval])) > 0",
+              "instant": false,
+              "legendFormat": "{{instance}} · observed",
+              "range": true,
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "0 * count(up{job=\"$job\", instance=~\"$instance\"})",
+              "instant": false,
+              "legendFormat": "baseline",
+              "range": true,
+              "refId": "Z"
+            }
+          ],
+          "title": "Connections refused by the security extension",
+          "transformations": [
+            {
+              "id": "renameByRegex",
+              "options": {
+                "regex": "^([A-Za-z][A-Za-z0-9-]*)[.:][^ ]*( · .*)?$",
+                "renamePattern": "$1$2"
+              }
+            },
+            {
+              "id": "renameByRegex",
+              "options": {
+                "regex": "^([0-9.]+|\\[[0-9a-fA-F:]+\\]):[0-9]+( · .*)?$",
+                "renamePattern": "$1$2"
+              }
+            }
+          ],
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Prefixes each list of the security policy holds, and the decisions in force on each node.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisPlacement": "auto",
+                "barAlignment": -1,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "lineInterpolation": "stepAfter",
+                "lineWidth": 2,
+                "pointSize": 4,
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "decimals": 0,
+              "min": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "none"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 108
+          },
+          "id": 39,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "max by (instance, list) (janus_security_list_entries{job=\"$job\", instance=~\"$instance\"})",
+              "instant": false,
+              "legendFormat": "{{instance}} · {{list}}",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "max by (instance) (janus_security_decisions{job=\"$job\", instance=~\"$instance\"})",
+              "instant": false,
+              "legendFormat": "{{instance}} · decisions",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Security lists and decisions",
           "transformations": [
             {
               "id": "renameByRegex",

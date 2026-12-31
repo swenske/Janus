@@ -58,6 +58,9 @@ call's path changes, `/janus.v1beta1.SystemService/Version` instead of
   a node from before the beta: a node that answers "unknown service" to
   the new name gets the call again under the old one. `janusctl`, the
   Controller and nodes between themselves (a cluster's members) all do.
+  A service added since the beta has no `v1alpha1` name at all: it is
+  served and called under `v1beta1` alone, and a node that doesn't know
+  it is simply a node released before it.
 - **Your own clients**: generate your stubs from
   `api/proto/janus/v1beta1` at the release your nodes run, or any later
   one - a node answers stubs generated from an older release of the

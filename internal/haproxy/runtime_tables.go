@@ -52,8 +52,10 @@ const MaxTableFilters = 4
 
 var (
 	tableHeaderRE = regexp.MustCompile(`^# table: (\S+), type: (\S+), size:(\d+), used:(\d+)`)
-	dataTypeRE    = regexp.MustCompile(`^[a-z][a-z0-9_]*(\([0-9]{1,3}\))?$`)
-	tableOps      = map[string]bool{"eq": true, "ne": true, "lt": true, "le": true, "gt": true, "ge": true}
+	// A data type, a rate's with its period, or one element of an array:
+	// "gpc0", "http_req_rate(10000)", "gpc_rate[0]" (HAProxy 3.2 and later).
+	dataTypeRE = regexp.MustCompile(`^[a-z][a-z0-9_]*(\([0-9]{1,3}\)|\[[0-9]{1,2}\])?$`)
+	tableOps   = map[string]bool{"eq": true, "ne": true, "lt": true, "le": true, "gt": true, "ge": true}
 )
 
 // TableList runs "show table": the running configuration's stick tables.
@@ -262,4 +264,38 @@ func unescapeCLI(s string) string {
 		b.WriteByte(s[i])
 	}
 	return b.String()
+}
+
+// TableValue is one value to store in an entry.
+type TableValue struct {
+	Data  string `json:"data"` // "gpt0", "gpc0"...
+	Value int64  `json:"value"`
+}
+
+// TableSet runs "set table <table> key <key> data.<type> <value>...": the
+// entry is made when the table has none for key, and every value named is
+// stored in it - what the security extension marks an address with.
+func (m *Manager) TableSet(table, key string, values []TableValue) error {
+	t, err := cliToken("table", table)
+	if err != nil {
+		return err
+	}
+	k, err := cliText("key", key)
+	if err != nil {
+		return err
+	}
+	if len(values) == 0 {
+		return fmt.Errorf("%w: nothing to store", ErrInvalidArgument)
+	}
+	cmd := "set table " + t + " key " + k
+	for _, v := range values {
+		if !dataTypeRE.MatchString(v.Data) {
+			return fmt.Errorf("%w: %q isn't a stick table data type", ErrInvalidArgument, v.Data)
+		}
+		cmd += fmt.Sprintf(" data.%s %d", v.Data, v.Value)
+	}
+	if err := mustEmpty(m.statsCommand(cmd)); err != nil {
+		return tableRefusal(err.Error())
+	}
+	return nil
 }

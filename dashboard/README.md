@@ -21,7 +21,10 @@ with a sidebar:
   against the running config, apply seamlessly), maps and ACLs,
   certificates; service start/stop/restart/reload. BGP (bird), VRRP
   (keepalived) and firewall (nftables) pages show whether the node's
-  image includes them.
+  image includes them. On a node with the security extension, Security:
+  the addresses it refuses and why, blocking and allowing by hand, its
+  lists and its policy (see
+  [`docs/guide/security-extension.md`](../docs/guide/security-extension.md)).
 - **Tools** - packet capture to a `.pcap` download (see
   [`docs/packet-capture.md`](../docs/packet-capture.md)), and a
   read-only file browser (preview, download a file or a folder as .tar).
@@ -637,7 +640,8 @@ The **Backups** tab (admins) backs the Controller up: everything it
 keeps - accounts, nodes, the fleet, hypervisors, machines, the audit,
 its master key - and each node's configuration read through its API
 (HAProxy's configuration, maps and files, network, firewall, VRRP, BGP,
-Consul, Let's Encrypt, the exporters), never a node's private keys: the
+Consul, Let's Encrypt, the exporters, the security policy - its lists'
+credentials masked), never a node's private keys: the
 API doesn't hand them out, by design - a certificate you uploaded comes
 back from where you keep it, Let's Encrypt's are issued again.
 

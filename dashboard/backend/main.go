@@ -325,6 +325,9 @@ func main() {
 	if err := app.startConsul(masterKey); err != nil {
 		log.Fatalf("consul: %v", err)
 	}
+	if err := app.startSecuritySharing(); err != nil {
+		log.Fatalf("security sharing: %v", err)
+	}
 	if *aiMode != "" && *aiMode != "off" {
 		log.Fatalf("-ai: %q is neither \"off\" nor empty", *aiMode)
 	}
@@ -438,6 +441,7 @@ func (a *app) routes(spa http.Handler) *http.ServeMux {
 	a.registerACMERelayRoutes(mux)
 	a.registerACMEOrderingRoutes(mux)
 	a.registerConsulRoutes(mux)
+	a.registerSecuritySharingRoutes(mux)
 	a.registerAIRoutes(mux)
 	a.registerRestoreRoutes(mux)
 	a.registerHypervisorRoutes(mux)
@@ -507,6 +511,9 @@ type app struct {
 	logfwd *logForwarding
 	// consul is the nodes' Consul agents (consul.go).
 	consul *consulMgmt
+	// secshare passes the security extension's blocks from one node to
+	// the others (security_share.go).
+	secshare *securitySharing
 	// ai is the AI assistant (ai.go); nil in tests that don't use it.
 	ai     *aiMgmt
 	runner *machineRunner

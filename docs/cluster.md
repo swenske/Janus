@@ -382,6 +382,10 @@ the directory `janusctl cluster` is pointed at. A version holds:
   maps, ACL files, error pages, CA bundles);
 - `keepalived.conf`, `bird.conf`, `firewall.nft`, each present only
   when the cluster's image has the extension;
+- `security.json`, the security extension's policy - the same on every
+  member, never a template, a list's credential masked in it: the
+  orchestrator keeps the credentials apart, sealed, and sends them with
+  the policy (`internal/clusters/security.go`);
 - the member values: a `vars` map per member (`priority`, `router_id`,
   anything the templates name) and the per-member peers address.
 
@@ -472,7 +476,8 @@ copy before any member is touched.
 ### Locks and drift
 
 Each member records which domains its cluster manages
-(`cluster.json`: `haproxy`, `files`, `vrrp`, `bgp`, `firewall`). A
+(`cluster.json`: `haproxy`, `files`, `vrrp`, `bgp`, `firewall`, `acme`,
+`security` - the policy only: what a node blocks stays its own). A
 write to a managed domain that doesn't come from the orchestrator -
 `ApplyConfig`, `FilePut`, `VRRPApplyConfig`... called with a user's
 certificate, or from the node's page - is refused with

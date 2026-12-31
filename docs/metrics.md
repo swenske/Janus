@@ -143,6 +143,17 @@ authentication: restrict who reaches the port.
 | `janus_firewall_configured` | gauge | | 1 if a firewall ruleset is saved ([firewall](firewall.md), the nftables extension) |
 | `janus_firewall_trial_pending` | gauge | | 1 while a firewall ruleset is on trial: it reverts unless confirmed |
 | `janus_firewall_set_elements` | gauge | `family`, `table`, `set` | Elements in each named set of the live ruleset |
+| `janus_security_mode` | gauge | | The [security extension](guide/security-extension.md)'s mode: 0 off, 1 observe, 2 block |
+| `janus_security_trial_pending` | gauge | | 1 while a security policy is on trial: it reverts unless confirmed |
+| `janus_security_decisions` | gauge | | Decisions in force: addresses and prefixes blocked, allowed, or that the node would block |
+| `janus_security_refused_total` | counter | `by` | Connections refused since the rules were loaded, by `decisions` or by `lists` |
+| `janus_security_observed_total` | counter | | Connections that matched without being refused: the module, or the list, only observes |
+| `janus_security_list_entries` | gauge | `list` | Prefixes each list of the policy holds |
+| `janus_security_list_matches_total` | counter | `list` | Connections each list matched since the rules were loaded |
+| `janus_security_list_error` | gauge | `list` | 1 when a list's last fetch failed: what was fetched before is kept |
+| `janus_security_list_fetched_timestamp_seconds` | gauge | `list` | When each list was last fetched |
+| `janus_security_syslog_listening` | gauge | | 1 while the node listens for the applications' syslog, 0 when it couldn't open its port |
+| `janus_security_syslog_matched_total` | counter | `source`, `result` | Refused sign-ins the applications logged, by what became of each: `attributed` (held against one client), `ambiguous` (several clients could have been it), `unattributed` (no client found) |
 | `janus_vrrp_instance_state` | gauge | `instance`, `interface`, `state` | 1 for each VRRP instance's current state (`MASTER`, `BACKUP`, `FAULT`, `INIT`, `STOP`) - [VRRP](vrrp.md), the keepalived extension |
 | `janus_vrrp_instance_effective_priority` | gauge | `instance` | Its priority after tracking |
 | `janus_vrrp_instance_became_master_total` | counter | `instance` | Times it became master since keepalived started |

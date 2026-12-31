@@ -41,6 +41,8 @@ var SecretPaths = []string{
 	"/etc/janus/config/consul-managed.json", "/etc/.state/config/consul-managed.json", // the Consul agent's ACL token, the gossip key
 	"/run/janus/consul",                       // the agent's configuration as it reads it (the same secrets), its files and data
 	"/etc/janus/import", "/etc/.state/import", // a staged state import: another node's identity keys and secrets (security review 2026-11-05 #28)
+	"/etc/janus/config/security.json", "/etc/.state/config/security.json", // the security policy: its list sources' credentials
+	"/run/janus/security", // the security daemon's copy of it
 }
 
 // privateKeyBlock is the line opening a PEM private key: "PRIVATE KEY",

@@ -31,6 +31,12 @@ type Counts struct {
 	// (0 and "" when the line doesn't say).
 	OnOOMKill func(pid int, process string)
 	ToldFile  string
+	// OnMessage, if set, is called for every record: usec is the
+	// kernel's own date of it, microseconds since it started. Set before
+	// Watch runs. Whoever reads the kernel log for its own lines - the
+	// security extension's refusals - asks here rather than open
+	// /dev/kmsg again.
+	OnMessage func(usec uint64, msg string)
 }
 
 // OOMVictim reads the process an OOM kill message names: "Out of memory:
@@ -58,6 +64,17 @@ func recordSeq(header string) (uint64, bool) {
 	}
 	seq, err := strconv.ParseUint(f[1], 10, 64)
 	return seq, err == nil
+}
+
+// recordUsec is a record's date: its header's third field, microseconds
+// since the kernel started; 0 when it has none.
+func recordUsec(header string) uint64 {
+	f := strings.SplitN(header, ",", 4)
+	if len(f) < 3 {
+		return 0
+	}
+	usec, _ := strconv.ParseUint(f[2], 10, 64)
+	return usec
 }
 
 // told reads the last told sequence number; ok false when none was told
@@ -122,6 +139,9 @@ func Watch(path string, c *Counts) {
 			continue
 		}
 		msg, _, _ = strings.Cut(msg, "\n")
+		if c.OnMessage != nil {
+			c.OnMessage(recordUsec(header), msg)
+		}
 		switch denial, oom := Classify(msg); {
 		case denial:
 			c.SELinuxDenials.Add(1)

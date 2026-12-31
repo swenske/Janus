@@ -607,6 +607,30 @@ nothing on disk of its own, HTTP-01 answered statelessly by HAProxy - and
 `consul` ([consul.md](consul.md)), the Consul agent with the operator's
 configuration, for HAProxy's service discovery.
 
+And one stands in front of HAProxy: `security`
+([guide/security-extension.md](guide/security-extension.md)) refuses the
+connections of hostile addresses - an operator's blocks, lists the node
+fetches, what the node detects from HAProxy's own counters. Its design
+follows from four choices:
+
+- **The kernel refuses, statelessly.** A table of janusd's own beside
+  the operator's ruleset judges a TCP SYN and nothing else: no
+  connection tracking on a load balancer, and what the node itself
+  opened towards a refused address keeps working. The node's API ports
+  are never judged.
+- **HAProxy counts; the node reads the counts.** A stick table the node
+  gives HAProxy holds, per client, rates and scores that HAProxy's own
+  rules feed. The node asks HAProxy for the addresses over a threshold -
+  HAProxy filters, the node never parses a request - and writes its
+  verdict back, for the frontends the kernel can't judge for.
+- **Only one process reads what the outside sends.** The lists are
+  fetched and parsed by a daemon in a SELinux domain of its own, which
+  hands janusd addresses over a Unix socket and writes no rule.
+- **Nothing blocks by surprise.** A policy observes unless told to
+  block, is applied on trial like a firewall ruleset, and every decision
+  says why, by whom and until when. A Controller lends one node's blocks
+  to the others and renews them; no node is ever told to unblock.
+
 ## The Controller's own nodes
 
 The Controller (`dashboard/`) can create its nodes itself on the

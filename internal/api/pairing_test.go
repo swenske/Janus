@@ -110,8 +110,15 @@ func TestPairing(t *testing.T) {
 
 	// A wrong secret: counted.
 	wrong := pairing.Code{Prefix: code.Prefix, Secret: code.Secret ^ 1}
+	var reported []string
+	ReportHostile = func(addr, cause, note string) { reported = append(reported, addr+" "+cause+" "+note) }
+	t.Cleanup(func() { ReportHostile = nil })
 	if _, _, err := pairing.Pair(ctx, addr, wrong.String(), rootPEM, bundle); status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "4 tries left") {
 		t.Fatalf("a wrong secret: %v", err)
+	}
+	// The node's own security extension hears of it, by address.
+	if len(reported) != 1 || reported[0] != "127.0.0.1 auth a wrong pairing code" {
+		t.Errorf("reported = %q", reported)
 	}
 
 	// The right secret, a bundle that isn't: the window stays open.

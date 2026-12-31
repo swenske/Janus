@@ -1310,6 +1310,202 @@ The agent's services and their checks.
 janusctl network consul services
 ```
 
+## Security
+
+### janusctl security
+
+Who the node refuses, and why (security extension).
+
+#### janusctl security status
+
+Mode, what was refused, lists, last matches.
+
+```text
+janusctl security status
+```
+
+#### janusctl security decisions
+
+Who is blocked or allowed, why, until when.
+
+```text
+janusctl security decisions [-contains ADDRESS] [-action ACTION] [-limit N]
+```
+
+| Flag | |
+|---|---|
+| `-contains ADDRESS` | only the decisions that hold this address |
+| `-action ACTION` | only these: block, allow or observe |
+| `-limit N` | how many at most (1000) |
+
+#### janusctl security block
+
+Refuse their new connections.
+
+```text
+janusctl security block [-for DURATION] [-note TEXT] [-cause WORD] [-force] ADDRESS|PREFIX...
+```
+
+| Flag | |
+|---|---|
+| `-for DURATION` | how long: 30m, 12h, 7d (default: until unblocked) |
+| `-note TEXT` | why, kept with the decision |
+| `-cause WORD` | what it is about, one word (default: manual) |
+| `-force` | block: also your own address, or a very wide prefix |
+
+#### janusctl security allow
+
+Never refuse them, whatever else matches.
+
+```text
+janusctl security allow [-for DURATION] [-note TEXT] [-cause WORD] [-force] ADDRESS|PREFIX...
+```
+
+| Flag | |
+|---|---|
+| `-for DURATION` | how long: 30m, 12h, 7d (default: until unblocked) |
+| `-note TEXT` | why, kept with the decision |
+| `-cause WORD` | what it is about, one word (default: manual) |
+| `-force` | block: also your own address, or a very wide prefix |
+
+#### janusctl security unblock
+
+End the decisions on them.
+
+```text
+janusctl security unblock ADDRESS|PREFIX...
+```
+
+#### janusctl security explain
+
+What a connection from it gets, and why.
+
+```text
+janusctl security explain ADDRESS
+```
+
+#### janusctl security report
+
+Tell the node an address misbehaved: it adds to its score.
+
+```text
+janusctl security report [-cause WORD] [-weight N] [-note TEXT] ADDRESS
+```
+
+| Flag | |
+|---|---|
+| `-cause WORD` | what was seen: auth, probe, abuse (default: report) |
+| `-weight N` | how much it counts (1) |
+| `-note TEXT` | what was seen, kept with the decision it leads to |
+
+#### janusctl security fingerprints
+
+The TLS fingerprints HAProxy counted, the busiest first.
+
+```text
+janusctl security fingerprints [-limit N]
+```
+
+| Flag | |
+|---|---|
+| `-limit N` | how many at most (100) |
+
+#### janusctl security fingerprint-block
+
+Refuse a TLS fingerprint, whatever address it comes from.
+
+```text
+janusctl security fingerprint-block [-for DURATION] [-note TEXT] FINGERPRINT
+```
+
+| Flag | |
+|---|---|
+| `-for DURATION` | fingerprint-block: how long - 30m, 12h, 7d (default: until unblocked) |
+| `-note TEXT` | fingerprint-block: why, kept with the decision |
+
+#### janusctl security fingerprint-unblock
+
+Let a fingerprint in again.
+
+```text
+janusctl security fingerprint-unblock [-for DURATION] [-note TEXT] FINGERPRINT
+```
+
+| Flag | |
+|---|---|
+| `-for DURATION` | fingerprint-block: how long - 30m, 12h, 7d (default: until unblocked) |
+| `-note TEXT` | fingerprint-block: why, kept with the decision |
+
+#### janusctl security lists
+
+The policy's lists: entries, matches, last fetch.
+
+```text
+janusctl security lists
+```
+
+#### janusctl security refresh
+
+Fetch a list now, or every one.
+
+```text
+janusctl security refresh [LIST]
+```
+
+#### janusctl security policy
+
+What the node finds hostile by itself, and from which lists.
+
+##### janusctl security policy get
+
+The saved policy, as JSON, its credentials masked.
+
+```text
+janusctl security policy get
+```
+
+##### janusctl security policy check
+
+Validate a policy.
+
+```text
+janusctl security policy check FILE
+```
+
+##### janusctl security policy apply
+
+Apply a policy on trial, then confirm it.
+
+```text
+janusctl security policy apply [-timeout DURATION] [-no-confirm] FILE
+```
+
+| Flag | |
+|---|---|
+| `-timeout DURATION` | how long the node waits for the confirmation before reverting |
+| `-no-confirm` | apply only - confirm yourself before the timeout |
+
+##### janusctl security policy remove
+
+Remove the policy, on trial: the module off.
+
+```text
+janusctl security policy remove [-timeout DURATION] [-no-confirm]
+```
+
+| Flag | |
+|---|---|
+| `-timeout DURATION` | how long the node waits for the confirmation before reverting |
+| `-no-confirm` | apply only - confirm yourself before the timeout |
+
+##### janusctl security policy confirm
+
+Confirm the policy on trial.
+
+```text
+janusctl security policy confirm
+```
+
 ## Trust
 
 ### janusctl access
@@ -1595,6 +1791,18 @@ janusctl cluster letsencrypt [-m TEXT] [-account-key FILE] [-base N] [-renew LIS
 | `-base N` | the version the new one starts from (default: the members', refused when a newer one waits) |
 | `-renew LIST` | obtain these certificates now on the member that orders (comma-separated, or all) |
 | `-test` | every member fetches the CA's directory the way it is set |
+
+#### janusctl cluster security-secret
+
+The credentials of the security policy's lists, which a version never holds: FILE (- for the standard input) gives the cluster LIST's, kept sealed and sent to the members with the policy; without FILE, the lists the cluster holds one for, and those its version still needs.
+
+```text
+janusctl cluster security-secret [-remove] NAME [LIST [FILE]]
+```
+
+| Flag | |
+|---|---|
+| `-remove` | take LIST's credential away |
 
 #### janusctl cluster journal
 

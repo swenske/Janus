@@ -73,6 +73,8 @@ const HypervisorsPage = lazyView(() => import('./Hypervisors.jsx'))
 const LogForwardingPage = lazyView(() => import('./LogForwarding.jsx'))
 const LetsEncryptPage = lazyView(() => import('./LetsEncrypt.jsx'))
 const ConsulPage = lazyView(() => import('./Consul.jsx'))
+// A card of the Nodes page, in its own chunk like the tabs.
+const SecuritySharing = lazyView(() => import('./SecuritySharing.jsx'))
 const AssistantAdmin = lazyView(() => import('./assistant/Admin.jsx'))
 const MachineConsole = lazyView(() => import('./Console.jsx'))
 const TokensPage = lazyView(() => import('./Tokens.jsx'))
@@ -1599,6 +1601,13 @@ function MainApp() {
             ))
             )}
             <FleetCard fleet={fleet} nodes={nodes} isAdmin={can('admin')} mayAct={offer('admin')} onChanged={reload} />
+            {/* The security extension's blocks shared across the fleet: every account
+                with a role over everything sees it, an admin sets it. */}
+            {can('reader') && (
+              <Suspense fallback={null}>
+                <SecuritySharing focus={route.startsWith('/security-sharing')} />
+              </Suspense>
+            )}
             {can('admin') && <ProvisionInfo />}
             {can('admin') && <EnrollTokens focus={route.startsWith('/enrollment-tokens')} />}
           </div>

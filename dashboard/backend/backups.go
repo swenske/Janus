@@ -242,6 +242,21 @@ func (a *app) archiveNode(ctx context.Context, w archiveWriter, n *store.Node) e
 	call("log-forwarding", func(c context.Context, cc *grpc.ClientConn) (proto.Message, error) {
 		return sys(cc).LogForwardingGet(c, empty)
 	})
+	// The security policy as it is - its lists' credentials masked, the
+	// node never gives them back -, left out when the node has none.
+	{
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		pol, err := janusv1beta1.NewSecurityServiceClient(conn).SecurityGetPolicy(cctx, empty)
+		cancel()
+		switch {
+		case status.Code(err) == codes.FailedPrecondition || status.Code(err) == codes.Unimplemented:
+			// not in this node's image
+		case err != nil:
+			failures = append(failures, "security: "+status.Convert(err).Message())
+		case !pol.GetIsDefault():
+			_ = w.add(dir+"security.json", pol.GetPolicy(), now)
+		}
+	}
 	if len(failures) > 0 {
 		return errors.New(strings.Join(failures, "; "))
 	}

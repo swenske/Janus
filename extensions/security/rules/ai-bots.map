@@ -1,0 +1,39 @@
+# The crawlers of AI companies, as they name themselves in User-Agent -
+# compared in lowercase (docs/guide/security-extension.md "AI crawlers"). A policy
+# blocks them (the default), scores them like a scanner, or lets them in:
+# detection.rules.ai_bots. The ai.robots.txt project keeps the reference
+# list of these names: https://github.com/ai-robots-txt/ai.robots.txt
+gptbot 1
+oai-searchbot 1
+chatgpt-user 1
+claudebot 1
+claude-web 1
+claude-user 1
+claude-searchbot 1
+anthropic-ai 1
+ccbot 1
+bytespider 1
+amazonbot 1
+perplexitybot 1
+perplexity-user 1
+meta-externalagent 1
+meta-externalfetcher 1
+facebookbot 1
+diffbot 1
+cohere-ai 1
+cohere-training-data-crawler 1
+ai2bot 1
+omgili 1
+imagesiftbot 1
+youbot 1
+timpibot 1
+petalbot 1
+mistralai-user 1
+duckassistbot 1
+pangubot 1
+img2dataset 1
+icc-crawler 1
+webzio-extended 1
+kangaroo 1
+sentibot 1
+friendlycrawler 1

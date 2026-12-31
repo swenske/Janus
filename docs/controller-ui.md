@@ -166,7 +166,9 @@ the **Fleet** card (its root, its issuing CA, the renewal: a `KitForm`
 for **Renew the issuing CA** and **Reach them with the recovery kit**,
 `POST /api/fleet/renew|rescue`; `fleetAlert.js` - a notice from 180
 days before the issuing CA ends, danger in the last 30, and from 60 a
-badge in the header for admins, beside the backups') and provisioning. A node the Controller created on a hypervisor shows its
+badge in the header for admins, beside the backups'), the security
+extension's **Blocks shared across the fleet** (below, [Live
+data](#live-data)) and provisioning. A node the Controller created on a hypervisor shows its
 virtual machine on its card (state, shut down/reset/force-off/start,
 console) and
 **Destroy** instead of Remove; a pending registration from a machine it
@@ -222,7 +224,28 @@ drifted / released, an update's stage; Drain/Undrain, the variables its template
 where the secrets come from), **Configuration** (the versions, newest first; a version's
 files; **Edit** makes a new version from it in `Editor`; **Apply** asks
 first, showing what the cluster will manage and each file's change from
-the desired version in `DiffView`), **Certificates** (upload one for
+the desired version in `DiffView`; a version's `security.json` is the
+security extension's policy - JSON, the same on every member: its
+editor says so where a template's shows the variables (`TEMPLATES`) -
+and makes **Security** one of the domains to manage, as `firewall.nft`
+does the firewall; under the version, **Security lists' credentials** -
+`SecurityCredentials`, shown when the cluster manages the security
+policy, holds a credential, or the version shown asks for one: a row
+for each list the version shown asks a credential for (`credentialLists`
+reads its `security.json`, a draft's too - the Controller only says
+what is missing once the cluster manages the policy), each one the
+Controller says the cluster lacks (`security_secrets_missing`: what its
+newest version asks for, else the one its members run - the cluster's
+problems, above the tabs, name that version) and each one held
+(`security_secrets` - names only), *held* or *missing*; for an admin a
+write-only field - "unchanged" its placeholder, as the balancer's
+secret - with **Give** or **Replace**
+(`PUT /api/clusters/{id}/security/secrets/{list}`: a 502 means kept,
+and not on every member yet - its sentence stays under the table) and
+**Take away…**, confirmed (`DELETE`); a reader or an operator sees the
+rows and who may give one; the Apply confirmation warns when the
+version asks for one the cluster lacks, and the apply the engine then
+refuses shows among the cluster's problems), **Certificates** (upload one for
 every member, pull everything again), **Let's Encrypt**
 (`ClusterLetsEncrypt.jsx`, `GET /api/clusters/{id}/letsencrypt`: who
 orders, whether the cluster manages the configuration - **Stop
@@ -647,8 +670,9 @@ has its drawer. Its groups:
 - **Apps** - HAProxy (with its own tabs) and the Janus exporter (built
   into janusd: its settings and a scrape example), then only what the
   node's image has: the extensions' apps (Node exporter - status and
-  settings; QEMU guest agent - status, what the hypervisor may do) and
-  the modules (bird, keepalived, nftables) - HAProxy's tabs include
+  settings; QEMU guest agent - status, what the hypervisor may do;
+  Security - below) and the modules (bird, keepalived, nftables) -
+  HAProxy's tabs include
   Backends (a tile per backend, or a list - a row per server of every
   backend, filtered and sorted; the choice remembered per browser as
   `janus-backends-view`, the same `ViewToggle` and `useStoredView` as
@@ -707,7 +731,59 @@ has its drawer. Its groups:
   conntrack keeps open whatever the ruleset), live sets, live ruleset.
   VRRP (and BGP): instances/sessions, then the daemon's configuration in
   the shared ModuleConfigEditor (check by the daemon itself, diff, apply,
-  remove)
+  remove).
+  Security (`views/Security.jsx`, its words and the lines it offers in
+  `src/node/security.js` - `npm test`; relayed by `nodeproxy/security.go`
+  under `/api/security/`; docs/guide/security-extension.md; listed by
+  the image's `security` extension, so a node without it is never
+  asked): the mode as a pill, a policy on trial as a banner with
+  **Confirm now**, the module's error, the daemon's version; four tiles
+  (decisions in force,
+  refused by decisions, by lists, observed); then tabs that are routes
+  (`#/apps/security/lists`, as HAProxy's) - **Decisions** (`DataTable`;
+  chips ask the node for one action; **Block an address…** and **Allow
+  an address…** in a dialog: targets, an hour / twelve / seven days /
+  until unblocked, a note - a block the node refuses unless forced comes
+  back as a 409 with its sentence, and the dialog offers **Block
+  anyway**; **Unblock…** asks first; **Why?** and **Explain an address**
+  show SecurityExplain, the address in the route:
+  `#/apps/security?explain=198.51.100.7`), **Lists** (**Fetch now**, **Fetch
+  all now**), **Frontends** (which track the table, and the lines to add
+  with **Copy** - `HTTP_LINES`/`TCP_LINES`, held to
+  `examples/security/haproxy.cfg` by `security.test.js`), **Last
+  matches**, **Fingerprints** (`views/security/Fingerprints.jsx`: the TLS
+  fingerprints HAProxy counted, busiest first, each with a copy button;
+  **Refuse…** - a dialog with Block's durations and a note -, **Let in
+  again**, **Refuse a fingerprint…** for one typed; while the node's
+  `tracked` is false, a notice and the lines that count them -
+  `TLS_FINGERPRINT_LINES`/`TCP_FINGERPRINT_LINES`, the example's too -,
+  folded otherwise), **Applications** (what the node heard by syslog from
+  the applications behind it - the status's `syslog`: a badge and the
+  address it listens on, or in red why it doesn't; the lines of senders
+  no source names; a row a source - lines read, matched, held against a
+  client, several clients, no client, dropped, last line, last match -;
+  under the table what a source's counts say there is to look at
+  (`sourceHints`: lines read and none matched - said plainly, nobody may
+  have been refused yet -, matches that found no client and lines
+  dropped - warnings) and what each column counts; without `syslog`,
+  one line and the guide's link - a paragraph, not `.empty`: a link in
+  running text is underlined. A tab of its own rather than a card under
+  Lists: a list is addresses fetched from elsewhere, this is what the
+  node's own applications say, with its own table and its own things
+  to fix - and nothing to act on, so the tab is the same read-only),
+  **Policy** (the JSON in `Editor`, **Check**, **Apply…** with
+  its diff - on trial, confirmed by the Controller over a fresh
+  connection for the account that applied it -, **Remove the policy…**; a
+  credential reads back masked, kept when left as it is; the draft
+  outlives a look at another tab; on a member of a cluster that manages
+  the security policy, `ClusterLockNotice` above it and neither Apply nor
+  Remove - **Check** stays: `may(method, 'validate-locked')`, the node
+  lets a validate-only call through its lock). Its status, decisions and
+  fingerprints are asked every 5 s whatever the refresh interval
+  (`POLL_MS`): each answer has the node list its rules' counters or
+  HAProxy's tables. Reads are a reader's; `may` gives the decisions, the
+  fingerprints' refusal and the lists' fetch to an operator, the policy
+  to an admin.
 - **Tools** - packet capture, files, connectivity test (`views/Probe.jsx`:
   each step as the node streams it - POST `/api/system/probe`, NDJSON,
   read with fetch: an EventSource would run the probe again once it
@@ -771,7 +847,10 @@ secrets) isn't even fetched. The node still refuses anything else.
 On a cluster member, `useMay()` doesn't offer the writes to what the
 cluster manages there either (`lockedDomain`, `src/node/cluster.js` -
 the node's own `cluster_lock.go` refuses them: HAProxy's configuration,
-its files and certificates, VRRP, BGP, the firewall's ruleset), from
+its files and certificates, VRRP, BGP, the firewall's ruleset, Let's
+Encrypt's configuration, the security policy - the policy alone: a
+node's decisions, its refused fingerprints and its lists' fetches stay
+its own), from
 `GET /api/cluster` (ClusterGet: the managed domains, the cluster, the
 member - polled every minute, `clusterContext.js`). Those pages say so
 (`ClusterLockNotice`): managed by the cluster, a link to it, and for an
@@ -1215,6 +1294,31 @@ for every chart (`scheduler.js`).
   off, waiting), its agent in the LAN pool (alive, failed...), its
   services and URLs in the catalog, its token's accessor. Refreshed
   every 15 s as background requests; the draft is kept.
+- **Blocks shared across the fleet** (a card of the Nodes tab, under
+  the Fleet card; `src/SecuritySharing.jsx` in its own chunk, its model
+  in `src/securitySharing.js` - `npm test`;
+  docs/guide/security-extension.md "Across a fleet"): the blocks the
+  nodes' security extension makes, passed on across the fleet (`GET`/
+  `PUT /api/security-sharing`, `security_share.go`). A card there and
+  not a tab of its own, as the Controller's other services for the
+  nodes have: twelve tabs are what one row holds at 1280 px, and the
+  Nodes tab is where the fleet's own cards are - the Fleet card,
+  provisioning, the enrollment tokens. Like the enrollment tokens' it
+  has an address, `#/security-sharing`: the Nodes page scrolled to it.
+  It shows to every account with a role over everything, as the API
+  does - an operator's block on one node is what becomes every node's:
+  on or off, who receives a node's blocks (the fleet, its cluster), how
+  long a block is lent, the new blocks a node may give in an hour,
+  which blocks are shared (the operators', the nodes' own) - an admin's
+  to change (`useAct`), greyed for anyone else and while read-only;
+  **Save** and **Discard** in the card as the Nodes tab's other cards
+  have theirs (no `UnsavedBar`), every setting sent as shown, a 400's
+  `errors` under the fields. Then what each node gives, holds from the
+  others, had held back, and its last error - a node without the
+  extension dimmed; **Its decisions** opens the node's own Security
+  page. A fleet none of whose nodes has the extension, nothing shared:
+  one line. Asked every 5 s as a background request - the Controller
+  answers from its last round, no node is asked -, the draft kept.
 - **Previous boots** (Logs › Service logs, Logs › Kernel): a node with a
   LOGS partition lists its earlier boots (`/api/log-boots`) in a
   `BootSelect` next to the page's other controls - only once there is
@@ -1302,7 +1406,8 @@ janusctl and Terraform don't see it.
   A toast says it happened.
 - **Never in the middle of an action** (`shared/holds.js`): an open
   confirmation (`ConfirmProvider`), a request running (`useAction`), a
-  trial waiting for its Confirm (firewall, sysctl), an upgrade followed
+  trial waiting for its Confirm (firewall, sysctl, the security policy),
+  the security page's block and refuse dialogs, an upgrade followed
   (`Update.jsx`) hold the edit mode; the delay counts from their end.
   Text typed in an editor stays: read-only only hides its Apply.
 

@@ -28,6 +28,20 @@ test('a cluster lock and the role decide before the switch', () => {
   assert.equal(mayFor({ may: undefined, reads: undefined, cluster: null, readOnly: false })('SystemService/Logs'), false) // nothing until /api/me says
 })
 
+test("a check kept under a cluster's lock is still the role's", () => {
+  const policy = 'SecurityService/SecurityApplyPolicy'
+  const admin = { may: [...me.may, policy], reads: me.reads }
+  const locked = { member: true, managed: ['security'] }
+  for (const readOnly of [false, true]) {
+    const may = mayFor({ ...admin, cluster: locked, readOnly })
+    assert.equal(may(policy), false) // no Apply: the node refuses it
+    assert.equal(may(policy, 'validate'), false)
+    assert.equal(may(policy, 'validate-locked'), true) // its Check: the node lets a validate-only call through
+  }
+  assert.equal(mayFor({ ...me, cluster: locked, readOnly: false })(policy, 'validate-locked'), false) // an operator: never the role's
+  assert.equal(mayFor({ may: undefined, reads: undefined, cluster: locked, readOnly: false })(policy, 'validate-locked'), false)
+})
+
 test('no switch when there is nothing to hide', () => {
   assert.equal(changesSomething({ ...me, cluster: null }), true)
   assert.equal(changesSomething({ may: me.reads, reads: me.reads, cluster: null }), false) // a reader

@@ -67,7 +67,7 @@ const (
 // The extensions' columns, in this order (TestDashboardExtensions keeps
 // it equal to extensions/).
 var extensionColumns = []string{"bird", "consul", "keepalived", "letsencrypt", "nftables",
-	"prometheus-node-exporter", "qemu-guest-agent"}
+	"prometheus-node-exporter", "qemu-guest-agent", "security"}
 
 // The metrics janusd exports that neither dashboard shows, and why.
 var notShown = map[string]string{
@@ -75,6 +75,12 @@ var notShown = map[string]string{
 	"janus_haproxy_restarts_total":                     "crashes are shown: janusd starts HAProxy again after each",
 	"janus_network_trial_revert_timestamp_seconds":     "the trial itself is shown (Awaiting confirmation)",
 	"janus_firewall_configured":                        "the firewall's sets are shown",
+	"janus_security_mode":                              "a node's own setting, not a signal",
+	"janus_security_list_matches_total":                "what the lists refuse is shown as one, with the decisions' refusals",
+	"janus_security_list_error":                        "a list whose fetch fails keeps what it held: janusctl security lists says why",
+	"janus_security_list_fetched_timestamp_seconds":    "a list's size is shown; when it was fetched is the node's own",
+	"janus_security_syslog_listening":                  "a node's own state: janusctl security status says why it doesn't listen",
+	"janus_security_syslog_matched_total":              "what an application logs is that application's signal; the blocks it leads to are in the refusals",
 	"janus_time_stratum":                               "the offset and the last synchronization say more",
 	"janus_bgp_protocol_up":                            "the BGP sessions and the held-down protocols are shown",
 	"janus_logs_volume_size_bytes":                     "what's lost on LOGS is shown; its size is the node's own",
@@ -370,6 +376,7 @@ func dashboard() obj {
 			{ref: "A", expr: "sum(janus_upgrade_pending_confirmation{" + sel + "}) or vector(0)", legend: "upgrade", instant: true},
 			{ref: "B", expr: "sum(janus_network_trial_pending{" + sel + "}) or vector(0)", legend: "network", instant: true},
 			{ref: "C", expr: "sum(janus_firewall_trial_pending{" + sel + "}) or vector(0)", legend: "firewall", instant: true},
+			{ref: "D", expr: "sum(janus_security_trial_pending{" + sel + "}) or vector(0)", legend: "security", instant: true},
 		}, thresholds("green", 1, "orange")))
 	b.add(stat("SELinux",
 		"Nodes not enforcing SELinux, and the denials their kernels logged over the dashboard's time range - "+
@@ -580,6 +587,7 @@ func dashboard() obj {
 			{ref: "A", expr: "max by (instance) (janus_upgrade_pending_confirmation{" + sel + "})", legend: "{{instance}} · upgrade"},
 			{ref: "B", expr: "max by (instance) (janus_network_trial_pending{" + sel + "})", legend: "{{instance}} · network"},
 			{ref: "C", expr: "max by (instance) (janus_firewall_trial_pending{" + sel + "})", legend: "{{instance}} · firewall"},
+			{ref: "D", expr: "max by (instance) (janus_security_trial_pending{" + sel + "})", legend: "{{instance}} · security"},
 		}, []state{{0, "nothing pending", "transparent"}, {1, "awaiting confirmation", "orange"}}, false))
 	boot := b.add(table("Last boot",
 		"Seconds after the kernel started at which each stage of the last boot completed: the kernel handed "+
@@ -738,6 +746,26 @@ func dashboard() obj {
 				legend: "{{instance}} · {{family}} {{table}} {{set}}"},
 		}, "none"))
 	defaults(sets)["decimals"], defaults(sets)["min"] = 0, 0
+	b.y += 6
+	secRefused := b.add(timeseries("Connections refused by the security extension",
+		"New connections the node refused - by its decisions, by its lists - and those it only observed, "+
+			"counted where a refusal would have been ([security]("+docs+"guide/security-extension.md), the "+
+			"security extension). Nothing drawn: nothing refused.",
+		b.pos(6, 12, 0), []q{
+			{ref: "A", expr: "sum by (instance, by) (increase(janus_security_refused_total{" + sel + "}[$__rate_interval])) > 0",
+				legend: "{{instance}} · {{by}}"},
+			{ref: "B", expr: "sum by (instance) (increase(janus_security_observed_total{" + sel + "}[$__rate_interval])) > 0",
+				legend: "{{instance}} · observed"},
+			{ref: "Z", expr: "0 * count(" + up + ")", legend: "baseline"},
+		}, "none", hideBaseline))
+	defaults(secRefused)["min"] = 0
+	secLists := b.add(timeseries("Security lists and decisions",
+		"Prefixes each list of the security policy holds, and the decisions in force on each node.",
+		b.pos(6, 12, 12), []q{
+			{ref: "A", expr: "max by (instance, list) (janus_security_list_entries{" + sel + "})", legend: "{{instance}} · {{list}}"},
+			{ref: "B", expr: "max by (instance) (janus_security_decisions{" + sel + "})", legend: "{{instance}} · decisions"},
+		}, "none"))
+	defaults(secLists)["decimals"], defaults(secLists)["min"] = 0, 0
 
 	annotation := func(name, color, expr string) obj {
 		return obj{"datasource": ds, "enable": true, "name": name, "iconColor": color, "expr": expr,

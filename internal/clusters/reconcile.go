@@ -129,9 +129,13 @@ func (e *Engine) observe(ctx context.Context, c *Cluster, m Member, prev MemberS
 		ms.Error = "the node is no longer a member of the cluster"
 		return ms, nil
 	}
+	// Released: a domain the cluster manages and the member doesn't lock
+	// - once the member runs a version from which the cluster manages
+	// it. Before that it was never locked there: an apply that stopped
+	// early released nothing.
 	ms.Released = nil
 	for _, d := range c.Managed {
-		if !slices.Contains(info.GetManaged(), d) {
+		if !slices.Contains(info.GetManaged(), d) && ms.Applied >= c.ManagedFrom[d] {
 			ms.Released = append(ms.Released, d)
 		}
 	}

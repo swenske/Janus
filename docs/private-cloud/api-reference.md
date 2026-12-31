@@ -132,6 +132,25 @@ The node's own network configuration: hostname, interfaces (physical and 802.1Q 
 | `NetworkStatus` | `Empty` → `NetworkStatusResponse` | `os:reader` | observe | NetworkStatus reports what's actually in effect: links, addresses, DHCP leases, routes, resolvers, hostname and clock synchronization. |
 | `NeighborList` | `NeighborListRequest` → `NeighborListResponse` | `os:reader` | network | NeighborList reads the kernel's neighbour table - ARP for IPv4, NDP for IPv6: the link-layer address each neighbour answered with, and whether it still answers. An entry that stays INCOMPLETE or FAILED is a neighbour that never answered at layer 2. |
 
+## SecurityService
+
+SecurityService is the security extension ([docs/guide/security-extension.md](../guide/security-extension.md)): the node refuses the connections of hostile addresses before HAProxy takes them - addresses an operator blocks, addresses of the lists the policy names, addresses the node itself finds hostile. The extension is chosen when the image is built: without it SecurityStatus says so (MODULE_STATE_NOT_ENABLED) and the other calls answer FailedPrecondition.
+
+| Call | Request → response | Role | Domain | What it does |
+|---|---|---|---|---|
+| `SecurityStatus` | `Empty` → `SecurityStatusResponse` | `os:reader` | observe | SecurityStatus reports the module: its mode, what it has refused, its lists and how many decisions are in force. |
+| `SecurityGetPolicy` | `Empty` → `SecurityGetPolicyResponse` | `os:reader` | observe | SecurityGetPolicy returns the saved policy, the secrets of its list sources masked. |
+| `SecurityApplyPolicy` | `SecurityApplyPolicyRequest` → `SecurityApplyPolicyResponse` | `os:admin` | network | SecurityApplyPolicy validates a policy and applies it on trial: unless SecurityConfirm comes within the timeout, the previous one is put back - a policy that blocks its own operator undoes itself. |
+| `SecurityConfirm` | `Empty` → `SecurityConfirmResponse` | `os:admin` | network | SecurityConfirm keeps the policy on trial. It must come over a connection opened after the policy was applied: an older one proves nothing, established connections are never cut. |
+| `SecurityDecisions` | `SecurityDecisionsRequest` → `SecurityDecisionsResponse` | `os:reader` | observe | SecurityDecisions lists the decisions in force: who is blocked or allowed, why, by whom, until when. |
+| `SecurityDecide` | `SecurityDecideRequest` → `SecurityDecideResponse` | `os:operator` | network | SecurityDecide blocks or allows addresses and prefixes, for a time or until revoked. |
+| `SecurityRevoke` | `SecurityRevokeRequest` → `SecurityRevokeResponse` | `os:operator` | network | SecurityRevoke ends decisions before their time. |
+| `SecurityExplain` | `SecurityExplainRequest` → `SecurityExplainResponse` | `os:reader` | observe | SecurityExplain says what the module knows of one address: the decision or the list that matches it, and what it did lately. |
+| `SecurityReport` | `SecurityReportRequest` → `SecurityReportResponse` | `os:operator` | network | SecurityReport tells the module that an address misbehaved - a failed sign-in an application saw, a probe a rule caught: it adds to the address's score, and the policy decides what a score is worth. |
+| `SecurityListRefresh` | `SecurityListRefreshRequest` → `SecurityListRefreshResponse` | `os:operator` | network | SecurityListRefresh fetches a list now rather than at its next turn. |
+| `SecurityFingerprints` | `SecurityFingerprintsRequest` → `SecurityFingerprintsResponse` | `os:reader` | observe | SecurityFingerprints lists the TLS fingerprints HAProxy counted - how a client's software greets a server, whatever address it comes from - for the frontends that track them: the busiest first, and those refused. |
+| `SecurityFingerprintDecide` | `SecurityFingerprintDecideRequest` → `SecurityFingerprintDecideResponse` | `os:operator` | network | SecurityFingerprintDecide refuses a TLS fingerprint on the frontends that track them, or lets it in again. |
+
 ## SystemService
 
 SystemService is the reduced, non-Kubernetes equivalent of Talos's MachineService: the machine's power, observability, managed-service control, and the handful of read-only file/network RPCs that replace an interactive shell. See [docs/api-routes.md](../api-routes.md) for the full design rationale. Every method is implemented but ApplyConfiguration, MetaWrite and MetaDelete, which return codes.Unimplemented.

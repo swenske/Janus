@@ -1,0 +1,286 @@
+syntax = "proto3";
+
+package janus.v1beta1;
+
+import "google/protobuf/empty.proto";
+import "janus/v1beta1/network.proto";
+
+option go_package = "github.com/swenske/Janus/gen/janus/v1beta1;janusv1beta1";
+
+// SecurityService is the security extension (docs/guide/security-extension.md):
+// the node refuses the connections of hostile addresses before HAProxy
+// takes them - addresses an operator blocks, addresses of the lists the
+// policy names, addresses the node itself finds hostile. The extension is
+// chosen when the image is built: without it SecurityStatus says so
+// (MODULE_STATE_NOT_ENABLED) and the other calls answer
+// FailedPrecondition.
+service SecurityService {
+  // SecurityStatus reports the module: its mode, what it has refused, its
+  // lists and how many decisions are in force.
+  rpc SecurityStatus(google.protobuf.Empty) returns (SecurityStatusResponse);
+  // SecurityGetPolicy returns the saved policy, the secrets of its list
+  // sources masked.
+  rpc SecurityGetPolicy(google.protobuf.Empty) returns (SecurityGetPolicyResponse);
+  // SecurityApplyPolicy validates a policy and applies it on trial: unless
+  // SecurityConfirm comes within the timeout, the previous one is put
+  // back - a policy that blocks its own operator undoes itself.
+  rpc SecurityApplyPolicy(SecurityApplyPolicyRequest) returns (SecurityApplyPolicyResponse);
+  // SecurityConfirm keeps the policy on trial. It must come over a
+  // connection opened after the policy was applied: an older one proves
+  // nothing, established connections are never cut.
+  rpc SecurityConfirm(google.protobuf.Empty) returns (SecurityConfirmResponse);
+  // SecurityDecisions lists the decisions in force: who is blocked or
+  // allowed, why, by whom, until when.
+  rpc SecurityDecisions(SecurityDecisionsRequest) returns (SecurityDecisionsResponse);
+  // SecurityDecide blocks or allows addresses and prefixes, for a time or
+  // until revoked.
+  rpc SecurityDecide(SecurityDecideRequest) returns (SecurityDecideResponse);
+  // SecurityRevoke ends decisions before their time.
+  rpc SecurityRevoke(SecurityRevokeRequest) returns (SecurityRevokeResponse);
+  // SecurityExplain says what the module knows of one address: the
+  // decision or the list that matches it, and what it did lately.
+  rpc SecurityExplain(SecurityExplainRequest) returns (SecurityExplainResponse);
+  // SecurityReport tells the module that an address misbehaved - a failed
+  // sign-in an application saw, a probe a rule caught: it adds to the
+  // address's score, and the policy decides what a score is worth.
+  rpc SecurityReport(SecurityReportRequest) returns (SecurityReportResponse);
+  // SecurityListRefresh fetches a list now rather than at its next turn.
+  rpc SecurityListRefresh(SecurityListRefreshRequest) returns (SecurityListRefreshResponse);
+  // SecurityFingerprints lists the TLS fingerprints HAProxy counted - how
+  // a client's software greets a server, whatever address it comes from -
+  // for the frontends that track them: the busiest first, and those
+  // refused.
+  rpc SecurityFingerprints(SecurityFingerprintsRequest) returns (SecurityFingerprintsResponse);
+  // SecurityFingerprintDecide refuses a TLS fingerprint on the frontends
+  // that track them, or lets it in again.
+  rpc SecurityFingerprintDecide(SecurityFingerprintDecideRequest) returns (SecurityFingerprintDecideResponse);
+}
+
+// SecurityMode is what the module does with a match.
+enum SecurityMode {
+  SECURITY_MODE_OFF = 0; // nothing is looked at
+  SECURITY_MODE_OBSERVE = 1; // counted and logged, never refused
+  SECURITY_MODE_BLOCK = 2; // refused
+}
+
+// SecurityAction is what a decision or a list does to an address.
+enum SecurityAction {
+  SECURITY_ACTION_UNSPECIFIED = 0;
+  SECURITY_ACTION_BLOCK = 1; // its new connections are refused
+  SECURITY_ACTION_ALLOW = 2; // never refused, whatever else matches
+  SECURITY_ACTION_OBSERVE = 3; // counted only
+}
+
+message SecurityStatusResponse {
+  ModuleState state = 1;
+  SecurityMode mode = 2;
+  bool configured = 3; // a policy is saved
+  bool trial_pending = 4;
+  int64 trial_revert_at_unix = 5;
+  // Connections refused (block) or that would have been (observe) since
+  // the rules were last loaded, by decisions and by lists.
+  uint64 refused_by_decisions = 6;
+  uint64 refused_by_lists = 7;
+  uint64 observed = 8; // matches counted without refusing
+  uint32 decisions = 9; // in force
+  repeated SecurityList lists = 10;
+  string engine_version = 11; // the extension's daemon
+  string error = 12; // why the module is in error
+  // protected_frontends are the HAProxy frontends whose configuration
+  // tracks the security table; unprotected, those that don't.
+  repeated string protected_frontends = 13;
+  repeated string unprotected_frontends = 14;
+  uint32 allowed = 15; // prefixes never refused
+  repeated SecurityHit recent = 16; // the last refusals, newest first
+  // syslog is what the node hears from the applications behind it; unset
+  // when the policy names none.
+  SecuritySyslog syslog = 17;
+}
+
+// SecuritySyslog is the node's hearing: the refused sign-ins the
+// applications behind it log, sent to it by syslog.
+message SecuritySyslog {
+  string listen = 1; // where it listens, over UDP and TCP
+  string error = 2; // why it doesn't
+  uint64 strangers = 3; // lines of senders no source names: not read
+  repeated SecuritySyslogSource sources = 4;
+}
+
+// SecuritySyslogSource is one application's lines since the daemon
+// started (lines, matched, dropped) and since janusd did (the rest).
+message SecuritySyslogSource {
+  string name = 1;
+  uint64 lines = 2; // read
+  uint64 matched = 3; // a pattern matched: a refused sign-in
+  uint64 dropped = 4; // not read: more than 200 a second
+  uint64 attributed = 5; // held against one client
+  uint64 ambiguous = 6; // several clients could have been it: nobody held to it
+  uint64 unattributed = 7; // no client found
+  int64 last_line_unix = 8;
+  int64 last_match_unix = 9;
+}
+
+// SecurityList is one list of the policy as the node has it now.
+message SecurityList {
+  string name = 1;
+  SecurityAction action = 2;
+  string cause = 3;
+  bool enabled = 4;
+  uint32 entries = 5; // prefixes loaded
+  uint32 skipped = 6; // lines refused: private, too wide, not an address
+  int64 fetched_at_unix = 7; // last successful fetch
+  int64 next_fetch_unix = 8;
+  string error = 9; // the last fetch's failure
+  uint64 hits = 10; // connections it matched since the rules were loaded
+  string source = 11; // its URL, without credentials
+}
+
+// SecurityHit is one refusal, or one match in observe mode.
+message SecurityHit {
+  int64 at_unix = 1;
+  string address = 2;
+  uint32 port = 3; // the port it asked for
+  string by = 4; // "decision" or the list's name
+  bool refused = 5; // false: observed only
+}
+
+message SecurityGetPolicyResponse {
+  bytes policy = 1; // JSON, docs/guide/security-extension.md
+  bool is_default = 2; // none saved: the module is off
+}
+
+message SecurityApplyPolicyRequest {
+  bytes policy = 1; // JSON; empty: no policy, the module off
+  bool validate_only = 2;
+  uint32 confirm_timeout_seconds = 3; // 0: the default, 60
+}
+
+message SecurityApplyPolicyResponse {
+  bool accepted = 1;
+  repeated string errors = 2;
+  int64 revert_at_unix = 3;
+  repeated string warnings = 4; // accepted, but worth a look
+}
+
+message SecurityConfirmResponse {}
+
+// SecurityDecision is one address or prefix and what is done with it.
+message SecurityDecision {
+  string target = 1; // "192.0.2.7", "198.51.100.0/24", "2001:db8::/64"
+  SecurityAction action = 2;
+  string cause = 3; // "manual", "scan", "probe", "auth", "flood", "report"...
+  string origin = 4; // "operator", "engine", "fleet", "report"
+  string by = 5; // who asked: an account, a node, a rule
+  string note = 6;
+  int64 since_unix = 7;
+  int64 until_unix = 8; // 0: until revoked
+  uint64 hits = 9; // connections refused since the rules were loaded
+  uint32 strikes = 10; // how many times the engine blocked it
+}
+
+message SecurityDecisionsRequest {
+  string contains = 1; // only decisions that cover this address
+  SecurityAction action = 2; // only this action
+  uint32 limit = 3; // 0: 1000
+}
+
+message SecurityDecisionsResponse {
+  repeated SecurityDecision decisions = 1;
+  uint32 total = 2; // in force, whatever the limit
+}
+
+message SecurityDecideRequest {
+  repeated string targets = 1; // addresses and prefixes
+  SecurityAction action = 2; // BLOCK or ALLOW
+  uint32 duration_seconds = 3; // 0: until revoked
+  string note = 4;
+  string cause = 5; // empty: "manual"
+  // force blocks a target the node would otherwise refuse to: the
+  // caller's own address, or a prefix wider than the policy admits.
+  bool force = 6;
+  // shared_by names the node that made the decision, when a Controller
+  // passes it on to the rest of a fleet: recorded with the origin
+  // "fleet", and never passed on again.
+  string shared_by = 7;
+}
+
+message SecurityDecideResponse {
+  repeated SecurityDecision decisions = 1; // as recorded
+}
+
+message SecurityRevokeRequest {
+  repeated string targets = 1;
+}
+
+message SecurityRevokeResponse {
+  uint32 revoked = 1;
+}
+
+message SecurityExplainRequest {
+  string address = 1;
+}
+
+message SecurityExplainResponse {
+  string address = 1;
+  // verdict is what a new connection from it gets now: BLOCK, ALLOW,
+  // OBSERVE (it matches, the mode only observes), or UNSPECIFIED.
+  SecurityAction verdict = 2;
+  string reason = 3; // one sentence
+  repeated SecurityDecision decisions = 4; // those that cover it
+  repeated string lists = 5; // the lists that hold it
+  // score is what the engine holds against it now, by cause.
+  map<string, uint32> score = 6;
+  repeated SecurityHit recent = 7;
+}
+
+message SecurityReportRequest {
+  string address = 1;
+  string cause = 2; // "auth", "probe", "abuse"...
+  uint32 weight = 3; // 0: 1
+  string note = 4; // what was seen, kept with the decision it leads to
+}
+
+message SecurityReportResponse {
+  uint32 score = 1; // the address's score for that cause now
+  bool blocked = 2; // the report led to a block
+}
+
+message SecurityListRefreshRequest {
+  string name = 1; // empty: every list
+}
+
+message SecurityListRefreshResponse {}
+
+// SecurityFingerprint is one TLS fingerprint: the MD5 of what a client's
+// software says in its ClientHello (JA3 on a frontend that ends TLS; the
+// node's own digest on TCP passed through).
+message SecurityFingerprint {
+  string fingerprint = 1; // 32 hexadecimal digits
+  uint64 seen = 2; // requests or connections counted since HAProxy holds it
+  uint32 rate = 3; // of them within the last minute
+  bool refused = 4;
+  string note = 5;
+  string by = 6;
+  int64 since_unix = 7;
+  int64 until_unix = 8; // 0: until let in again
+}
+
+message SecurityFingerprintsRequest {
+  uint32 limit = 1; // 0: 100
+}
+
+message SecurityFingerprintsResponse {
+  repeated SecurityFingerprint fingerprints = 1;
+  // tracked is false when HAProxy has no fingerprint table in use: no
+  // frontend has the lines for it.
+  bool tracked = 2;
+}
+
+message SecurityFingerprintDecideRequest {
+  string fingerprint = 1;
+  bool refuse = 2; // false: let it in again
+  uint32 duration_seconds = 3; // 0: until let in again
+  string note = 4;
+}
+
+message SecurityFingerprintDecideResponse {}

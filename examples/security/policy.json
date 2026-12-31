@@ -1,0 +1,84 @@
+{
+  "mode": "observe",
+  "allow": [
+    "2001:db8:100::/48",
+    "203.0.113.0/24"
+  ],
+  "lists": [
+    {
+      "name": "spamhaus-drop",
+      "url": "https://www.spamhaus.org/drop/drop_v4.json",
+      "cause": "reputation",
+      "refresh": "24h"
+    },
+    {
+      "name": "spamhaus-drop-v6",
+      "url": "https://www.spamhaus.org/drop/drop_v6.json",
+      "cause": "reputation",
+      "refresh": "24h"
+    },
+    {
+      "name": "ours",
+      "url": "https://lists.example.net/collections/blocked.tsv",
+      "format": "tsv",
+      "field": "1",
+      "cause": "abuse",
+      "refresh": "10m",
+      "header": {
+        "name": "Authorization",
+        "value": "Bearer replace-me"
+      }
+    },
+    {
+      "name": "googlebot",
+      "url": "https://developers.google.com/static/crawling/ipranges/common-crawlers.json",
+      "action": "allow",
+      "crawler": "googlebot",
+      "refresh": "24h"
+    }
+  ],
+  "detection": {
+    "connections": {
+      "over": 300
+    },
+    "errors": {
+      "over": 100
+    },
+    "probes": {
+      "over": 20
+    },
+    "auth": {
+      "over": 20
+    },
+    "reports": {
+      "over": 10
+    },
+    "ban": [
+      "10m",
+      "1h",
+      "24h",
+      "7d"
+    ],
+    "forget": "7d",
+    "rules": {
+      "ai_bots": "block",
+      "paths": {
+        "/internal-only/": 10,
+        "/wp-login.php": 0
+      }
+    }
+  },
+  "syslog": {
+    "sources": [
+      {
+        "name": "nas",
+        "from": [
+          "192.0.2.20"
+        ],
+        "match": [
+          "from \\[(?P<addr>[^\\]]+)\\] failed to (sign|log) in"
+        ]
+      }
+    ]
+  }
+}

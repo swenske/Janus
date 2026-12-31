@@ -5,7 +5,9 @@ import { lockedDomain } from './cluster.js'
 // node ("Service/Method", from /api/me's may - internal/rbac): what it
 // may not do isn't offered. The node enforces it anyway. may(method,
 // 'validate') asks for an apply RPC's validate-only call - the editors'
-// Validate/Check button, kept while the page is read-only.
+// Validate/Check button, kept while the page is read-only;
+// may(method, 'validate-locked') for the one that stays under a
+// cluster's lock too (the security policy's Check).
 export const MayContext = createContext(() => true)
 
 export function useMay() {
@@ -16,10 +18,14 @@ export function useMay() {
 // write to what the node's cluster manages here (the node refuses it -
 // ClusterLockNotice says so on those pages), and, while the page is
 // read-only, only those that read (/api/me's reads, internal/rbac
-// Effect) - or validate.
+// Effect) - or validate. A validate-only call writes nothing, and the
+// node lets it through a cluster's lock (cluster_lock.go):
+// 'validate-locked' is for the page that keeps its Check there.
 export function mayFor({ may, reads, cluster, readOnly }) {
   return (method, purpose) => {
-    if (!may || !may.includes(method) || lockedDomain(cluster, method)) return false
+    if (!may || !may.includes(method)) return false
+    if (purpose === 'validate-locked') return true
+    if (lockedDomain(cluster, method)) return false
     if (!readOnly || purpose === 'validate') return true
     return !!reads && reads.includes(method)
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { KEEP, acmeCertStates, acmeInStep, behindLatest, imageChanges, imageRequest, sharedImage, pathCheckSummary, clusterNameError, domainsOf, groupByCluster, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, temporaryAddressError, upgradeRows, varsText, versionChanges, versionOf } from './clusters.js'
+import { DOMAINS, KEEP, SECRET_MASK, SECURITY_FILE, TEMPLATES, acmeCertStates, acmeInStep, behindLatest, credentialLists, imageChanges, imageRequest, sharedImage, pathCheckSummary, clusterNameError, domainsOf, groupByCluster, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, securityCredentials, temporaryAddressError, upgradeRows, varsText, versionChanges, versionOf } from './clusters.js'
 
 test('a node gives its member name and address when it can', () => {
   assert.deepEqual(memberDefaults({ name: 'LB-1', address: '192.0.2.11:9505' }), { name: 'lb-1', address: '192.0.2.11' })
@@ -42,6 +42,55 @@ test('the domains a version configures', () => {
   assert.deepEqual(domainsOf(['keepalived.conf', 'haproxy.cfg', 'files/maps/x.map', 'files/errors/503.http']), ['haproxy', 'files', 'vrrp'])
   assert.deepEqual(domainsOf([]), [])
   assert.deepEqual(domainsOf(['letsencrypt.json', 'haproxy.cfg']), ['haproxy', 'acme'])
+  assert.deepEqual(domainsOf(['security.json', 'haproxy.cfg', 'firewall.nft']), ['haproxy', 'firewall', 'security'])
+})
+
+test('the domains are the engine’s, in an apply’s order', () => {
+  // internal/clusters clusters.go Domains.
+  assert.deepEqual(
+    DOMAINS.map((d) => d.id),
+    ['haproxy', 'files', 'acme', 'firewall', 'security', 'vrrp', 'bgp'],
+  )
+  assert.equal(DOMAINS.find((d) => d.id === 'security').file, SECURITY_FILE)
+  // The security policy is the same on every member: never a template.
+  assert.ok(!TEMPLATES.includes(SECURITY_FILE))
+  assert.equal(pathError(SECURITY_FILE), '')
+  assert.match(pathError('security.yaml'), /security\.json/)
+})
+
+test('the lists of a security policy that take a credential', () => {
+  const policy = {
+    mode: 'block',
+    lists: [
+      { name: 'bad', url: 'https://lists.example/bad.txt' },
+      { name: 'private', url: 'https://lists.example/private.json', header: { name: 'X-List-Key', value: SECRET_MASK } },
+      { name: 'partner', url: 'https://partner.example/feed', header: { name: 'Authorization', value: SECRET_MASK } },
+      { name: 'private', url: 'https://lists.example/again.json', header: { name: 'X-List-Key', value: SECRET_MASK } },
+    ],
+  }
+  assert.deepEqual(credentialLists(JSON.stringify(policy)), ['private', 'partner'])
+  assert.deepEqual(credentialLists('{"mode": "observe"}'), [])
+  assert.deepEqual(credentialLists('{"lists": "none"}'), [])
+  assert.deepEqual(credentialLists('{"lists": [null, 3, {"header": {}}]}'), [])
+  // Being typed, or not there: nothing - the Controller says what's wrong on save.
+  assert.deepEqual(credentialLists('{"mode": '), [])
+  assert.deepEqual(credentialLists(undefined), [])
+})
+
+test('the credentials of a cluster’s security lists', () => {
+  // Nothing held, the version shown asks for one: missing, before any apply.
+  assert.deepEqual(securityCredentials({ managed: ['haproxy'] }, ['private']), [{ list: 'private', held: false, shown: true, lacking: false }])
+  // Held and asked for; one held that this version no longer asks for.
+  assert.deepEqual(securityCredentials({ security_secrets: ['zeta', 'private', 'alpha'] }, ['private']), [
+    { list: 'private', held: true, shown: true, lacking: false },
+    { list: 'alpha', held: true, shown: false, lacking: false },
+    { list: 'zeta', held: true, shown: false, lacking: false },
+  ])
+  // Taken away while the cluster's version asks for it: the Controller says so, whatever version is shown.
+  assert.deepEqual(securityCredentials({ security_secrets_missing: ['private'] }, []), [{ list: 'private', held: false, shown: false, lacking: true }])
+  assert.deepEqual(securityCredentials({ security_secrets_missing: ['private'] }, ['private']), [{ list: 'private', held: false, shown: true, lacking: true }])
+  assert.deepEqual(securityCredentials({}, []), [])
+  assert.deepEqual(securityCredentials(null, undefined), [])
 })
 
 test('what a version changes', () => {

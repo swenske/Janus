@@ -36,6 +36,16 @@ var clusterNodes = func(a *app) clusters.Nodes {
 			}
 			return nil
 		},
+		ConfirmSecurity: func(_ context.Context, m clusters.Member, revertAt time.Time) error {
+			n, err := a.memberNode(m)
+			if err != nil {
+				return err
+			}
+			if ok, msg := nodeproxy.ConfirmSecurity(n, revertAt); !ok {
+				return errors.New(msg)
+			}
+			return nil
+		},
 	}
 }
 

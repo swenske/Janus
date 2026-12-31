@@ -98,6 +98,8 @@ var publicRoutes = []publicGroup{
 			{"PUT /api/clusters/{id}/balancer", "Its balancer hook."},
 			{"DELETE /api/clusters/{id}/balancer", "No balancer hook any more."},
 			{"POST /api/clusters/{id}/balancer/sync", "Calls the hook with the members now."},
+			{"PUT /api/clusters/{id}/security/secrets/{list}", "Gives the cluster the credential of one of its security policy's lists: write-only, sent to the members with the policy."},
+			{"DELETE /api/clusters/{id}/security/secrets/{list}", "Takes a list's credential away."},
 			{"GET /api/clusters/{id}/letsencrypt", "Its Let's Encrypt: the orderer's configuration (secrets empty), each member's state."},
 			{"PUT /api/clusters/{id}/letsencrypt", "Makes a Let's Encrypt configuration the cluster's."},
 			{"POST /api/clusters/{id}/letsencrypt/check", "Checks a configuration on the orderer, changing nothing."},
@@ -114,6 +116,14 @@ var publicRoutes = []publicGroup{
 			{"POST /api/consul/test", "Tries settings against the Consul servers."},
 			{"POST /api/consul/run", "Brings every node in line now."},
 			{"GET /api/consul/nodes", "Each node's agent, as the Controller last saw it."},
+		},
+	},
+	{
+		Title: "Security",
+		Intro: "The security extension's blocks, passed from one node to the others ([security extension](../guide/security-extension.md#across-a-fleet)).",
+		Routes: []publicRoute{
+			{"GET /api/security-sharing", "Whether and how the nodes' blocks are shared, and for each node: its extension, the blocks it gives and those it holds from the others."},
+			{"PUT /api/security-sharing", "Sets the sharing: on or off, its scope (the fleet, or each cluster), how long a shared block is lent, a node's hourly bound."},
 		},
 	},
 	{

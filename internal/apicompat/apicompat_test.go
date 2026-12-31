@@ -600,6 +600,87 @@ func TestNodeAway(t *testing.T) {
 	}
 }
 
+// TestAlphaServices keeps alphaServices equal to the frozen package's
+// services: the alpha's files can't change, so neither can the list.
+func TestAlphaServices(t *testing.T) {
+	got := map[string]bool{}
+	protoregistry.GlobalFiles.RangeFilesByPackage(Alpha, func(fd protoreflect.FileDescriptor) bool {
+		for i := 0; i < fd.Services().Len(); i++ {
+			got[string(fd.Services().Get(i).Name())] = true
+		}
+		return true
+	})
+	for name := range got {
+		if !alphaServices[name] {
+			t.Errorf("alphaServices misses %s, a service of %s", name, Alpha)
+		}
+	}
+	for name := range alphaServices {
+		if !got[name] {
+			t.Errorf("alphaServices lists %s, which %s never had", name, Alpha)
+		}
+	}
+}
+
+// A service added since the beta, called on a beta node released before
+// it: the node's "unknown service" says nothing of its package. The call
+// fails as the node says and the connection keeps speaking v1beta1 - it
+// used to take the node for one from before the beta, and call it under
+// v1alpha1 names from then on.
+func TestNewServiceOnAnOlderBetaNode(t *testing.T) {
+	n := newNode(t, true) // serves SystemService and LifecycleService only
+	for _, first := range []bool{true, false} {
+		c := &conn{}
+		cc := n.dial(t, c, nil)
+		if !first {
+			calls(t, cc, "v-beta")
+		}
+		_, err := beta.NewSecurityServiceClient(cc).SecurityStatus(ctx(t), &emptypb.Empty{})
+		if status.Code(err) != codes.Unimplemented || !strings.Contains(err.Error(), "unknown service "+Beta+".SecurityService") {
+			t.Fatalf("SecurityStatus on a node without the service: %v", err)
+		}
+		if c.state.Load() == speaksAlpha {
+			t.Fatalf("first=%v: a missing new service made the connection speak v1alpha1", first)
+		}
+		calls(t, cc, "v-beta")
+		if c.state.Load() != speaksBeta {
+			t.Errorf("first=%v: state %d, want beta", first, c.state.Load())
+		}
+	}
+}
+
+// The same service on a node from before the beta: asked under v1beta1
+// alone, whatever the connection learnt - v1alpha1 never had it.
+func TestNewServiceOnAlphaNode(t *testing.T) {
+	n := newNode(t, false)
+	c := &conn{}
+	cc := n.dial(t, c, nil)
+	calls(t, cc, "v-alpha")
+	_, err := beta.NewSecurityServiceClient(cc).SecurityStatus(ctx(t), &emptypb.Empty{})
+	if status.Code(err) != codes.Unimplemented || !strings.Contains(err.Error(), "unknown service "+Beta+".SecurityService") {
+		t.Fatalf("SecurityStatus on an alpha node: %v", err)
+	}
+	calls(t, cc, "v-alpha")
+}
+
+// Register gives the v1alpha1 name only to a service the alpha had.
+func TestRegisterAliasesAlphaServicesOnly(t *testing.T) {
+	srv := grpc.NewServer()
+	Register(srv, &beta.SystemService_ServiceDesc, &betaSystem{})
+	Register(srv, &beta.SecurityService_ServiceDesc, beta.UnimplementedSecurityServiceServer{})
+	info := srv.GetServiceInfo()
+	for name, want := range map[string]bool{
+		Beta + ".SystemService":    true,
+		Alpha + ".SystemService":   true,
+		Beta + ".SecurityService":  true,
+		Alpha + ".SecurityService": false,
+	} {
+		if _, ok := info[name]; ok != want {
+			t.Errorf("%s served = %v, want %v", name, ok, want)
+		}
+	}
+}
+
 func TestRegisterRefusesAnAlphaDesc(t *testing.T) {
 	defer func() {
 		if recover() == nil {

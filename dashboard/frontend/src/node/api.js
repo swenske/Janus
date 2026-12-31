@@ -51,8 +51,25 @@ export async function postJSON(path, body) {
   return text ? JSON.parse(text) : null
 }
 
+export async function putJSON(path, body) {
+  const resp = await request(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
+  const text = await resp.text()
+  return text ? JSON.parse(text) : null
+}
+
 export async function del(path) {
   await request(path, { method: 'DELETE' })
+}
+
+// deleteJSON is a DELETE whose answer says what was removed.
+export async function deleteJSON(path) {
+  const resp = await request(path, { method: 'DELETE' })
+  const text = await resp.text()
+  return text ? JSON.parse(text) : null
 }
 
 export async function getText(path) {

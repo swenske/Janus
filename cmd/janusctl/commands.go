@@ -123,6 +123,19 @@ var (
 	sysctlApplyFlags = []flagDef{timeoutFlag, noConfirm, boolFlag("no-reload", "don't reload HAProxy for what it reads at its listeners")}
 	reloadFlag       = boolFlag("reload", "HAProxy uses it at once")
 	kitFlag          = valFlag("kit", "KIT", "the fleet's recovery kit", argFile)
+	// securityFingerprintFlags are security fingerprint-block's and
+	// fingerprint-unblock's.
+	securityFingerprintFlags = []flagDef{
+		valFlag("for", "DURATION", "fingerprint-block: how long - 30m, 12h, 7d (default: until unblocked)", argNone),
+		valFlag("note", "TEXT", "fingerprint-block: why, kept with the decision", argNone),
+	}
+	// securityDecideFlags are security block's and allow's.
+	securityDecideFlags = []flagDef{
+		valFlag("for", "DURATION", "how long: 30m, 12h, 7d (default: until unblocked)", argNone),
+		valFlag("note", "TEXT", "why, kept with the decision", argNone),
+		valFlag("cause", "WORD", "what it is about, one word (default: manual)", argNone),
+		boolFlag("force", "block: also your own address, or a very wide prefix"),
+	}
 )
 
 // globalFlags come before the command.
@@ -368,6 +381,35 @@ var commands = &command{name: "janusctl", subs: []*command{
 			{name: "services", help: "the agent's services and their checks"},
 		}},
 	}},
+	{name: "security", group: "🛡  Security", help: "who the node refuses, and why (security extension)", subs: []*command{
+		{name: "status", help: "mode, what was refused, lists, last matches"},
+		{name: "decisions", help: "who is blocked or allowed, why, until when", flags: []flagDef{
+			valFlag("contains", "ADDRESS", "only the decisions that hold this address", argNone),
+			valFlag("action", "ACTION", "only these: block, allow or observe", argNone),
+			valFlag("limit", "N", "how many at most (1000)", argNone),
+		}},
+		{name: "block", args: "ADDRESS|PREFIX...", help: "refuse their new connections", flags: securityDecideFlags, pos: []argKind{argNone}, required: 1, variadic: true},
+		{name: "allow", args: "ADDRESS|PREFIX...", help: "never refuse them, whatever else matches", flags: securityDecideFlags, pos: []argKind{argNone}, required: 1, variadic: true},
+		{name: "unblock", args: "ADDRESS|PREFIX...", help: "end the decisions on them", pos: []argKind{argNone}, required: 1, variadic: true},
+		{name: "explain", args: "ADDRESS", help: "what a connection from it gets, and why", pos: []argKind{argNone}, required: 1},
+		{name: "report", args: "ADDRESS", help: "tell the node an address misbehaved: it adds to its score", flags: []flagDef{
+			valFlag("cause", "WORD", "what was seen: auth, probe, abuse (default: report)", argNone),
+			valFlag("weight", "N", "how much it counts (1)", argNone),
+			valFlag("note", "TEXT", "what was seen, kept with the decision it leads to", argNone),
+		}, pos: []argKind{argNone}, required: 1},
+		{name: "fingerprints", help: "the TLS fingerprints HAProxy counted, the busiest first", flags: []flagDef{valFlag("limit", "N", "how many at most (100)", argNone)}},
+		{name: "fingerprint-block", args: "FINGERPRINT", help: "refuse a TLS fingerprint, whatever address it comes from", flags: securityFingerprintFlags, pos: []argKind{argNone}, required: 1},
+		{name: "fingerprint-unblock", args: "FINGERPRINT", help: "let a fingerprint in again", flags: securityFingerprintFlags, pos: []argKind{argNone}, required: 1},
+		{name: "lists", help: "the policy's lists: entries, matches, last fetch"},
+		{name: "refresh", args: "[LIST]", help: "fetch a list now, or every one", pos: []argKind{argNone}},
+		{name: "policy", help: "what the node finds hostile by itself, and from which lists", subs: []*command{
+			{name: "get", help: "the saved policy, as JSON, its credentials masked"},
+			{name: "check", args: "FILE", help: "validate a policy", pos: []argKind{argFile}, required: 1},
+			{name: "apply", args: "FILE", help: "apply a policy on trial, then confirm it", flags: []flagDef{timeoutFlag, noConfirm}, pos: []argKind{argFile}, required: 1},
+			{name: "remove", help: "remove the policy, on trial: the module off", flags: []flagDef{timeoutFlag, noConfirm}},
+			{name: "confirm", help: "confirm the policy on trial"},
+		}},
+	}},
 	{name: "access", group: "🔐 Trust", help: "the fleet the node trusts, its own CA", subs: []*command{
 		{name: "trust", help: "the fleet the node trusts besides its own CA"},
 		{name: "trust-set", args: "BUNDLE", help: "pin the fleet's root and apply a bundle", flags: []flagDef{valFlag("root", "FILE", "the fleet's root (the first time)", argFile)}, pos: []argKind{argFile}, required: 1},
@@ -466,6 +508,9 @@ var commands = &command{name: "janusctl", subs: []*command{
 			valFlag("renew", "LIST", "obtain these certificates now on the member that orders (comma-separated, or all)", argNone),
 			boolFlag("test", "every member fetches the CA's directory the way it is set"),
 		}, pos: []argKind{argNone, argFile}, required: 1},
+		{name: "security-secret", args: "NAME [LIST [FILE]]", help: "the credentials of the security policy's lists, which a version never holds: FILE (- for the standard input) gives the cluster LIST's, kept sealed and sent to the members with the policy; without FILE, the lists the cluster holds one for, and those its version still needs", flags: []flagDef{
+			boolFlag("remove", "take LIST's credential away"),
+		}, pos: []argKind{argNone, argNone, argFile}, required: 1},
 		{name: "journal", args: "NAME", help: "what was done to the cluster, by whom", flags: []flagDef{
 			valFlag("n", "N", "the newest N entries (50)", argNone),
 		}, pos: []argKind{argNone}, required: 1},

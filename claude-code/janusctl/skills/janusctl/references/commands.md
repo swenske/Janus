@@ -147,6 +147,26 @@ janusctl -endpoint HOST:PORT -ca FILE -cert FILE -key FILE COMMAND ...
 - `janusctl network consul managed` - reads - the layer a Controller manages, and the registration of the node's services
 - `janusctl network consul services` - reads - the agent's services and their checks
 
+## Security
+
+- `janusctl security status` - reads - mode, what was refused, lists, last matches
+- `janusctl security decisions [-contains ADDRESS] [-action ACTION] [-limit N]` - reads - who is blocked or allowed, why, until when
+- `janusctl security block [-for DURATION] [-note TEXT] [-cause WORD] [-force] ADDRESS|PREFIX...` - **changes** - refuse their new connections. New connections from the addresses are refused at once; `security unblock` ends it
+- `janusctl security allow [-for DURATION] [-note TEXT] [-cause WORD] [-force] ADDRESS|PREFIX...` - **changes** - never refuse them, whatever else matches
+- `janusctl security unblock ADDRESS|PREFIX...` - **changes** - end the decisions on them
+- `janusctl security explain ADDRESS` - reads - what a connection from it gets, and why
+- `janusctl security report [-cause WORD] [-weight N] [-note TEXT] ADDRESS` - **changes** - tell the node an address misbehaved: it adds to its score. Adds to an address's score: enough of it blocks the address
+- `janusctl security fingerprints [-limit N]` - reads - the TLS fingerprints HAProxy counted, the busiest first
+- `janusctl security fingerprint-block [-for DURATION] [-note TEXT] FINGERPRINT` - **changes** - refuse a TLS fingerprint, whatever address it comes from. The frontends that track fingerprints refuse every client with that one
+- `janusctl security fingerprint-unblock [-for DURATION] [-note TEXT] FINGERPRINT` - **changes** - let a fingerprint in again
+- `janusctl security lists` - reads - the policy's lists: entries, matches, last fetch
+- `janusctl security refresh [LIST]` - **changes** - fetch a list now, or every one. The node fetches the list from its host now
+- `janusctl security policy get` - reads - the saved policy, as JSON, its credentials masked
+- `janusctl security policy check FILE` - reads - validate a policy
+- `janusctl security policy apply [-timeout DURATION] [-no-confirm] FILE` - **changes** - apply a policy on trial, then confirm it. On trial: janusctl confirms over a new connection, else the node reverts by itself
+- `janusctl security policy remove [-timeout DURATION] [-no-confirm]` - **changes** - remove the policy, on trial: the module off. On trial: the module off, nothing refused any more
+- `janusctl security policy confirm` - **changes** - confirm the policy on trial
+
 ## Trust
 
 - `janusctl access trust` - reads - the fleet the node trusts besides its own CA
@@ -173,6 +193,7 @@ janusctl -endpoint HOST:PORT -ca FILE -cert FILE -key FILE COMMAND ...
 - `janusctl cluster tickets [-renew] NAME` - **changes** - a new TLS ticket key on the member the secrets come from, pulled by the others (check does it daily)
 - `janusctl cluster balancer [-kind KIND] [-url URL] [-ca FILE] [-fingerprint SHA256] [-secret-file FILE] [-router-user USER] [-password-file FILE] [-prefix PREFIX] [-distance N] [-routing-table TABLE] [-allow-http] [-check-gateway ping|none] [-read-only yes|no] [-no-secret] [-drain-delay SECONDS] [-off] [-sync] NAME` - **changes** - the hook telling a balancer in front which members take the traffic - told before a member is drained or removed, after one comes into service -, or a RouterOS router whose ECMP routes the cluster keeps itself; shown without a flag. Shows the hook without flags
 - `janusctl cluster letsencrypt [-m TEXT] [-account-key FILE] [-base N] [-renew LIST] [-test] NAME [FILE]` - **changes** - the cluster's Let's Encrypt: FILE (janusctl haproxy acme get's JSON, secrets in it) given to the member that orders, the rest the cluster's next version, the same on every member and locked there - they pull the secrets from it; shown without FILE; -test tries the way to the CA on every member, -renew renews through the member that orders. Shows it without FILE or a flag; -test changes nothing; pass the secrets and the account key by file, never print them
+- `janusctl cluster security-secret [-remove] NAME [LIST [FILE]]` - **changes** - the credentials of the security policy's lists, which a version never holds: FILE (- for the standard input) gives the cluster LIST's, kept sealed and sent to the members with the policy; without FILE, the lists the cluster holds one for, and those its version still needs. Shows the lists' names without FILE; pass the credential by file or the standard input, never print it
 - `janusctl cluster journal [-n N] NAME` - reads - what was done to the cluster, by whom
 - `janusctl cluster get` - reads - what the node knows of its cluster, and the peers section HAProxy runs with
 - `janusctl cluster status` - reads - HAProxy's peers: connected, and in sync
