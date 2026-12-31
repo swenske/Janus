@@ -2533,7 +2533,8 @@
               "nftables": 5,
               "prometheus-node-exporter": 6,
               "qemu-guest-agent": 7,
-              "security": 8
+              "security": 8,
+              "waf": 9
             },
             "renameByName": {
               "instance\\extension": "Node"

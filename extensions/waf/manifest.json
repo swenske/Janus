@@ -1,0 +1,18 @@
+{
+  "name": "waf",
+  "description": "A web application firewall for what HAProxy serves over HTTP: the requests a policy names are judged by the OWASP Core Rule Set (Coraza) before they go on - injections, cross-site scripting, scanners. It detects before it blocks, and inspects the paths worth it rather than every request.",
+  "homepage": "https://janus.sw-servers.net/docs/guide/waf-extension/",
+  "arches": ["amd64", "arm64"],
+  "services": [
+    {
+      "id": "waf",
+      "description": "coraza-spoa: judges the requests HAProxy sends it",
+      "path": "/usr/local/sbin/coraza-spoa",
+      "args": ["-config", "/run/janus/waf/coraza-spoa.yaml"],
+      "wait_for": ["/run/janus/waf/coraza-spoa.yaml"]
+    }
+  ],
+  "selinux_labels": {
+    "usr/local/sbin/coraza-spoa": "waf_exec_t"
+  }
+}

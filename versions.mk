@@ -67,6 +67,13 @@ AWSLC_SHA256  := c11806b5b53c781916d31e1e966ba68ee76d5c3ec30e0b11fab25702736a292
 # it again the same way.
 NODE_EXPORTER_VERSION := 1.13.1
 NODE_EXPORTER_SHA256  := e922454b88493e8a4170a696af4edf4d520dc3b9429cb2503a6d31ab48dbbcd5
+# coraza-spoa for the waf extension: the Coraza engine and the OWASP Core
+# Rule Set its go.mod pins, built from source the same way - the module's
+# zip on proxy.golang.org, sha256 pinned after go mod download checked it
+# against Go's checksum database. A new Core Rule Set comes with a new
+# coraza-spoa.
+CORAZA_SPOA_VERSION := 0.9.2
+CORAZA_SPOA_SHA256  := 2c7130fd9a7c54cffd9d6925e38301a8a6ee413e7f2326fe62e6175735958e86
 # nftables for the firewall extension: netfilter.org release tarballs,
 # sha256 pinned after checking their GPG signatures - libnftnl and
 # nftables by the Netfilter Core Team key
