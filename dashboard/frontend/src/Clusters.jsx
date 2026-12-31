@@ -2126,7 +2126,8 @@ function SecurityCredentials({ cluster, asked, shown, reload }) {
                   <tr key={r.list}>
                     <td className="mono">{r.list}</td>
                     <td>{r.held ? <Badge tone="ok">held</Badge> : <Badge tone="danger">missing</Badge>}</td>
-                    <td className="small">
+                    {/* Wide enough to read on a phone: the table scrolls rather than squeeze it. */}
+                    <td className="small" style={{ minWidth: '11rem' }}>
                       {/* The Controller names the version that lacks one among the cluster's problems, above the tabs. */}
                       {r.shown ? shown : r.lacking ? 'another version of the cluster - named above' : <span className="muted">{shown ? `not by ${shown}` : '-'}</span>}
                       {!r.held && <div className="muted">an apply stops until the cluster has it</div>}
