@@ -43,6 +43,7 @@ Install, configure and operate Janus nodes and the Controller.
 - [Stick tables, sessions, errors](guide/haproxy-runtime.md)
 - [Let's Encrypt](letsencrypt.md)
 - [Let's Encrypt through the Controller](guide/letsencrypt-controller.md)
+- [WAF (judging requests)](guide/waf-extension.md)
 - [Kernel tuning](guide/kernel-tuning.md)
 - [CPU features](guide/cpu-features.md)
 

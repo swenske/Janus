@@ -257,6 +257,20 @@ func (a *app) archiveNode(ctx context.Context, w archiveWriter, n *store.Node) e
 			_ = w.add(dir+"security.json", pol.GetPolicy(), now)
 		}
 	}
+	// The waf policy as it is, left out when the node has none.
+	{
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		pol, err := hap(conn).WAFGetPolicy(cctx, empty)
+		cancel()
+		switch {
+		case status.Code(err) == codes.FailedPrecondition || status.Code(err) == codes.Unimplemented:
+			// not in this node's image
+		case err != nil:
+			failures = append(failures, "waf: "+status.Convert(err).Message())
+		case !pol.GetIsDefault():
+			_ = w.add(dir+"waf.json", pol.GetPolicy(), now)
+		}
+	}
 	if len(failures) > 0 {
 		return errors.New(strings.Join(failures, "; "))
 	}

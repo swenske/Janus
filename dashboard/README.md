@@ -641,7 +641,7 @@ keeps - accounts, nodes, the fleet, hypervisors, machines, the audit,
 its master key - and each node's configuration read through its API
 (HAProxy's configuration, maps and files, network, firewall, VRRP, BGP,
 Consul, Let's Encrypt, the exporters, the security policy - its lists'
-credentials masked), never a node's private keys: the
+credentials masked -, the waf policy), never a node's private keys: the
 API doesn't hand them out, by design - a certificate you uploaded comes
 back from where you keep it, Let's Encrypt's are issued again.
 

@@ -169,6 +169,9 @@ a rescue volume attached ([recovery](guide/recovery.md#neither)).
 | `ACMECheckPath` | | ✅ | Fetch the CA's directory the way the node reaches it - directly, through a proxy or the Controller's relay, the saved way or the given one - and say how it went ([letsencrypt.md](letsencrypt.md#how-the-node-reaches-lets-encrypt)) |
 | `ACMECertificateRequest` | | ✅ | A new key, kept on the node, and its certificate signing request - for the Controller or an orchestrator to order the certificate ([letsencrypt.md](letsencrypt.md#ordered-by-the-controller)) |
 | `ACMEInstallCertificate` | | ✅ | Install the certificate issued for the request waiting, swapped into HAProxy without a reload - or keep why it couldn't be obtained |
+| `WAFStatus` | | ✅ | The waf extension: the mode, the engine's state and versions (coraza-spoa, the OWASP Core Rule Set), whether HAProxy reaches it, what is inspected, the frontends with and without its lines ([guide/waf-extension.md](guide/waf-extension.md)) |
+| `WAFGetPolicy` | | ✅ | The saved policy, a JSON document |
+| `WAFApplyPolicy` | | ✅ | Check (`validate_only`) or apply a policy - its rules checked by the engine itself -, given to the engine and to HAProxy; an empty one removes it |
 
 ## NetworkService
 

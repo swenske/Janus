@@ -278,3 +278,66 @@ func TestBackupTakesTheSecurityPolicy(t *testing.T) {
 		}
 	}
 }
+
+// fakeWAFNode is a node with the waf extension: its saved policy.
+type fakeWAFNode struct {
+	janusv1beta1.UnimplementedHAProxyServiceServer
+	policy string
+}
+
+func (f *fakeWAFNode) WAFGetPolicy(context.Context, *emptypb.Empty) (*janusv1beta1.WAFGetPolicyResponse, error) {
+	return &janusv1beta1.WAFGetPolicyResponse{Policy: []byte(f.policy), IsDefault: f.policy == ""}, nil
+}
+
+// A backup takes each node's waf policy, and nothing from a node that
+// has none.
+func TestBackupTakesTheWAFPolicy(t *testing.T) {
+	a, _ := newTestApp(t)
+	serve := func(id, policy string) *store.Node {
+		lis := bufconn.Listen(1 << 20)
+		srv := grpc.NewServer()
+		janusv1beta1.RegisterHAProxyServiceServer(srv, &fakeWAFNode{policy: policy})
+		go func() { _ = srv.Serve(lis) }()
+		t.Cleanup(srv.Stop)
+		conn, err := grpc.NewClient("passthrough:///bufnet",
+			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+			grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		node := &store.Node{ID: id, Name: id}
+		nodeproxy.SetConnForTests(node.ID, conn)
+		t.Cleanup(func() { nodeproxy.Forget(node.ID) })
+		return node
+	}
+	const policy = `{"mode": "block", "inspect": {"paths": ["/login"]}}`
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	// The fake serves nothing else: every other call is "not in this
+	// node's image", or a failure the archive reports - not what is
+	// looked at here.
+	_ = a.archiveNode(context.Background(), archiveWriter{tw}, serve("with", policy))
+	_ = a.archiveNode(context.Background(), archiveWriter{tw}, serve("none", ""))
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	tr := tar.NewReader(&buf)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(tr)
+		files[h.Name] = string(data)
+	}
+	if got := files["nodes/with-with/waf.json"]; got != policy {
+		t.Errorf("the node's waf policy in the backup: %q (the archive holds %v)", got, keys(files))
+	}
+	if _, ok := files["nodes/none-none/waf.json"]; ok {
+		t.Error("a waf.json for a node with no policy")
+	}
+}

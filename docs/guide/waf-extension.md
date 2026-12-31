@@ -1,0 +1,262 @@
+# WAF: judging requests before they go on
+
+A node built with the **waf** [extension](../image-factory.md) has the
+requests you choose judged by the
+[OWASP Core Rule Set](https://coreruleset.org/) before HAProxy lets them
+on to your servers: SQL injection, cross-site scripting, path traversal,
+known scanners. It detects before it blocks, and it inspects the paths
+worth it rather than every request.
+
+Without the extension the image has none of it, and its calls say so.
+
+## What it is, and what it costs
+
+The engine is [Coraza](https://coraza.io/), run by
+[coraza-spoa](https://github.com/corazawaf/coraza-spoa) beside HAProxy,
+which hands it a request through its SPOE filter and waits for its
+verdict. The node keeps the **policy** - what is inspected, how strictly,
+what happens when the engine doesn't answer - and writes from it what the
+engine and HAProxy read. A frontend takes a few fixed lines; everything
+that changes is the policy's.
+
+Judging a request is work: the rule set is hundreds of regular
+expressions.
+
+| Measured on one processor core | |
+|---|---|
+| A `GET` | about 3 ms of the engine's processor |
+| A `POST` with a 2 KiB body | 20 to 30 ms |
+| Requests a second, a core | a few hundred `GET`, a few tens of `POST` |
+| HAProxy alone, the same core | tens of thousands |
+| The engine's memory | 60 to 85 MiB |
+
+So a policy names what is worth it - a sign-in form, an administration
+area, an API that takes what users type - and leaves the rest alone: a
+request the policy doesn't name never reaches the engine, and costs
+nothing. Inspecting every request of a busy site makes the engine the
+node's limit; the node says so when a policy asks for it.
+
+## Modes
+
+| Mode | What happens |
+|---|---|
+| `off` | Nothing is sent to the engine, which is stopped. The policy is kept. |
+| `detect` | The requests the policy names are judged and what the engine finds is logged; none is refused. **A new policy starts here.** |
+| `block` | A request the engine refuses gets a 403. |
+
+Run a policy in `detect` on real traffic before `block`: the rule set
+refuses some of what applications legitimately do, and the engine's log
+says which rule would have refused what.
+
+## The policy
+
+One JSON document.
+
+```json title="examples/waf/policy.json"
+{
+  "mode": "detect",
+  "inspect": {
+    "paths": [
+      "/admin",
+      "/login"
+    ]
+  },
+  "paranoia": 1,
+  "threshold": 5,
+  "on_error": "pass",
+  "exclude": [
+    920350
+  ]
+}
+```
+
+| Key | |
+|---|---|
+| `mode` | `off`, `detect` (when left out) or `block` |
+| `inspect.paths` | the beginnings of the paths that are judged. None: every path |
+| `inspect.methods` | the methods that are judged (`POST`, `PUT`...). None: every method. With paths too, a request must match both |
+| `paranoia` | the rule set's paranoia level, 1 (when left out) to 4: a higher level catches more, and refuses more that was legitimate |
+| `threshold` | the anomaly score from which a request is refused: 5 when left out - one critical match. Each rule that matches adds to a request's score |
+| `on_error` | what an inspected request gets when the engine doesn't answer: `pass` (when left out) - it goes on, uninspected - or `deny` - a 503 |
+| `exclude` | rules taken out, by their number: the ones that refuse what your application legitimately does (the engine's log names them) |
+| `directives` | rules of your own, in the engine's language ([SecLang](https://coraza.io/docs/seclang/)), one a line, read after the rule set |
+
+```sh
+janusctl haproxy waf check policy.json   # what is wrong with it, if anything
+janusctl haproxy waf apply policy.json   # saved, given to the engine and to HAProxy
+janusctl haproxy waf get                 # the saved one
+janusctl haproxy waf remove              # no policy: nothing inspected
+janusctl haproxy waf status
+```
+
+A policy is checked before anything changes, its rules **by the engine
+itself**: a directive it can't read is refused in its words, and the
+policy in force stays. The node sets a few things itself and refuses them
+in `directives`: whether the engine refuses (`SecRuleEngine` - the mode
+says), and where it reads and writes (`Include`, `SecAuditLog`,
+`SecDataDir`...) - on a node it reads one file and writes none.
+
+Applying a policy reloads HAProxy only when what HAProxy reads of it
+changed - what is inspected, the mode going to or from `off`, `on_error`.
+A change of rules, paranoia or threshold is the engine's alone: it reads
+it in place.
+
+The policy is saved on the node's STATE partition and survives reboots
+and updates.
+
+## In HAProxy
+
+A frontend is protected once its section has these lines - `janusctl
+haproxy waf lines` prints them as they read on the node:
+
+```haproxy title="examples/waf/haproxy.cfg"
+# The waf extension in a haproxy.cfg (docs/guide/waf-extension.md): the
+# lines marked "waf" have a frontend's requests judged - the ones the
+# policy names - before they go on. The file the filter names and the
+# backend that reaches the engine are the node's own: it writes them,
+# this file only uses them. Applied to a real node by make qemu-waf-test.
+global
+    log stdout format raw local0
+    stats socket /run/janus/haproxy-admin.sock mode 660 level admin
+    chroot /var/empty
+    uid 1000
+    gid 1000
+
+defaults
+    mode http
+    log global
+    option httplog
+    timeout connect 5s
+    timeout client 30s
+    timeout server 30s
+
+frontend web
+    bind :8080
+    # waf: the requests the policy names are judged before they go on
+    # (their bodies too, up to what HAProxy buffers).
+    option http-buffer-request
+    filter spoe engine coraza config /etc/haproxy/janus-waf.spoe
+    http-request deny deny_status 403 if { var(txn.coraza.action) -m str deny }
+    # waf: a request the engine couldn't judge is refused when the policy
+    # says so (on_error).
+    http-request deny deny_status 503 if { var(txn.coraza.error) -m int gt 0 } { var(proc.janus_waf_closed) -m int gt 0 }
+    default_backend app
+
+# With the security extension too: what the engine holds against a
+# request counts against its client, and the node then refuses that
+# client by itself - in the kernel, before it costs the engine anything.
+# The score is added before the request is refused: a refusal ends the
+# rules.
+frontend scored
+    bind :8081
+    # security
+    tcp-request connection track-sc2 src,ipmask(32,64) table janus_security
+    tcp-request connection reject if { sc2_get_gpt0 eq 1 }
+    # security: what the waf holds against a request adds to its client's
+    # score, as a known probe does.
+    http-request sc-add-gpc(0,2) var(txn.coraza.anomaly_score) if { var(txn.coraza.anomaly_score) -m int gt 0 }
+    # waf: the requests the policy names are judged before they go on
+    # (their bodies too, up to what HAProxy buffers).
+    option http-buffer-request
+    filter spoe engine coraza config /etc/haproxy/janus-waf.spoe
+    http-request deny deny_status 403 if { var(txn.coraza.action) -m str deny }
+    # waf: a request the engine couldn't judge is refused when the policy
+    # says so (on_error).
+    http-request deny deny_status 503 if { var(txn.coraza.error) -m int gt 0 } { var(proc.janus_waf_closed) -m int gt 0 }
+    default_backend app
+
+backend app
+    server app1 192.0.2.10:8080 check
+```
+
+The lines are the same whatever the policy says. The file the filter
+names (`janus-waf.spoe`) and the backend that reaches the engine
+(`janus_waf`) are the node's: it writes them again at every start and
+check of HAProxy, with the paths and methods of the policy in force. A
+frontend without the lines is never inspected; `janusctl haproxy waf
+status` lists the frontends that have them and the HTTP ones that don't.
+
+A request is judged **before** the frontend's own `http-request` rules
+run. What the engine says is in variables those rules can read:
+
+| Variable | |
+|---|---|
+| `txn.coraza.action` | `deny` when the engine refuses the request (block mode) |
+| `txn.coraza.anomaly_score` | the request's score, in detect mode too: 0 for a request nothing matched |
+| `txn.coraza.error` | set when the engine didn't answer |
+| `txn.coraza.id` | the engine's identifier for the request, as its log has it |
+
+## What it doesn't see
+
+- **Bodies beyond HAProxy's buffer.** With `option http-buffer-request`
+  the engine gets a request's body up to `tune.bufsize` - 16 kB unless
+  your `global` section says otherwise. A longer body is judged on its
+  beginning. A well-formed body cut there - a long JSON document, a
+  multipart upload - can be refused as malformed: take the paths that
+  receive large bodies out of `inspect.paths`, or the rule out
+  (`exclude`), after seeing it in detect mode.
+- **Responses.** Only requests are judged.
+- **What isn't HTTP.** TCP passed through as it is has no request to
+  judge: the [security extension](security-extension.md) is what counts
+  its clients.
+
+## When the engine doesn't answer
+
+HAProxy checks the engine every second. While it is down, an inspected
+request isn't kept waiting: it goes on at once (`on_error: pass`), or is
+refused with a 503 (`on_error: deny`). Requests the policy doesn't name
+are never affected. An engine slower than half a second on one request is
+treated the same way, for that request.
+
+Under more requests than it can judge the engine falls behind, and that
+is what happens: with `pass` the excess goes on uninspected, with `deny`
+it is refused. Choose `deny` only for paths where an uninspected request
+is worse than a refused one - and keep what is inspected small.
+
+## With the security extension
+
+The engine judges requests; it doesn't remember clients. The
+[security extension](security-extension.md) does: with the line the
+example's `scored` frontend has, what the engine holds against a request
+adds to its client's score - a request with one critical match counts
+for five - and a client over the security policy's `probes` threshold is
+refused **in the kernel**, before it costs the engine anything more.
+
+It works in detect mode too: the engine refuses nothing, and whoever
+keeps tripping it is blocked all the same - a careful way to start.
+
+## Logs and status
+
+What the engine finds is in its log, one JSON line a matched rule: the
+client's address, the rule's number and message, the request's path, the
+score when a request is refused.
+
+```sh
+janusctl system logs waf
+```
+
+It follows the node's other logs wherever they are
+[forwarded](log-forwarding.md) (the `extensions` source). The node's
+events record each policy applied (`waf.policy`).
+
+`janusctl haproxy waf status` says the mode, the engine's version and the
+rule set's, what is inspected, whether HAProxy reaches the engine, and
+the frontends with and without the lines.
+
+## The engine on the node
+
+The engine runs in a SELinux domain of its own: it listens on the
+loopback (`127.0.0.1:10058`), reads the one file the node writes for it,
+and logs. It opens no connection and writes no file - it is built without
+access to the filesystem for request bodies, which stay in memory.
+
+The rule set comes with the engine: a Janus release carries one version
+of both, named by `janusctl haproxy waf status` and in the release's
+[SBOM](../upstreams.md).
+
+## The API
+
+Three calls of `HAProxyService`, in the node's
+[API](../private-cloud/api-reference.md): `WAFStatus`, `WAFGetPolicy`,
+`WAFApplyPolicy` (with `validate_only` to check). Reading takes a
+reader's permission, applying a policy an operator's.

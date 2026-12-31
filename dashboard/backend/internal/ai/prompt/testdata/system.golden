@@ -79,6 +79,7 @@ Search them with docs_search; read a section with docs_read.
 - Stick tables, sessions and errors - https://janus.sw-servers.net/docs/guide/haproxy-runtime.md
 - Let's Encrypt: the letsencrypt extension - https://janus.sw-servers.net/docs/letsencrypt.md
 - The Controller and Let's Encrypt - https://janus.sw-servers.net/docs/guide/letsencrypt-controller.md
+- WAF: judging requests before they go on - https://janus.sw-servers.net/docs/guide/waf-extension.md
 - Kernel tuning (sysctl) - https://janus.sw-servers.net/docs/guide/kernel-tuning.md
 - CPU features - https://janus.sw-servers.net/docs/guide/cpu-features.md
 - Network configuration - https://janus.sw-servers.net/docs/network-configuration.md
