@@ -83,6 +83,7 @@ Search them with docs_search; read a section with docs_read.
 - CPU features - https://janus.sw-servers.net/docs/guide/cpu-features.md
 - Network configuration - https://janus.sw-servers.net/docs/network-configuration.md
 - Firewall: the nftables extension - https://janus.sw-servers.net/docs/firewall.md
+- Security: refusing hostile addresses - https://janus.sw-servers.net/docs/guide/security-extension.md
 - VRRP: the keepalived extension - https://janus.sw-servers.net/docs/vrrp.md
 - BGP: the bird extension - https://janus.sw-servers.net/docs/bgp.md
 - Consul: the consul extension - https://janus.sw-servers.net/docs/consul.md

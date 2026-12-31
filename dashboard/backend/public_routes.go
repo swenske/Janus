@@ -117,6 +117,14 @@ var publicRoutes = []publicGroup{
 		},
 	},
 	{
+		Title: "Security",
+		Intro: "The security extension's blocks, passed from one node to the others ([security extension](../guide/security-extension.md#across-a-fleet)).",
+		Routes: []publicRoute{
+			{"GET /api/security-sharing", "Whether and how the nodes' blocks are shared, and for each node: its extension, the blocks it gives and those it holds from the others."},
+			{"PUT /api/security-sharing", "Sets the sharing: on or off, its scope (the fleet, or each cluster), how long a shared block is lent, a node's hourly bound."},
+		},
+	},
+	{
 		Title: "The Controller",
 		Intro: "The Controller itself ([the Controller](../../dashboard/README.md), [metrics](../metrics.md), [warm standby](../guide/controller-standby.md)).",
 		Routes: []publicRoute{

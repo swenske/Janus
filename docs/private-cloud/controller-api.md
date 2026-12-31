@@ -116,6 +116,15 @@ The nodes' Consul agents, managed by the Controller ([Consul](../guide/consul-co
 | `POST /api/consul/run` | Brings every node in line now. |
 | `GET /api/consul/nodes` | Each node's agent, as the Controller last saw it. |
 
+## Security
+
+The security extension's blocks, passed from one node to the others ([security extension](../guide/security-extension.md#across-a-fleet)).
+
+| Route | What it does |
+|---|---|
+| `GET /api/security-sharing` | Whether and how the nodes' blocks are shared, and for each node: its extension, the blocks it gives and those it holds from the others. |
+| `PUT /api/security-sharing` | Sets the sharing: on or off, its scope (the fleet, or each cluster), how long a shared block is lent, a node's hourly bound. |
+
 ## The Controller
 
 The Controller itself ([the Controller](../../dashboard/README.md), [metrics](../metrics.md), [warm standby](../guide/controller-standby.md)).
