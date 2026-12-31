@@ -2,38 +2,81 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { DURATIONS, HTTP_LINES, STARTER, TCP_LINES, actionLabel, actionTone, addressOf, byOf, listState, needsForce, parseTargets, scoreText, untilText, verdictLabel } from './security.js'
+import { DURATIONS, HTTP_LINES, STARTER, TCP_FINGERPRINT_LINES, TCP_LINES, TLS_FINGERPRINT_GLOBAL, TLS_FINGERPRINT_LINES, actionLabel, actionTone, addressOf, byOf, listState, needsForce, parseTargets, scoreText, untilText, verdictLabel } from './security.js'
 
-// securityLines are a frontend's lines marked "security" in a
-// haproxy.cfg: from its first "# security" comment to the line that
-// sends to a backend, without their indentation.
-function securityLines(cfg, frontend) {
-  const out = []
+// securityBlocks are a frontend's blocks of lines marked "security" in
+// a haproxy.cfg, without their indentation: a comment that starts with
+// "# security" opens a block, the comment lines right after it go on
+// with it, then its rules; it ends where the frontend sends to a
+// backend, or at a comment that follows a rule and isn't the
+// extension's - what the example has beside the extension's lines stays
+// out.
+function securityBlocks(cfg, frontend) {
+  const blocks = []
   let inside = false
-  let marked = false
+  let open = false
+  let rules = false
   for (const line of cfg.split('\n')) {
     if (/^\S/.test(line)) {
       inside = line.trim() === `frontend ${frontend}`
-      marked = false
+      open = false
       continue
     }
-    if (!inside) continue
     const text = line.trim()
-    if (text.startsWith('# security')) marked = true
-    else if (/^(default_backend|use_backend)\b/.test(text)) marked = false
-    if (marked && text) out.push(text)
+    if (!inside || !text) continue
+    if (text.startsWith('# security')) {
+      blocks.push([text])
+      open = true
+      rules = false
+    } else if (text.startsWith('#')) {
+      if (open && !rules) blocks.at(-1).push(text)
+      else open = false
+    } else if (/^(default_backend|use_backend)\b/.test(text)) {
+      open = false
+    } else if (open) {
+      blocks.at(-1).push(text)
+      rules = true
+    }
   }
-  return out.join('\n')
+  return blocks.map((b) => b.join('\n'))
 }
+
+const example = () => readFileSync(new URL('../../../../examples/security/haproxy.cfg', import.meta.url), 'utf8')
 
 // The lines the page offers to copy are the ones the guide shows and
 // qemu-security-test applies to a real node.
 test('the lines to add are the example\'s', () => {
-  const cfg = readFileSync(new URL('../../../../examples/security/haproxy.cfg', import.meta.url), 'utf8')
-  assert.equal(HTTP_LINES, securityLines(cfg, 'web'))
-  assert.equal(TCP_LINES, securityLines(cfg, 'passthrough'))
+  const cfg = example()
+  // An HTTP frontend: every block of the example's.
+  assert.equal(HTTP_LINES, securityBlocks(cfg, 'web').join('\n'))
   assert.match(HTTP_LINES, /table janus_security/)
+  // TCP passed through: its first block, the three basic lines - the
+  // frontend that ends TLS starts with the same.
+  const through = securityBlocks(cfg, 'passthrough')
+  assert.equal(TCP_LINES, through[0])
   assert.equal(TCP_LINES.split('\n').length, 3)
+  assert.equal(TCP_LINES, securityBlocks(cfg, 'secure')[0])
+})
+
+test('the fingerprint lines are the example\'s', () => {
+  const cfg = example()
+  const block = (frontend, start) => {
+    const found = securityBlocks(cfg, frontend).filter((b) => b.startsWith(start))
+    assert.equal(found.length, 1, `${frontend}: one block that starts with "${start}"`)
+    return found[0]
+  }
+  assert.equal(TLS_FINGERPRINT_LINES, block('secure', '# security: count each TLS fingerprint'))
+  assert.equal(TCP_FINGERPRINT_LINES, block('passthrough', '# security: the fingerprint of TLS passed through'))
+  // Each block is whole: it tracks the table and refuses.
+  for (const lines of [TLS_FINGERPRINT_LINES, TCP_FINGERPRINT_LINES]) {
+    assert.match(lines, /table janus_security_fp/)
+    assert.match(lines, /sc1_get_gpt0 eq 1/)
+  }
+  // What the example has beside the extension's lines isn't offered.
+  assert.doesNotMatch(TCP_FINGERPRINT_LINES, /ssl_sni|Not the extension/)
+  assert.equal(securityBlocks(cfg, 'passthrough').length, 2)
+  // The global line the first needs is the example's.
+  assert.match(cfg, new RegExp(`^    ${TLS_FINGERPRINT_GLOBAL}$`, 'm'))
 })
 
 test('the starting policy observes', () => {

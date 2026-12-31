@@ -3,10 +3,11 @@
 // lasts, what a list's state is, the addresses typed in a field - pure,
 // held by npm test (security.test.js).
 
-// The lines of examples/security/haproxy.cfg marked "security", as the
-// guide shows them: an HTTP frontend's, and the two a TCP frontend takes
-// (HAProxy sees no request there). security.test.js keeps them the
-// example's.
+// The lines of examples/security/haproxy.cfg marked "security", block by
+// block as the guide shows them: what an HTTP frontend takes, the two a
+// TCP frontend takes (HAProxy sees no request there), and the ones that
+// count clients by TLS fingerprint - on a frontend that ends TLS, and on
+// TCP passed through. security.test.js keeps each the example's.
 export const HTTP_LINES = `# security: count each client - an IPv4 address, an IPv6 /64 - and
 # refuse the ones the node blocked (sc2, or any counter this
 # configuration doesn't use).
@@ -18,12 +19,38 @@ http-request deny deny_status 403 if { req.fhdr(user-agent),lower,map_sub_int(/e
 # for, by the User-Agent of a scanner.
 http-request sc-add-gpc(0,2) path,lower,map_beg_int(/etc/haproxy/janus-security/paths.map,0)
 http-request sc-add-gpc(0,2) req.fhdr(user-agent),lower,map_sub_int(/etc/haproxy/janus-security/agents.map,0)
+# security: a client that says it is a crawler whose ranges the policy
+# has, from an address outside them, is a fake.
+http-request set-var(txn.janus_crawler) req.fhdr(user-agent),lower,map_sub(/etc/haproxy/janus-security/crawlers.map)
+http-request sc-add-gpc(0,2) int(25) if { var(txn.janus_crawler) -m found } !{ src,map_ip(/etc/haproxy/janus-security/crawler-ranges.map),strcmp(txn.janus_crawler) eq 0 }
 # security: a refused sign-in counts against the client.
 http-after-response sc-inc-gpc(1,2) if { status 401 403 }`
 
 export const TCP_LINES = `# security
 tcp-request connection track-sc2 src,ipmask(32,64) table janus_security
 tcp-request connection reject if { sc2_get_gpt0 eq 1 }`
+
+// A frontend that ends TLS: JA3's fingerprint, which HAProxy has only
+// with tune.ssl.capture-buffer-size in the global section.
+export const TLS_FINGERPRINT_LINES = `# security: count each TLS fingerprint, refuse the ones refused (sc1,
+# or any other counter this configuration doesn't use).
+http-request set-var-fmt(txn.janus_fp) "%[ssl_fc_protocol_hello_id],%[ssl_fc_cipherlist_bin(1),be2dec(-,2)],%[ssl_fc_extlist_bin(1),be2dec(-,2)],%[ssl_fc_eclist_bin(1),be2dec(-,2)],%[ssl_fc_ecformats_bin,be2dec(-,1)]" if { ssl_fc_cipherlist_bin(1) -m found }
+http-request track-sc1 var(txn.janus_fp),digest(md5),hex,lower table janus_security_fp if { var(txn.janus_fp) -m found }
+http-request sc-inc-gpc(0,1)
+http-request deny deny_status 403 if { sc1_get_gpt0 eq 1 }`
+
+// TCP passed through: HAProxy 3.2 and later read the ClientHello without
+// ending TLS.
+export const TCP_FINGERPRINT_LINES = `# security: the fingerprint of TLS passed through (HAProxy 3.2 and later).
+tcp-request inspect-delay 5s
+tcp-request content set-var-fmt(sess.janus_fp) "%[req.ssl_cipherlist,hex],%[req.ssl_supported_groups,hex],%[req.ssl_sigalgs,hex],%[req.ssl_keyshare_groups,hex],%[req.ssl_alpn]" if { req.ssl_hello_type 1 }
+tcp-request content track-sc1 var(sess.janus_fp),digest(md5),hex,lower table janus_security_fp if { var(sess.janus_fp) -m found }
+tcp-request content sc-inc-gpc(0,1) if { var(sess.janus_fp) -m found }
+tcp-request content reject if { sc1_get_gpt0 eq 1 }`
+
+// What the fingerprint lines need of the global section, on a frontend
+// that ends TLS.
+export const TLS_FINGERPRINT_GLOBAL = 'tune.ssl.capture-buffer-size 512'
 
 // A starting point for a node with no policy yet: it observes, allows
 // nobody in particular, and detects with the node's defaults.
