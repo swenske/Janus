@@ -808,6 +808,18 @@ node would refuse them. **Check** stays, to try a policy on a member
 before making it a version. What a node decides by itself stays its own
 there too: its decisions, the fingerprints it refuses, **Fetch now**.
 
+The cluster's page is where its policy changes: a version's
+`security.json`, edited and applied under **Configuration** like its
+other files, with **Security** among what the cluster manages. A version
+never holds a list's credential - write `"********"` as its header's
+value. Under the version, **Security lists' credentials** names each
+list that takes one, *held* or *missing*: an admin types it in a
+write-only field and **Give**s it - **Replace** for one the cluster
+holds already, sent at once to the members that run the cluster's
+version -, or **Take away…** what it holds. An apply whose policy asks
+for a credential the cluster doesn't have stops before any member is
+touched, and the page says which list.
+
 ## The API
 
 `SecurityService`, in the node's [API](../private-cloud/api-reference.md):

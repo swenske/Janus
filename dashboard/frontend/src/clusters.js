@@ -12,6 +12,7 @@ export const DOMAINS = [
   { id: 'files', label: 'HAProxy files', file: null },
   { id: 'acme', label: "Let's Encrypt", file: 'letsencrypt.json' },
   { id: 'firewall', label: 'Firewall', file: 'firewall.nft' },
+  { id: 'security', label: 'Security', file: 'security.json' },
   { id: 'vrrp', label: 'VRRP', file: 'keepalived.conf' },
   { id: 'bgp', label: 'BGP', file: 'bird.conf' },
 ]
@@ -137,7 +138,51 @@ export function parseVars(text) {
 export function pathError(path) {
   if (DOMAINS.some((d) => d.file === path)) return ''
   if (/^files\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99})?$/.test(path)) return ''
-  return 'haproxy.cfg, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json, or files/NAME'
+  return 'haproxy.cfg, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json, security.json, or files/NAME'
+}
+
+// TEMPLATES are the files of a version rendered for each member
+// (internal/clusters versions.go): the others are the same on all.
+export const TEMPLATES = ['keepalived.conf', 'bird.conf', 'firewall.nft']
+
+// SECURITY_FILE is a version's security policy (the security domain);
+// SECRET_MASK what it carries where a list's credential goes - a version
+// never holds one (internal/clusters security.go).
+export const SECURITY_FILE = 'security.json'
+export const SECRET_MASK = '********'
+
+// credentialLists are the lists of a security policy (a version's
+// security.json, as text) that take a credential - a header -, in the
+// policy's order, each once. None for a text that isn't a policy: the
+// Controller says what's wrong with it when the version is saved.
+export function credentialLists(text) {
+  let policy
+  try {
+    policy = JSON.parse(text || '')
+  } catch {
+    return []
+  }
+  const out = []
+  for (const l of Array.isArray(policy?.lists) ? policy.lists : []) {
+    if (l && typeof l === 'object' && l.header && typeof l.name === 'string' && l.name && !out.includes(l.name)) out.push(l.name)
+  }
+  return out
+}
+
+// securityCredentials are the credentials of a cluster's security lists
+// as its page lists them: the lists the version shown asks one for
+// (asked: credentialLists of its security.json), those the Controller
+// says the cluster lacks (its view's security_secrets_missing: what its
+// newest version asks for - the one the next apply sends -, else the one
+// its members run; said once the cluster manages the policy), those it
+// holds (security_secrets) - each once, the asked ones first.
+// [{list, held, shown, lacking}]: held - the cluster has it; shown - the
+// version shown asks for it; lacking - the Controller says it is missing.
+export function securityCredentials(cluster, asked) {
+  const held = cluster?.security_secrets || []
+  const missing = cluster?.security_secrets_missing || []
+  const names = [...new Set([...(asked || []), ...missing, ...[...held].sort()])]
+  return names.map((list) => ({ list, held: held.includes(list), shown: (asked || []).includes(list), lacking: missing.includes(list) }))
 }
 
 // when is a time as the reader reads it, "-" for none.

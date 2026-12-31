@@ -224,6 +224,8 @@ a.card.cluster-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, 
 .error-text { color: var(--danger); overflow-wrap: anywhere; }
 .cluster-config { display: grid; gap: 1rem; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); align-items: start; }
 .cluster-config > .card { min-width: 0; }
+/* The credentials of its security lists: under both, the grid's width. */
+.cluster-config > .cluster-credentials { grid-column: 1 / -1; }
 .version-list button { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; width: 100%; text-align: left; white-space: normal; height: auto; }
 .version-meta, .version-note { flex-basis: 100%; overflow-wrap: anywhere; }
 .secrets-from { margin-left: auto; gap: 0.5rem; }
