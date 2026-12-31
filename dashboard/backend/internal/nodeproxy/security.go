@@ -46,6 +46,20 @@ type securityHitJSON struct {
 	Refused bool   `json:"refused"`
 }
 
+// securityFingerprintJSON is one TLS fingerprint HAProxy counted: 32
+// hexadecimal digits, how many requests or connections it made, and
+// whether it is refused.
+type securityFingerprintJSON struct {
+	Fingerprint string `json:"fingerprint"`
+	Seen        uint64 `json:"seen"`
+	Rate        uint32 `json:"rate"` // within the last minute
+	Refused     bool   `json:"refused"`
+	Note        string `json:"note"`
+	By          string `json:"by"`
+	SinceUnix   int64  `json:"since_unix"`
+	UntilUnix   int64  `json:"until_unix"` // 0: until let in again
+}
+
 type securityListJSON struct {
 	Name          string `json:"name"`
 	Action        string `json:"action"`
@@ -366,6 +380,60 @@ func registerSecurityRoutes(mux *http.ServeMux, node *store.Node) {
 			return map[string]any{"score": resp.GetScore(), "blocked": resp.GetBlocked()}, nil
 		})(w, r)
 	})
+	// The TLS fingerprints HAProxy counted on the frontends that track
+	// them, the busiest first, and those refused: ?limit=
+	mux.HandleFunc("GET /api/security/fingerprints", func(w http.ResponseWriter, r *http.Request) {
+		limit, _ := strconv.ParseUint(r.URL.Query().Get("limit"), 10, 32)
+		sec(func(ctx context.Context, c janusv1beta1.SecurityServiceClient) (any, error) {
+			resp, err := c.SecurityFingerprints(ctx, &janusv1beta1.SecurityFingerprintsRequest{Limit: uint32(limit)})
+			if err != nil {
+				return nil, err
+			}
+			out := make([]securityFingerprintJSON, 0, len(resp.GetFingerprints()))
+			for _, f := range resp.GetFingerprints() {
+				out = append(out, securityFingerprintJSON{
+					Fingerprint: f.GetFingerprint(), Seen: f.GetSeen(), Rate: f.GetRate(), Refused: f.GetRefused(),
+					Note: f.GetNote(), By: f.GetBy(), SinceUnix: f.GetSinceUnix(), UntilUnix: f.GetUntilUnix(),
+				})
+			}
+			// tracked: a frontend has the lines that count fingerprints.
+			return map[string]any{"fingerprints": out, "tracked": resp.GetTracked()}, nil
+		})(w, r)
+	})
+	// Refuse a fingerprint, for a time or until it is let in again.
+	mux.HandleFunc("POST /api/security/fingerprints", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Fingerprint     string `json:"fingerprint"`
+			DurationSeconds uint32 `json:"duration_seconds"`
+			Note            string `json:"note"`
+		}
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		sec(func(ctx context.Context, c janusv1beta1.SecurityServiceClient) (any, error) {
+			if _, err := c.SecurityFingerprintDecide(ctx, &janusv1beta1.SecurityFingerprintDecideRequest{
+				Fingerprint: strings.TrimSpace(req.Fingerprint), Refuse: true, DurationSeconds: req.DurationSeconds, Note: req.Note,
+			}); err != nil {
+				return nil, err
+			}
+			return struct{}{}, nil
+		})(w, r)
+	})
+	// Let a refused fingerprint in again: ?fingerprint=
+	mux.HandleFunc("DELETE /api/security/fingerprints", func(w http.ResponseWriter, r *http.Request) {
+		fp := strings.TrimSpace(r.URL.Query().Get("fingerprint"))
+		if fp == "" {
+			http.Error(w, "fingerprint: the one to let in again", http.StatusBadRequest)
+			return
+		}
+		sec(func(ctx context.Context, c janusv1beta1.SecurityServiceClient) (any, error) {
+			if _, err := c.SecurityFingerprintDecide(ctx, &janusv1beta1.SecurityFingerprintDecideRequest{Fingerprint: fp}); err != nil {
+				return nil, err
+			}
+			return struct{}{}, nil
+		})(w, r)
+	})
+
 	// Fetch a list now ("name"), or every list (none).
 	mux.HandleFunc("POST /api/security/lists/refresh", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
