@@ -691,7 +691,7 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
               {filtered.slice(0, shown).map((r, i, list) => (
                 <Fragment key={r.id}>
                   {earlier.has(r.id) && (i === 0 || !earlier.has(list[i - 1].id)) && (
-                    <li className="waf-changed small muted" role="separator">
+                    <li className="waf-changed small muted">
                       The policy changed here ({dateTime(changed * 1000)}): what is below was judged by the one before.
                     </li>
                   )}
