@@ -53,27 +53,49 @@ func Short(fullMethod string) string {
 	return strings.TrimPrefix(Canonical(fullMethod), "/"+Beta+".")
 }
 
-// alphaOf is a v1beta1 method's v1alpha1 name; ok is false for any other.
+// alphaServices are the services the alpha had, frozen with its files
+// (TestAlphaServices). Only they have a v1alpha1 name: a service added
+// since - SecurityService - is served and called under v1beta1 alone, and
+// a node answering it "unknown service" is a beta node from before that
+// service, not one from before the beta.
+var alphaServices = map[string]bool{
+	"AccessService":    true,
+	"ClusterService":   true,
+	"HAProxyService":   true,
+	"LifecycleService": true,
+	"NetworkService":   true,
+	"PairingService":   true,
+	"SystemService":    true,
+}
+
+// alphaOf is a v1beta1 method's v1alpha1 name; ok is false for any other,
+// and for a method of a service the alpha never had.
 func alphaOf(fullMethod string) (string, bool) {
 	rest, ok := strings.CutPrefix(fullMethod, "/"+Beta+".")
 	if !ok {
+		return fullMethod, false
+	}
+	if service, _, _ := strings.Cut(rest, "/"); !alphaServices[service] {
 		return fullMethod, false
 	}
 	return "/" + Alpha + "." + rest, true
 }
 
 // Register serves impl under desc - a v1beta1 service, as the generated
-// code describes it (janusv1beta1.SystemService_ServiceDesc) - and under
-// the same service's v1alpha1 name, with the same handlers. A unary
-// handler reports its v1beta1 name to the interceptors whichever path it
-// was called by; a streaming one the path it was called by, hence
-// Canonical.
+// code describes it (janusv1beta1.SystemService_ServiceDesc) - and, when
+// the alpha had that service, under its v1alpha1 name with the same
+// handlers. A unary handler reports its v1beta1 name to the interceptors
+// whichever path it was called by; a streaming one the path it was called
+// by, hence Canonical.
 func Register(s grpc.ServiceRegistrar, desc *grpc.ServiceDesc, impl any) {
 	rest, ok := strings.CutPrefix(desc.ServiceName, Beta+".")
 	if !ok {
 		panic("apicompat: " + desc.ServiceName + " is not a " + Beta + " service")
 	}
 	s.RegisterService(desc, impl)
+	if !alphaServices[rest] {
+		return
+	}
 	alias := *desc
 	alias.ServiceName = Alpha + "." + rest
 	s.RegisterService(&alias, impl)
