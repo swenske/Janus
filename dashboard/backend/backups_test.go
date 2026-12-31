@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/xml"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,9 +18,18 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/emptypb"
+
 	"github.com/swenske/Janus/dashboard/backend/internal/backup"
+	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	"github.com/swenske/Janus/dashboard/backend/internal/secrets"
 	"github.com/swenske/Janus/dashboard/backend/internal/store"
+	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
 // fakeS3 is a bucket in memory, path-style: put, get, list (V2),
@@ -192,4 +202,79 @@ func keys(m map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// fakePolicyNode is a node with the security extension: its policy, as
+// it gives it back - credentials masked.
+type fakePolicyNode struct {
+	janusv1beta1.UnimplementedSecurityServiceServer
+	policy string
+	err    error
+}
+
+func (f *fakePolicyNode) SecurityGetPolicy(context.Context, *emptypb.Empty) (*janusv1beta1.SecurityGetPolicyResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &janusv1beta1.SecurityGetPolicyResponse{Policy: []byte(f.policy), IsDefault: f.policy == ""}, nil
+}
+
+// A backup takes each node's security policy as the node gives it -
+// masked -, and nothing from a node that has none or whose image has no
+// such extension.
+func TestBackupTakesTheSecurityPolicy(t *testing.T) {
+	a, _ := newTestApp(t)
+	serve := func(id string, f *fakePolicyNode) *store.Node {
+		lis := bufconn.Listen(1 << 20)
+		srv := grpc.NewServer()
+		janusv1beta1.RegisterSecurityServiceServer(srv, f)
+		go func() { _ = srv.Serve(lis) }()
+		t.Cleanup(srv.Stop)
+		conn, err := grpc.NewClient("passthrough:///bufnet",
+			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+			grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		node := &store.Node{ID: id, Name: id}
+		nodeproxy.SetConnForTests(node.ID, conn)
+		t.Cleanup(func() { nodeproxy.Forget(node.ID) })
+		return node
+	}
+	const policy = `{"mode": "block", "lists": [{"name": "ours", "url": "https://lists.example.net/l", "header": {"name": "Authorization", "value": "********"}}]}`
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for id, f := range map[string]*fakePolicyNode{
+		"with":    {policy: policy},
+		"none":    {},
+		"without": {err: status.Error(codes.FailedPrecondition, "the security extension isn't in this node's image")},
+	} {
+		if err := a.archiveNode(context.Background(), archiveWriter{tw}, serve(id, f)); err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	tr := tar.NewReader(&buf)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(tr)
+		files[h.Name] = string(data)
+	}
+	if got := files["nodes/with-with/security.json"]; got != policy {
+		t.Errorf("the node's policy in the backup: %q (the archive holds %v)", got, keys(files))
+	}
+	for name := range files {
+		if strings.Contains(name, "none") || strings.Contains(name, "without") {
+			t.Errorf("a file for a node with no policy: %s", name)
+		}
+	}
 }

@@ -279,23 +279,43 @@ func securitySecretsNeeded(v *Version) []string {
 	return out
 }
 
-// SecuritySecretsMissing are the lists of cluster id's desired version
-// that need a credential the cluster doesn't hold: what its page and
-// `janusctl cluster list` say before an apply stops on it.
-func (e *Engine) SecuritySecretsMissing(id string) []string {
+// SecuritySecretsMissing are the lists that need a credential cluster
+// id doesn't hold, and the version that asks for them: its newest one -
+// what the next apply sends, the one an apply just stopped on -, else the
+// one its members run. What the cluster's page and `janusctl cluster
+// security-secret` say; version 0: nothing is missing.
+func (e *Engine) SecuritySecretsMissing(id string) (version int, lists []string) {
 	c, ok := e.Store.Get(id)
-	if !ok || c.Desired == 0 || !c.Manages("security") {
-		return nil
+	if !ok || !c.Manages("security") {
+		return 0, nil
 	}
-	v, err := e.Store.Version(id, c.Desired)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, name := range securitySecretsNeeded(v) {
-		if !slices.Contains(c.SecuritySecrets, name) {
-			out = append(out, name)
+	candidates := []int{c.Desired}
+	if all, err := e.Store.Versions(id); err == nil {
+		newest := 0
+		for _, v := range all {
+			newest = max(newest, v.Version)
+		}
+		if newest > c.Desired {
+			candidates = []int{newest, c.Desired}
 		}
 	}
-	return out
+	for _, n := range candidates {
+		if n == 0 {
+			continue
+		}
+		v, err := e.Store.Version(id, n)
+		if err != nil {
+			continue
+		}
+		var out []string
+		for _, name := range securitySecretsNeeded(v) {
+			if !slices.Contains(c.SecuritySecrets, name) {
+				out = append(out, name)
+			}
+		}
+		if len(out) > 0 {
+			return n, out
+		}
+	}
+	return 0, nil
 }

@@ -1010,6 +1010,12 @@ jobs:
       - name: Security - blocks shared across a fleet
         run: make qemu-security-share-test
 
+      # Its policy as a cluster's domain: three nodes in a cluster without
+      # a Controller, a list's credential kept by the cluster. See
+      # hack/qemu-security-cluster-test.sh.
+      - name: Security - the policy managed by a cluster
+        run: make qemu-security-cluster-test
+
       # The rescue volume (JANUSRESCUE, docs/guide/recovery.md): a node
       # whose fleet is lost, behind a firewall, started with one - init
       # finds it, the code its console shows gives an hour's admin

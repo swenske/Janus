@@ -199,8 +199,9 @@ func (a *app) clusterView(c *clusters.Cluster, r *http.Request) clusterView {
 		}
 	}
 	v.SecuritySecrets = c.SecuritySecrets
-	if v.SecuritySecretsMissing = a.clusters.SecuritySecretsMissing(c.ID); len(v.SecuritySecretsMissing) > 0 {
-		v.Problems = append(v.Problems, fmt.Sprintf("version %d's security policy asks for a credential the cluster doesn't have (%s): give it before applying", c.Desired, strings.Join(v.SecuritySecretsMissing, ", ")))
+	if version, missing := a.clusters.SecuritySecretsMissing(c.ID); len(missing) > 0 {
+		v.SecuritySecretsMissing = missing
+		v.Problems = append(v.Problems, fmt.Sprintf("version %d's security policy asks for a credential the cluster doesn't have (%s): give it before applying", version, strings.Join(missing, ", ")))
 	}
 	return v
 }

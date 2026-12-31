@@ -629,10 +629,13 @@ func runClusterCtl(globalCtx string, args []string) {
 		if !slices.Equal(managed, c.Managed) {
 			fmt.Printf("  manages %s (was %s)\n", strings.Join(managed, ","), strings.Join(c.Managed, ","))
 		}
+		// A member that doesn't run the version, or that the last check
+		// found drifted or released: the apply puts it back, whether or
+		// not the directory changed.
 		stale := false
 		st := o.Store.State(c.ID)
 		for _, m := range c.Members {
-			if st.Members[m.Name].Applied != c.Desired {
+			if ms := st.Members[m.Name]; ms.Applied != c.Desired || len(ms.Drift) > 0 || len(ms.Released) > 0 {
 				stale = true
 			}
 		}
@@ -1070,8 +1073,8 @@ func runClusterCtl(globalCtx string, args []string) {
 		if fs.NArg() == 1 || (fs.NArg() == 2 && !*remove) {
 			// Names only: a credential is never shown.
 			fmt.Printf("Credentials:  %s\n", clusters.ListOrNone(c.SecuritySecrets))
-			if missing := o.SecuritySecretsMissing(c.ID); len(missing) > 0 {
-				fmt.Printf("Missing:      %s - version %d's policy asks for them: it can't be applied until the cluster has them\n", strings.Join(missing, ", "), c.Desired)
+			if version, missing := o.SecuritySecretsMissing(c.ID); len(missing) > 0 {
+				fmt.Printf("Missing:      %s - version %d's policy asks for them: it can't be applied until the cluster has them\n", strings.Join(missing, ", "), version)
 			}
 			if fs.NArg() == 2 {
 				log.Fatalf("janusctl cluster security-secret: give %s's credential in a file (- for the standard input), or -remove", fs.Arg(1))
@@ -1094,7 +1097,9 @@ func runClusterCtl(globalCtx string, args []string) {
 				log.Fatal("janusctl cluster security-secret: the file is empty - -remove takes a credential away")
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		// As the cluster: the members lock their policy to its calls.
+		defer o.exclusive(c.ID)()
+		ctx, cancel := forCluster(c.ID, 5*time.Minute)
 		defer cancel()
 		if err := o.SetSecuritySecret(ctx, c.ID, fs.Arg(1), value, actor(o)); err != nil {
 			log.Fatalf("janusctl cluster security-secret: %v", err)

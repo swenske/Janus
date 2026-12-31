@@ -55,7 +55,7 @@ BUILD_DIR := build
 GEN_DIR := gen
 
 .PHONY: all build test vet lint proto clean rootfs-fit-test kernel-menuconfig janusctl-deb janusctl-deb-test apt-publish-test \
-	shutdown-bin extensions-amd64 extensions-arm64 extension-qemu-guest-agent-amd64 extension-nftables-amd64 extension-nftables-arm64 extension-keepalived-amd64 extension-keepalived-arm64 extension-bird-amd64 extension-bird-arm64 schematic-catalog schematic-inputs site-frontend-build site-build docs-build docs-site docs-dev docs-index docs-examples examples-check examples-test browser-image docs-smoke docs-og docs-screenshots docs-screenshots-check ui-preview qemu-metrics-test qemu-console-flood-test qemu-logvol-test qemu-logforward-test qemu-logforward-nologs-test qemu-logforward-es-test qemu-logforward-fleet-test qemu-sysctl-test qemu-hotplug-test qemu-powerbutton-test qemu-firewall-test qemu-security-test qemu-security-share-test qemu-vrrp-test qemu-vrrp-ipv6-test qemu-bgp-test qemu-baremetal-test qemu-extensions-test pebble versitygw qemu-acme-test qemu-cluster-acme-test qemu-cluster-acme-ordered-test qemu-acme-proxy-test qemu-acme-relay-test qemu-acme-ordered-test qemu-consul-test qemu-consul-controller-test \
+	shutdown-bin extensions-amd64 extensions-arm64 extension-qemu-guest-agent-amd64 extension-nftables-amd64 extension-nftables-arm64 extension-keepalived-amd64 extension-keepalived-arm64 extension-bird-amd64 extension-bird-arm64 schematic-catalog schematic-inputs site-frontend-build site-build docs-build docs-site docs-dev docs-index docs-examples examples-check examples-test browser-image docs-smoke docs-og docs-screenshots docs-screenshots-check ui-preview qemu-metrics-test qemu-console-flood-test qemu-logvol-test qemu-logforward-test qemu-logforward-nologs-test qemu-logforward-es-test qemu-logforward-fleet-test qemu-sysctl-test qemu-hotplug-test qemu-powerbutton-test qemu-firewall-test qemu-security-test qemu-security-share-test qemu-security-cluster-test qemu-vrrp-test qemu-vrrp-ipv6-test qemu-bgp-test qemu-baremetal-test qemu-extensions-test pebble versitygw qemu-acme-test qemu-cluster-acme-test qemu-cluster-acme-ordered-test qemu-acme-proxy-test qemu-acme-relay-test qemu-acme-ordered-test qemu-consul-test qemu-consul-controller-test \
 	kernel-build kernel-builds kernel-config-refresh rpi4-kernel-config-refresh selinux-classes init initramfs qemu-boot-test haproxy-build haproxy-builds \
 	daemon-static initramfs-full qemu-network-test rootfs-build \
 	qemu-verity-boot-test state-image qemu-state-persist-test \
@@ -1338,6 +1338,13 @@ qemu-security-share-test: SCHEMATIC = hack/testdata/schematic-security.json
 qemu-security-share-test: build dashboard-bin extension-nftables-amd64 extension-security-amd64
 	$(MAKE) disk-image SCHEMATIC=$(SCHEMATIC)
 	./hack/qemu-security-share-test.sh $(BUILD_DIR)/rootfs/disk.img $(BIN_DIR)/dashboardd $(BIN_DIR)/janusctl
+
+# The security policy as a cluster's domain: three real enforcing nodes
+# in a cluster without a Controller - see the script's header.
+qemu-security-cluster-test: SCHEMATIC = hack/testdata/schematic-security.json
+qemu-security-cluster-test: build extension-nftables-amd64 extension-security-amd64
+	$(MAKE) disk-image SCHEMATIC=$(SCHEMATIC)
+	./hack/qemu-security-cluster-test.sh $(BUILD_DIR)/rootfs/disk.img $(BIN_DIR)/janusctl
 
 # VRRP (keepalived extension) with two real enforcing nodes on a shared
 # LAN: master/backup, failover on HAProxy health and on a node going

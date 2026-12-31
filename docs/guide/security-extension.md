@@ -702,6 +702,18 @@ which blocks are shared; every account with a role over the whole fleet
 sees, node by node, what it gives, what it holds from the others, what
 was held back and why a block was refused there.
 
+## In a cluster
+
+A [cluster](clusters.md#the-security-policy) can manage the policy:
+every member runs the same one, locked there, and a member that joins
+gets it with the rest of the cluster's configuration. A list's
+credential isn't in the cluster's version - it reads `********` there -:
+the cluster keeps it apart and sends it with the policy.
+
+On a member of such a cluster, applying a policy is refused with the
+cluster's name; checking one, blocking and unblocking addresses,
+refusing fingerprints and fetching a list stay the node's own.
+
 ## How it refuses
 
 - **In the kernel, before HAProxy.** A table of the node's own,
