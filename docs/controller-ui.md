@@ -224,7 +224,28 @@ drifted / released, an update's stage; Drain/Undrain, the variables its template
 where the secrets come from), **Configuration** (the versions, newest first; a version's
 files; **Edit** makes a new version from it in `Editor`; **Apply** asks
 first, showing what the cluster will manage and each file's change from
-the desired version in `DiffView`), **Certificates** (upload one for
+the desired version in `DiffView`; a version's `security.json` is the
+security extension's policy - JSON, the same on every member: its
+editor says so where a template's shows the variables (`TEMPLATES`) -
+and makes **Security** one of the domains to manage, as `firewall.nft`
+does the firewall; under the version, **Security lists' credentials** -
+`SecurityCredentials`, shown when the cluster manages the security
+policy, holds a credential, or the version shown asks for one: a row
+for each list the version shown asks a credential for (`credentialLists`
+reads its `security.json`, a draft's too - the Controller only says
+what is missing once the cluster manages the policy), each one the
+Controller says the cluster lacks (`security_secrets_missing`: what its
+newest version asks for, else the one its members run - the cluster's
+problems, above the tabs, name that version) and each one held
+(`security_secrets` - names only), *held* or *missing*; for an admin a
+write-only field - "unchanged" its placeholder, as the balancer's
+secret - with **Give** or **Replace**
+(`PUT /api/clusters/{id}/security/secrets/{list}`: a 502 means kept,
+and not on every member yet - its sentence stays under the table) and
+**Take away…**, confirmed (`DELETE`); a reader or an operator sees the
+rows and who may give one; the Apply confirmation warns when the
+version asks for one the cluster lacks, and the apply the engine then
+refuses shows among the cluster's problems), **Certificates** (upload one for
 every member, pull everything again), **Let's Encrypt**
 (`ClusterLetsEncrypt.jsx`, `GET /api/clusters/{id}/letsencrypt`: who
 orders, whether the cluster manages the configuration - **Stop
@@ -736,11 +757,28 @@ has its drawer. Its groups:
   again**, **Refuse a fingerprint…** for one typed; while the node's
   `tracked` is false, a notice and the lines that count them -
   `TLS_FINGERPRINT_LINES`/`TCP_FINGERPRINT_LINES`, the example's too -,
-  folded otherwise), **Policy** (the JSON in `Editor`, **Check**, **Apply…** with
+  folded otherwise), **Applications** (what the node heard by syslog from
+  the applications behind it - the status's `syslog`: a badge and the
+  address it listens on, or in red why it doesn't; the lines of senders
+  no source names; a row a source - lines read, matched, held against a
+  client, several clients, no client, dropped, last line, last match -;
+  under the table what a source's counts say there is to look at
+  (`sourceHints`: lines read and none matched - said plainly, nobody may
+  have been refused yet -, matches that found no client and lines
+  dropped - warnings) and what each column counts; without `syslog`,
+  one line and the guide's link - a paragraph, not `.empty`: a link in
+  running text is underlined. A tab of its own rather than a card under
+  Lists: a list is addresses fetched from elsewhere, this is what the
+  node's own applications say, with its own table and its own things
+  to fix - and nothing to act on, so the tab is the same read-only),
+  **Policy** (the JSON in `Editor`, **Check**, **Apply…** with
   its diff - on trial, confirmed by the Controller over a fresh
   connection for the account that applied it -, **Remove the policy…**; a
   credential reads back masked, kept when left as it is; the draft
-  outlives a look at another tab). Its status, decisions and
+  outlives a look at another tab; on a member of a cluster that manages
+  the security policy, `ClusterLockNotice` above it and neither Apply nor
+  Remove - **Check** stays: `may(method, 'validate-locked')`, the node
+  lets a validate-only call through its lock). Its status, decisions and
   fingerprints are asked every 5 s whatever the refresh interval
   (`POLL_MS`): each answer has the node list its rules' counters or
   HAProxy's tables. Reads are a reader's; `may` gives the decisions, the
@@ -809,7 +847,10 @@ secrets) isn't even fetched. The node still refuses anything else.
 On a cluster member, `useMay()` doesn't offer the writes to what the
 cluster manages there either (`lockedDomain`, `src/node/cluster.js` -
 the node's own `cluster_lock.go` refuses them: HAProxy's configuration,
-its files and certificates, VRRP, BGP, the firewall's ruleset), from
+its files and certificates, VRRP, BGP, the firewall's ruleset, Let's
+Encrypt's configuration, the security policy - the policy alone: a
+node's decisions, its refused fingerprints and its lists' fetches stay
+its own), from
 `GET /api/cluster` (ClusterGet: the managed domains, the cluster, the
 member - polled every minute, `clusterContext.js`). Those pages say so
 (`ClusterLockNotice`): managed by the cluster, a link to it, and for an

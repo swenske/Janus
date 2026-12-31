@@ -15,6 +15,9 @@ export const LOCKED_WRITES = {
   'NetworkService/BGPApplyConfig': 'bgp',
   'NetworkService/FirewallApplyRuleset': 'firewall',
   'HAProxyService/ACMEApplyConfig': 'acme',
+  // The policy only: decisions, reports and refused fingerprints stay
+  // each node's.
+  'SecurityService/SecurityApplyPolicy': 'security',
 }
 
 // What each domain is, in the node's own words (cluster_lock.go's
@@ -26,6 +29,7 @@ export const DOMAIN_WORDS = {
   bgp: "BGP's configuration",
   firewall: "the firewall's ruleset",
   acme: "Let's Encrypt's configuration",
+  security: 'the security policy',
 }
 
 // lockedDomain is the domain of cluster that method writes and the

@@ -755,7 +755,7 @@ shows as the last matches.
 ## From the Controller
 
 On a node's page, **Apps › Security** - listed only for a node whose
-image has the extension - shows the mode, what was refused, and six
+image has the extension - shows the mode, what was refused, and seven
 tabs:
 
 - **Decisions** - the decisions in force, filtered by what they do or by
@@ -778,6 +778,17 @@ tabs:
   and a note, **Let in again** ends a refusal, **Refuse a fingerprint…**
   one published elsewhere. While no frontend has the lines that count
   them, the tab says so and shows the lines.
+- **Applications** - what the node heard by
+  [syslog](#what-applications-log): where it listens, or why it doesn't;
+  the lines of senders no source names; and for each source the lines
+  read, those a pattern matched, and what became of them - held against
+  a client, several clients, no client -, the lines dropped, the last
+  line and the last match. Under the table, what a source's counts say
+  there is to look at: lines read and none matched - a pattern to fix,
+  unless nobody was refused yet -, matches that found no client - no
+  server at the sender's address, or no frontend that counts its
+  clients. There is nothing to act on here: the fix is the policy's, or
+  HAProxy's configuration's.
 - **Policy** - the policy as JSON: **Check** has the node say what is
   wrong with it, **Apply…** applies it on trial and the Controller
   confirms it over a new connection - it tells you if it couldn't -,
@@ -789,6 +800,25 @@ Reading takes a reader's permission on the node, blocking, unblocking,
 refusing a fingerprint and fetching a list an operator's, the policy an
 admin's. A decision made from the page names the Controller account
 that asked for it.
+
+On a member of a [cluster](clusters.md) that manages the security
+policy, the **Policy** tab says the policy is the cluster's, with a link
+to it, and offers neither **Apply…** nor **Remove the policy…** - the
+node would refuse them. **Check** stays, to try a policy on a member
+before making it a version. What a node decides by itself stays its own
+there too: its decisions, the fingerprints it refuses, **Fetch now**.
+
+The cluster's page is where its policy changes: a version's
+`security.json`, edited and applied under **Configuration** like its
+other files, with **Security** among what the cluster manages. A version
+never holds a list's credential - write `"********"` as its header's
+value. Under the version, **Security lists' credentials** names each
+list that takes one, *held* or *missing*: an admin types it in a
+write-only field and **Give**s it - **Replace** for one the cluster
+holds already, sent at once to the members that run the cluster's
+version -, or **Take away…** what it holds. An apply whose policy asks
+for a credential the cluster doesn't have stops before any member is
+touched, and the page says which list.
 
 ## The API
 

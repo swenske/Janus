@@ -1,8 +1,8 @@
-import { ChevronLeft, ExternalLink, FileText, History, KeyRound, Loader2, LockKeyhole, Network, Pencil, Plus, RefreshCw, Rocket, ScrollText, Send, Split, Trash2, Upload, Users } from 'lucide-react'
+import { ChevronLeft, ExternalLink, FileText, History, KeyRound, Loader2, LockKeyhole, Network, Pencil, Plus, RefreshCw, Rocket, ScrollText, Send, ShieldAlert, Split, Trash2, Upload, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { call, postJSON } from './call.js'
 import ClusterLetsEncrypt from './ClusterLetsEncrypt.jsx'
-import { DOMAINS, KEEP, STAGES, behindLatest, imageChanges, imageRequest, sharedImage, clusterNameError, domainsOf, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, temporaryAddressError, upgradeRows, varsText, versionChanges, when } from './clusters.js'
+import { DOMAINS, KEEP, SECRET_MASK, SECURITY_FILE, STAGES, TEMPLATES, behindLatest, credentialLists, imageChanges, imageRequest, sharedImage, clusterNameError, domainsOf, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, securityCredentials, temporaryAddressError, upgradeRows, varsText, versionChanges, when } from './clusters.js'
 import { useAct, useCan, useReadOnly } from './me.jsx'
 import { DiffView, Editor } from './shared/Editor.jsx'
 import { CPU_MITIGATIONS_DOCS, MITIGATIONS_OFF_NOTE, offersMitigations } from './shared/mitigations.js'
@@ -20,6 +20,7 @@ import { Badge, Card, ErrorBox, Loading, Tabs, useAction, useConfirm, useToast }
 // useAct() offers the actions, Check now and the journal stay.
 
 const DOCS = 'https://janus.sw-servers.net/docs/guide/clusters.md'
+const SECURITY_DOCS = 'https://janus.sw-servers.net/docs/guide/security-extension.md'
 const BUSY_EVERY = 2000
 const IDLE_EVERY = 15000
 
@@ -404,7 +405,7 @@ function CreateCluster({ nodes, onCancel, onCreated }) {
           <p className="small muted">
             The source’s configuration becomes the cluster’s first version - its haproxy.cfg and files -, and its certificates and keys every member’s. The members trust this
             Controller’s fleet, run the same image, and reach each other on TCP 9505 and 10057. The cluster then manages HAProxy’s configuration and files; VRRP, BGP and the
-            firewall come with a version carrying their template.
+            firewall come with a version carrying their template, the security policy with one carrying its security.json.
           </p>
         )}
         <ErrorBox error={error} />
@@ -1847,6 +1848,9 @@ function Configuration({ cluster, reload }) {
   const apply = async () => {
     const changes = versionChanges(desired?.content || {}, version.content)
     let managed = [...new Set([...cluster.managed, ...domainsOf(version.files)])].filter((d) => DOMAINS.some((x) => x.id === d))
+    // The credentials its security policy asks for and the cluster
+    // doesn't hold: the apply would stop on them.
+    const lacking = credentialLists(version.content[SECURITY_FILE]).filter((l) => !(cluster.security_secrets || []).includes(l))
     const ok = await confirm({
       title: `Apply version ${version.version} to ${cluster.name}?`,
       wide: true,
@@ -1854,9 +1858,15 @@ function Configuration({ cluster, reload }) {
       body: (
         <>
           <p>
-            Checked on {cluster.members[0]?.name} first, then applied one member at a time: the files, Let’s Encrypt, HAProxy, the files it no longer has, the firewall (on trial, confirmed), VRRP, BGP.
-            The first failure stops it.
+            Checked on {cluster.members[0]?.name} first, then applied one member at a time: the files, Let’s Encrypt, HAProxy, the files it no longer has, the firewall and the security
+            policy (each on trial, confirmed), VRRP, BGP. The first failure stops it.
           </p>
+          {lacking.length > 0 && (
+            <div className="notice warn">
+              Its security policy asks for a credential the cluster doesn’t have (<span className="mono">{lacking.join(', ')}</span>): while the cluster manages the security policy, the
+              apply stops before any member is touched. Give it first - under the version’s files.
+            </div>
+          )}
           <fieldset className="plain">
             <legend className="small muted">The cluster manages - locked on its members</legend>
             <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -1958,7 +1968,7 @@ function Configuration({ cluster, reload }) {
         {draft && (
           <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <label className="field grow">
-              <span>Add a file - haproxy.cfg, files/NAME (no key), keepalived.conf, bird.conf, firewall.nft, letsencrypt.json (no secret)</span>
+              <span>Add a file - haproxy.cfg, files/NAME (no key), keepalived.conf, bird.conf, firewall.nft, letsencrypt.json (no secret), security.json (no credential)</span>
               <input className="mono" value={newPath} onChange={(e) => setNewPath(e.target.value.trim())} placeholder="keepalived.conf" />
             </label>
             <button
@@ -1999,10 +2009,20 @@ function Configuration({ cluster, reload }) {
         )}
         {draft && (
           <>
-            {['keepalived.conf', 'bird.conf', 'firewall.nft'].includes(file) && (
+            {TEMPLATES.includes(file) && (
               <p className="small muted">
                 A template, rendered for each member: <span className="mono">{'{{ .Member.Name }}'}</span>, <span className="mono">{'{{ .Member.Address }}'}</span>,{' '}
                 <span className="mono">{'{{ .Member.Vars.priority }}'}</span>, <span className="mono">{'{{ range .Peers }}{{ .Address }}{{ end }}'}</span>.
+              </p>
+            )}
+            {file === SECURITY_FILE && (
+              <p className="small muted">
+                The security extension’s policy, as JSON - the same on every member, not a template (
+                <a href={`${SECURITY_DOCS}#the-policy`} target="_blank" rel="noreferrer">
+                  its keys
+                </a>
+                ). A version never holds a credential: write <span className="mono">{`"${SECRET_MASK}"`}</span> as the value of a list’s <span className="mono">header</span>, and give the cluster
+                the credential below.
               </p>
             )}
             <label className="field">
@@ -2012,7 +2032,143 @@ function Configuration({ cluster, reload }) {
           </>
         )}
       </Card>
+      <SecurityCredentials cluster={cluster} asked={credentialLists(files[SECURITY_FILE])} shown={draft ? 'this draft' : version ? `version ${version.version}` : ''} reload={reload} />
     </div>
+  )
+}
+
+// SecurityCredentials: the credentials of the lists of the cluster's
+// security policy (docs/guide/security-extension.md). A version never
+// holds one - its security.json carries a mask where a list's goes -, the
+// cluster keeps them apart and sends the policy with them: given,
+// replaced and taken away here, never shown. asked: the lists the
+// version shown asks a credential for; shown: that version's name.
+function SecurityCredentials({ cluster, asked, shown, reload }) {
+  const can = useCan()
+  const offer = useAct()
+  const confirm = useConfirm()
+  const toast = useToast()
+  const [busy, run] = useAction()
+  const [values, setValues] = useState({}) // list -> the credential typed
+  const [error, setError] = useState(null)
+  const rows = securityCredentials(cluster, asked)
+  if (!cluster.managed.includes('security') && rows.length === 0) return null
+  const path = (list) => `/api/clusters/${cluster.id}/security/secrets/${encodeURIComponent(list)}`
+  const done = (list) => {
+    setValues((v) => ({ ...v, [list]: '' }))
+    reload()
+  }
+  const give = (r) =>
+    run(async () => {
+      setError(null)
+      try {
+        await postJSON(path(r.list), { value: values[r.list] }, 'PUT')
+        const sent = cluster.managed.includes('security') ? ', and sent to the members that run the cluster’s version' : ''
+        toast(r.held ? `The credential of list ${r.list} is replaced${sent}.` : `The cluster holds the credential of list ${r.list}: it goes to the members with the policy.`)
+      } catch (err) {
+        setError(err)
+        // 502: the cluster keeps it, and a member doesn't have it yet -
+        // the message says which, the next apply sends it.
+        if (err.status !== 502) return
+      }
+      done(r.list)
+    })
+  const take = async (r) => {
+    const ok = await confirm({
+      title: `Take the credential of list ${r.list} away from ${cluster.name}?`,
+      body: (
+        <>
+          <p>The cluster forgets it. The members keep the policy they run, with the credential they were given, until the next apply.</p>
+          <p>A version whose security policy still asks for it can’t be applied until the cluster is given one again.</p>
+        </>
+      ),
+      action: 'Take away',
+      danger: true,
+    })
+    if (!ok) return
+    run(async () => {
+      setError(null)
+      try {
+        await call(path(r.list), { method: 'DELETE' })
+        toast(`The cluster no longer holds the credential of list ${r.list}.`)
+        done(r.list)
+      } catch (err) {
+        setError(err)
+      }
+    })
+  }
+  const disabled = busy || cluster.busy
+  return (
+    <Card title="Security lists’ credentials" icon={ShieldAlert} className="cluster-credentials">
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          A list of the security policy may take a credential - a header its source asks for. A version never holds it: its <span className="mono">{SECURITY_FILE}</span> carries{' '}
+          <span className="mono">{`"${SECRET_MASK}"`}</span> there, and the cluster keeps the credential apart, sealed with this Controller’s master key. It goes to the members with the
+          policy, and is never shown again.
+        </p>
+        {rows.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>
+            No list of {shown ? `${shown}’s` : 'the'} security policy takes a credential, and the cluster holds none.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>List</th>
+                  <th>Credential</th>
+                  <th>Asked for by</th>
+                  {offer('admin') && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.list}>
+                    <td className="mono">{r.list}</td>
+                    <td>{r.held ? <Badge tone="ok">held</Badge> : <Badge tone="danger">missing</Badge>}</td>
+                    {/* Wide enough to read on a phone: the table scrolls rather than squeeze it. */}
+                    <td className="small" style={{ minWidth: '11rem' }}>
+                      {/* The Controller names the version that lacks one among the cluster's problems, above the tabs. */}
+                      {r.shown ? shown : r.lacking ? 'another version of the cluster - named above' : <span className="muted">{shown ? `not by ${shown}` : '-'}</span>}
+                      {!r.held && <div className="muted">an apply stops until the cluster has it</div>}
+                    </td>
+                    {offer('admin') && (
+                      <td>
+                        <div className="row" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                          <input
+                            type="password"
+                            autoComplete="new-password"
+                            aria-label={`The credential of list ${r.list}`}
+                            style={{ width: '16rem' }}
+                            value={values[r.list] || ''}
+                            placeholder={r.held ? 'unchanged' : 'none'}
+                            onChange={(e) => setValues({ ...values, [r.list]: e.target.value })}
+                          />
+                          <button className={r.held ? 'small' : 'small primary'} disabled={disabled || !values[r.list]} onClick={() => give(r)}>
+                            <KeyRound size={13} /> {r.held ? 'Replace' : 'Give'}
+                          </button>
+                          {r.held && (
+                            <button className="small ghost danger" disabled={disabled} onClick={() => take(r)}>
+                              <Trash2 size={13} /> Take away…
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!can('admin') && rows.some((r) => !r.held) && (
+          <p className="small muted" style={{ margin: 0 }}>
+            Giving the cluster a credential takes the admin role.
+          </p>
+        )}
+        <ErrorBox error={error} />
+      </div>
+    </Card>
   )
 }
 
