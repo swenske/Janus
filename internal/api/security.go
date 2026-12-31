@@ -113,7 +113,8 @@ func (s *Security) SecurityStatus(_ context.Context, _ *emptypb.Empty) (*janusv1
 		Mode:                 securityModes[st.Mode],
 		Configured:           st.Configured,
 		TrialPending:         st.TrialPending,
-		RefusedByDecisions:   st.Counters.Decisions,
+		RefusedByDecisions:   st.RefusedByDecisions,
+		RefusedByLists:       st.RefusedByLists,
 		Observed:             st.Counters.Observed,
 		Decisions:            uint32(st.Decisions),
 		EngineVersion:        st.EngineVersion,
@@ -133,7 +134,6 @@ func (s *Security) SecurityStatus(_ context.Context, _ *emptypb.Empty) (*janusv1
 		resp.TrialRevertAtUnix = st.TrialRevertAt.Unix()
 	}
 	for _, l := range st.Lists {
-		resp.RefusedByLists += l.Hits
 		resp.Lists = append(resp.Lists, &janusv1beta1.SecurityList{
 			Name: l.List.Name, Action: securityActions[l.List.ActionOr()], Cause: l.List.Cause, Enabled: l.List.On(),
 			Entries: uint32(l.Guard.Entries), Skipped: uint32(l.Guard.Skipped),

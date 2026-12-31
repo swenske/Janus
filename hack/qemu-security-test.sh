@@ -261,6 +261,9 @@ answers || fail "observe mode refused a connection"
 has "the verdict while observing" "Verdict: +observe" "$(ctl security explain "$CLIENT")"
 observed() { ctl security status | grep -Eq "; [1-9][0-9]* observed without refusing"; }
 wait_for 10 "the observed count" observed
+# What is only observed isn't counted as refused - in the status nor in
+# the metric a graph or an alert reads.
+has "nothing counted as refused while observing" "Refused: +0 by decisions, 0 by lists; [1-9]" "$(ctl security status)"
 ctl security unblock "$CLIENT" >/dev/null
 echo "  ok: observe mode refuses nothing and counts what it would have"
 

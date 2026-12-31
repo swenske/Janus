@@ -347,10 +347,8 @@ func (m *metricsSources) guardMetrics() []exporter.Family {
 	}
 	st := m.guard.Status()
 	mode := map[string]float64{security.ModeOff: 0, security.ModeObserve: 1, security.ModeBlock: 2}[st.Mode]
-	var byLists uint64
 	var entries, matches, fetched, failing []exporter.Sample
 	for _, l := range st.Lists {
-		byLists += l.Hits
 		entries = append(entries, sample(float64(l.Guard.Entries), "list", l.List.Name))
 		matches = append(matches, sample(float64(l.Hits), "list", l.List.Name))
 		if !l.Guard.FetchedAt.IsZero() {
@@ -363,7 +361,7 @@ func (m *metricsSources) guardMetrics() []exporter.Family {
 		gauge("janus_security_trial_pending", "1 while a security policy is on trial: it reverts unless confirmed.", sample(exporter.Bool(st.TrialPending))),
 		gauge("janus_security_decisions", "Decisions in force: addresses and prefixes blocked, allowed, or that the node would block.", sample(float64(st.Decisions))),
 		counter("janus_security_refused_total", "Connections refused since the rules were loaded, by what refused them: a decision, or a list.",
-			sample(float64(st.Counters.Decisions), "by", "decisions"), sample(float64(byLists), "by", "lists")),
+			sample(float64(st.RefusedByDecisions), "by", "decisions"), sample(float64(st.RefusedByLists), "by", "lists")),
 		counter("janus_security_observed_total", "Connections that matched without being refused since the rules were loaded: the module, or the list, only observes.", sample(float64(st.Counters.Observed))),
 	}
 	if len(entries) > 0 {

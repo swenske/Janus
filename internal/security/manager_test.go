@@ -726,3 +726,47 @@ func TestReservedNeverWaitsForTheManager(t *testing.T) {
 	}
 	tm.mu.Unlock()
 }
+
+// What the kernel counts where a refusal would have been is a refusal
+// only when one was made: not in observe mode, and not for a list that
+// only observes.
+func TestStatusCountsOnlyRefusals(t *testing.T) {
+	tm := newModule(t, "")
+	tm.ListNFT = func(what ...string) ([]byte, error) {
+		if what[0] != "counters" {
+			return nil, nil // a set of single addresses: none here
+		}
+		return []byte(`{"nftables": [
+		 {"counter": {"family": "inet", "name": "decisions", "table": "janus_security", "packets": 12}},
+		 {"counter": {"family": "inet", "name": "observed", "table": "janus_security", "packets": 19}},
+		 {"counter": {"family": "inet", "name": "l_refusing", "table": "janus_security", "packets": 40}},
+		 {"counter": {"family": "inet", "name": "l_watching", "table": "janus_security", "packets": 7}}]}`), nil
+	}
+	lists := `"lists": [{"name": "refusing", "url": "https://x.example/a"}, {"name": "watching", "url": "https://x.example/b", "action": "observe"}]`
+	apply := func(mode string) Status {
+		t.Helper()
+		if _, errs, _, err := tm.ApplyTrial([]byte(`{"mode": "`+mode+`", `+lists+`}`), 0); err != nil || len(errs) > 0 {
+			t.Fatalf("apply %s: %v %v", mode, errs, err)
+		}
+		// Counted again: the table was made anew.
+		tm.now = tm.now.Add(time.Minute)
+		return tm.Status()
+	}
+	// Observing: the kernel counted, nothing was refused.
+	st := apply("observe")
+	if st.RefusedByDecisions != 0 || st.RefusedByLists != 0 || st.Counters.Observed != 19 || st.Counters.Decisions != 12 {
+		t.Errorf("observe mode: refused %d by decisions, %d by lists, observed %d", st.RefusedByDecisions, st.RefusedByLists, st.Counters.Observed)
+	}
+	// Each list's matches are still its own.
+	for _, l := range st.Lists {
+		if want := map[string]uint64{"refusing": 40, "watching": 7}[l.List.Name]; l.Hits != want {
+			t.Errorf("list %s matched %d, want %d", l.List.Name, l.Hits, want)
+		}
+	}
+	// Blocking: decisions refuse, and the list that refuses; the one that
+	// only observes doesn't.
+	st = apply("block")
+	if st.RefusedByDecisions != 12 || st.RefusedByLists != 40 {
+		t.Errorf("block mode: refused %d by decisions, %d by lists", st.RefusedByDecisions, st.RefusedByLists)
+	}
+}
