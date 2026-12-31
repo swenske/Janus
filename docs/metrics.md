@@ -381,6 +381,13 @@ groups:
         annotations:
           summary: 'Janus cluster member failing (cluster {{ $labels.cluster_name }}, member {{ $labels.member }})'
           description: 'The Controller''s applies or checks on {{ $labels.member }}, member of cluster {{ $labels.cluster_name }}, have failed for 5 minutes: the cluster''s page says why.'
+      - alert: JanusClusterNotChecked
+        expr: time() - janus_cluster_member_checked_timestamp_seconds > 3600
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Janus cluster no longer checked (cluster {{ $labels.cluster_name }}, member {{ $labels.member }})'
+          description: 'The Controller looks at {{ $labels.member }}, member of cluster {{ $labels.cluster_name }}, every 10 minutes, and last did {{ $value | humanizeDuration }} ago: its member certificate and the TLS ticket keys are not renewed meanwhile.'
       - alert: JanusClusterOperationFailed
         expr: janus_cluster_operation_failed == 1
         labels: {severity: warning}
