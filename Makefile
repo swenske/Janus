@@ -1356,10 +1356,11 @@ qemu-waf-test: build extension-nftables-amd64 extension-security-amd64 extension
 	$(MAKE) disk-image SCHEMATIC=$(SCHEMATIC)
 	./hack/qemu-waf-test.sh $(BUILD_DIR)/rootfs/disk.img $(BIN_DIR)/janusctl
 
-# The security policy as a cluster's domain: three real enforcing nodes
-# in a cluster without a Controller - see the script's header.
-qemu-security-cluster-test: SCHEMATIC = hack/testdata/schematic-security.json
-qemu-security-cluster-test: build extension-nftables-amd64 extension-security-amd64
+# The security policy - and the WAF policy - as a cluster's domain: three
+# real enforcing nodes in a cluster without a Controller - see the
+# script's header.
+qemu-security-cluster-test: SCHEMATIC = hack/testdata/schematic-waf.json
+qemu-security-cluster-test: build extension-nftables-amd64 extension-security-amd64 extension-waf-amd64
 	$(MAKE) disk-image SCHEMATIC=$(SCHEMATIC)
 	./hack/qemu-security-cluster-test.sh $(BUILD_DIR)/rootfs/disk.img $(BIN_DIR)/janusctl
 
