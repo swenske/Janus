@@ -53,11 +53,17 @@ func runWAF(conn *grpc.ClientConn, args []string) {
 			fmt.Printf("Matched:     %d rule matches, %d requests refused, %d over the threshold in detect mode - since the node's daemon started (janusctl haproxy waf matches)\n",
 				st.GetRuleMatches(), st.GetRefusedRequests(), st.GetDetectedRequests())
 		}
+		if n := st.GetUnjudgedRequests(); n > 0 {
+			fmt.Printf("Not judged:  %d inspected requests since the node's daemon started - %s\n", n, wafUnjudged(st.GetOnError()))
+		}
 		if p := st.GetProtectedFrontends(); len(p) > 0 {
 			fmt.Println("Frontends:   with the waf's lines:", strings.Join(p, ", "))
 		}
 		if u := st.GetUnprotectedFrontends(); len(u) > 0 {
 			fmt.Println("             without them (nothing they serve is inspected):", strings.Join(u, ", "))
+		}
+		if o := st.GetOutdatedFrontends(); len(o) > 0 {
+			fmt.Println("             with an earlier release's lines - what happens there is in no count, take them again (janusctl haproxy waf lines):", strings.Join(o, ", "))
 		}
 	case "lines":
 		st, err := client.WAFStatus(c, &emptypb.Empty{})
@@ -192,9 +198,22 @@ func wafMatches(w io.Writer, resp *janusv1beta1.WAFMatchesResponse, st *janusv1b
 			}
 		}
 	}
+	if n := st.GetUnjudgedRequests(); n > 0 {
+		// The engine logs its verdict whether HAProxy still waited for it
+		// or not: only HAProxy knows what a request got.
+		fmt.Fprintf(os.Stderr, "note: %d inspected requests weren't judged in time since the node's daemon started - %s. A request marked refused was refused by the engine: it got a 403 only where the verdict came in time\n", n, wafUnjudged(st.GetOnError()))
+	}
 	if resp.GetMore() {
 		fmt.Fprintln(os.Stderr, "older matches aren't shown: -limit asks for more, and the node keeps its last "+strconv.Itoa(waf.MatchesKept))
 	}
+}
+
+// wafUnjudged says what became of the requests the engine didn't judge.
+func wafUnjudged(onError string) string {
+	if onError == "deny" {
+		return "the engine was down or answered too late: they got a 503 (on_error deny)"
+	}
+	return "the engine was down or answered too late: they went on, uninspected (on_error pass)"
 }
 
 // What a rule's severity adds to a request's score (the rule set's

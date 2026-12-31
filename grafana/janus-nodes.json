@@ -4868,7 +4868,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "description": "Requests whose score reached the policy's threshold - refused (block mode, a 403) or detected (detect mode: they went on) - and the rules that found something ([waf](https://janus.sw-servers.net/docs/guide/waf-extension.md), the waf extension). Nothing drawn: nothing matched.",
+          "description": "Requests whose score reached the policy's threshold - refused (block mode, a 403) or detected (detect mode: they went on) -, the rules that found something, and the inspected requests the engine didn't judge in time: an engine that is down or overloaded ([waf](https://janus.sw-servers.net/docs/guide/waf-extension.md), the waf extension). Nothing drawn: nothing matched.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -4968,6 +4968,18 @@
               "legendFormat": "{{instance}} · rule matches",
               "range": true,
               "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "sum by (instance) (increase(janus_waf_unjudged_requests_total{job=\"$job\", instance=~\"$instance\"}[$__rate_interval])) > 0",
+              "instant": false,
+              "legendFormat": "{{instance}} · not judged in time",
+              "range": true,
+              "refId": "C"
             },
             {
               "datasource": {

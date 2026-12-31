@@ -75,6 +75,9 @@ type Manager struct {
 	ReloadHAProxy func() error
 	// ShowStat is HAProxy's statistics: whether it reaches the engine.
 	ShowStat func() ([]byte, error)
+	// ProcVar reads a process variable of the running HAProxy: what the
+	// frontends' lines count (RefusedVar, UnjudgedVar).
+	ProcVar func(name string) (int64, error)
 	// Services is janusd's supervisor of extension services: given once
 	// it exists - HAProxy starts, and asks for its files, before it.
 	Services Services
@@ -95,7 +98,13 @@ type Manager struct {
 	// since janusd started (matches.go); changed, when the policy last
 	// changed here - what was matched before was judged by another one.
 	matches *ring.Ring[Match]
-	counts  struct{ matches, refused, detected atomic.Uint64 }
+	counts  struct{ matches, detected atomic.Uint64 }
+	// hap are HAProxy's own counts (haproxyCounts), added up across its
+	// reloads.
+	hap struct {
+		mu                sync.Mutex
+		refused, unjudged reloadCounter
+	}
 	changed atomic.Int64
 	ruleIDs struct {
 		once sync.Once
@@ -226,8 +235,12 @@ func (m *Manager) warnings(p *Policy) []string {
 		out = append(out, "every request of the protected frontends is inspected: that costs milliseconds of processor each - a few hundred requests a second for each processor of the node. Name the paths worth it (inspect.paths)")
 	}
 	if m.HAProxyConfig != nil {
-		if protected, _ := Frontends(m.HAProxyConfig()); len(protected) == 0 {
+		protected, _, outdated := frontends(m.HAProxyConfig())
+		if len(protected) == 0 {
 			out = append(out, "no frontend of haproxy.cfg has the waf's lines: nothing is inspected until one does")
+		}
+		if len(outdated) > 0 {
+			out = append(out, OutdatedWarning(outdated))
 		}
 	}
 	if unknown := m.unknownRules(p.Exclude); len(unknown) > 0 {
@@ -403,6 +416,11 @@ func (m *Manager) HAProxyFiles() string {
 		return ""
 	}
 	p := m.active.Load()
+	// A new HAProxy starts its counts again at zero: what the running one
+	// counted is read first.
+	if p != nil && p.ModeOr() != ModeOff {
+		m.haproxyCounts()
+	}
 	if err := writeIfChanged(filepath.Join(m.HAProxyDir, SPOEFile), []byte(SPOEConfig(p))); err != nil {
 		log.Printf("waf: %v - HAProxy runs without the engine", err)
 		return ""
@@ -447,6 +465,10 @@ type Status struct {
 	// Protected are the frontends that have the lines; Unprotected, the
 	// HTTP ones that don't.
 	Protected, Unprotected []string
+	// Outdated are those among Protected whose lines don't count: an
+	// earlier release's. What they refuse, and what the engine doesn't
+	// judge there, is in no count.
+	Outdated []string
 	// Changed is when the policy last changed since janusd started - zero
 	// when it didn't: what the engine matched before was judged by
 	// another policy.
@@ -476,7 +498,7 @@ func (m *Manager) Status() (Status, error) {
 		st.Reached = m.reached()
 	}
 	if m.HAProxyConfig != nil {
-		st.Protected, st.Unprotected = Frontends(m.HAProxyConfig())
+		st.Protected, st.Unprotected, st.Outdated = frontends(m.HAProxyConfig())
 	}
 	return st, nil
 }
@@ -558,9 +580,24 @@ var sections = []string{"global", "defaults", "frontend", "backend", "listen", "
 // no request to judge. A section that names no mode counts as HTTP when
 // the defaults before it say so.
 func Frontends(cfg string) (protected, unprotected []string) {
+	protected, unprotected, _ = frontends(cfg)
+	return protected, unprotected
+}
+
+// OutdatedWarning says of frontends that their lines are an earlier
+// release's.
+func OutdatedWarning(names []string) string {
+	return fmt.Sprintf("%s %s the waf's lines of an earlier release, which don't count: what is refused there, and what the engine doesn't judge in time, shows in no count - take the lines again (janusctl haproxy waf lines)",
+		strings.Join(names, ", "), map[bool]string{true: "has", false: "have"}[len(names) == 1])
+}
+
+// frontends is Frontends, with those among the protected whose lines
+// don't count what HAProxy refuses and what the engine doesn't judge.
+func frontends(cfg string) (protected, unprotected, outdated []string) {
 	var (
 		name            string
 		filtered, tcp   bool
+		counts          bool
 		inDefaults      bool
 		defaultsAreHTTP bool
 	)
@@ -571,6 +608,9 @@ func Frontends(cfg string) (protected, unprotected []string) {
 		switch {
 		case filtered:
 			protected = append(protected, name)
+			if !counts {
+				outdated = append(outdated, name)
+			}
 		case !tcp:
 			unprotected = append(unprotected, name)
 		}
@@ -589,7 +629,7 @@ func Frontends(cfg string) (protected, unprotected []string) {
 				defaultsAreHTTP = false
 			}
 			if (f[0] == "frontend" || f[0] == "listen") && len(f) > 1 {
-				name, filtered, tcp = f[1], false, !defaultsAreHTTP
+				name, filtered, tcp, counts = f[1], false, !defaultsAreHTTP, false
 			}
 			continue
 		}
@@ -601,10 +641,13 @@ func Frontends(cfg string) (protected, unprotected []string) {
 				tcp = f[1] != "http"
 			}
 		}
+		if name != "" && f[0] == "http-request" && slices.ContainsFunc(f, func(w string) bool { return strings.HasPrefix(w, "set-var("+UnjudgedVar+")") }) {
+			counts = true
+		}
 		if name != "" && f[0] == "filter" && slices.Contains(f, "spoe") && slices.ContainsFunc(f, func(w string) bool { return strings.HasSuffix(strings.Trim(w, `"'`), "/"+SPOEFile) }) {
 			filtered = true
 		}
 	}
 	flush()
-	return protected, unprotected
+	return protected, unprotected, outdated
 }

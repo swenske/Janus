@@ -47,6 +47,7 @@ func (f *fakeWAF) WAFStatus(context.Context, *emptypb.Empty) (*janusv1beta1.WAFS
 		EngineVersion: "v0.9.2", RulesVersion: "4.32.0", Reached: "up", Inspected: "requests under /login", OnError: "pass",
 		ProtectedFrontends: []string{"web"}, FrontendLines: "filter spoe engine coraza config /etc/haproxy/janus-waf.spoe",
 		PolicyChangedUnix: 1798723830, RuleMatches: 7, RefusedRequests: 1, DetectedRequests: 2,
+		UnjudgedRequests: 38, OutdatedFrontends: []string{"old"},
 	}, nil
 }
 
@@ -184,7 +185,7 @@ func TestWAFRelay(t *testing.T) {
 		t.Errorf("the limits the node was asked with: %v, want %v", fake.asked, want)
 	}
 	// The status says what the engine matched, and when the policy changed.
-	if _, body, _ := call("GET", "/api/haproxy/waf/status", ""); !strings.Contains(body, `"policy_changed_unix":1798723830`) || !strings.Contains(body, `"refused_requests":1`) || !strings.Contains(body, `"detected_requests":2`) || !strings.Contains(body, `"rule_matches":7`) {
+	if _, body, _ := call("GET", "/api/haproxy/waf/status", ""); !strings.Contains(body, `"policy_changed_unix":1798723830`) || !strings.Contains(body, `"refused_requests":1`) || !strings.Contains(body, `"detected_requests":2`) || !strings.Contains(body, `"rule_matches":7`) || !strings.Contains(body, `"unjudged_requests":38`) || !strings.Contains(body, `"outdated_frontends":["old"]`) {
 		t.Errorf("the status' counts: %s", body)
 	}
 }

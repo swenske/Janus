@@ -216,6 +216,11 @@ start=$(date +%s%N)
 is 200 /login -G --data-urlencode "$SQLI" || fail "with the engine stopped and on_error pass, a request is refused"
 took=$(( ($(date +%s%N) - start) / 1000000 ))
 [ "$took" -lt 400 ] || fail "a request waited ${took} ms for an engine HAProxy knows is gone"
+# HAProxy counts what it let through without a verdict, and the node says
+# so: the engine's own log can't.
+unjudged() { ctl haproxy waf status | grep -Eq "Not judged: +[1-9]"; }
+wait_for 10 "the node to count the request the engine didn't judge" unjudged
+has "what became of it" "Not judged: +[1-9][0-9]* inspected requests .*they went on, uninspected \(on_error pass\)" "$(ctl haproxy waf status)"
 apply "deny on error" '{"mode": "block", "inspect": {"paths": ["/login"]}, "on_error": "deny"}'
 # The apply starts the engine again: stopped once more for the test.
 wait_for 30 "HAProxy to reach the engine again" reached
@@ -223,11 +228,16 @@ ctl system service stop waf >/dev/null || fail "stopping the engine"
 wait_for 20 "HAProxy to see the engine gone" unreached
 is 503 "/login?user=alice" || fail "with the engine stopped and on_error deny, a request goes on: $(code "/login?user=alice")"
 is 200 /shop || fail "a path that isn't inspected is refused when the engine is gone"
+# Counted across the reload the change of on_error made, with the one
+# that went on before it.
+has "the count across HAProxy's reload" "Not judged: +([2-9]|[1-9][0-9]+) inspected requests .*they got a 503 \(on_error deny\)" "$(ctl haproxy waf status)"
+has "the metric" '^janus_waf_unjudged_requests_total ([2-9]|[1-9][0-9]+)$' "$(curl -fsS -m 5 "http://127.0.0.1:${P_METRICS}/metrics")"
+has "what matches says of it" "weren't judged in time" "$(ctl haproxy waf matches 2>&1)"
 ctl system service start waf >/dev/null || fail "starting the engine"
 wait_for 30 "HAProxy to reach the engine again" reached
 is 200 "/login?user=alice" || fail "the engine back, a normal request is refused"
 is 403 /login -G --data-urlencode "$SQLI" || fail "the engine back, an injection goes through"
-echo "  ok: the engine stopped, a request goes on at once - or is refused (503) when the policy says deny -, on the inspected paths only"
+echo "  ok: the engine stopped, a request goes on at once - or is refused (503) when the policy says deny -, on the inspected paths only, and the node counts what wasn't judged"
 
 # With the security extension: what the engine holds against requests
 # counts against their client, refused in the kernel past the threshold.

@@ -325,8 +325,10 @@ func (m *metricsSources) wafMetrics() []exporter.Family {
 	fams := []exporter.Family{
 		gauge("janus_waf_mode", "The waf extension's mode: 0 off (or no policy), 1 detect (judges and logs, refuses nothing), 2 block.", sample(mode)),
 		counter("janus_waf_rule_matches_total", "Rules of the engine that found something in a request, since the node's daemon started.", sample(float64(st.Counts.Matches))),
-		counter("janus_waf_requests_total", "Requests whose score reached the policy's threshold, by what became of them: refused (block mode, a 403) or detected (detect mode: they went on).",
+		counter("janus_waf_requests_total", "Requests whose score reached the policy's threshold, by what became of them: refused (HAProxy answered 403 on the engine's verdict) or detected (detect mode: they went on).",
 			sample(float64(st.Counts.Refused), "result", "refused"), sample(float64(st.Counts.Detected), "result", "detected")),
+		counter("janus_waf_unjudged_requests_total", "Inspected requests the engine didn't judge - it was down, or answered too late: they went on, or got a 503, as the policy's on_error says. HAProxy's own count, a little under the truth when many threads count at once.",
+			sample(float64(st.Counts.Unjudged))),
 	}
 	if st.Mode != waf.ModeOff {
 		// Only where an engine is expected: a node whose policy inspects

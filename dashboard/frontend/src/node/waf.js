@@ -267,7 +267,7 @@ export function judgedBefore(requests, changedUnix) {
 
 // VERDICTS: a request's outcome as its badge says it.
 export const VERDICTS = {
-  refused: { label: 'refused', tone: 'danger', title: 'Its score reached the threshold while the engine refused: it got a 403.' },
+  refused: { label: 'refused', tone: 'danger', title: 'Its score reached the threshold while the engine refused: it got a 403 - where the engine answered in time.' },
   would: { label: 'would be refused', tone: 'warn', title: 'Its score reached the threshold in detect mode: it went on. Block mode refuses it.' },
   under: { label: 'under the threshold', tone: '', title: 'Rules matched, and its score stayed under the threshold: it went on.' },
   other: { label: 'no score', tone: '', title: 'Only rules that add to no score matched: what they do with a request is their own.' },

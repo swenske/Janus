@@ -25,6 +25,13 @@ const (
 	// ClosedVar is the process variable a frontend's line reads to know
 	// whether a request the engine didn't judge is refused.
 	ClosedVar = "proc.janus_waf_closed"
+	// RefusedVar and UnjudgedVar are counted by a frontend's lines, in
+	// HAProxy itself: the requests it refused on the engine's verdict,
+	// and those the engine didn't judge - it was down, or answered too
+	// late. Only HAProxy knows either: the engine logs a verdict whether
+	// HAProxy still waited for it or not.
+	RefusedVar  = "proc.janus_waf_refused"
+	UnjudgedVar = "proc.janus_waf_unjudged"
 	// app is the one application the engine is given.
 	app = "janus"
 )
@@ -158,7 +165,11 @@ func HAProxyConfig(p *Policy) string {
 	var b strings.Builder
 	b.WriteString(generated)
 	b.WriteString("global\n")
-	fmt.Fprintf(&b, "    set-var %s int(%d)\n\n", ClosedVar, closed)
+	fmt.Fprintf(&b, "    set-var %s int(%d)\n", ClosedVar, closed)
+	// The frontends' counters start with each HAProxy: janusd adds them
+	// up across reloads.
+	fmt.Fprintf(&b, "    set-var %s int(0)\n", RefusedVar)
+	fmt.Fprintf(&b, "    set-var %s int(0)\n\n", UnjudgedVar)
 	// Named, and not as the backend: nothing else inherits it, and
 	// HAProxy 3.3 refuses a defaults section named as a proxy.
 	b.WriteString("defaults janus_waf_defaults\n")
@@ -180,6 +191,10 @@ func FrontendLines(haproxyDir string) string {
 		"# (their bodies too, up to what HAProxy buffers).\n" +
 		"option http-buffer-request\n" +
 		fmt.Sprintf("filter spoe engine %s config %s/%s\n", Engine, haproxyDir, SPOEFile) +
+		"# waf: counted - what is refused on the engine's verdict, and what the\n" +
+		"# engine didn't judge in time.\n" +
+		fmt.Sprintf("http-request set-var(%s) var(%s),add(1) if { var(txn.%s.action) -m str deny }\n", RefusedVar, RefusedVar, Engine) +
+		fmt.Sprintf("http-request set-var(%s) var(%s),add(1) if { var(txn.%s.error) -m int gt 0 }\n", UnjudgedVar, UnjudgedVar, Engine) +
 		fmt.Sprintf("http-request deny deny_status 403 if { var(txn.%s.action) -m str deny }\n", Engine) +
 		"# waf: a request the engine couldn't judge is refused when the policy\n" +
 		"# says so (on_error).\n" +
