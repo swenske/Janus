@@ -193,6 +193,8 @@ func TestRoutesNeedTheirRole(t *testing.T) {
 		{"PUT", "/api/clusters/c1/balancer", auth.Admin},
 		{"DELETE", "/api/clusters/c1/balancer", auth.Admin},
 		{"POST", "/api/clusters/c1/balancer/sync", auth.Admin},
+		{"PUT", "/api/clusters/c1/security/secrets/ours", auth.Admin},
+		{"DELETE", "/api/clusters/c1/security/secrets/ours", auth.Admin},
 		{"POST", "/api/clusters/c1/pull", auth.Admin},
 		{"POST", "/api/clusters/c1/recycle", auth.Admin},
 		{"POST", "/api/clusters/c1/members/lb-1/address", auth.Admin},

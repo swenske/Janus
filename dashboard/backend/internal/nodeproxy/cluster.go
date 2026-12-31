@@ -36,6 +36,12 @@ func ConfirmFirewall(node *store.Node, revertAt time.Time) (bool, string) {
 	return confirmFirewall(node, revertAt)
 }
 
+// ConfirmSecurity does the same for node's security policy on trial, as
+// the cluster engine.
+func ConfirmSecurity(node *store.Node, revertAt time.Time) (bool, string) {
+	return confirmSecurity(ClusterUser, node, revertAt)
+}
+
 // RouterRoles is a member's routes on its cluster's router, its page's
 // "router:" badge: one role per service prefix (internal/clusters
 // RouterRoles), when the cluster's RouterOS hook reads the router.

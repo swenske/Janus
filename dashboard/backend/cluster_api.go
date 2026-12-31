@@ -16,6 +16,7 @@ import (
 
 	"github.com/swenske/Janus/dashboard/backend/internal/audit"
 	"github.com/swenske/Janus/dashboard/backend/internal/auth"
+	"github.com/swenske/Janus/dashboard/backend/internal/nodeproxy"
 	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/haproxy"
@@ -52,6 +53,8 @@ func (a *app) registerClusterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/clusters/{id}/balancer", a.gate(auth.Reader, auth.Admin, a.handleClusterBalancer))
 	mux.HandleFunc("DELETE /api/clusters/{id}/balancer", a.gate(auth.Reader, auth.Admin, a.handleClusterBalancerDelete))
 	mux.HandleFunc("POST /api/clusters/{id}/balancer/sync", a.gate(auth.Reader, auth.Admin, a.handleClusterBalancerSync))
+	mux.HandleFunc("PUT /api/clusters/{id}/security/secrets/{list}", a.gate(auth.Reader, auth.Admin, a.handleClusterSecuritySecret))
+	mux.HandleFunc("DELETE /api/clusters/{id}/security/secrets/{list}", a.gate(auth.Reader, auth.Admin, a.handleClusterSecuritySecret))
 	mux.HandleFunc("POST /api/clusters/{id}/certificates", a.gate(auth.Reader, auth.Admin, a.handleClusterCertificate))
 	mux.HandleFunc("GET /api/clusters/{id}/letsencrypt", a.gate(auth.Reader, auth.Admin, a.handleClusterACME))
 	mux.HandleFunc("PUT /api/clusters/{id}/letsencrypt", a.gate(auth.Reader, auth.Admin, a.handleClusterACMESet))
@@ -124,7 +127,13 @@ type clusterView struct {
 	// Balancer is its hook, BalancerState its last call.
 	Balancer      *clusters.Balancer      `json:"balancer,omitempty"`
 	BalancerState *clusters.BalancerState `json:"balancer_state,omitempty"`
-	Members       []clusterMemberView     `json:"members"`
+	// SecuritySecrets names the security policy's lists the cluster
+	// holds a credential for; SecuritySecretsMissing, those its version
+	// asks for and it doesn't hold. Names only: a credential is
+	// write-only.
+	SecuritySecrets        []string            `json:"security_secrets,omitempty"`
+	SecuritySecretsMissing []string            `json:"security_secrets_missing,omitempty"`
+	Members                []clusterMemberView `json:"members"`
 	// Problems are what an operator should look at, worded for one.
 	Problems []string `json:"problems"`
 }
@@ -189,7 +198,55 @@ func (a *app) clusterView(c *clusters.Cluster, r *http.Request) clusterView {
 			v.Problems = append(v.Problems, "the balancer in front wasn't told the members: "+bs.Error+" - the next check calls it again")
 		}
 	}
+	v.SecuritySecrets = c.SecuritySecrets
+	if v.SecuritySecretsMissing = a.clusters.SecuritySecretsMissing(c.ID); len(v.SecuritySecretsMissing) > 0 {
+		v.Problems = append(v.Problems, fmt.Sprintf("version %d's security policy asks for a credential the cluster doesn't have (%s): give it before applying", c.Desired, strings.Join(v.SecuritySecretsMissing, ", ")))
+	}
 	return v
+}
+
+// The credentials of the security policy's lists (internal/clusters/
+// security.go): a version never holds one. PUT gives the cluster a
+// list's - {"value": "..."}, write-only - and sends the policy again,
+// with it, to the members that run the cluster's version; DELETE takes
+// it away. The credential is kept even when a member couldn't be given
+// it: 502 says which, the next apply sends it.
+func (a *app) handleClusterSecuritySecret(w http.ResponseWriter, r *http.Request) {
+	c, ok := a.clusterOr404(w, r)
+	if !ok {
+		return
+	}
+	value := ""
+	if r.Method == http.MethodPut {
+		var req struct {
+			Value string `json:"value"`
+		}
+		if !decodeBody(w, r, &req) {
+			return
+		}
+		if value = req.Value; value == "" {
+			writeError(w, http.StatusBadRequest, "value: the list's credential - DELETE takes one away")
+			return
+		}
+	}
+	if a.clusters.isBusy(c.ID) {
+		writeError(w, http.StatusConflict, "an operation runs on cluster "+c.Name)
+		return
+	}
+	list := r.PathValue("list")
+	ctx, cancel := context.WithTimeout(nodeproxy.ForCluster(r.Context(), c.ID), 2*time.Minute)
+	defer cancel()
+	err := a.clusters.SetSecuritySecret(ctx, c.ID, list, value, requestPrincipal(r).User)
+	c, _ = a.clusters.Store.Get(c.ID)
+	if err != nil {
+		code := http.StatusBadRequest
+		if c != nil && value != "" && slices.Contains(c.SecuritySecrets, list) {
+			code = http.StatusBadGateway // kept, and not on every member yet
+		}
+		writeError(w, code, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, a.clusterView(c, r))
 }
 
 // memberProblems are what's wrong with member mv, worded for an operator.

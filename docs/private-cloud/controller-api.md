@@ -98,6 +98,8 @@ Clusters of nodes sharing one configuration ([clusters](../guide/clusters.md)).
 | `PUT /api/clusters/{id}/balancer` | Its balancer hook. |
 | `DELETE /api/clusters/{id}/balancer` | No balancer hook any more. |
 | `POST /api/clusters/{id}/balancer/sync` | Calls the hook with the members now. |
+| `PUT /api/clusters/{id}/security/secrets/{list}` | Gives the cluster the credential of one of its security policy's lists: write-only, sent to the members with the policy. |
+| `DELETE /api/clusters/{id}/security/secrets/{list}` | Takes a list's credential away. |
 | `GET /api/clusters/{id}/letsencrypt` | Its Let's Encrypt: the orderer's configuration (secrets empty), each member's state. |
 | `PUT /api/clusters/{id}/letsencrypt` | Makes a Let's Encrypt configuration the cluster's. |
 | `POST /api/clusters/{id}/letsencrypt/check` | Checks a configuration on the orderer, changing nothing. |

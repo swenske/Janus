@@ -508,6 +508,9 @@ var commands = &command{name: "janusctl", subs: []*command{
 			valFlag("renew", "LIST", "obtain these certificates now on the member that orders (comma-separated, or all)", argNone),
 			boolFlag("test", "every member fetches the CA's directory the way it is set"),
 		}, pos: []argKind{argNone, argFile}, required: 1},
+		{name: "security-secret", args: "NAME [LIST [FILE]]", help: "the credentials of the security policy's lists, which a version never holds: FILE (- for the standard input) gives the cluster LIST's, kept sealed and sent to the members with the policy; without FILE, the lists the cluster holds one for, and those its version still needs", flags: []flagDef{
+			boolFlag("remove", "take LIST's credential away"),
+		}, pos: []argKind{argNone, argNone, argFile}, required: 1},
 		{name: "journal", args: "NAME", help: "what was done to the cluster, by whom", flags: []flagDef{
 			valFlag("n", "N", "the newest N entries (50)", argNone),
 		}, pos: []argKind{argNone}, required: 1},

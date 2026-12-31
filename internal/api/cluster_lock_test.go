@@ -34,7 +34,7 @@ func TestClusterLock(t *testing.T) {
 	const id = "7f3c2a1e-5b6d-4c8e-9f01-23456789abcd"
 	defer func(prev func(string) (string, string, bool, bool)) { ClusterLock = prev }(ClusterLock)
 	ClusterLock = func(domain string) (string, string, bool, bool) {
-		return id, "edge", domain == "haproxy" || domain == "vrrp", false
+		return id, "edge", domain == "haproxy" || domain == "vrrp" || domain == "security", false
 	}
 	admin := peerWith(&x509.Certificate{Subject: pkix.Name{CommonName: "admin", Organization: []string{pki.RoleAdmin}}})
 	ctl := peerWith(&x509.Certificate{Subject: pkix.Name{CommonName: "janus-controller", Organization: []string{pki.RoleController}}})
@@ -49,6 +49,7 @@ func TestClusterLock(t *testing.T) {
 		return with(ctl, kv...)
 	}
 	const apply, filePut, vrrp, bgp = "/janus.v1beta1.HAProxyService/ApplyConfig", "/janus.v1beta1.HAProxyService/FilePut", "/janus.v1beta1.NetworkService/VRRPApplyConfig", "/janus.v1beta1.NetworkService/BGPApplyConfig"
+	const policy, decide = "/janus.v1beta1.SecurityService/SecurityApplyPolicy", "/janus.v1beta1.SecurityService/SecurityDecide"
 	for _, c := range []struct {
 		name   string
 		ctx    context.Context
@@ -66,6 +67,11 @@ func TestClusterLock(t *testing.T) {
 		{"an admin, a managed domain, validating only", admin, vrrp, &janusv1beta1.VRRPApplyConfigRequest{ValidateOnly: true}, codes.OK},
 		{"an admin, a managed domain, applying", admin, vrrp, &janusv1beta1.VRRPApplyConfigRequest{}, codes.FailedPrecondition},
 		{"an admin, what isn't a write", admin, "/janus.v1beta1.HAProxyService/Reload", nil, codes.OK},
+		// The security policy is the cluster's; what a node blocks stays its own.
+		{"an admin, the managed security policy", admin, policy, &janusv1beta1.SecurityApplyPolicyRequest{}, codes.FailedPrecondition},
+		{"an admin checking a security policy", admin, policy, &janusv1beta1.SecurityApplyPolicyRequest{ValidateOnly: true}, codes.OK},
+		{"the Controller for this cluster, the security policy", controller(id), policy, &janusv1beta1.SecurityApplyPolicyRequest{}, codes.OK},
+		{"an admin blocking an address on a member", admin, decide, &janusv1beta1.SecurityDecideRequest{}, codes.OK},
 	} {
 		caller, err := authorize(c.ctx, c.method)
 		if err == nil {

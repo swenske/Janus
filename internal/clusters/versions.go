@@ -34,6 +34,9 @@ import (
 //	                   same on every member (acme.go) - never a secret:
 //	                   those go to the member that orders, the others
 //	                   pull them from it
+//	security.json      the security extension's policy, the same on every
+//	                   member (security.go) - a list's credential masked:
+//	                   the cluster keeps those apart, sealed
 //
 // A version is never changed: a new one is made.
 
@@ -46,6 +49,9 @@ var templates = map[string]string{
 
 // ACMEFile is a version's Let's Encrypt configuration (domain acme).
 const ACMEFile = "letsencrypt.json"
+
+// SecurityFile is a version's security policy (domain security).
+const SecurityFile = "security.json"
 
 var fileNamePattern = regexp.MustCompile(`^files/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,99})?$`)
 
@@ -76,8 +82,8 @@ func CheckFiles(files map[string][]byte) error {
 	}
 	for p, data := range files {
 		_, tmpl := templates[p]
-		if p != "haproxy.cfg" && p != ACMEFile && !tmpl && !fileNamePattern.MatchString(p) {
-			return fmt.Errorf("%s: a version holds haproxy.cfg, files/NAME, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json", p)
+		if p != "haproxy.cfg" && p != ACMEFile && p != SecurityFile && !tmpl && !fileNamePattern.MatchString(p) {
+			return fmt.Errorf("%s: a version holds haproxy.cfg, files/NAME, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json, security.json", p)
 		}
 		if len(data) > maxVersionFile {
 			return fmt.Errorf("%s: %d bytes, %d at most", p, len(data), maxVersionFile)
@@ -88,6 +94,11 @@ func CheckFiles(files map[string][]byte) error {
 		if tmpl {
 			if _, err := template.New(p).Option("missingkey=error").Parse(string(data)); err != nil {
 				return fmt.Errorf("%s: %v", p, err)
+			}
+		}
+		if p == SecurityFile {
+			if _, err := securityPolicy(data); err != nil {
+				return err
 			}
 		}
 		if p == ACMEFile {
@@ -223,7 +234,11 @@ func (s *Store) Version(id string, n int) (*Version, error) {
 type Rendered struct {
 	HAProxy []byte
 	Files   map[string][]byte // by name, under /etc/haproxy/files
-	Modules map[string][]byte // vrrp, bgp, firewall
+	// Modules: vrrp, bgp, firewall, and security - the policy as a node
+	// reads it back, its lists' credentials masked: what drift is
+	// measured against. An apply sends it with the cluster's credentials
+	// (Engine.moduleBytes).
+	Modules map[string][]byte
 	// ACME: Let's Encrypt's configuration, canonical (acme.Canonical);
 	// ACMEConfig, the same parsed - nil without one.
 	ACME       []byte
@@ -326,6 +341,12 @@ func Render(v *Version, c *Cluster, name string) (*Rendered, error) {
 				return nil, err
 			}
 			r.ACMEConfig = cfg
+		case p == SecurityFile:
+			pol, err := securityPolicy(b)
+			if err != nil {
+				return nil, err
+			}
+			r.Modules["security"] = pol.Canonical()
 		default:
 			domain, ok := templates[p]
 			if !ok {

@@ -11,8 +11,8 @@ import (
 
 // Cluster locks (docs/cluster.md "Locks and drift"): on a cluster member,
 // what the cluster manages - HAProxy's configuration, its files and
-// certificates, VRRP, BGP, the firewall, Let's Encrypt's configuration -
-// is changed through the cluster,
+// certificates, VRRP, BGP, the firewall, Let's Encrypt's configuration,
+// the security policy - is changed through the cluster,
 // on every member alike. A write to a managed domain is refused unless
 // the Controller makes it for that very cluster: its certificate, and the
 // cluster's id in pki.ClusterApplyKey. A cluster without a Controller
@@ -41,6 +41,10 @@ var lockDomains = map[string]string{
 	"/janus.v1beta1.NetworkService/BGPApplyConfig":       "bgp",
 	"/janus.v1beta1.NetworkService/FirewallApplyRuleset": "firewall",
 	"/janus.v1beta1.HAProxyService/ACMEApplyConfig":      "acme",
+	// The policy only: decisions, reports and refused fingerprints stay
+	// each node's - what a node blocks reaches the others by the
+	// Controller's sharing, not by the cluster.
+	"/janus.v1beta1.SecurityService/SecurityApplyPolicy": "security",
 }
 
 var domainWords = map[string]string{
@@ -50,6 +54,7 @@ var domainWords = map[string]string{
 	"bgp":      "BGP's configuration",
 	"firewall": "the firewall's ruleset",
 	"acme":     "Let's Encrypt's configuration",
+	"security": "the security policy",
 }
 
 // checkClusterLock refuses a write to a domain the node's cluster manages,

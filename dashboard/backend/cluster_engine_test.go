@@ -22,6 +22,7 @@ import (
 	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/clusters"
+	"github.com/swenske/Janus/internal/security"
 )
 
 // fakeMember is a node as the cluster engine sees it.
@@ -76,8 +77,10 @@ type fakeMember struct {
 	noHandoff string
 	// oldRelease: a release before ClusterHandoff, which says nothing.
 	oldRelease bool
-	flows      int
-	handoffs   map[string]time.Time
+	// noSecurityLock: a release that can't lock the security policy.
+	noSecurityLock bool
+	flows          int
+	handoffs       map[string]time.Time
 	// netcfg: its network configuration; nil: its member address,
 	// static, on "lan" (fakeNetwork).
 	netcfg *janusv1beta1.NetworkConfig
@@ -249,7 +252,10 @@ func (f *clusterFake) ClusterGet(_ context.Context, m clusters.Member) (*janusv1
 	fm := f.node(m)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	lockable := []string{"haproxy", "files", "vrrp", "bgp", "firewall", "acme"}
+	lockable := []string{"haproxy", "files", "vrrp", "bgp", "firewall", "acme", "security"}
+	if fm.noSecurityLock {
+		lockable = lockable[:6] // a release from before the security policy's lock
+	}
 	if fm.oldRelease {
 		lockable = nil
 	}
@@ -662,7 +668,16 @@ func (f *clusterFake) ModuleConfig(_ context.Context, m clusters.Member, domain 
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.nodes[m.Name].modules[domain], nil
+	cfg := f.nodes[m.Name].modules[domain]
+	if domain == "security" && cfg != nil {
+		// As a node gives its policy back: its credentials masked.
+		p, errs := security.Parse(cfg)
+		if len(errs) > 0 {
+			return nil, errors.New(strings.Join(errs, "; "))
+		}
+		return p.Redacted().Canonical(), nil
+	}
+	return cfg, nil
 }
 
 func (f *clusterFake) ModuleApply(_ context.Context, m clusters.Member, domain string, cfg []byte, validateOnly bool) error {
@@ -1570,4 +1585,158 @@ func (f *clusterFake) Addresses(_ context.Context, m clusters.Member) ([]netip.A
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+const securityPolicyDoc = `{
+  "mode": "block",
+  "lists": [
+    {"name": "open", "url": "https://lists.example.org/drop.json"},
+    {"name": "ours", "url": "https://lists.example.net/blocked.tsv", "format": "tsv",
+     "header": {"name": "Authorization", "value": "%s"}}
+  ]
+}`
+
+// The security policy as a cluster's domain: the same on every member, a
+// list's credential never in a version - the cluster keeps it apart and
+// sends it with the policy.
+func TestClusterSecurity(t *testing.T) {
+	a, f, nodes := clusterApp(t, "lb-1", "lb-2")
+	c := newCluster(t, a, nodes, "lb-1", "lb-2")
+	ctx := context.Background()
+	if err := a.clusters.Create(ctx, c.ID, "lb-1", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.clusters.SetManaged(c.ID, []string{"haproxy", "files", "security"}, 2, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	files := func(policy string) map[string][]byte {
+		return map[string][]byte{"haproxy.cfg": []byte("global # lb-1\n"), "security.json": []byte(policy)}
+	}
+	// A version never holds a credential, nor a policy the node refuses.
+	if _, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(fmt.Sprintf(securityPolicyDoc, "Bearer abc"))); err == nil || !strings.Contains(err.Error(), "holds a credential (list ours's Authorization header)") {
+		t.Fatalf("a version with a credential: %v", err)
+	}
+	if _, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(`{"mode": "blok"}`)); err == nil || !strings.Contains(err.Error(), "security.json: mode") {
+		t.Fatalf("a version with a broken policy: %v", err)
+	}
+	v2, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(fmt.Sprintf(securityPolicyDoc, security.Secret)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without the credential nothing is applied, and no member touched.
+	mark := f.mark()
+	err = a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin")
+	if err == nil || !strings.Contains(err.Error(), "the cluster has no credential for list ours") {
+		t.Fatalf("an apply without the credential: %v", err)
+	}
+	if calls := f.callsSince(mark); slices.ContainsFunc(calls, func(c string) bool { return strings.Contains(c, "Apply") && !strings.HasSuffix(c, "check") }) {
+		t.Errorf("a member was touched: %v", calls)
+	}
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "Not A Name", "x", "admin"); err == nil {
+		t.Error("a credential for what isn't a list's name")
+	}
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "two\nlines", "admin"); err == nil {
+		t.Error("a credential of two lines")
+	}
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "Bearer abc", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = a.clusters.Store.Get(c.ID)
+	if !slices.Equal(c.SecuritySecrets, []string{"ours"}) {
+		t.Errorf("the cluster's credentials: %v", c.SecuritySecrets)
+	}
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"lb-1", "lb-2"} {
+		got := string(f.nodes[name].modules["security"])
+		if !strings.Contains(got, `"value": "Bearer abc"`) || strings.Contains(got, security.Secret) {
+			t.Errorf("%s's policy: %s", name, got)
+		}
+		if !slices.Contains(f.nodes[name].info.Managed, "security") {
+			t.Errorf("%s doesn't lock the policy: %v", name, f.nodes[name].info.Managed)
+		}
+	}
+	// What a member gives back has the credential masked: that isn't a
+	// drift, and the same version applied again changes nothing.
+	c, _ = a.clusters.Store.Get(c.ID)
+	a.clusters.reconcile(ctx, c)
+	for name, ms := range a.clusters.Store.State(c.ID).Members {
+		if len(ms.Drift) > 0 {
+			t.Errorf("%s drifted: %v", name, ms.Drift)
+		}
+	}
+	mark = f.mark()
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	applies := func(calls []string) int {
+		n := 0
+		for _, c := range calls {
+			if strings.HasSuffix(c, " ModuleApply security") {
+				n++
+			}
+		}
+		return n
+	}
+	if calls := f.callsSince(mark); applies(calls) != 0 {
+		t.Errorf("the same policy was applied again: %v", calls)
+	}
+	// A policy changed by hand on a member, its lock released: drift.
+	f.nodes["lb-2"].modules["security"] = []byte(`{"mode": "observe"}`)
+	a.clusters.reconcile(ctx, c)
+	if ms := a.clusters.Store.State(c.ID).Members["lb-2"]; !slices.Equal(ms.Drift, []string{"security"}) {
+		t.Errorf("lb-2's drift: %v", ms.Drift)
+	}
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	// A credential replaced reaches the members at once.
+	mark = f.mark()
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "Bearer new", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"lb-1", "lb-2"} {
+		if got := string(f.nodes[name].modules["security"]); !strings.Contains(got, `"value": "Bearer new"`) {
+			t.Errorf("%s after the credential changed: %s", name, got)
+		}
+	}
+	if n := applies(f.callsSince(mark)); n != 2 {
+		t.Errorf("%d applies of the policy for a new credential, want one a member", n)
+	}
+	// The view names the lists, never a credential; the journal neither.
+	view := a.clusterView(c, nil)
+	if !slices.Equal(view.SecuritySecrets, []string{"ours"}) || len(view.SecuritySecretsMissing) != 0 {
+		t.Errorf("view: %v, missing %v", view.SecuritySecrets, view.SecuritySecretsMissing)
+	}
+	for _, e := range a.clusters.Store.Entries(c.ID, 100) {
+		if strings.Contains(e.Message, "Bearer") {
+			t.Errorf("the journal holds a credential: %s", e.Message)
+		}
+	}
+	// Taken away: the cluster says what its version still asks for, and
+	// a new member couldn't be given the policy.
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = a.clusters.Store.Get(c.ID)
+	view = a.clusterView(c, nil)
+	if !slices.Equal(view.SecuritySecretsMissing, []string{"ours"}) || !slices.ContainsFunc(view.Problems, func(p string) bool {
+		return strings.Contains(p, "asks for a credential the cluster doesn't have (ours)")
+	}) {
+		t.Errorf("after the credential was taken away: missing %v, problems %v", view.SecuritySecretsMissing, view.Problems)
+	}
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "", "admin"); err == nil {
+		t.Error("a credential the cluster doesn't have was taken away")
+	}
+	// A member whose release can't lock the policy: said before any is
+	// touched.
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "Bearer new", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	f.nodes["lb-2"].noSecurityLock = true
+	v3, _ := a.clusters.Store.NewVersion(c.ID, "admin", "", files(`{"mode": "observe"}`))
+	if err := a.clusters.Apply(ctx, c.ID, v3.Version, nil, "admin"); err == nil || !strings.Contains(err.Error(), "lb-2's release can't lock the security policy") {
+		t.Errorf("a member that can't lock the policy: %v", err)
+	}
 }

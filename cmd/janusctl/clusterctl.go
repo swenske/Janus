@@ -50,7 +50,7 @@ import (
 var clusterCtlVerbs = map[string]bool{
 	"create": true, "apply": true, "check": true, "add": true, "remove": true, "replace": true, "upgrade": true, "delete": true,
 	"vars": true, "certificate": true, "tickets": true, "list": true, "journal": true, "checkout": true,
-	"balancer": true, "readdress": true, "letsencrypt": true,
+	"balancer": true, "readdress": true, "letsencrypt": true, "security-secret": true,
 }
 
 // clusterCtl is the orchestrator for one fleet context.
@@ -92,7 +92,7 @@ func openClusterCtl(globalCtx string) *clusterCtl {
 	o := &clusterCtl{ctxName: name, cfg: cfg, c: c, cert: cert, conns: map[string]*grpc.ClientConn{}}
 	o.Engine = &clusters.Engine{
 		Store:       store,
-		Nodes:       clusters.GRPC{Conn: o.conn, ConfirmFirewall: o.confirmFirewall},
+		Nodes:       clusters.GRPC{Conn: o.conn, ConfirmFirewall: o.confirmFirewall, ConfirmSecurity: o.confirmSecurity},
 		Ready:       o.ready,
 		ManagedBy:   "janusctl fleet " + c.Fleet.Name,
 		Advisory:    true,
@@ -306,17 +306,34 @@ func (o *clusterCtl) conn(_ context.Context, m clusters.Member) (grpc.ClientConn
 // until shortly before it reverts: one that shuts this machine out can't
 // be, and reverts by itself.
 func (o *clusterCtl) confirmFirewall(_ context.Context, m clusters.Member, revertAt time.Time) error {
+	return o.confirmTrial(m, revertAt, "ruleset", func(c context.Context, conn *grpc.ClientConn) error {
+		_, err := janusv1beta1.NewNetworkServiceClient(conn).FirewallConfirm(c, &emptypb.Empty{}, grpc.WaitForReady(true))
+		return err
+	})
+}
+
+func (o *clusterCtl) confirmSecurity(_ context.Context, m clusters.Member, revertAt time.Time) error {
+	return o.confirmTrial(m, revertAt, "policy", func(c context.Context, conn *grpc.ClientConn) error {
+		_, err := janusv1beta1.NewSecurityServiceClient(conn).SecurityConfirm(c, &emptypb.Empty{}, grpc.WaitForReady(true))
+		return err
+	})
+}
+
+// confirmTrial confirms what is on trial on m - over a connection opened
+// after it was applied, as the node wants - until shortly before it
+// reverts at revertAt.
+func (o *clusterCtl) confirmTrial(m clusters.Member, revertAt time.Time, what string, confirm func(context.Context, *grpc.ClientConn) error) error {
 	var last error
 	for time.Until(revertAt) > 2*time.Second {
-		if last = o.confirmFresh(m); last == nil {
+		if last = o.confirmFresh(m, confirm); last == nil {
 			return nil
 		}
 		time.Sleep(time.Second)
 	}
-	return fmt.Errorf("couldn't reach the node over a new connection - the ruleset reverts by itself: %v", last)
+	return fmt.Errorf("couldn't reach the node over a new connection - the %s reverts by itself: %v", what, last)
 }
 
-func (o *clusterCtl) confirmFresh(m clusters.Member) error {
+func (o *clusterCtl) confirmFresh(m clusters.Member, confirm func(context.Context, *grpc.ClientConn) error) error {
 	conn, err := o.dial(m)
 	if err != nil {
 		return err
@@ -324,8 +341,7 @@ func (o *clusterCtl) confirmFresh(m clusters.Member) error {
 	defer conn.Close()
 	c, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	_, err = janusv1beta1.NewNetworkServiceClient(conn).FirewallConfirm(c, &emptypb.Empty{}, grpc.WaitForReady(true))
-	return err
+	return confirm(c, conn)
 }
 
 // ready: m's node is one of the context's.
@@ -1041,6 +1057,53 @@ func runClusterCtl(globalCtx string, args []string) {
 			fmt.Fprintf(tw, "%s\t%s\t%s\n", m.Name, m.Address, map[bool]string{true: "yes", false: "no"}[m.InService])
 		}
 		_ = tw.Flush()
+	case "security-secret":
+		fs := flag.NewFlagSet("cluster security-secret", flag.ExitOnError)
+		remove := fs.Bool("remove", false, "take LIST's credential away")
+		parseAnywhere(fs, args[1:])
+		if fs.NArg() < 1 || fs.NArg() > 3 || (*remove && fs.NArg() != 2) {
+			clusterCtlUsage("security-secret")
+		}
+		o := openClusterCtl(globalCtx)
+		defer o.close()
+		c := o.cluster(fs.Arg(0))
+		if fs.NArg() == 1 || (fs.NArg() == 2 && !*remove) {
+			// Names only: a credential is never shown.
+			fmt.Printf("Credentials:  %s\n", clusters.ListOrNone(c.SecuritySecrets))
+			if missing := o.SecuritySecretsMissing(c.ID); len(missing) > 0 {
+				fmt.Printf("Missing:      %s - version %d's policy asks for them: it can't be applied until the cluster has them\n", strings.Join(missing, ", "), c.Desired)
+			}
+			if fs.NArg() == 2 {
+				log.Fatalf("janusctl cluster security-secret: give %s's credential in a file (- for the standard input), or -remove", fs.Arg(1))
+			}
+			return
+		}
+		value := ""
+		if !*remove {
+			var raw []byte
+			var err error
+			if fs.Arg(2) == "-" {
+				raw, err = io.ReadAll(io.LimitReader(os.Stdin, 64<<10))
+			} else {
+				raw, err = os.ReadFile(fs.Arg(2))
+			}
+			if err != nil {
+				log.Fatalf("janusctl cluster security-secret: %v", err)
+			}
+			if value = strings.TrimRight(string(raw), "\r\n"); value == "" {
+				log.Fatal("janusctl cluster security-secret: the file is empty - -remove takes a credential away")
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		if err := o.SetSecuritySecret(ctx, c.ID, fs.Arg(1), value, actor(o)); err != nil {
+			log.Fatalf("janusctl cluster security-secret: %v", err)
+		}
+		if *remove {
+			fmt.Printf("list %s's credential taken from cluster %s\n", fs.Arg(1), c.Name)
+		} else {
+			fmt.Printf("list %s's credential given to cluster %s, and sent to its members with the policy\n", fs.Arg(1), c.Name)
+		}
 	case "letsencrypt":
 		fs := flag.NewFlagSet("cluster letsencrypt", flag.ExitOnError)
 		note := fs.String("m", "", "what this version changes")

@@ -1792,6 +1792,18 @@ janusctl cluster letsencrypt [-m TEXT] [-account-key FILE] [-base N] [-renew LIS
 | `-renew LIST` | obtain these certificates now on the member that orders (comma-separated, or all) |
 | `-test` | every member fetches the CA's directory the way it is set |
 
+#### janusctl cluster security-secret
+
+The credentials of the security policy's lists, which a version never holds: FILE (- for the standard input) gives the cluster LIST's, kept sealed and sent to the members with the policy; without FILE, the lists the cluster holds one for, and those its version still needs.
+
+```text
+janusctl cluster security-secret [-remove] NAME [LIST [FILE]]
+```
+
+| Flag | |
+|---|---|
+| `-remove` | take LIST's credential away |
+
 #### janusctl cluster journal
 
 What was done to the cluster, by whom.

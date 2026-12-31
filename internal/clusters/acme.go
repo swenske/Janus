@@ -580,6 +580,8 @@ func domainWords(domain string) string {
 		return "Let's Encrypt's configuration"
 	case "firewall":
 		return "the firewall's ruleset"
+	case "security":
+		return "the security policy"
 	case "vrrp":
 		return "VRRP's configuration"
 	case "bgp":
