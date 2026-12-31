@@ -438,6 +438,38 @@ they follow the node's events wherever its
 refusals - ten a second at most -, which `janusctl security status`
 shows as the last matches.
 
+## From the Controller
+
+On a node's page, **Apps › Security** - listed only for a node whose
+image has the extension - shows the mode, what was refused, and five
+tabs:
+
+- **Decisions** - the decisions in force, filtered by what they do or by
+  any text. **Block an address…** and **Allow an address…** take one or
+  several addresses and prefixes, a duration (an hour, twelve, seven
+  days, or until unblocked) and a note; **Unblock…** ends a decision.
+  The page's requests reach the node from the Controller's address: when
+  the node refuses a block unless forced - that address, a very wide
+  prefix -, the page shows its sentence and offers **Block anyway**.
+  **Why?** on a row, or **Explain an address**, says what a new
+  connection from an address gets now.
+- **Lists** - each list's prefixes, what was left out, its matches, its
+  last fetch and the failure if any; **Fetch now** for one, **Fetch all
+  now** for all.
+- **Frontends** - the frontends that track the table and those that
+  don't, and the [lines to add](#in-haproxy), to copy.
+- **Last matches** - the sample of refusals the kernel logged.
+- **Policy** - the policy as JSON: **Check** has the node say what is
+  wrong with it, **Apply…** applies it on trial and the Controller
+  confirms it over a new connection - it tells you if it couldn't -,
+  **Remove the policy…** turns the module off. A policy left on trial
+  elsewhere (`-no-confirm`) shows a banner with its countdown and
+  **Confirm now**.
+
+Reading takes a reader's permission on the node, blocking, unblocking
+and fetching a list an operator's, the policy an admin's. A decision
+made from the page names the Controller account that asked for it.
+
 ## The API
 
 `SecurityService`, in the node's [API](../private-cloud/api-reference.md):

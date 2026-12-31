@@ -28,6 +28,7 @@ import {
   Send,
   Server,
   Shield,
+  ShieldAlert,
   Shuffle,
   SlidersHorizontal,
   Stethoscope,
@@ -80,6 +81,7 @@ const Firewall = lazyView(() => import('./views/Firewall.jsx'))
 const GuestAgent = lazyView(() => import('./views/GuestAgent.jsx'))
 const JanusExporter = lazyView(() => import('./views/JanusExporter.jsx'))
 const NodeExporter = lazyView(() => import('./views/NodeExporter.jsx'))
+const Security = lazyView(() => import('./views/Security.jsx'))
 const VRRP = lazyView(() => import('./views/VRRP.jsx'))
 const BGP = lazyView(() => import('./views/BGP.jsx'))
 const Consul = lazyView(() => import('./views/Consul.jsx'))
@@ -124,6 +126,8 @@ const NAV = [
       { path: '/apps/bgp', label: 'BGP · bird', icon: Workflow, view: BGP, moduleKey: 'bgp' },
       { path: '/apps/vrrp', label: 'VRRP · keepalived', icon: Boxes, view: VRRP, moduleKey: 'vrrp' },
       { path: '/apps/firewall', label: 'Firewall · nftables', icon: Shield, view: Firewall, moduleKey: 'firewall' },
+      // Its tabs are routes (#/apps/security/lists), as HAProxy's.
+      { path: '/apps/security', label: 'Security', icon: ShieldAlert, view: Security, moduleKey: 'security', prefix: true },
       { path: '/apps/letsencrypt', label: "Let's Encrypt", icon: LockKeyhole, view: LetsEncrypt, extension: ['letsencrypt'], needs: 'HAProxyService/ACMEStatus' },
       { path: '/apps/consul', label: 'Consul', icon: Waypoints, view: Consul, extension: ['consul'] },
       { path: '/system/update?extensions', label: 'Add or remove apps…', icon: CirclePlus, link: true, needs: 'LifecycleService/Upgrade' },

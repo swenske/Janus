@@ -1,4 +1,4 @@
-import { Boxes, Shield, Workflow } from 'lucide-react'
+import { Boxes, Shield, ShieldAlert, Workflow } from 'lucide-react'
 import { Badge, Card, Loading, PageHeader, stateTone } from '../../shared/ui.jsx'
 import { usePoll } from '../hooks.jsx'
 
@@ -21,6 +21,16 @@ const MODULES = {
     icon: Shield,
     about: 'Filter traffic on the node itself with an nftables ruleset managed through the API.',
   },
+  // The security extension has no daemon a user would name: its page's
+  // title is its own, and it isn't a network module.
+  security: {
+    title: 'Security',
+    heading: 'Security',
+    kind: 'Optional module',
+    daemon: 'The security extension',
+    icon: ShieldAlert,
+    about: 'Refuse the connections of hostile addresses before HAProxy takes them: the ones you block, the ones of lists the node fetches, the ones it finds by itself. It needs the nftables extension in the same image.',
+  },
 }
 
 export default function Module({ module }) {
@@ -29,7 +39,7 @@ export default function Module({ module }) {
   const state = data?.[module]
   return (
     <>
-      <PageHeader title={`${m.title} · ${m.daemon}`} subtitle="Optional network module" />
+      <PageHeader title={m.heading || `${m.title} · ${m.daemon}`} subtitle={m.kind || 'Optional network module'} />
       <Card
         className="data-title"
         title={m.daemon}
