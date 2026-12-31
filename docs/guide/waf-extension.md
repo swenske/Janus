@@ -254,6 +254,55 @@ The rule set comes with the engine: a Janus release carries one version
 of both, named by `janusctl haproxy waf status` and in the release's
 [SBOM](../upstreams.md).
 
+## From the Controller
+
+On a node's page, **Apps › WAF** - listed only for a node whose image
+has the extension - shows the engine's state and three tabs.
+
+The **State** card has the mode, with a switch between **Off**,
+**Detect** and **Block** that changes the saved policy's `mode` and
+nothing else; the engine - running, or why not - and its version and the
+rule set's; whether HAProxy reaches it; what is inspected; what an
+inspected request gets when the engine doesn't answer. Switching to
+block asks first, and says how many of the last requests the engine
+matched would have been refused. A policy that has every request
+inspected, a policy with no frontend to inspect, an engine that doesn't
+run: each is said there, in a line of its own.
+
+- **Matches** - what the engine matched since the node started, a
+  request at a time, the newest first: the client, the path, the rules
+  that found something - their number, their message, what they
+  matched - and what became of the request: *refused* (a 403, in block
+  mode), *would be refused* (it went on, in detect mode: block mode
+  refuses it), or *under the threshold*, each with its score. A field
+  filters them by any text: an address, a path, a rule's number. Above
+  them, **the rules by how often they matched** - how many times, on how
+  many requests, how many of those over the threshold, and what each
+  adds to a score - with **Take this rule out…**: its number goes into
+  the policy's `exclude`, once the node has checked the policy and you
+  have confirmed what changes. A rule is taken out for every request the
+  policy inspects, not for one path - the page says so before it does
+  it - and **Put it back…** undoes it. This is where a policy is tuned
+  in detect mode: look at the requests that would be refused, take out
+  the rules that match what your application legitimately does, then
+  switch to block.
+- **Frontends** - the frontends that have [the lines](#in-haproxy), the
+  HTTP ones that don't, and the lines as they read on the node, to copy.
+- **Policy** - the policy as JSON: **Check** has the node - and, for the
+  rules, its engine - say what is wrong with it, **Apply…** shows what
+  changes and what the node warns about, then applies it, **Remove the
+  policy…** leaves nothing inspected. A node without a policy gets a
+  starting point: detect mode, two paths.
+
+Nothing here is on trial: a WAF policy can't cut the node off from its
+API, so a change applies at once and stays.
+
+Reading the state and the policy takes a reader's permission on the
+node; checking and applying a policy, the mode's switch and taking a
+rule out, an operator's. The matches are read from the engine's log, and
+a service's log is an operator's too - what clients sent can be in it: a
+reader's page says so in their place.
+
 ## The API
 
 Three calls of `HAProxyService`, in the node's

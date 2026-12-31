@@ -671,7 +671,7 @@ has its drawer. Its groups:
   into janusd: its settings and a scrape example), then only what the
   node's image has: the extensions' apps (Node exporter - status and
   settings; QEMU guest agent - status, what the hypervisor may do;
-  Security - below) and the modules (bird, keepalived, nftables) -
+  Security and WAF - below) and the modules (bird, keepalived, nftables) -
   HAProxy's tabs include
   Backends (a tile per backend, or a list - a row per server of every
   backend, filtered and sorted; the choice remembered per browser as
@@ -784,6 +784,72 @@ has its drawer. Its groups:
   HAProxy's tables. Reads are a reader's; `may` gives the decisions, the
   fingerprints' refusal and the lists' fetch to an operator, the policy
   to an admin.
+  WAF (`views/Waf.jsx`, its words and what it makes of the engine's
+  matches and of a policy's document in `src/node/waf.js` - `npm test`;
+  relayed by `nodeproxy/waf.go` under `/api/haproxy/waf/`;
+  docs/guide/waf-extension.md; listed by the image's `waf` extension and
+  `HAProxyService/WAFStatus`, so a node without it is never asked - a
+  route opened by hand there shows `Module`'s "not in this image"): a
+  **State** card - the engine and the mode as pills, the mode's switch
+  (**Off**, **Detect**, **Block**: `withMode` rewrites the saved
+  policy's `mode`, nothing else), then what `janusctl haproxy waf
+  status` says: engine and rule set versions, whether HAProxy reaches
+  the engine, what is inspected, what an inspected request gets when the
+  engine doesn't answer, the frontends, the rules taken out; in a line of
+  its own, an engine that doesn't run (the node's `error`, and what
+  `on_error` then does), no frontend with the lines, and a saved policy
+  that has every request inspected (`inspectsEverything`). Then tabs
+  that are routes (`#/apps/waf/policy`) -
+  **Matches**, the first: what the mode means for what is below (detect:
+  nothing is refused, with **Switch to block…**), four tiles (requests
+  with a match, refused, would be refused, rules that matched), **the
+  rules by how often they matched** (`rankRules`: matches, requests,
+  those over the threshold, what its severity adds to a score; a
+  request count is a button that filters the requests below by the
+  rule; **Take this rule out…** adds its number to the policy's
+  `exclude` - `withExcluded` -, the confirmation saying it is out for
+  every request the policy inspects; **Put it back…** on one taken out;
+  neither for a rule of the policy's own directives, which `exclude`
+  doesn't reach - `canExclude`), and the **requests** (`groupRequests`:
+  the rows of `GET /api/haproxy/waf/matches?limit=500` gathered by the
+  engine's request identifier, newest first - client, path, the query
+  dimmed and cut, each rule's number, message, severity and matched
+  data, and the outcome as a badge with the score: *refused*, *would be
+  refused*, *under the threshold*, *no score*; a text filter -
+  `filterRequests` -, twenty-five at a time). The relay's rows say whose
+  rule matched (`from`: the rule set's, the engine's own settings', the
+  policy's), its `severity`, and `blocking` - the engine's "disruptive",
+  which it says of **every** match while it refuses and of none in
+  detect mode: a request was refused when the rule set's evaluation of
+  its score (rules 949xxx, `kindOf`) matched while blocking, and would
+  have been when it matched otherwise; the evaluation and the scores'
+  report (980xxx) give the score and the threshold and aren't ranked.
+  The relay never cuts a request at its limit (`more` says the log has
+  older matches). The matches are the engine's log - SystemService/Logs,
+  an operator's on the node: without it the tab says so and nothing is
+  asked. **Frontends**: those with the lines, the HTTP ones without, and
+  the node's own `frontend_lines` in the Security page's `CopyBlock` -
+  what **Copy** gives is `janusctl haproxy waf lines`. **Policy**: the
+  JSON in `Editor` (a node without one gets `STARTER`: detect, two
+  paths), **Check**, **Apply…**, **Revert**, **Remove the policy…**,
+  import and download, the node's errors as it words them and its
+  warnings (`Warnings`: the one for a policy that has every request
+  inspected first, with its sign); the draft outlives a look at another
+  tab and follows the saved policy until it is edited. **Every change
+  goes one way** (`useChange`): the saved policy read again - a quick
+  change never starts from the editor's draft -, the new document
+  checked by the node (`POST …/policy/check`), a confirmation with what
+  it warns about and the diff - *danger* when requests will be refused
+  or nothing will be inspected any more -, then `PUT …/policy`; a
+  refusal stays on the page in the node's words. No trial: a WAF policy
+  can't cut the node's API off. Status, policy and - on the Matches tab
+  only - the matches are asked every 5 s whatever the refresh interval
+  (`POLL_MS`): a status has the node ask HAProxy whether it reaches the
+  engine, the matches have it read the engine's log. Reads are a
+  reader's; `may` gives the policy - the switch and a rule taken out
+  with it - to an operator, **Check** to whoever may apply, read-only or
+  not (`may(method, 'validate')`). The policy isn't a cluster's: no
+  lock.
 - **Tools** - packet capture, files, connectivity test (`views/Probe.jsx`:
   each step as the node streams it - POST `/api/system/probe`, NDJSON,
   read with fetch: an EventSource would run the probe again once it

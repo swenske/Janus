@@ -1,4 +1,4 @@
-import { Boxes, Shield, ShieldAlert, Workflow } from 'lucide-react'
+import { Boxes, BrickWallShield, Shield, ShieldAlert, Workflow } from 'lucide-react'
 import { Badge, Card, Loading, PageHeader, stateTone } from '../../shared/ui.jsx'
 import { usePoll } from '../hooks.jsx'
 
@@ -31,6 +31,16 @@ const MODULES = {
     daemon: 'The security extension',
     icon: ShieldAlert,
     about: 'Refuse the connections of hostile addresses before HAProxy takes them: the ones you block, the ones of lists the node fetches, the ones it finds by itself. It needs the nftables extension in the same image.',
+  },
+  // The waf extension: an extension's app too, its state said by its
+  // own view.
+  waf: {
+    title: 'WAF',
+    heading: 'WAF',
+    kind: 'Optional module',
+    daemon: 'The waf extension',
+    icon: BrickWallShield,
+    about: 'Have the requests you choose judged by the OWASP Core Rule Set before HAProxy lets them on to your servers: SQL injection, cross-site scripting, path traversal, known scanners. It detects before it blocks.',
   },
 }
 
