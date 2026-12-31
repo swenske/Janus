@@ -2129,6 +2129,41 @@ four threads) - HAProxy's own CPU time per request, without the node.
 And the node's two slots swapped (each release installed in the other's
 slot), to tell a release from the slot it was in.
 
+### The security and WAF extensions
+
+Since v2026.12.31 (#978, #980): node 02 moved to an image with
+`nftables`, `security` and `waf` added to its extensions, and back at
+the end - the policies and the lines in `haproxy.cfg` removed first.
+
+- **At rest**: the same load with no policy and with an empty `block`
+  policy, alternated, on a frontend with the extension's lines and one
+  without; CPU per request.
+- **A client that insists**: 5,000 connections a second from one
+  runner, refused by the kernel, by `tcp-request connection reject` and
+  by `http-request deny`, with another runner's load and without: the
+  other's throughput, the node's CPU. Check `Mode: block` first: with
+  the policy off the "kernel" rows measure accepted connections.
+- **What it does**: `observe` then `block` by hand, `explain`, the API
+  from the blocked client, lists (large, with a credential, failing), a
+  client probing known paths, a reboot.
+- **Sharing**: blocks lent for a minute through the Controller, timed to
+  the other nodes, held past the loan, then unblocked; some nodes off.
+- **The WAF**: `detect` then `block`, the engine stopped with each
+  `on_error`; `GET` and 2 KiB `POST` on an inspected path, one that
+  isn't, and a frontend without the lines, with the engine's CPU.
+- **The engine overloaded**: injections sent while 4 to 100 connections
+  `POST` to the inspected path. What the **client** got is compared with
+  what the node counts.
+- **Clusters**: both policies in a version, a list's credential, a
+  change after a release by hand, a member added, a member replaced.
+- **The pages**, in the pinned browser, both themes. On every node with
+  the extensions, the SELinux denials.
+
+### A cluster whose members are off
+
+Since v2026.12.31 (#977): two throwaway clusters, the first one's
+members off; the time of the second one's last check, on each release.
+
 ## The scripts
 
 The scripts and the raw logs stay in the lab's own repository: they
@@ -2610,3 +2645,10 @@ of what ran:
   `manyrl2 NODE ADDR N ROUNDS`: a reload timed with N connections open;
   `rb4`: nodes 02 and 01 rebooted by firmware then kexec, under probes
   (v2026.12.30).
+- `mkcfg.py`: the frontends with the extensions' lines, one port each;
+  `rest`, `bperf NAME ROUNDS PORT:SERIES[:PATH]`: CPU per request of the
+  node, HAProxy and the WAF's engine; `floodrun`, `flood.py`: the
+  client that insists; `share`: a block's way across the fleet; `over`:
+  the engine overloaded; `clu.py`: a cluster's versions, credential,
+  members; `secpage`: pages in the browser, both themes
+  (v2026.12.31).
