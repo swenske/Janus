@@ -16,7 +16,10 @@ type fleet struct {
 	blocks map[string][]Block
 	lent   []string // "receiver <- origin target duration"
 	refuse map[string]bool
-	now    time.Time
+	// fail are the nodes that don't answer, each after slow.
+	fail map[string]bool
+	slow time.Duration
+	now  time.Time
 }
 
 func (f *fleet) List() []Node { return f.nodes }
@@ -25,7 +28,8 @@ func (f *fleet) Blocks(_ context.Context, n Node) ([]Block, error) {
 	if n.ID == "plain" {
 		return nil, ErrNoExtension
 	}
-	if n.ID == "down" {
+	if n.ID == "down" || f.fail[n.ID] {
+		time.Sleep(f.slow)
 		return nil, errors.New("connection refused")
 	}
 	return f.blocks[n.ID], nil
@@ -197,5 +201,44 @@ func TestSettings(t *testing.T) {
 	}
 	if s, err := Load(dir); err != nil || !s.Enabled || s.lend() != 30*time.Minute || s.scope() != ScopeCluster || s.perHour() != DefaultPerHour {
 		t.Errorf("reloaded: %+v %v", s, err)
+	}
+}
+
+// A node that doesn't answer keeps what was last known of it - one never
+// heard isn't said to have the extension - and a round asks the nodes at
+// once: those that are off don't make a block wait their timeouts in
+// turn.
+func TestUnreachableNodes(t *testing.T) {
+	f, e := newFleet()
+	f.fail = map[string]bool{}
+	for i := range 6 {
+		f.nodes = append(f.nodes, Node{ID: fmt.Sprintf("off%d", i), Name: fmt.Sprintf("lb-off%d", i)})
+		f.fail[fmt.Sprintf("off%d", i)] = true
+	}
+	f.blocks["a"] = []Block{{Target: "198.51.100.7", Cause: "probe", Origin: "detection"}}
+	f.slow = 150 * time.Millisecond
+	started := time.Now()
+	e.Round(context.Background(), Settings{Enabled: true})
+	if took := time.Since(started); took > 6*f.slow/2 {
+		t.Errorf("a round with 6 nodes off took %s: they were asked one after the other", took)
+	}
+	st := e.Status()
+	for i := range 6 {
+		if s := st[fmt.Sprintf("off%d", i)]; s.Extension || s.Error == "" {
+			t.Errorf("a node never heard: %+v", s)
+		}
+	}
+	if st["plain"].Extension || !st["a"].Extension || !st["c"].Extension {
+		t.Errorf("the others: %+v", st)
+	}
+	if !slices.ContainsFunc(f.lent, func(l string) bool { return len(l) > 4 && l[:4] == "lb-c" }) {
+		t.Errorf("the block didn't reach lb-c past the nodes that are off: %v", f.lent)
+	}
+	// One that answered, then went off: still known to have the extension.
+	f.slow = 0
+	f.fail["c"] = true
+	e.Round(context.Background(), Settings{Enabled: true})
+	if s := e.Status()["c"]; !s.Extension || s.Error == "" {
+		t.Errorf("a node that answered before: %+v", s)
 	}
 }
