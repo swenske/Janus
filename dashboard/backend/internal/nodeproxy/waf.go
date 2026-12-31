@@ -62,9 +62,11 @@ func wafApplyResultOf(resp *janusv1beta1.WAFApplyPolicyResponse) wafApplyResult 
 }
 
 // wafMatch is one rule the engine matched on one request, as its log has
-// it. Request is the engine's identifier for the request: several
-// matches share it, the last of them the one that refused - or would
-// have.
+// it. Request is the engine's identifier for the request: its matches
+// share it - the rules that found something, then, when its score
+// reaches the policy's threshold, the rule set's evaluation ("Inbound
+// Anomaly Score Exceeded (Total Score: 20)") and its report of the
+// scores.
 type wafMatch struct {
 	AtUnix  int64  `json:"at_unix"`
 	Client  string `json:"client"`
@@ -73,9 +75,38 @@ type wafMatch struct {
 	Message string `json:"message"`
 	Data    string `json:"data"`
 	Request string `json:"request"`
-	// Refuses: the match is the one that refuses the request in block
-	// mode (the rule set's score evaluation).
-	Refuses bool `json:"refuses"`
+	// Severity is the rule's, in the engine's word - "critical", "error",
+	// "warning", "notice": what a match adds to its request's score; ""
+	// for a rule that has none.
+	Severity string `json:"severity"`
+	// From says whose rule it is: "rule_set" - the Core Rule Set's, the
+	// ones that score -, "engine" - a check of the engine's own settings
+	// - or "policy" - one of the policy's directives, which its exclude
+	// doesn't take out.
+	From string `json:"from"`
+	// Blocking: the engine was refusing when the rule matched (block
+	// mode). Every match of a request has it then - the engine says it
+	// of each rule, not of the one that refused - and none in detect
+	// mode: a request was refused when its score's evaluation matched
+	// while blocking.
+	Blocking bool `json:"blocking"`
+}
+
+// Whose rule a match's is, by the file the engine read it from.
+const (
+	wafFromRuleSet = "rule_set"
+	wafFromEngine  = "engine"
+	wafFromPolicy  = "policy"
+)
+
+func wafRuleFrom(file string) string {
+	switch {
+	case strings.HasPrefix(file, "@owasp_crs/"):
+		return wafFromRuleSet
+	case strings.HasPrefix(file, "@"):
+		return wafFromEngine
+	}
+	return wafFromPolicy
 }
 
 // Bounds on what one look at the engine's log reads.
@@ -87,8 +118,9 @@ const (
 
 // parseWAFLog reads the engine's log - JSON lines, a "match" in those
 // that say a rule matched - into matches, the newest first, limit at
-// most.
-func parseWAFLog(log string, limit int) []wafMatch {
+// most, and whether the log had older ones. A request comes whole or not
+// at all: the matches of one the limit cuts through are left out.
+func parseWAFLog(log string, limit int) (matches []wafMatch, more bool) {
 	var out []wafMatch
 	sc := bufio.NewScanner(strings.NewReader(log))
 	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
@@ -103,9 +135,11 @@ func parseWAFLog(log string, limit int) []wafMatch {
 			Time  string `json:"time"`
 			Match *struct {
 				Client     string `json:"client"`
+				File       string `json:"file"`
 				RuleID     int    `json:"rule_id"`
 				Msg        string `json:"msg"`
 				Data       string `json:"data"`
+				Severity   string `json:"severity"`
 				URI        string `json:"uri"`
 				UniqueID   string `json:"unique_id"`
 				Disruptive bool   `json:"disruptive"`
@@ -116,7 +150,11 @@ func parseWAFLog(log string, limit int) []wafMatch {
 		}
 		m := wafMatch{
 			Client: rec.Match.Client, URI: rec.Match.URI, Rule: rec.Match.RuleID, Message: rec.Match.Msg,
-			Data: rec.Match.Data, Request: rec.Match.UniqueID, Refuses: rec.Match.Disruptive,
+			Data: rec.Match.Data, Request: rec.Match.UniqueID, Severity: rec.Match.Severity,
+			From: wafRuleFrom(rec.Match.File), Blocking: rec.Match.Disruptive,
+		}
+		if m.Severity == "unknown" {
+			m.Severity = ""
 		}
 		if t, err := time.Parse(time.RFC3339, rec.Time); err == nil {
 			m.AtUnix = t.Unix()
@@ -128,12 +166,31 @@ func parseWAFLog(log string, limit int) []wafMatch {
 		out[i], out[j] = out[j], out[i]
 	}
 	if len(out) > limit {
-		out = out[:limit]
+		more = true
+		// The requests with a match beyond the limit: theirs are left out,
+		// wherever they are - two requests judged at once mix their lines.
+		cut := map[string]bool{}
+		for _, m := range out[limit:] {
+			if m.Request != "" {
+				cut[m.Request] = true
+			}
+		}
+		whole := make([]wafMatch, 0, limit)
+		for _, m := range out[:limit] {
+			if !cut[m.Request] {
+				whole = append(whole, m)
+			}
+		}
+		if len(whole) == 0 {
+			// One request alone is over the limit: its newest matches.
+			whole = out[:limit]
+		}
+		out = whole
 	}
 	if out == nil {
 		out = []wafMatch{}
 	}
-	return out
+	return out, more
 }
 
 func registerWAFRoutes(mux *http.ServeMux, node *store.Node) {
@@ -203,8 +260,10 @@ func registerWAFRoutes(mux *http.ServeMux, node *store.Node) {
 		})(w, r)
 	})
 
-	// What the engine matched lately, the newest first: ?limit= (200).
-	// From its log, as the node keeps it since its last boot.
+	// What the engine matched lately, the newest first: ?limit= (200)
+	// matches at most, and "more" when its log had older ones. From its
+	// log, as the node keeps it since its last boot: reading it takes what
+	// reading a service's log does.
 	mux.HandleFunc("GET /api/haproxy/waf/matches", func(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 {
@@ -231,7 +290,8 @@ func registerWAFRoutes(mux *http.ServeMux, node *store.Node) {
 				}
 				b.Write(msg.GetBytes())
 			}
-			return map[string]any{"matches": parseWAFLog(b.String(), limit)}, nil
+			matches, more := parseWAFLog(b.String(), limit)
+			return map[string]any{"matches": matches, "more": more}, nil
 		})
 	})
 }
