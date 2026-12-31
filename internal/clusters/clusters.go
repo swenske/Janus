@@ -27,12 +27,14 @@ import (
 // Domains a cluster may manage on its members, in the order an apply
 // goes through them (docs/cluster.md "Applying"); acme: the letsencrypt
 // extension's configuration (acme.go), applied around HAProxy's;
-// security: the security extension's policy (security.go).
-var Domains = []string{"haproxy", "files", "acme", "firewall", "security", "vrrp", "bgp"}
+// security: the security extension's policy (security.go); waf: the waf
+// extension's (waf.go) - after HAProxy's configuration, whose frontends
+// have its lines.
+var Domains = []string{"haproxy", "files", "acme", "firewall", "security", "waf", "vrrp", "bgp"}
 
 // modules are the domains applied one file each, through ModuleConfig
 // and ModuleApply, in this order.
-var modules = []string{"firewall", "security", "vrrp", "bgp"}
+var modules = []string{"firewall", "security", "waf", "vrrp", "bgp"}
 
 // DefaultPeersPort is the members' peers listener's port.
 const DefaultPeersPort = 10057

@@ -34,7 +34,7 @@ func TestClusterLock(t *testing.T) {
 	const id = "7f3c2a1e-5b6d-4c8e-9f01-23456789abcd"
 	defer func(prev func(string) (string, string, bool, bool)) { ClusterLock = prev }(ClusterLock)
 	ClusterLock = func(domain string) (string, string, bool, bool) {
-		return id, "edge", domain == "haproxy" || domain == "vrrp" || domain == "security", false
+		return id, "edge", domain == "haproxy" || domain == "vrrp" || domain == "security" || domain == "waf", false
 	}
 	admin := peerWith(&x509.Certificate{Subject: pkix.Name{CommonName: "admin", Organization: []string{pki.RoleAdmin}}})
 	ctl := peerWith(&x509.Certificate{Subject: pkix.Name{CommonName: "janus-controller", Organization: []string{pki.RoleController}}})
@@ -50,6 +50,7 @@ func TestClusterLock(t *testing.T) {
 	}
 	const apply, filePut, vrrp, bgp = "/janus.v1beta1.HAProxyService/ApplyConfig", "/janus.v1beta1.HAProxyService/FilePut", "/janus.v1beta1.NetworkService/VRRPApplyConfig", "/janus.v1beta1.NetworkService/BGPApplyConfig"
 	const policy, decide = "/janus.v1beta1.SecurityService/SecurityApplyPolicy", "/janus.v1beta1.SecurityService/SecurityDecide"
+	const wafPolicy = "/janus.v1beta1.HAProxyService/WAFApplyPolicy"
 	for _, c := range []struct {
 		name   string
 		ctx    context.Context
@@ -72,6 +73,11 @@ func TestClusterLock(t *testing.T) {
 		{"an admin checking a security policy", admin, policy, &janusv1beta1.SecurityApplyPolicyRequest{ValidateOnly: true}, codes.OK},
 		{"the Controller for this cluster, the security policy", controller(id), policy, &janusv1beta1.SecurityApplyPolicyRequest{}, codes.OK},
 		{"an admin blocking an address on a member", admin, decide, &janusv1beta1.SecurityDecideRequest{}, codes.OK},
+		// The WAF policy is the cluster's; what the engine matched stays a node's to read.
+		{"an admin, the managed WAF policy", admin, wafPolicy, &janusv1beta1.WAFApplyPolicyRequest{}, codes.FailedPrecondition},
+		{"an admin checking a WAF policy", admin, wafPolicy, &janusv1beta1.WAFApplyPolicyRequest{ValidateOnly: true}, codes.OK},
+		{"the Controller for this cluster, the WAF policy", controller(id), wafPolicy, &janusv1beta1.WAFApplyPolicyRequest{}, codes.OK},
+		{"an admin reading what the engine matched on a member", admin, "/janus.v1beta1.HAProxyService/WAFMatches", &janusv1beta1.WAFMatchesRequest{}, codes.OK},
 	} {
 		caller, err := authorize(c.ctx, c.method)
 		if err == nil {

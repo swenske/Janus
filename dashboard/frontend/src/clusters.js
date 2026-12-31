@@ -13,6 +13,7 @@ export const DOMAINS = [
   { id: 'acme', label: "Let's Encrypt", file: 'letsencrypt.json' },
   { id: 'firewall', label: 'Firewall', file: 'firewall.nft' },
   { id: 'security', label: 'Security', file: 'security.json' },
+  { id: 'waf', label: 'WAF', file: 'waf.json' },
   { id: 'vrrp', label: 'VRRP', file: 'keepalived.conf' },
   { id: 'bgp', label: 'BGP', file: 'bird.conf' },
 ]
@@ -138,7 +139,7 @@ export function parseVars(text) {
 export function pathError(path) {
   if (DOMAINS.some((d) => d.file === path)) return ''
   if (/^files\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99})?$/.test(path)) return ''
-  return 'haproxy.cfg, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json, security.json, or files/NAME'
+  return 'haproxy.cfg, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json, security.json, waf.json, or files/NAME'
 }
 
 // TEMPLATES are the files of a version rendered for each member

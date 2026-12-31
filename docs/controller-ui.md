@@ -824,10 +824,14 @@ has its drawer. Its groups:
   its score (rules 949xxx, `kindOf`) matched while blocking, and would
   have been when it matched otherwise; the evaluation and the scores'
   report (980xxx) give the score and the threshold and aren't ranked.
-  The relay never cuts a request at its limit (`more` says the log has
-  older matches). The matches are the engine's log - SystemService/Logs,
-  an operator's on the node: without it the tab says so and nothing is
-  asked. **Frontends**: those with the lines, the HTTP ones without, and
+  The node never cuts a request at the limit (`more` says there were
+  older matches). The matches are the node's own account
+  (`HAProxyService/WAFMatches`, the last ones it keeps since its daemon
+  started), an operator's there: without it the tab says so and nothing
+  is asked. A line marks where the policy last changed (`judgedBefore`,
+  the status' `policy_changed_unix`): the requests under it were judged
+  by the one before, and the switch to block says how many of those
+  that would have been refused are among them. **Frontends**: those with the lines, the HTTP ones without, and
   the node's own `frontend_lines` in the Security page's `CopyBlock` -
   what **Copy** gives is `janusctl haproxy waf lines`. **Policy**: the
   JSON in `Editor` (a node without one gets `STARTER`: detect, two
@@ -842,10 +846,13 @@ has its drawer. Its groups:
   it warns about and the diff - *danger* when requests will be refused
   or nothing will be inspected any more -, then `PUT …/policy`; a
   refusal stays on the page in the node's words. No trial: a WAF policy
-  can't cut the node's API off. Status, policy and - on the Matches tab
+  can't cut the node's API off. On a member whose cluster manages the
+  `waf` domain, `ClusterLockNotice` says so above the state and `may`
+  offers no change (`LOCKED_WRITES`); **Check** stays
+  (`validate-locked`). Status, policy and - on the Matches tab
   only - the matches are asked every 5 s whatever the refresh interval
   (`POLL_MS`): a status has the node ask HAProxy whether it reaches the
-  engine, the matches have it read the engine's log. Reads are a
+  engine. Reads are a
   reader's; `may` gives the policy - the switch and a rule taken out
   with it - to an operator, **Check** to whoever may apply, read-only or
   not (`may(method, 'validate')`). The policy isn't a cluster's: no

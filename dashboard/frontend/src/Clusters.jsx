@@ -405,7 +405,7 @@ function CreateCluster({ nodes, onCancel, onCreated }) {
           <p className="small muted">
             The source’s configuration becomes the cluster’s first version - its haproxy.cfg and files -, and its certificates and keys every member’s. The members trust this
             Controller’s fleet, run the same image, and reach each other on TCP 9505 and 10057. The cluster then manages HAProxy’s configuration and files; VRRP, BGP and the
-            firewall come with a version carrying their template, the security policy with one carrying its security.json.
+            firewall come with a version carrying their template, the security policy with one carrying its security.json, the WAF policy with its waf.json.
           </p>
         )}
         <ErrorBox error={error} />
@@ -1968,7 +1968,7 @@ function Configuration({ cluster, reload }) {
         {draft && (
           <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <label className="field grow">
-              <span>Add a file - haproxy.cfg, files/NAME (no key), keepalived.conf, bird.conf, firewall.nft, letsencrypt.json (no secret), security.json (no credential)</span>
+              <span>Add a file - haproxy.cfg, files/NAME (no key), keepalived.conf, bird.conf, firewall.nft, letsencrypt.json (no secret), security.json (no credential), waf.json</span>
               <input className="mono" value={newPath} onChange={(e) => setNewPath(e.target.value.trim())} placeholder="keepalived.conf" />
             </label>
             <button

@@ -87,6 +87,7 @@ janusctl haproxy waf apply policy.json   # saved, given to the engine and to HAP
 janusctl haproxy waf get                 # the saved one
 janusctl haproxy waf remove              # no policy: nothing inspected
 janusctl haproxy waf status
+janusctl haproxy waf matches             # what the engine matched, by request
 ```
 
 A policy is checked before anything changes, its rules **by the engine
@@ -225,23 +226,73 @@ refused **in the kernel**, before it costs the engine anything more.
 It works in detect mode too: the engine refuses nothing, and whoever
 keeps tripping it is blocked all the same - a careful way to start.
 
+## What the engine matched
+
+The node keeps the last rules the engine matched - two thousand of them,
+since its daemon started - and gathers them by request: who asked, what,
+the rules that found something, and what became of it.
+
+```sh
+janusctl haproxy waf matches             # by request, the newest first
+janusctl haproxy waf matches -rules      # the rules, the one that matched most first
+janusctl haproxy waf matches -rule 942100   # only the requests this rule matched
+```
+
+```text
+2026-12-31 13:31:00  2001:db8::9  refused · score 5  /admin
+    913100  Found User-Agent associated with security scanner (critical)
+            Matched Data: sqlmap found within REQUEST_HEADERS:user-agent: sqlmap/1.8.2
+2026-12-31 13:30:00  198.51.100.7  would be refused · score 5  /login?id=1+UNION+SELECT
+    942100  SQL Injection Attack Detected via libinjection (critical)
+            Matched Data: 1 UNION SELECT found within ARGS:id
+```
+
+A request is **refused** when its score reached the policy's threshold in
+block mode - it got a 403 -, **would be refused** when it reached it in
+detect mode and went on, **under the threshold** when rules matched and
+their sum stayed below it. A critical match adds 5 to a score, an error
+4, a warning 3, a notice 2: with the default threshold, 5, one critical
+match refuses.
+
+This is what a policy is tuned from, in detect mode, before it blocks:
+look at the requests that would be refused; where one is your
+application's own, take the rule that matched it out (`exclude`) - for
+every request the policy inspects, not for one path -; once only attacks
+are left, switch to block. A line in the list marks where the policy
+last changed: what is under it was judged by the one before, by rules it
+may have taken out since.
+
+A number in `exclude` that names no rule of the rule set is said when the
+policy is checked: nothing is taken out for it. A rule of the policy's
+own `directives` is changed there, not by `exclude`.
+
+What clients sent is in these matches, as it is in a service's log:
+reading them takes an operator's permission on the node.
+
 ## Logs and status
 
-What the engine finds is in its log, one JSON line a matched rule: the
-client's address, the rule's number and message, the request's path, the
-score when a request is refused.
+Each match is also a line of the engine's log, as JSON: the client's
+address, the rule's number and message, the request's path, what was
+found.
 
 ```sh
 janusctl system logs waf
 ```
 
 It follows the node's other logs wherever they are
-[forwarded](log-forwarding.md) (the `extensions` source). The node's
-events record each policy applied (`waf.policy`).
+[forwarded](log-forwarding.md) (the `extensions` source) - where matches
+older than the node keeps are. The node's events record each policy
+applied (`waf.policy`).
 
 `janusctl haproxy waf status` says the mode, the engine's version and the
-rule set's, what is inspected, whether HAProxy reaches the engine, and
-the frontends with and without the lines.
+rule set's, what is inspected, whether HAProxy reaches the engine, the
+frontends with and without the lines, and how much was matched since the
+node's daemon started.
+
+The node's [metrics](../metrics.md) have the mode, whether the engine runs
+and HAProxy reaches it, the rules that matched and the requests refused
+or detected (`janus_waf_*`); the example alert rules have one for an
+engine that is down.
 
 ## The engine on the node
 
@@ -253,6 +304,23 @@ access to the filesystem for request bodies, which stay in memory.
 The rule set comes with the engine: a Janus release carries one version
 of both, named by `janusctl haproxy waf status` and in the release's
 [SBOM](../upstreams.md).
+
+## In a cluster
+
+A [cluster](clusters.md#the-waf-policy) can manage the policy: the
+domain `waf`, the file `waf.json` of a version. Every member then runs
+the same one, a member that joins gets it, and a change made on one
+member alone is refused - `janusctl haproxy waf check` still answers
+there.
+
+```sh
+janusctl -n lb-1 haproxy waf get > edge/waf.json
+janusctl cluster apply edge edge/ -manage haproxy,files,waf
+```
+
+What the engine matched stays each member's: tune the policy from one
+member's matches - or all of them, `janusctl -all haproxy waf matches` -,
+change `waf.json`, apply the version.
 
 ## From the Controller
 
@@ -285,7 +353,8 @@ run: each is said there, in a line of its own.
   it - and **Put it back…** undoes it. This is where a policy is tuned
   in detect mode: look at the requests that would be refused, take out
   the rules that match what your application legitimately does, then
-  switch to block.
+  switch to block. A line marks where the policy last changed: what is
+  under it was judged by the one before.
 - **Frontends** - the frontends that have [the lines](#in-haproxy), the
   HTTP ones that don't, and the lines as they read on the node, to copy.
 - **Policy** - the policy as JSON: **Check** has the node - and, for the
@@ -297,15 +366,20 @@ run: each is said there, in a line of its own.
 Nothing here is on trial: a WAF policy can't cut the node off from its
 API, so a change applies at once and stays.
 
+On a member of a cluster that [manages the policy](#in-a-cluster), the
+page says so and offers no change: the switch, a rule taken out and the
+policy are the cluster's - a new version of it. **Check** and the
+matches stay.
+
 Reading the state and the policy takes a reader's permission on the
 node; checking and applying a policy, the mode's switch and taking a
-rule out, an operator's. The matches are read from the engine's log, and
-a service's log is an operator's too - what clients sent can be in it: a
-reader's page says so in their place.
+rule out, an operator's. The matches are an operator's too - what
+clients sent is in them: a reader's page says so in their place.
 
 ## The API
 
-Three calls of `HAProxyService`, in the node's
+Four calls of `HAProxyService`, in the node's
 [API](../private-cloud/api-reference.md): `WAFStatus`, `WAFGetPolicy`,
-`WAFApplyPolicy` (with `validate_only` to check). Reading takes a
-reader's permission, applying a policy an operator's.
+`WAFApplyPolicy` (with `validate_only` to check) and `WAFMatches`.
+Reading the state and the policy takes a reader's permission; applying a
+policy and reading what was matched, an operator's.

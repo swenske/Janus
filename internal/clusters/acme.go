@@ -582,6 +582,8 @@ func domainWords(domain string) string {
 		return "the firewall's ruleset"
 	case "security":
 		return "the security policy"
+	case "waf":
+		return "the WAF policy"
 	case "vrrp":
 		return "VRRP's configuration"
 	case "bgp":

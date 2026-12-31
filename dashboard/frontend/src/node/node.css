@@ -531,6 +531,9 @@ mark.refused { background: var(--danger-soft); color: var(--danger); outline: 1p
 .waf-requests { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .waf-request { padding: 0.6rem 0.8rem; border-top: 1px solid var(--border); }
 .waf-request:first-child { border-top: none; }
+.waf-changed { padding: 0.35rem 0.8rem; border-top: 1px dashed var(--border); }
+.waf-changed:first-child { border-top: none; }
+.waf-changed + .waf-request { border-top-style: dashed; }
 .waf-request-head { display: flex; align-items: baseline; gap: 0.3rem 0.8rem; flex-wrap: wrap; }
 .waf-uri { min-width: 0; overflow-wrap: anywhere; }
 .waf-request-rules { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.92rem; }

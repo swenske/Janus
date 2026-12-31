@@ -404,9 +404,11 @@ func (e *Engine) Apply(ctx context.Context, id string, n int, only []string, act
 	if len(targets) == 0 {
 		return nil
 	}
-	if c.Manages("security") {
-		if err := e.lockable(ctx, targets, "security"); err != nil {
-			return err
+	for _, d := range []string{"security", "waf"} {
+		if c.Manages(d) {
+			if err := e.lockable(ctx, targets, d); err != nil {
+				return err
+			}
 		}
 	}
 	if c.Manages("acme") {

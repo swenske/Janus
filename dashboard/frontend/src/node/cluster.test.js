@@ -22,12 +22,16 @@ test('a write to what the cluster manages here is locked, the rest is not', () =
   assert.equal(lockedDomain({ ...member, managed: ['security'] }, 'SecurityService/SecurityApplyPolicy'), 'security')
   assert.equal(lockedDomain({ ...member, managed: ['security'] }, 'SecurityService/SecurityDecide'), '')
   assert.equal(lockedDomain({ ...member, managed: ['security'] }, 'SecurityService/SecurityListRefresh'), '')
+  // The WAF policy, where the cluster manages it - what the engine matched stays the node's to read.
+  assert.equal(lockedDomain(member, 'HAProxyService/WAFApplyPolicy'), '')
+  assert.equal(lockedDomain({ ...member, managed: ['waf'] }, 'HAProxyService/WAFApplyPolicy'), 'waf')
+  assert.equal(lockedDomain({ ...member, managed: ['waf'] }, 'HAProxyService/WAFMatches'), '')
   // A released domain is no longer in managed.
   assert.equal(lockedDomain({ ...member, managed: ['files', 'vrrp'] }, 'HAProxyService/ApplyConfig'), '')
 })
 
 test('every locked write names a domain the node knows', () => {
-  for (const d of Object.values(LOCKED_WRITES)) assert.ok(['haproxy', 'files', 'vrrp', 'bgp', 'firewall', 'acme', 'security'].includes(d), d)
+  for (const d of Object.values(LOCKED_WRITES)) assert.ok(['haproxy', 'files', 'vrrp', 'bgp', 'firewall', 'acme', 'security', 'waf'].includes(d), d)
 })
 
 test("the cluster's page is the Controller's, not a janusctl cluster's", () => {

@@ -386,6 +386,8 @@ the directory `janusctl cluster` is pointed at. A version holds:
   member, never a template, a list's credential masked in it: the
   orchestrator keeps the credentials apart, sealed, and sends them with
   the policy (`internal/clusters/security.go`);
+- `waf.json`, the waf extension's policy - the same on every member,
+  never a template, no secret in it (`internal/clusters/waf.go`);
 - the member values: a `vars` map per member (`priority`, `router_id`,
   anything the templates name) and the per-member peers address.
 
@@ -477,7 +479,8 @@ copy before any member is touched.
 
 Each member records which domains its cluster manages
 (`cluster.json`: `haproxy`, `files`, `vrrp`, `bgp`, `firewall`, `acme`,
-`security` - the policy only: what a node blocks stays its own). A
+`security` - the policy only: what a node blocks stays its own -,
+`waf` - the policy too). A
 write to a managed domain that doesn't come from the orchestrator -
 `ApplyConfig`, `FilePut`, `VRRPApplyConfig`... called with a user's
 certificate, or from the node's page - is refused with

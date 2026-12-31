@@ -5,8 +5,7 @@
 
 // POLL_MS is how often the page asks the node for its status and for what
 // the engine matched, whatever the refresh interval: a status has the
-// node ask HAProxy whether it reaches the engine, the matches have it
-// read the engine's log.
+// node ask HAProxy whether it reaches the engine.
 export const POLL_MS = 5000
 
 // MATCH_LIMIT is how many matches the page asks for: the relay's most.
@@ -157,8 +156,9 @@ export function onErrorText(onError) {
   return onError === 'deny' ? 'deny - it is refused with a 503' : 'pass - it goes on, uninspected'
 }
 
-// What the engine matched (GET /api/haproxy/waf/matches): one row a rule
-// that matched on one request, the newest first. A request's rows share
+// What the engine matched (GET /api/haproxy/waf/matches, the node's own
+// account of it): one row a rule that matched on one request, the newest
+// first. A request's rows share
 // `request`. Beside the rules that found something, the rule set logs
 // two of its own once a request has a score: its evaluation, when the
 // score reaches the threshold ("Inbound Anomaly Score Exceeded (Total
@@ -254,6 +254,15 @@ export function groupRequests(matches) {
     .map((r, i) => [r, i])
     .sort(([a, i], [b, j]) => (b.at_unix || 0) - (a.at_unix || 0) || i - j)
     .map(([r]) => r)
+}
+
+// judgedBefore are the requests matched before the policy last changed
+// on the node (the status' policy_changed_unix; 0: it didn't change since
+// the node's daemon started): another policy judged them - a rule taken
+// out since still shows in theirs.
+export function judgedBefore(requests, changedUnix) {
+  if (!changedUnix) return []
+  return (requests || []).filter((r) => (r.at_unix || 0) < changedUnix)
 }
 
 // VERDICTS: a request's outcome as its badge says it.

@@ -17,6 +17,7 @@ import {
   groupRequests,
   inspectsEverything,
   isEverythingWarning,
+  judgedBefore,
   kindOf,
   modeOf,
   onErrorText,
@@ -332,4 +333,16 @@ test('plural', () => {
   assert.equal(plural(1, 'request'), '1 request')
   assert.equal(plural(3, 'request'), '3 requests')
   assert.equal(plural(2, 'match', 'matches'), '2 matches')
+})
+
+test('judgedBefore names the requests matched before the policy last changed', () => {
+  const requests = [{ id: 'new', at_unix: 200 }, { id: 'same', at_unix: 150 }, { id: 'old', at_unix: 100 }, { id: 'undated' }]
+  assert.deepEqual(
+    judgedBefore(requests, 150).map((r) => r.id),
+    ['old', 'undated'],
+  )
+  // The policy didn't change since the node's daemon started: none.
+  assert.deepEqual(judgedBefore(requests, 0), [])
+  assert.deepEqual(judgedBefore(requests, undefined), [])
+  assert.deepEqual(judgedBefore(null, 150), [])
 })

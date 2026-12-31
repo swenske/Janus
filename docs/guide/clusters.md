@@ -15,7 +15,8 @@ design](../cluster.md).
 ## What a cluster gives
 
 - **One configuration**, versioned: `haproxy.cfg`, HAProxy's files (maps,
-  error pages), the [security policy](#the-security-policy), and
+  error pages), the [security policy](#the-security-policy), the
+  [WAF policy](#the-waf-policy), and
   templates for `keepalived.conf`, `bird.conf` and
   `firewall.nft` rendered for each member - its VRRP priority, its
   router ID, its peers' addresses. A version is applied one member at a
@@ -199,7 +200,8 @@ private key - those go through the cluster's certificates, below),
 `letsencrypt.json` (the [Let's Encrypt](#lets-encrypt) configuration,
 without its secrets), `security.json` (the
 [security policy](#the-security-policy), without its lists'
-credentials), `keepalived.conf`, `bird.conf`, `firewall.nft`.
+credentials), `waf.json` (the [WAF policy](#the-waf-policy)),
+`keepalived.conf`, `bird.conf`, `firewall.nft`.
 The last three are templates
 ([Go's](https://pkg.go.dev/text/template)), rendered for each member:
 
@@ -255,7 +257,7 @@ The version is rendered for every member first, checked on the first
 member (`haproxy -c`, each daemon's own check), then applied one member
 at a time: the files, Let's Encrypt, HAProxy, the files and certificates
 the version no longer has, the firewall on trial and confirmed, the
-security policy the same way, VRRP,
+security policy the same way, the WAF policy, VRRP,
 BGP - only what differs from what the member runs: a domain it has
 already is left alone, so a Let's Encrypt change reloads no HAProxy and
 an unchanged ruleset isn't put on trial again; a file that changes
@@ -462,6 +464,30 @@ own: the addresses it blocks, what is reported against an address, the
 fingerprints it refuses. One member's blocks reach the others through
 the Controller's [sharing](security-extension.md#across-a-fleet) - set
 its scope to the cluster -, not through the cluster's version.
+
+## The WAF policy
+
+A cluster whose image has the [waf extension](waf-extension.md) can
+manage its policy: the domain `waf`, the file `waf.json` in a version -
+the policy as `janusctl haproxy waf get` gives it. Every member then
+inspects the same requests with the same rules, a member that joins gets
+the policy with the rest, and nobody changes it on one member alone.
+
+```sh
+janusctl -n lb-1 haproxy waf get > edge/waf.json
+janusctl cluster apply edge edge/ -manage haproxy,files,waf -m "the sign-in form, detected"
+```
+
+The lines a frontend takes are part of `haproxy.cfg`, the cluster's
+already. A version's policy is read as a node would read it when the
+version is made, and its rules are checked by the first member's engine
+before any member is touched. It holds no secret, and is the same on
+every member: not a template.
+
+Going from detect to block is a new version, applied one member at a
+time like any other. What the engine matched stays each member's:
+`janusctl -all haproxy waf matches` reads them all, and a member's page
+shows its own.
 
 ## Members
 
@@ -1104,7 +1130,7 @@ janusctl cluster create edge -source lb-1 -dir edge/ \
   -address lb-1=192.0.2.11 -address lb-2=192.0.2.12 lb-1 lb-2
 
 # The configuration is a directory - in git, say: haproxy.cfg, files/,
-# keepalived.conf, bird.conf, firewall.nft, security.json. Apply makes a
+# keepalived.conf, bird.conf, firewall.nft, security.json, waf.json. Apply makes a
 # version of it.
 janusctl cluster vars edge lb-1 priority=150
 janusctl cluster vars edge lb-2 priority=100

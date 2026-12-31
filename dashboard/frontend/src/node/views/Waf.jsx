@@ -1,5 +1,5 @@
 import { BrickWallShield, CheckCircle2, Download, ExternalLink, FileCode2, History, ListFilter, RotateCcw, Search, ShieldOff, Shuffle, TriangleAlert, Undo2, Upload, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { getJSON, postJSON, putJSON } from '../api.js'
 import { dateTime, num } from '../format.js'
 import { navigate, usePoll } from '../hooks.jsx'
@@ -18,6 +18,7 @@ import {
   groupRequests,
   inspectsEverything,
   isEverythingWarning,
+  judgedBefore,
   modeOf,
   onErrorText,
   plural,
@@ -34,6 +35,7 @@ import {
 import { DiffView, Editor } from '../../shared/Editor.jsx'
 import { hunks, lineDiff } from '../../shared/diff.js'
 import { Badge, Card, ErrorBox, Loading, PageHeader, Stat, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
+import { ClusterLockNotice } from '../components/ClusterLock.jsx'
 import Module from './Module.jsx'
 import CopyBlock from './security/CopyBlock.jsx'
 
@@ -69,9 +71,9 @@ export default function Waf({ route }) {
   // says which rules are taken out. Small, and read from a file.
   const policy = usePoll('/api/haproxy/waf/policy', { every: EVERY, enabled: there && may('HAProxyService/WAFGetPolicy') })
   const saved = policy.data
-  // What the engine matched is its log: a service's log is an operator's
-  // on the node - request data can be in it.
-  const mayLogs = may('SystemService/Logs')
+  // What the engine matched is an operator's on the node, as a service's
+  // log is: what clients sent is in it.
+  const mayLogs = may('HAProxyService/WAFMatches')
   const matches = usePoll(`/api/haproxy/waf/matches?limit=${MATCH_LIMIT}`, { every: EVERY, enabled: there && mayLogs && tab.id === 'matches' })
   const requests = useMemo(() => groupRequests(matches.data?.matches), [matches.data])
   // The policy's draft outlives a look at another tab; null follows the
@@ -109,6 +111,7 @@ export default function Waf({ route }) {
       />
       {status.error && <ErrorBox error={status.error} />}
       <div className="stack">
+        <ClusterLockNotice domain="waf" />
         <State st={st} saved={saved} canApply={canApply} busy={change.busy} setMode={setMode} />
         {refusal && (
           <div className="error-box" role="alert">
@@ -227,6 +230,9 @@ function useChange({ onRefused, onChanged }) {
           const was = modeOf(from)
           const reload = mode === 'off' || was === 'off' ? 'HAProxy is reloaded with it.' : 'The engine reads the change in place: HAProxy isn’t reloaded.'
           const would = requests ? requests.filter((r) => r.verdict === 'would').length : 0
+          // Those the policy as it is now judged: a rule taken out since
+          // no longer adds to a request's score.
+          const before = requests ? judgedBefore(requests, st?.policy_changed_unix).filter((r) => r.verdict === 'would').length : 0
           if (mode === 'block')
             return {
               what: 'the switch to block',
@@ -241,8 +247,9 @@ function useChange({ onRefused, onChanged }) {
                     <p>
                       {would > 0 ? (
                         <>
-                          Among the last requests the engine matched, <strong>{plural(would, 'would have been refused', 'would have been refused')}</strong>. If some were your
-                          application&apos;s own, take their rules out first: they are refused from now on.
+                          Among the last requests the engine matched, <strong>{plural(would, 'would have been refused', 'would have been refused')}</strong>
+                          {before > 0 && ` - ${before} of them judged before the policy last changed, by rules it may have taken out since`}. If some were your application&apos;s own, take their
+                          rules out first: they are refused from now on.
                         </>
                       ) : (
                         'Among the last requests the engine matched, none reached the threshold in detect mode.'
@@ -483,13 +490,16 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
   const excluded = useMemo(() => (saved && !saved.is_default ? excludedOf(saved.policy) : []), [saved])
   const filtered = useMemo(() => filterRequests(requests, filter), [requests, filter])
   const sum = useMemo(() => summarize(requests), [requests])
+  // The requests another policy judged: the one before the last change.
+  const changed = st.policy_changed_unix || 0
+  const earlier = useMemo(() => new Set(judgedBefore(requests, changed).map((r) => r.id)), [requests, changed])
 
   if (!mayLogs)
     return (
       <Card title="What the engine matched" icon={History}>
         <p className="small muted" style={{ margin: 0 }}>
-          What the engine matched is read from its log, and reading a service&apos;s log takes the operator role on this node: what clients sent can be in it. The state above, the frontends
-          and the policy are a reader&apos;s.
+          What the engine matched takes the operator role on this node, as reading a service&apos;s log does: what clients sent is in it. The state above, the frontends and the policy are
+          a reader&apos;s.
         </p>
       </Card>
     )
@@ -646,6 +656,7 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
         <p className="small muted" style={{ marginTop: 0 }}>
           What the engine matched since the node started, a request at a time, newest first: who asked, what, the rules that found something, and what became of it.
           {poll.data?.more && ' Older matches are in the engine’s log (Service logs, or wherever the node’s logs are forwarded).'}
+          {earlier.size > 0 && ` ${plural(earlier.size, 'request')} here ${earlier.size === 1 ? 'was' : 'were'} judged before the policy last changed: a line marks where.`}
         </p>
         <div className="row" style={{ marginBottom: '0.6rem' }}>
           <label className="search">
@@ -677,8 +688,15 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
         ) : (
           <>
             <ul className="waf-requests">
-              {filtered.slice(0, shown).map((r) => (
-                <Request key={r.id} request={r} />
+              {filtered.slice(0, shown).map((r, i, list) => (
+                <Fragment key={r.id}>
+                  {earlier.has(r.id) && (i === 0 || !earlier.has(list[i - 1].id)) && (
+                    <li className="waf-changed small muted" role="separator">
+                      The policy changed here ({dateTime(changed * 1000)}): what is below was judged by the one before.
+                    </li>
+                  )}
+                  <Request request={r} />
+                </Fragment>
               ))}
             </ul>
             {filtered.length > shown && (
@@ -817,8 +835,9 @@ function Policy({ poll, draft, setDraft, change }) {
   const [busy, run] = useAction()
   const may = useMay()
   const canApply = may(APPLY)
-  // Check is the apply RPC's validate-only call: kept while read-only.
-  const canCheck = may(APPLY, 'validate')
+  // Check is the apply RPC's validate-only call: kept while read-only,
+  // and on a member whose cluster manages the policy.
+  const canCheck = may(APPLY, 'validate-locked')
 
   if (!may('HAProxyService/WAFGetPolicy'))
     return (

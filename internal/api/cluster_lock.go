@@ -45,6 +45,8 @@ var lockDomains = map[string]string{
 	// each node's - what a node blocks reaches the others by the
 	// Controller's sharing, not by the cluster.
 	"/janus.v1beta1.SecurityService/SecurityApplyPolicy": "security",
+	// What the engine matched stays each node's to read.
+	"/janus.v1beta1.HAProxyService/WAFApplyPolicy": "waf",
 }
 
 var domainWords = map[string]string{
@@ -55,6 +57,7 @@ var domainWords = map[string]string{
 	"firewall": "the firewall's ruleset",
 	"acme":     "Let's Encrypt's configuration",
 	"security": "the security policy",
+	"waf":      "the WAF policy",
 }
 
 // checkClusterLock refuses a write to a domain the node's cluster manages,
