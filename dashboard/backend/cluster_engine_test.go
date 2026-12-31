@@ -1632,8 +1632,18 @@ func TestClusterSecurity(t *testing.T) {
 	if calls := f.callsSince(mark); slices.ContainsFunc(calls, func(c string) bool { return strings.Contains(c, "Apply") && !strings.HasSuffix(c, "check") }) {
 		t.Errorf("a member was touched: %v", calls)
 	}
-	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "Not A Name", "x", "admin"); err == nil {
-		t.Error("a credential for what isn't a list's name")
+	// The cluster manages the policy from version 2 on, and no member
+	// runs it yet: none locked it, so none "took it back".
+	c, _ = a.clusters.Store.Get(c.ID)
+	a.clusters.reconcile(ctx, c)
+	for name, ms := range a.clusters.Store.State(c.ID).Members {
+		if len(ms.Released) > 0 {
+			t.Errorf("%s is said to have released %v after an apply that never reached it", name, ms.Released)
+		}
+	}
+	var kept *clusters.KeptError
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "Not A Name", "x", "admin"); err == nil || errors.As(err, &kept) {
+		t.Errorf("a credential for what isn't a list's name: %v", err)
 	}
 	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "two\nlines", "admin"); err == nil {
 		t.Error("a credential of two lines")
@@ -1703,6 +1713,27 @@ func TestClusterSecurity(t *testing.T) {
 	}
 	if n := applies(f.callsSince(mark)); n != 2 {
 		t.Errorf("%d applies of the policy for a new credential, want one a member", n)
+	}
+	// A member that can't be given it: the credential is kept all the
+	// same, and the error says it is.
+	f.fail["lb-2 ModuleApply"] = errors.New("unreachable")
+	err = a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "Bearer newer", "admin")
+	if !errors.As(err, &kept) || !strings.Contains(err.Error(), "the credential is kept, but not every member has it yet") || !strings.Contains(err.Error(), "lb-2: unreachable") {
+		t.Errorf("a credential a member couldn't be given: %v", err)
+	}
+	delete(f.fail, "lb-2 ModuleApply")
+	if got := string(f.nodes["lb-1"].modules["security"]); !strings.Contains(got, `"value": "Bearer newer"`) {
+		t.Errorf("lb-1 after a credential lb-2 couldn't take: %s", got)
+	}
+	// Once a member ran the cluster's policy and no longer locks it, it
+	// did release it.
+	f.nodes["lb-2"].info.Managed = []string{"haproxy", "files"}
+	a.clusters.reconcile(ctx, c)
+	if ms := a.clusters.Store.State(c.ID).Members["lb-2"]; !slices.Contains(ms.Released, "security") {
+		t.Errorf("lb-2 released the policy and the check doesn't say so: %+v", ms.Released)
+	}
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
 	}
 	// The view names the lists, never a credential; the journal neither.
 	view := a.clusterView(c, nil)

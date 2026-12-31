@@ -633,6 +633,7 @@ func (m *Manager) switchTo(p *Policy) error {
 		}
 	}
 	m.syncHAProxyFiles(before, p)
+	m.keepHeard(p)
 	// The verdicts HAProxy holds follow the mode: not under the lock,
 	// the sync takes it.
 	go m.syncTables()

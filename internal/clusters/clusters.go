@@ -65,7 +65,12 @@ type Cluster struct {
 	Name      string   `json:"name"`
 	PeersPort int      `json:"peers_port"`
 	Managed   []string `json:"managed"`
-	Members   []Member `json:"members"`
+	// ManagedFrom is the version from which each managed domain is the
+	// cluster's (SetManaged): a member that doesn't run it yet was never
+	// locked for that domain - it didn't release it. A record from
+	// before this field has none: every managed domain counts.
+	ManagedFrom map[string]int `json:"managed_from,omitempty"`
+	Members     []Member       `json:"members"`
 	// SecretsFrom is the member the others pull certificates, keys and the
 	// ticket key ring from.
 	SecretsFrom string `json:"secrets_from"`
@@ -154,6 +159,15 @@ func (e *Engine) SetManaged(id string, managed []string, version int, actor stri
 			}
 		}
 		c.Managed = slices.Clone(managed)
+		for _, d := range added {
+			if c.ManagedFrom == nil {
+				c.ManagedFrom = map[string]int{}
+			}
+			c.ManagedFrom[d] = version
+		}
+		for _, d := range removed {
+			delete(c.ManagedFrom, d)
+		}
 		return nil
 	}); err != nil {
 		return err

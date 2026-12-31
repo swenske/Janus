@@ -241,7 +241,8 @@ func (a *app) handleClusterSecuritySecret(w http.ResponseWriter, r *http.Request
 	c, _ = a.clusters.Store.Get(c.ID)
 	if err != nil {
 		code := http.StatusBadRequest
-		if c != nil && value != "" && slices.Contains(c.SecuritySecrets, list) {
+		var kept *clusters.KeptError
+		if errors.As(err, &kept) {
 			code = http.StatusBadGateway // kept, and not on every member yet
 		}
 		writeError(w, code, err.Error())

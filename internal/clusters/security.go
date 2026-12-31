@@ -78,10 +78,25 @@ func (e *Engine) securityWithSecrets(id string, masked []byte) ([]byte, error) {
 		l.Header = &security.Header{Name: l.Header.Name, Value: v}
 	}
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("%s: the cluster has no credential for %s - give it first (janusctl cluster security-secret, or the cluster's page)", SecurityFile, listOf("list", missing))
+		return nil, &MissingCredentialsError{Lists: missing}
 	}
 	return p.Canonical(), nil
 }
+
+// MissingCredentialsError is a security policy that can't be sent: the
+// cluster holds no credential for some of its lists.
+type MissingCredentialsError struct{ Lists []string }
+
+func (e *MissingCredentialsError) Error() string {
+	return fmt.Sprintf("%s: the cluster has no credential for %s - give it first (janusctl cluster security-secret, or the cluster's page)", SecurityFile, listOf("list", e.Lists))
+}
+
+// KeptError is SetSecuritySecret's failure once the credential is kept:
+// a member couldn't be given it, and the next apply sends it.
+type KeptError struct{ Err error }
+
+func (e *KeptError) Error() string { return e.Err.Error() }
+func (e *KeptError) Unwrap() error { return e.Err }
 
 func listOf(word string, names []string) string {
 	if len(names) == 1 {
@@ -212,7 +227,10 @@ func (e *Engine) SetSecuritySecret(ctx context.Context, id, list, value, actor s
 	default:
 		e.Journal(id, actor, "security", "", 0, "the credential of list %s given to the cluster: sent to its members with the policy, never shown again", list)
 	}
-	return e.resendSecurity(ctx, id, actor)
+	if err := e.resendSecurity(ctx, id, actor); err != nil {
+		return &KeptError{Err: err}
+	}
+	return nil
 }
 
 // resendSecurity applies the security policy again, with the cluster's
@@ -243,8 +261,13 @@ func (e *Engine) resendSecurity(ctx context.Context, id, actor string) error {
 			return err
 		}
 		cfg, err := e.moduleBytes(c, "security", r)
+		var missing *MissingCredentialsError
+		if errors.As(err, &missing) {
+			// Another list's credential is still to come: nothing to
+			// send yet, and nothing wrong - the cluster says which.
+			return nil
+		}
 		if err != nil {
-			// Another list's credential is still missing: nothing to send yet.
 			return err
 		}
 		if err := e.Nodes.ModuleApply(ctx, m, "security", cfg, false); err != nil {

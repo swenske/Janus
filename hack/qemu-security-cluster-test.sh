@@ -257,12 +257,16 @@ printf 'n3w-key' > "$WORKDIR/key"
 alice -n lb-1 security refresh ours >/dev/null 2>&1 || true
 list_fails() { alice -n "lb-$1" security lists 2>/dev/null | awk '$1 == "ours"' | grep -q "403"; }
 wait_for 40 "lb-1's fetch refused with the old key" list_fails 1
+list_loaded 1 3 || fail "lb-1's list lost its prefixes when its fetch was refused: $(alice -n lb-1 security lists)"
 : > "$WORKDIR/lists.log"
 version_of() { alice cluster list | awk '$1 == "edge" {print $4}'; }
 before="$(version_of)"
 out="$(alice cluster security-secret edge ours "$WORKDIR/key" 2>&1)" || fail "replacing the credential: $out"
 list_ok() { alice -n "lb-$1" security lists 2>/dev/null | awk '$1 == "ours" && $NF == "ok" {found = 1} END {exit !found}'; }
-for i in 1 2; do wait_for 60 "lb-$i's list fetched with the new credential" list_ok "$i"; done
+for i in 1 2; do
+  wait_for 60 "lb-$i's list fetched with the new credential" list_ok "$i"
+  list_loaded "$i" 3 || fail "lb-$i's list isn't whole with the new credential: $(alice -n "lb-$i" security lists)"
+done
 [ "$(grep -c "^served with a key" "$WORKDIR/lists.log")" -ge 2 ] || fail "the members didn't fetch with the new key: $(cat "$WORKDIR/lists.log")"
 [ -n "$before" ] && [ "$(version_of)" = "$before" ] || fail "replacing a credential made a version: $before, then $(version_of)"
 if grep -rq "n3w-key\|s3cret-key" "$WORKDIR/alice/lab/clusters"/*/journal.jsonl; then fail "the journal holds a credential"; fi

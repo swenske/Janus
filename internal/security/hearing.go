@@ -357,6 +357,23 @@ func (m *Manager) syslogStatus() *SyslogStatus {
 	return st
 }
 
+// keepHeard forgets what was counted for the sources p no longer names:
+// the daemon counts a source anew when a policy brings it back, and the
+// two halves of a source's line in the status then start together. The
+// caller holds mu.
+func (m *Manager) keepHeard(p *Policy) {
+	h := &m.hearing
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for name := range h.counts {
+		if p == nil || p.ModeOr() == ModeOff {
+			delete(h.counts, name)
+		} else if _, ok := p.Syslog.Source(name); !ok {
+			delete(h.counts, name)
+		}
+	}
+}
+
 // HeardCounts are the lines held, by source and by what became of them:
 // what the node's metrics export.
 func (m *Manager) HeardCounts() map[string]map[string]uint64 {

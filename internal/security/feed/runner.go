@@ -77,6 +77,16 @@ func NewRunner(userAgent string) *Runner {
 	}
 }
 
+// sameContent reports whether two lists hold the same thing once
+// fetched: where it is and how it is read. A credential and the
+// authority that vouches for the host say who may fetch it, not what it
+// holds.
+func sameContent(a, b security.List) bool {
+	return a.URL == b.URL && a.Format == b.Format && a.Field == b.Field &&
+		a.MaxEntriesOr() == b.MaxEntriesOr() &&
+		(a.AllowPrivate || a.ActionOr() == security.ActionAllow) == (b.AllowPrivate || b.ActionOr() == security.ActionAllow)
+}
+
 // same reports whether two lists fetch and read the same thing: what a
 // list holds doesn't change with its cause or its pace.
 func same(a, b security.List) bool {
@@ -107,8 +117,14 @@ func (r *Runner) SetPolicy(doc []byte, p *security.Policy) {
 				continue
 			}
 			e := r.lists[l.Name]
-			if e == nil || !same(e.list, l) {
+			switch {
+			case e == nil || !sameContent(e.list, l):
 				e = &entry{}
+			case !same(e.list, l):
+				// Another credential, another authority: fetched again
+				// now, and what it held is kept until that fetch
+				// succeeds - a credential mistyped must not empty a list.
+				e = &entry{set: e.set, fetchedAt: e.fetchedAt}
 			}
 			e.list = l
 			next[l.Name] = e

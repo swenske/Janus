@@ -588,7 +588,7 @@ sign-in was refused is held against the client that made it - as a
 
 | Key | |
 |---|---|
-| `listen` | where the node takes syslog, over UDP and TCP both: `:5514` when left out. A port above 1023; with an address of the node's, only there - the one that faces the applications |
+| `listen` | where the node takes syslog, over UDP and TCP both: `:5514` when left out. A port above 1023; with an address of the node's, only there - the one that faces the applications. An address the node doesn't hold is accepted, as HAProxy's binds are (a virtual IP comes and goes): nothing arrives there until the node has it |
 | `from` | the application's addresses and prefixes, as the node sees them. A line from anywhere else is not read |
 | `match` | regular expressions ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)): a line one of them matches is a refused sign-in. A group named `addr` gives the client's address, when the line holds it |
 | `cause` | what a block made of these lines says: `auth` |

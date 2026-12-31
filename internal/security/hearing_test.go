@@ -265,4 +265,9 @@ func TestHeard(t *testing.T) {
 	if tm.Status().Syslog != nil {
 		t.Error("a policy without the section shows a hearing")
 	}
+	// What was counted for a source goes with it: back in a later
+	// policy, it starts from nothing, as the daemon's own counts do.
+	if c := tm.HeardCounts(); len(c) != 0 {
+		t.Errorf("counts kept for sources the policy no longer names: %v", c)
+	}
 }

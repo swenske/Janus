@@ -333,6 +333,35 @@ func TestRunner(t *testing.T) {
 	if gets.Load() != before {
 		t.Error("a list whose cause changed was fetched again")
 	}
+	// Another credential: fetched again at once, and a wrong one keeps
+	// what the list held - it doesn't empty it.
+	wrong := changed
+	wrong.Lists = []security.List{changed.Lists[0]}
+	wrong.Lists[0].Header = &security.Header{Name: "X-Token", Value: "mistyped"}
+	r.SetPolicy([]byte("v4"), &wrong)
+	round()
+	st = r.Status("test").Lists[0]
+	if gets.Load() != before+1 || st.Entries != 3 || !strings.Contains(st.Error, "403") {
+		t.Errorf("a list given a wrong credential: %d requests more, %+v", gets.Load()-before, st)
+	}
+	if got, ok := r.Prefixes("bad"); !ok || len(got.V4) != 3 {
+		t.Errorf("its content with a wrong credential: %+v %v", got, ok)
+	}
+	r.SetPolicy([]byte("v3"), &changed)
+	round()
+	if st = r.Status("test").Lists[0]; st.Entries != 3 || st.Error != "" {
+		t.Errorf("the right credential back: %+v", st)
+	}
+	// Another address is another list: nothing is kept of the first.
+	moved := changed
+	moved.Lists = []security.List{changed.Lists[0]}
+	moved.Lists[0].URL = srv.URL + "/other"
+	status.Store(503)
+	r.SetPolicy([]byte("v5"), &moved)
+	round()
+	if st = r.Status("test").Lists[0]; st.Entries != 0 || st.Content != "" {
+		t.Errorf("a list moved to another address kept the old one's content: %+v", st)
+	}
 }
 
 func TestParseCrowdSec(t *testing.T) {
