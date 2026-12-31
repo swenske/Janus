@@ -49,6 +49,7 @@ func (m *Manager) detect() {
 			look{fmt.Sprintf("gpc_rate[%d]", scoreProbes), "of known probes in a minute", CauseProbes, th.Probes},
 			look{fmt.Sprintf("gpc_rate[%d]", scoreAuth), "refused sign-ins in a minute", CauseAuth, th.Auth})
 	}
+	var found []Decision
 	for _, l := range looks {
 		if l.over <= 0 {
 			continue
@@ -69,8 +70,19 @@ func (m *Manager) detect() {
 			if !ok {
 				continue
 			}
-			m.offence(target, l.cause, OriginEngine, "detection", fmt.Sprintf("%s %s (more than %d)", entryValue(e, l.data), l.unit, l.over))
+			if d, ok := m.judge(target, l.cause, OriginEngine, "detection", fmt.Sprintf("%s %s (more than %d)", entryValue(e, l.data), l.unit, l.over)); ok {
+				found = append(found, d)
+			}
 		}
+	}
+	// What one look found goes into the rules together: under a flood a
+	// look finds hundreds, and nft is asked once.
+	if len(found) > 0 {
+		m.mu.Lock()
+		if err := m.apply(found); err != nil {
+			log.Printf("security: %v", err)
+		}
+		m.mu.Unlock()
 	}
 }
 
@@ -101,37 +113,53 @@ func (m *Manager) noteDetectError(err error) {
 	detectErrOnce.Do(func() { log.Printf("security: reading HAProxy's table: %v - detection waits", err) })
 }
 
-// offence is one address found over a threshold: a decision for the
-// ladder's next duration, unless it is allowed or already judged. It
-// reports whether a block resulted.
+// offence is one address found over a threshold, judged and put into
+// the rules at once. It reports whether a block resulted.
 func (m *Manager) offence(target netip.Prefix, cause, origin, by, note string) bool {
+	d, ok := m.judge(target, cause, origin, by, note)
+	if !ok {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.apply([]Decision{d}); err != nil {
+		log.Printf("security: %v", err)
+	}
+	return d.Action == ActionBlock
+}
+
+// judge records the decision an address over a threshold gets - a block
+// for the ladder's next duration, or what would be one while the module
+// observes -, unless it is allowed, forgiven or already judged. The
+// caller puts it into the rules (apply).
+func (m *Manager) judge(target netip.Prefix, cause, origin, by, note string) (Decision, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.store == nil || m.active == nil || !m.loaded {
-		return false
+		return Decision{}, false
 	}
 	if _, ok := m.store.Get(target); ok {
-		return false
+		return Decision{}, false
 	}
 	if until, ok := m.forgiven[target]; ok && until.After(m.now()) {
-		return false // an operator just unblocked it
+		return Decision{}, false // an operator just unblocked it
 	}
 	for _, a := range m.allowPrefixes() {
 		if a.Overlaps(target) {
-			return false
+			return Decision{}, false
 		}
 	}
 	for _, d := range m.store.Covering(target.Addr()) {
 		if d.Action == ActionAllow {
-			return false
+			return Decision{}, false
 		}
 	}
 	if Blockable(target, false) != "" {
-		return false
+		return Decision{}, false
 	}
 	if m.store.Len() >= m.active.MaxDecisionsOr() {
 		m.lastErr = fmt.Sprintf("%d decisions are in force, the most the policy admits (max_decisions): new detections are not recorded", m.store.Len())
-		return false
+		return Decision{}, false
 	}
 	now := m.now()
 	det := m.active.Detection
@@ -151,10 +179,7 @@ func (m *Manager) offence(target netip.Prefix, cause, origin, by, note string) b
 	}
 	log.Printf("security: %s %s until %s: %s, %s (time %d)", d.Key, verb, d.Until.Format(time.RFC3339), cause, note, strikes)
 	events.Publish("security.detected", map[string]any{"target": d.Key, "action": d.Action, "cause": cause, "origin": origin, "note": note, "strikes": strikes, "until": d.Until.Unix()})
-	if err := m.apply([]Decision{d}); err != nil {
-		log.Printf("security: %v", err)
-	}
-	return d.Action == ActionBlock
+	return d, true
 }
 
 // reportWindow is what was reported against each address lately.

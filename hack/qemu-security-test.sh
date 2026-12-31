@@ -356,8 +356,11 @@ echo "  ok: a client that says it is a crawler, from an address outside the craw
 # curl held to TLS 1.2 greet the server differently - two fingerprints;
 # one refused, the other still gets in. Then the same on TCP passed
 # through, where HAProxy never ends TLS.
-https() { curl -sk -m 5 -o /dev/null -w '%{http_code}' "$@" "https://127.0.0.1:${P_HTTPS}/" || true; }
-pass() { curl -sk -m 5 -o /dev/null -w '%{http_code}' "$@" "https://127.0.0.1:${P_PASS}/" || true; }
+# Both by a name: whether a client names the server is part of how it
+# greets it (JA3), whatever the name.
+https() { curl -sk -m 5 -o /dev/null -w '%{http_code}' --resolve "site.example.net:${P_HTTPS}:127.0.0.1" "$@" "https://site.example.net:${P_HTTPS}/" || true; }
+# The TCP passed through is asked for by its name, as the example wants.
+pass() { curl -sk -m 5 -o /dev/null -w '%{http_code}' --resolve "files.example.net:${P_PASS}:127.0.0.1" "$@" "https://files.example.net:${P_PASS}/" || true; }
 [ "$(https)" = "200" ] || fail "the TLS frontend doesn't answer"
 [ "$(https --tls-max 1.2)" = "200" ] || fail "the TLS frontend doesn't answer TLS 1.2"
 https >/dev/null
@@ -373,6 +376,7 @@ if out="$(ctl security fingerprint-block nonsense 2>&1)"; then fail "refused a f
 ctl security fingerprint-unblock "$busy" >/dev/null || fail "fingerprint-unblock"
 [ "$(https)" = "200" ] || fail "a fingerprint let in again is still refused"
 [ "$(pass)" = "200" ] || fail "TCP passed through doesn't reach the TLS frontend"
+[ "$(curl -sk -m 5 -o /dev/null -w '%{http_code}' "https://127.0.0.1:${P_PASS}/" || true)" = "000" ] || fail "TCP passed through lets in a client that comes by address, without the service's name"
 passed="$(ctl security fingerprints | awk '$1 ~ /^[0-9a-f]{32}$/ {print $1}' | grep -v "^$busy$" | while read -r fp; do
   grep -qx "$fp" <<<"$(awk '$1 ~ /^[0-9a-f]{32}$/ {print $1}' <<<"$fps")" || echo "$fp"; done)"
 [ "$(wc -w <<<"$passed")" = 1 ] || fail "one more fingerprint expected for the TCP passed through, got: $passed"

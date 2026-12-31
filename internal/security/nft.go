@@ -83,8 +83,15 @@ func (r Ruleset) Document() string {
 	writeSet(&b, "blocknet4", "ipv4_addr", "flags interval; auto-merge;", prefixElements(net4))
 	writeSet(&b, "blocknet6", "ipv6_addr", "flags interval; auto-merge;", prefixElements(net6))
 	for _, l := range r.blockLists() {
-		writeSet(&b, ident(l.Name)+"_4", "ipv4_addr", "flags interval; auto-merge;", prefixElements(l.V4))
-		writeSet(&b, ident(l.Name)+"_6", "ipv6_addr", "flags interval; auto-merge;", prefixElements(l.V6))
+		// A list's single addresses apart from its prefixes: a plain set
+		// holds one for half the memory of an interval set's, and loads
+		// in a fraction of the time - most long lists are addresses.
+		h4, n4 := splitHosts(l.V4)
+		h6, n6 := splitHosts(l.V6)
+		writeSet(&b, ident(l.Name)+"_h4", "ipv4_addr", "", h4)
+		writeSet(&b, ident(l.Name)+"_4", "ipv4_addr", "flags interval; auto-merge;", prefixElements(n4))
+		writeSet(&b, ident(l.Name)+"_h6", "ipv6_addr", "", h6)
+		writeSet(&b, ident(l.Name)+"_6", "ipv6_addr", "flags interval; auto-merge;", prefixElements(n6))
 	}
 	// One chain a verdict: a refusal is logged - a sample of them, for
 	// the kernel log is not a firehose - then counted and dropped.
@@ -109,7 +116,8 @@ func (r Ruleset) Document() string {
 	b.WriteString("\t\tip saddr @blocknet4 jump decided\n\t\tip6 saddr @blocknet6 jump decided\n")
 	for _, l := range r.blockLists() {
 		id := ident(l.Name)
-		fmt.Fprintf(&b, "\t\tip saddr @%s_4 jump %s\n\t\tip6 saddr @%s_6 jump %s\n", id, id, id, id)
+		fmt.Fprintf(&b, "\t\tip saddr @%s_h4 jump %s\n\t\tip saddr @%s_4 jump %s\n", id, id, id, id)
+		fmt.Fprintf(&b, "\t\tip6 saddr @%s_h6 jump %s\n\t\tip6 saddr @%s_6 jump %s\n", id, id, id, id)
 	}
 	b.WriteString("\t}\n}\n")
 	return b.String()
@@ -202,8 +210,26 @@ func prefixElements(ps []netip.Prefix) []string {
 	return out
 }
 
+// splitHosts separates single addresses - as set elements, sorted - from
+// the prefixes.
+func splitHosts(ps []netip.Prefix) (hosts []string, nets []netip.Prefix) {
+	for _, p := range ps {
+		if p.IsSingleIP() {
+			hosts = append(hosts, p.Addr().String())
+		} else {
+			nets = append(nets, p)
+		}
+	}
+	slices.Sort(hosts)
+	return slices.Compact(hosts), nets
+}
+
 func writeSet(b *strings.Builder, name, typ, flags string, elements []string) {
-	fmt.Fprintf(b, "\tset %s {\n\t\ttype %s; %s\n", name, typ, flags)
+	fmt.Fprintf(b, "\tset %s {\n\t\ttype %s;", name, typ)
+	if flags != "" {
+		b.WriteString(" " + flags)
+	}
+	b.WriteString("\n")
 	writeElements(b, "\t\t", elements)
 	b.WriteString("\t}\n")
 }
@@ -281,9 +307,13 @@ func HostsDocument(add []Decision, remove []netip.Prefix, now time.Time) string 
 // SetDocument replaces one interval set's content, in one transaction:
 // between the old content and the new there is nothing.
 func SetDocument(set string, prefixes []netip.Prefix) string {
+	return elementsDocument(set, prefixElements(prefixes))
+}
+
+func elementsDocument(set string, el []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "flush set inet %s %s\n", NFTTable, set)
-	if el := prefixElements(prefixes); len(el) > 0 {
+	if len(el) > 0 {
 		fmt.Fprintf(&b, "add element inet %s %s {\n", NFTTable, set)
 		for i, e := range el {
 			b.WriteString(e)
@@ -301,9 +331,13 @@ func SetDocument(set string, prefixes []netip.Prefix) string {
 	return b.String()
 }
 
-// ListDocument replaces a block list's two sets.
+// ListDocument replaces a block list's four sets: its single addresses
+// and its prefixes, of each family.
 func ListDocument(l ListSet) string {
-	return SetDocument(ident(l.Name)+"_4", l.V4) + SetDocument(ident(l.Name)+"_6", l.V6)
+	h4, n4 := splitHosts(l.V4)
+	h6, n6 := splitHosts(l.V6)
+	id := ident(l.Name)
+	return elementsDocument(id+"_h4", h4) + SetDocument(id+"_4", n4) + elementsDocument(id+"_h6", h6) + SetDocument(id+"_6", n6)
 }
 
 // Counters are the table's, as `nft --json list table` reports them.

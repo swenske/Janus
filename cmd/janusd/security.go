@@ -36,7 +36,7 @@ func newSecurity(manageHost bool, configDir, haproxyCfg string, ports []int, ski
 	security.Dir = configDir
 	m := security.New()
 	m.ApplyNFT = firewall.ApplyReserved
-	m.ListNFT = func() ([]byte, error) { return firewall.ListReserved("inet", security.NFTTable) }
+	m.ListNFT = firewall.ListObjects
 	m.Guard = security.NewGuard(filepath.Join(security.RunDir, security.SocketFile))
 	m.HAProxyDir = filepath.Dir(haproxyCfg)
 	m.HAProxyConfig = func() string {

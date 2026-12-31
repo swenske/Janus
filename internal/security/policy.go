@@ -49,9 +49,11 @@ const (
 	DefaultRefresh = 6 * time.Hour
 	MinRefresh     = 5 * time.Minute
 	// DefaultMaxEntries bounds a list; MaxEntries what a policy may raise
-	// it to.
-	DefaultMaxEntries = 500_000
-	MaxEntries        = 4_000_000
+	// it to. Loading a list costs memory while it loads, more than
+	// holding it (docs/guide/security-extension.md "What a list costs"):
+	// a hundred thousand prefixes fit a small node, a million don't.
+	DefaultMaxEntries = 100_000
+	MaxEntries        = 1_000_000
 	// DefaultMaxDecisions bounds the decisions in force.
 	DefaultMaxDecisions = 50_000
 	MaxDecisions        = 500_000
@@ -129,7 +131,7 @@ type List struct {
 	// prefixes: left out otherwise - a block list that names them (bogon
 	// lists do) would cut the node from its own network.
 	AllowPrivate bool `json:"allow_private,omitempty"`
-	// MaxEntries bounds the list (500 000): a longer one is refused whole.
+	// MaxEntries bounds the list (100 000): a longer one is refused whole.
 	MaxEntries int `json:"max_entries,omitempty"`
 }
 

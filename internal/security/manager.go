@@ -73,11 +73,11 @@ type HAProxy interface {
 
 // Manager is the module on a node. One per janusd.
 type Manager struct {
-	// ApplyNFT applies an nft document (internal/firewall.ApplyReserved)
-	// and ListNFT returns the module's table as JSON, nil when there is
-	// none.
+	// ApplyNFT applies an nft document (internal/firewall.ApplyReserved);
+	// ListNFT is `nft --json list WHAT...`, nil when what it names isn't
+	// there (internal/firewall.ListObjects).
 	ApplyNFT func(doc string) error
-	ListNFT  func() ([]byte, error)
+	ListNFT  func(what ...string) ([]byte, error)
 	// Guard is the extension's daemon.
 	Guard *Guard
 	// HAProxy is the node's; nil: no stick table is kept.
@@ -131,6 +131,23 @@ type Manager struct {
 	tablePolicy atomic.Pointer[tablePolicy]
 	// crawlerMaps likewise: the crawlers' maps as last made.
 	crawlerMaps atomic.Pointer[crawlerMaps]
+	// snapshot is what the table is made from, as last changed: what
+	// Reserved renders without the lock - the firewall asks for it while
+	// it holds its own, which every apply of this manager waits for.
+	snapshot atomic.Pointer[Ruleset]
+	// stale says the firewall put the table back with empty list sets:
+	// the next look at the daemon fills them again.
+	stale atomic.Bool
+	// tableGen counts the table's replacements: a list applied to a table
+	// that was replaced meanwhile isn't recorded as applied.
+	tableGen uint64
+	// saveAsked has the next second write the decisions to STATE: an
+	// operator's doesn't wait for the half minute the engine's do.
+	saveAsked atomic.Bool
+
+	counterMu sync.Mutex
+	counters  Counters
+	countedAt time.Time
 
 	now func() time.Time
 }
@@ -271,28 +288,38 @@ func (m *Manager) allowPrefixes() []netip.Prefix {
 // the next look at the daemon fills them again (syncLists).
 func (m *Manager) applyAll() error {
 	r := m.rules()
+	m.snapshot.Store(&r)
 	if err := m.ApplyNFT(r.Document()); err != nil {
 		m.loaded, m.lastErr = false, err.Error()
 		return err
 	}
 	m.loaded, m.lastErr = r.Mode != ModeOff, ""
+	m.tableGen++
 	clear(m.applied)
 	return nil
+}
+
+// remember keeps what the table is made from now, for Reserved. Called
+// with the lock held, after every change of a decision or of the allowed
+// addresses.
+func (m *Manager) remember() {
+	r := m.rules()
+	m.snapshot.Store(&r)
 }
 
 // Reserved is the module's table as the firewall puts it back when an
 // operator's ruleset replaces everything (internal/firewall.Reserved).
 func (m *Manager) Reserved() string {
-	if !Available() {
+	// Never the Manager's lock here: the firewall calls this holding its
+	// own, which an apply made under the Manager's lock waits for.
+	r := m.snapshot.Load()
+	if r == nil || !Available() {
 		return ""
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.store == nil {
-		return ""
-	}
-	clear(m.applied) // the lists' sets come back empty: filled again
-	return m.rules().Document()
+	now := *r
+	now.Now = m.now()
+	m.stale.Store(true) // the lists' sets come back empty: filled again
+	return now.Document()
 }
 
 // Run keeps the module going until ctx ends: decisions end at their
@@ -326,6 +353,8 @@ func (m *Manager) Run(ctx context.Context) {
 		}
 		if n%5 == 0 {
 			m.detect()
+		}
+		if m.saveAsked.Swap(false) || n%30 == 0 {
 			m.Save()
 		}
 		if n%30 == 0 {
@@ -413,6 +442,7 @@ func (m *Manager) apply(ds []Decision) error {
 	for _, d := range ds {
 		m.mark(d, true)
 	}
+	m.remember()
 	return nil
 }
 
@@ -447,6 +477,7 @@ func (m *Manager) unapply(ds []Decision) {
 	for _, d := range ds {
 		m.mark(d, false)
 	}
+	m.remember()
 }
 
 // wholeSets rewrites the sets that are replaced whole: the blocked
@@ -729,6 +760,7 @@ func (m *Manager) Decide(req DecideRequest) ([]Decision, error) {
 		m.store.Put(d)
 		events.Publish("security.decided", map[string]any{"target": d.Key, "action": d.Action, "cause": d.Cause, "origin": d.Origin, "by": d.By, "until": unixOrZero(d.Until)})
 	}
+	m.saveAsked.Store(true)
 	if err := m.apply(out); err != nil {
 		return out, fmt.Errorf("recorded, but the rules refused it: %v", err)
 	}
@@ -793,6 +825,7 @@ func (m *Manager) Revoke(targets []string, by string) (int, error) {
 		}
 	}
 	m.unapply(gone)
+	m.saveAsked.Store(true)
 	return len(gone), nil
 }
 
@@ -886,15 +919,19 @@ func (m *Manager) syncLists() {
 	}
 	st, err := m.Guard.Status()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.guardAt = m.now()
 	if err != nil {
 		m.guardEr = err.Error()
+		m.mu.Unlock()
 		return
 	}
 	m.guard, m.guardEr = st, ""
 	if !m.loaded || m.active == nil {
+		m.mu.Unlock()
 		return
+	}
+	if m.stale.Swap(false) {
+		clear(m.applied) // the firewall put the table back, its list sets empty
 	}
 	lists := map[string]List{}
 	for _, l := range m.active.Lists {
@@ -902,35 +939,71 @@ func (m *Manager) syncLists() {
 			lists[l.Name] = l
 		}
 	}
-	allowChanged := false
+	type todo struct {
+		list  List
+		allow bool
+	}
+	var todos []todo
 	for _, gl := range st.Lists {
-		l, ok := lists[gl.Name]
-		if !ok || gl.Content == "" || m.applied[gl.Name] == gl.Content {
-			continue
+		if l, ok := lists[gl.Name]; ok && gl.Content != "" && m.applied[gl.Name] != gl.Content {
+			todos = append(todos, todo{l, l.ActionOr() == ActionAllow})
 		}
-		content, err := m.Guard.List(gl.Name)
+	}
+	gen := m.tableGen
+	m.mu.Unlock()
+
+	// Fetching a list from the daemon and loading it are the slow part -
+	// a second or more for a long one: not under the lock, the API goes
+	// on answering.
+	allowChanged := false
+	for _, t := range todos {
+		content, err := m.Guard.List(t.list.Name)
 		if err != nil {
+			m.mu.Lock()
 			m.guardEr = err.Error()
+			m.mu.Unlock()
 			continue
 		}
-		if l.ActionOr() == ActionAllow {
-			m.allowed[gl.Name] = content
-			m.applied[gl.Name] = content.Content
+		if !t.allow {
+			if err := m.ApplyNFT(ListDocument(ListSet{Name: t.list.Name, V4: content.V4, V6: content.V6})); err != nil {
+				m.mu.Lock()
+				if m.tableGen == gen { // else the table changed under it: the next look
+					m.lastErr = fmt.Sprintf("list %s: %v", t.list.Name, err)
+					log.Printf("security: list %s: %v", t.list.Name, err)
+				}
+				m.mu.Unlock()
+				continue
+			}
+		}
+		m.mu.Lock()
+		if m.tableGen != gen {
+			// The table was replaced meanwhile: what was loaded went
+			// with the old one. The next look does it again.
+			m.mu.Unlock()
+			return
+		}
+		m.applied[t.list.Name] = content.Content
+		if t.allow {
+			m.allowed[t.list.Name] = content
 			allowChanged = true
-			continue
+		} else {
+			log.Printf("security: list %s loaded: %d prefix(es)", t.list.Name, len(content.V4)+len(content.V6))
+			events.Publish("security.list_loaded", map[string]any{"list": t.list.Name, "entries": len(content.V4) + len(content.V6)})
 		}
-		doc := ListDocument(ListSet{Name: gl.Name, V4: content.V4, V6: content.V6})
-		if err := m.ApplyNFT(doc); err != nil {
-			m.lastErr = fmt.Sprintf("list %s: %v", gl.Name, err)
-			log.Printf("security: list %s: %v", gl.Name, err)
-			continue
-		}
-		m.applied[gl.Name] = content.Content
-		log.Printf("security: list %s loaded: %d prefix(es)", gl.Name, len(content.V4)+len(content.V6))
-		events.Publish("security.list_loaded", map[string]any{"list": gl.Name, "entries": len(content.V4) + len(content.V6)})
+		m.mu.Unlock()
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.tableGen != gen || m.active == nil {
+		return
 	}
 	for name := range m.allowed {
-		if l, ok := lists[name]; !ok || l.ActionOr() != ActionAllow {
+		keep := false
+		for _, l := range m.active.Lists {
+			keep = keep || l.Name == name && l.On() && l.ActionOr() == ActionAllow
+		}
+		if !keep {
 			delete(m.allowed, name)
 			allowChanged = true
 		}
@@ -940,6 +1013,7 @@ func (m *Manager) syncLists() {
 			m.lastErr = err.Error()
 			log.Printf("security: the allowed addresses: %v", err)
 		}
+		m.remember()
 		m.syncCrawlerMaps()
 	}
 }
@@ -992,7 +1066,6 @@ type ListStatus struct {
 // Status reads the module's state.
 func (m *Manager) Status() Status {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	st := Status{Mode: m.active.ModeOr(), Configured: m.saved != nil, Error: m.lastErr, EngineVersion: m.guard.Version}
 	if m.Skip != "" {
 		st.Mode, st.Error = ModeOff, m.Skip
@@ -1006,32 +1079,81 @@ func (m *Manager) Status() Status {
 	if st.Error == "" && m.guardEr != "" && m.active != nil && len(m.active.Lists) > 0 {
 		st.Error = m.guardEr
 	}
-	var names []string
 	byName := map[string]GuardList{}
 	for _, gl := range m.guard.Lists {
 		byName[gl.Name] = gl
 	}
+	var lists []List
 	if m.active != nil {
 		st.Allowed = len(m.active.Allow)
-		for _, l := range m.active.Lists {
-			names = append(names, l.Name)
-		}
+		lists = slices.Clone(m.active.Lists)
 	}
-	if m.loaded && m.ListNFT != nil {
-		if doc, err := m.ListNFT(); err != nil {
+	loaded := m.loaded
+	m.mu.Unlock()
+
+	if loaded {
+		c, err := m.Counters()
+		if err != nil {
 			st.Error = cmp.Or(st.Error, err.Error())
-		} else if c, err := ParseCounters(doc, names); err == nil {
-			st.Counters = c
 		}
+		st.Counters = c
 	}
-	if m.active != nil {
-		for _, l := range m.active.Lists {
-			st.Lists = append(st.Lists, ListStatus{List: l, Guard: byName[l.Name], Hits: st.Counters.Lists[l.Name]})
-		}
+	for _, l := range lists {
+		st.Lists = append(st.Lists, ListStatus{List: l, Guard: byName[l.Name], Hits: st.Counters.Lists[l.Name]})
 	}
 	st.Protected, st.Unprotected = m.frontends()
 	st.Recent = m.Hits(netip.Addr{}, 20)
 	return st
+}
+
+// countersFor is how long the rules' counters are kept before they are
+// read again: a status, a list of decisions and a scrape a second apart
+// ask nft once.
+const countersFor = 2 * time.Second
+
+// Counters reads what the rules counted: by decisions and by each list,
+// and for each single blocked address. Never the lists' own sets - a
+// list of half a million prefixes is no answer to read at every scrape.
+func (m *Manager) Counters() (Counters, error) {
+	m.counterMu.Lock()
+	defer m.counterMu.Unlock()
+	if !m.countedAt.IsZero() {
+		if age := m.now().Sub(m.countedAt); age >= 0 && age < countersFor {
+			return m.counters, nil
+		}
+	}
+	if m.ListNFT == nil {
+		return Counters{}, nil
+	}
+	m.mu.Lock()
+	var names []string
+	if m.active != nil {
+		for _, l := range m.active.Lists {
+			names = append(names, l.Name)
+		}
+	}
+	m.mu.Unlock()
+	total := Counters{Lists: map[string]uint64{}, Hosts: map[netip.Addr]uint64{}}
+	for _, what := range [][]string{{"counters", "table", "inet", NFTTable}, {"set", "inet", NFTTable, "block4"}, {"set", "inet", NFTTable, "block6"}} {
+		doc, err := m.ListNFT(what...)
+		if err != nil {
+			return m.counters, err
+		}
+		c, err := ParseCounters(doc, names)
+		if err != nil {
+			return m.counters, err
+		}
+		total.Decisions += c.Decisions
+		total.Observed += c.Observed
+		for k, v := range c.Lists {
+			total.Lists[k] = v
+		}
+		for k, v := range c.Hosts {
+			total.Hosts[k] = v
+		}
+	}
+	m.counters, m.countedAt = total, m.now()
+	return total, nil
 }
 
 // Explanation is what the module knows of one address.

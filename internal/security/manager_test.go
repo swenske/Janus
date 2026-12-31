@@ -651,3 +651,26 @@ func TestVerdictsFollowTheMode(t *testing.T) {
 		t.Errorf("blocking again: %d %d", a, f)
 	}
 }
+
+// The firewall asks for the module's table while it holds its own lock -
+// the one every apply of the manager waits for. Reserved must never wait
+// for the manager's: a ruleset applied while a decision is being made
+// would never return.
+func TestReservedNeverWaitsForTheManager(t *testing.T) {
+	tm := newModule(t, `{"mode": "block"}`)
+	if _, err := tm.Decide(DecideRequest{Targets: []string{"198.41.0.4"}, Action: ActionBlock}); err != nil {
+		t.Fatal(err)
+	}
+	tm.mu.Lock()
+	done := make(chan string, 1)
+	go func() { done <- tm.Reserved() }()
+	select {
+	case doc := <-done:
+		if !strings.Contains(doc, "table inet janus_security {") || !strings.Contains(doc, "198.41.0.4") {
+			t.Errorf("Reserved:\n%s", doc)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("Reserved waits for the manager's lock")
+	}
+	tm.mu.Unlock()
+}

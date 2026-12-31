@@ -147,7 +147,7 @@ func TestRulesetDocument(t *testing.T) {
 			{Target: netip.MustParsePrefix("192.0.8.8/32"), Action: ActionObserve},
 		},
 		Lists: []ListSet{
-			{Name: "spamhaus-drop", Action: ActionBlock},
+			{Name: "spamhaus-drop", Action: ActionBlock, V4: []netip.Prefix{netip.MustParsePrefix("203.0.115.0/24"), netip.MustParsePrefix("203.0.116.7/32")}},
 			{Name: "watch", Action: ActionObserve},
 			{Name: "friends", Action: ActionAllow, V4: []netip.Prefix{netip.MustParsePrefix("192.0.7.0/24")}},
 		},
@@ -162,7 +162,12 @@ func TestRulesetDocument(t *testing.T) {
 		"set blocknet4 {\n\t\ttype ipv4_addr; flags interval; auto-merge;\n\t\telements = {\n\t\t\t198.51.0.0/16\n",
 		"set blocknet6 {\n\t\ttype ipv6_addr; flags interval; auto-merge;\n\t\telements = {\n\t\t\t2001:db8:1::/64\n",
 		"192.0.7.0/24, 192.0.9.9, 203.0.114.0/24",
-		"ip saddr @l_spamhaus_drop_4 jump l_spamhaus_drop",
+		"ip saddr @l_spamhaus_drop_h4 jump l_spamhaus_drop\n\t\tip saddr @l_spamhaus_drop_4 jump l_spamhaus_drop",
+		"ip6 saddr @l_spamhaus_drop_h6 jump l_spamhaus_drop\n\t\tip6 saddr @l_spamhaus_drop_6 jump l_spamhaus_drop",
+		// A list's single addresses in a plain set, its prefixes apart.
+		"set l_spamhaus_drop_h4 {\n\t\ttype ipv4_addr;\n\t\telements = {\n\t\t\t203.0.116.7\n",
+		"set l_spamhaus_drop_4 {\n\t\ttype ipv4_addr; flags interval; auto-merge;\n\t\telements = {\n\t\t\t203.0.115.0/24\n",
+		"set l_spamhaus_drop_h6 {\n\t\ttype ipv6_addr;\n\t}",
 		"log prefix \"janus-security list spamhaus-drop \" level debug\n\t\tcounter name l_spamhaus_drop drop",
 		// A list that only observes counts and goes on, in block mode too.
 		"log prefix \"janus-security list watch \" level debug\n\t\tcounter name l_watch\n\t\tcounter name observed return",
@@ -204,7 +209,9 @@ func TestSmallDocuments(t *testing.T) {
 		t.Error("nothing to do is a document")
 	}
 	doc = ListDocument(ListSet{Name: "a-b", V4: []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("198.41.0.4/32")}})
-	want = "flush set inet janus_security l_a_b_4\nadd element inet janus_security l_a_b_4 {\n198.41.0.4, 198.51.100.0/24\n}\nflush set inet janus_security l_a_b_6\n"
+	want = "flush set inet janus_security l_a_b_h4\nadd element inet janus_security l_a_b_h4 {\n198.41.0.4\n}\n" +
+		"flush set inet janus_security l_a_b_4\nadd element inet janus_security l_a_b_4 {\n198.51.100.0/24\n}\n" +
+		"flush set inet janus_security l_a_b_h6\nflush set inet janus_security l_a_b_6\n"
 	if doc != want {
 		t.Errorf("ListDocument =\n%s\nwant\n%s", doc, want)
 	}

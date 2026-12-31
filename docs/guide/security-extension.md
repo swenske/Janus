@@ -192,7 +192,7 @@ addresses.
 | `header` | A request header, for a source that wants a credential. |
 | `ca_cert` | The certificate authority (PEM) of a source of your own: with it, that authority alone is trusted for this list. |
 | `allow_private` | Keeps the list's private and reserved ranges. |
-| `max_entries` | The most prefixes it may hold (500 000): a longer list is refused whole. |
+| `max_entries` | The most entries it may hold (100 000; a million at most): a longer list is refused whole - see [what a list costs](#what-a-list-costs). |
 | `enabled` | `false` keeps the list in the policy, unused. |
 
 What the formats read:
@@ -245,8 +245,28 @@ The node fetches the lists itself, with its own resolver and its system
 certificate store. The lists are not kept across a reboot: they are
 fetched again when the node starts, and block nothing until then.
 
-A list costs kernel memory in proportion to its size: `max_entries`
-bounds each, and a node's memory bounds them all.
+### What a list costs
+
+Memory, and more while it loads than once loaded. Measured once on a
+build machine, with the node's own HAProxy and nft 1.1 - orders of
+magnitude, not a promise:
+
+| | 100 000 entries | 1 000 000 entries |
+|---|---|---|
+| Kernel memory, single addresses | 7 MiB | 69 MiB |
+| Kernel memory, prefixes | 14 MiB | 137 MiB |
+| Loading prefixes: time, and memory of the loader meanwhile | about a second, 72 MiB | about ten seconds, 685 MiB |
+
+The node keeps a list's single addresses apart from its prefixes: they
+cost half the memory and load several times faster, and most long lists
+are addresses. `max_entries` is 100 000 unless a list says more; a
+million prefixes is more than a node of 512 MiB can load.
+
+Refusing in the kernel is what makes a long list affordable: in the same
+measurements a refused connection cost about a tenth of what it costs
+HAProxy to accept and close it, and the legitimate traffic of a node
+under a flood of refused connections kept its rate, where refusing in
+HAProxy alone left it 40 %.
 
 ### Lists worth knowing
 
@@ -355,6 +375,10 @@ frontend passthrough
     tcp-request content track-sc1 var(sess.janus_fp),digest(md5),hex,lower table janus_security_fp if { var(sess.janus_fp) -m found }
     tcp-request content sc-inc-gpc(0,1) if { var(sess.janus_fp) -m found }
     tcp-request content reject if { sc1_get_gpt0 eq 1 }
+    # Not the extension's, and worth having beside it: only the clients
+    # that ask for the service by its name get through - a scanner comes
+    # by address.
+    tcp-request content reject if { req.ssl_hello_type 1 } !{ req.ssl_sni -i files.example.net }
     tcp-request content accept if { req.ssl_hello_type 1 }
     default_backend files
 
@@ -493,6 +517,13 @@ What a fingerprint is good for, and what it isn't:
   its extensions) show many JA3 values: what is stable is the tools'.
 - A client that imitates a browser's ClientHello has the browser's
   fingerprint. It is one signal among the others.
+
+> [!TIP]
+> On TCP passed through, HAProxy can also read the **name** the client
+> asks for (the SNI) without ending TLS, with or without the extension.
+> Refusing the clients that don't ask for the service by its name - one
+> line of the example above - turns away most scanners: they come by
+> address.
 
 A refused fingerprint is refused by HAProxy on the frontends that track
 fingerprints - 403 on a frontend that ends TLS, the connection closed on

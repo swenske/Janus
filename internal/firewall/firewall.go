@@ -106,6 +106,20 @@ func ListReserved(family, name string) ([]byte, error) {
 	return []byte(out), nil
 }
 
+// ListObjects is `nft --json list WHAT...` - "counters table inet NAME",
+// "set inet NAME SET" - for the tables janusd keeps itself; what isn't
+// there: nil, no error.
+func ListObjects(what ...string) ([]byte, error) {
+	out, stderr, err := run("", append([]string{"--json", "list"}, what...)...)
+	if err != nil {
+		if strings.Contains(stderr, "No such file or directory") {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("nft: %s", strings.TrimSpace(stderr))
+	}
+	return []byte(out), nil
+}
+
 // ErrNotAvailable means the image doesn't have the nftables extension.
 var ErrNotAvailable = errors.New("nftables isn't in this node's image - optional modules are chosen when the image is built")
 
