@@ -92,6 +92,32 @@ message SecurityStatusResponse {
   repeated string unprotected_frontends = 14;
   uint32 allowed = 15; // prefixes never refused
   repeated SecurityHit recent = 16; // the last refusals, newest first
+  // syslog is what the node hears from the applications behind it; unset
+  // when the policy names none.
+  SecuritySyslog syslog = 17;
+}
+
+// SecuritySyslog is the node's hearing: the refused sign-ins the
+// applications behind it log, sent to it by syslog.
+message SecuritySyslog {
+  string listen = 1; // where it listens, over UDP and TCP
+  string error = 2; // why it doesn't
+  uint64 strangers = 3; // lines of senders no source names: not read
+  repeated SecuritySyslogSource sources = 4;
+}
+
+// SecuritySyslogSource is one application's lines since the daemon
+// started (lines, matched, dropped) and since janusd did (the rest).
+message SecuritySyslogSource {
+  string name = 1;
+  uint64 lines = 2; // read
+  uint64 matched = 3; // a pattern matched: a refused sign-in
+  uint64 dropped = 4; // not read: more than 200 a second
+  uint64 attributed = 5; // held against one client
+  uint64 ambiguous = 6; // several clients could have been it: nobody held to it
+  uint64 unattributed = 7; // no client found
+  int64 last_line_unix = 8;
+  int64 last_match_unix = 9;
 }
 
 // SecurityList is one list of the policy as the node has it now.

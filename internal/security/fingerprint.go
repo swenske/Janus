@@ -231,6 +231,32 @@ func (m *Manager) markFingerprint(fp string, on bool) {
 	if err != nil && !errors.Is(err, haproxy.ErrNotFound) {
 		log.Printf("security: HAProxy's fingerprint table: %s: %v", fp, err)
 	}
+	if !on && err == nil && !m.fingerprintSeen(fp) {
+		// Refused before any client showed it - a fingerprint published
+		// elsewhere: its entry was only the verdict's, and goes with it
+		// rather than stay listed as seen by nobody.
+		_ = m.HAProxy.TableClear(FPTableName, fp, nil, false)
+	}
+}
+
+// fingerprintSeen reports whether HAProxy counted a client with fp; true
+// when it can't be told.
+func (m *Manager) fingerprintSeen(fp string) bool {
+	_, entries, _, err := m.HAProxy.TableShow(FPTableName, fp, nil, 1)
+	if err != nil {
+		return true
+	}
+	for _, e := range entries {
+		if e.Key != fp {
+			continue
+		}
+		for _, d := range e.Data {
+			if name, _, _ := strings.Cut(d.Name, "("); name == "gpc0" {
+				return d.Value != "0"
+			}
+		}
+	}
+	return true
 }
 
 // expireFingerprints ends the fingerprint decisions whose time has come.

@@ -79,6 +79,8 @@ var notShown = map[string]string{
 	"janus_security_list_matches_total":                "what the lists refuse is shown as one, with the decisions' refusals",
 	"janus_security_list_error":                        "a list whose fetch fails keeps what it held: janusctl security lists says why",
 	"janus_security_list_fetched_timestamp_seconds":    "a list's size is shown; when it was fetched is the node's own",
+	"janus_security_syslog_listening":                  "a node's own state: janusctl security status says why it doesn't listen",
+	"janus_security_syslog_matched_total":              "what an application logs is that application's signal; the blocks it leads to are in the refusals",
 	"janus_time_stratum":                               "the offset and the last synchronization say more",
 	"janus_bgp_protocol_up":                            "the BGP sessions and the held-down protocols are shown",
 	"janus_logs_volume_size_bytes":                     "what's lost on LOGS is shown; its size is the node's own",

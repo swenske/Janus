@@ -67,5 +67,18 @@
         "/wp-login.php": 0
       }
     }
+  },
+  "syslog": {
+    "sources": [
+      {
+        "name": "nas",
+        "from": [
+          "192.0.2.20"
+        ],
+        "match": [
+          "from \\[(?P<addr>[^\\]]+)\\] failed to (sign|log) in"
+        ]
+      }
+    ]
   }
 }

@@ -91,6 +91,31 @@ type securityStatusJSON struct {
 	UnprotectedFrontends []string           `json:"unprotected_frontends"`
 	Lists                []securityListJSON `json:"lists"`
 	Recent               []securityHitJSON  `json:"recent"`
+	// Syslog is what the node hears from the applications behind it;
+	// absent when its policy names none.
+	Syslog *securitySyslogJSON `json:"syslog,omitempty"`
+}
+
+// securitySyslogJSON is the node's hearing: where it listens, and each
+// application's lines - read, matched as a refused sign-in, and what
+// became of those.
+type securitySyslogJSON struct {
+	Listen    string                     `json:"listen"`
+	Error     string                     `json:"error"`
+	Strangers uint64                     `json:"strangers"`
+	Sources   []securitySyslogSourceJSON `json:"sources"`
+}
+
+type securitySyslogSourceJSON struct {
+	Name          string `json:"name"`
+	Lines         uint64 `json:"lines"`
+	Matched       uint64 `json:"matched"`
+	Dropped       uint64 `json:"dropped"`
+	Attributed    uint64 `json:"attributed"`
+	Ambiguous     uint64 `json:"ambiguous"`
+	Unattributed  uint64 `json:"unattributed"`
+	LastLineUnix  int64  `json:"last_line_unix"`
+	LastMatchUnix int64  `json:"last_match_unix"`
 }
 
 // securityApplyResult is a policy's check, or its apply: accepted by the
@@ -171,6 +196,16 @@ func securityStatusOf(resp *janusv1beta1.SecurityStatusResponse) securityStatusJ
 			Entries: l.GetEntries(), Skipped: l.GetSkipped(), FetchedAtUnix: l.GetFetchedAtUnix(), NextFetchUnix: l.GetNextFetchUnix(),
 			Error: l.GetError(), Hits: l.GetHits(), Source: l.GetSource(),
 		})
+	}
+	if sl := resp.GetSyslog(); sl != nil {
+		out.Syslog = &securitySyslogJSON{Listen: sl.GetListen(), Error: sl.GetError(), Strangers: sl.GetStrangers(), Sources: make([]securitySyslogSourceJSON, 0, len(sl.GetSources()))}
+		for _, src := range sl.GetSources() {
+			out.Syslog.Sources = append(out.Syslog.Sources, securitySyslogSourceJSON{
+				Name: src.GetName(), Lines: src.GetLines(), Matched: src.GetMatched(), Dropped: src.GetDropped(),
+				Attributed: src.GetAttributed(), Ambiguous: src.GetAmbiguous(), Unattributed: src.GetUnattributed(),
+				LastLineUnix: src.GetLastLineUnix(), LastMatchUnix: src.GetLastMatchUnix(),
+			})
+		}
 	}
 	return out
 }

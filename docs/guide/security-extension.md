@@ -21,7 +21,8 @@ addresses are.
 What the node sees of a client: its address, how many connections it
 opens and how fast, and for HTTP its requests and their answers. It never
 sees accounts or failed sign-ins inside a connection it passes through
-encrypted - an application can [report](#reports) those.
+encrypted - the application does, and says so: the node reads
+[what it logs](#what-applications-log), or takes a [report](#reports).
 
 ## Modes
 
@@ -38,7 +39,8 @@ to `block`. A policy that names no mode observes.
 ## The policy
 
 The policy is one JSON document: the mode, the addresses never refused,
-the lists, and what the node detects by itself.
+the lists, what the node detects by itself, and the applications whose
+logs it hears.
 
 ```json title="examples/security/policy.json"
 {
@@ -110,6 +112,19 @@ the lists, and what the node detects by itself.
         "/wp-login.php": 0
       }
     }
+  },
+  "syslog": {
+    "sources": [
+      {
+        "name": "nas",
+        "from": [
+          "192.0.2.20"
+        ],
+        "match": [
+          "from \\[(?P<addr>[^\\]]+)\\] failed to (sign|log) in"
+        ]
+      }
+    ]
   }
 }
 ```
@@ -548,6 +563,94 @@ report's cause and note. A report needs the operator role
 The node reports against itself, too: an address that sends a wrong
 pairing code to a node waiting to be adopted weighs five each time.
 
+## What applications log
+
+An application that refuses a sign-in usually logs it, and most can send
+their logs by syslog. Name the application in the policy's `syslog`
+section, point its log sending at the node, and each line that says a
+sign-in was refused is held against the client that made it - as a
+[report](#reports) is, without anyone reading the logs.
+
+```json
+"syslog": {
+  "listen": ":5514",
+  "sources": [
+    {
+      "name": "nas",
+      "from": ["192.0.2.20"],
+      "match": ["from \\[(?P<addr>[^\\]]+)\\] failed to (sign|log) in"],
+      "weight": 1,
+      "within": "60s"
+    }
+  ]
+}
+```
+
+| Key | |
+|---|---|
+| `listen` | where the node takes syslog, over UDP and TCP both: `:5514` when left out. A port above 1023; with an address of the node's, only there - the one that faces the applications |
+| `from` | the application's addresses and prefixes, as the node sees them. A line from anywhere else is not read |
+| `match` | regular expressions ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)): a line one of them matches is a refused sign-in. A group named `addr` gives the client's address, when the line holds it |
+| `cause` | what a block made of these lines says: `auth` |
+| `weight` | what one line adds to what is reported against the client: 1. The threshold is `detection.reports` - more than 10 within 10 minutes |
+| `within` | how young a client's connection must be for a line that names nobody to be held against it: `60s` |
+| `alert_only` | `true`: an event for each line held against a client, and nothing more |
+
+The example reads a line such as `User [bob] from [192.0.2.10] failed to
+sign in to [Drive] via [password] due to authorization failure`. The
+whole line is matched, its syslog header included, in the old format
+(RFC 3164) or the new one (RFC 5424); over TCP, lines ended by a line
+feed or counted by their length. A line is read up to 2 KiB, a source up
+to 200 lines a second. Up to 16 sources, 16 patterns each.
+
+### Which client a line is held against
+
+- **The line names its client** - the application sees its clients'
+  addresses: HTTP behind the node with `X-Forwarded-For`, the PROXY
+  protocol. That address, if the node saw it: it has an entry in the
+  [stick table](#in-haproxy), so it came through a frontend that counts
+  its clients, within the table's expiry. An address the node never saw
+  is not believed - a line can't have the node block someone who never
+  came.
+- **The line names the node, or nobody** - on TCP passed through the
+  application sees one client, the node. The node then looks at who is
+  connected to that application right when the line arrives: the
+  clients with a connection, through HAProxy, to a server at the address
+  the line came from, begun within `within`. One client: the line is
+  held against it. Several: against nobody. None: nothing.
+
+A sign-in is refused soon after a client connects, which is what
+`within` relies on: the clients connected for an hour are not suspects,
+and an attacker that tries passwords one connection after the other is
+alone each time. It has limits, and the node doesn't guess past them:
+
+- the application must be a `server` of the node's HAProxy, at the
+  address its lines come from;
+- a sign-in refused on a connection older than `within` - a page left
+  open, then a wrong password - is held against nobody;
+- while several new clients reach the application at once, its lines
+  are held against nobody: `ambiguous`, in the status. The node's own
+  [detection](#what-the-node-detects) still counts each of them.
+
+`janusctl security status` shows, for each source, the lines read, the
+ones a pattern matched, and what became of those: held against a client,
+several clients, no client. A source whose lines never match has a
+pattern to fix; one whose matches find no client has no server at the
+sender's address, or no frontend that counts its clients.
+
+### Who may send
+
+Only the senders a source names are read, and the daemon that listens
+runs in a domain of its own: it hands the node an address and a time,
+never the line - lines name accounts, and none is kept. Over UDP a
+sender's address can be forged by a machine on the application's own
+network: prefer TCP where the application offers it, give `listen` the
+address that faces the applications, and remember what a forged line
+can do at most - add to what is held against a client the node itself
+saw connect just then. TLS is not read. With a
+[firewall](../firewall.md) ruleset on the node, open the port to the
+applications.
+
 ## Across a fleet
 
 An address that hammers one node tries the next one a moment later. A
@@ -623,13 +726,16 @@ boot: they are loaded when the rescue window closes.
 ## Metrics, events and logs
 
 The node's [exporter](../metrics.md) reports the mode, the decisions in
-force, what was refused - by decisions, by lists - and each list's size,
-matches and last fetch (`janus_security_*`).
+force, what was refused - by decisions, by lists -, each list's size,
+matches and last fetch, and the refused sign-ins the applications logged
+(`janus_security_*`).
 
 Every decision made, revoked or ended is an event of the node
 (`security.decided`, `security.detected`, `security.revoked`,
-`security.expired`), and so is a policy on trial, confirmed or reverted:
-they follow the node's events wherever its
+`security.expired`), and so is a policy on trial, confirmed or reverted.
+What became of an application's lines is one too (`security.heard`, once
+a minute for each source and each outcome). They follow the node's
+events wherever its
 [logs are forwarded](log-forwarding.md). The kernel logs a sample of the
 refusals - ten a second at most -, which `janusctl security status`
 shows as the last matches.

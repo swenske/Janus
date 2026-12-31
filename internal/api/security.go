@@ -141,6 +141,16 @@ func (s *Security) SecurityStatus(_ context.Context, _ *emptypb.Empty) (*janusv1
 			Error: l.Guard.Error, Hits: l.Hits, Source: l.List.Source(),
 		})
 	}
+	if sl := st.Syslog; sl != nil {
+		resp.Syslog = &janusv1beta1.SecuritySyslog{Listen: sl.Listen, Error: sl.Error, Strangers: sl.Strangers}
+		for _, src := range sl.Sources {
+			resp.Syslog.Sources = append(resp.Syslog.Sources, &janusv1beta1.SecuritySyslogSource{
+				Name: src.Name, Lines: src.Guard.Lines, Matched: src.Guard.Matched, Dropped: src.Guard.Dropped,
+				Attributed: src.Attributed, Ambiguous: src.Ambiguous, Unattributed: src.Unattributed,
+				LastLineUnix: unixOrZero(src.Guard.LastLine), LastMatchUnix: unixOrZero(src.Guard.LastMatch),
+			})
+		}
+	}
 	return resp, nil
 }
 

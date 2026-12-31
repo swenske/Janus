@@ -344,6 +344,18 @@ func (m *metricsSources) guardMetrics() []exporter.Family {
 	if len(fetched) > 0 {
 		fams = append(fams, gauge("janus_security_list_fetched_timestamp_seconds", "When each list was last fetched.", fetched...))
 	}
+	if sl := st.Syslog; sl != nil {
+		var held []exporter.Sample
+		for _, src := range sl.Sources {
+			held = append(held,
+				sample(float64(src.Attributed), "source", src.Name, "result", security.HeardAttributed),
+				sample(float64(src.Ambiguous), "source", src.Name, "result", security.HeardAmbiguous),
+				sample(float64(src.Unattributed), "source", src.Name, "result", security.HeardUnattributed))
+		}
+		fams = append(fams,
+			gauge("janus_security_syslog_listening", "1 while the node listens for the applications' syslog, 0 when it couldn't open its port.", sample(exporter.Bool(sl.Error == ""))),
+			counter("janus_security_syslog_matched_total", "Refused sign-ins the applications logged, by source and by what became of each: attributed (held against one client), ambiguous (several clients could have been it), unattributed (no client found).", held...))
+	}
 	return fams
 }
 

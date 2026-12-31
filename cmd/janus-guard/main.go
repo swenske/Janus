@@ -6,6 +6,10 @@
 // (internal/extensions), and keeps nothing: after a restart it fetches
 // its lists again.
 //
+// It also hears what the applications behind the node log, when the
+// policy names some (internal/security/hear): syslog over UDP and TCP,
+// of which it keeps who was refused a sign-in, never the lines.
+//
 // janusd writes the policy in the daemon's directory (policy.json) and
 // asks it to read it again (POST /v1/reload, or SIGHUP).
 package main
@@ -23,11 +27,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/swenske/Janus/internal/security"
 	"github.com/swenske/Janus/internal/security/feed"
+	"github.com/swenske/Janus/internal/security/hear"
 )
 
 // version is set by the build (-ldflags -X main.version=...).
@@ -45,6 +51,7 @@ func main() {
 	log.SetPrefix("security: ")
 
 	runner := feed.NewRunner("janus-guard/" + version + " (+https://janus.sw-servers.net)")
+	ear := hear.New()
 	policy := filepath.Join(*dir, security.PolicyFile)
 	load := func() error {
 		doc, err := os.ReadFile(policy)
@@ -56,6 +63,7 @@ func main() {
 			return fmt.Errorf("%s: %v", policy, err)
 		}
 		runner.SetPolicy(doc, p)
+		ear.SetPolicy(p)
 		return nil
 	}
 	if err := load(); err != nil {
@@ -77,7 +85,20 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, _ *http.Request) {
-		answer(w, runner.Status(version))
+		st := runner.Status(version)
+		st.Syslog = ear.Status()
+		answer(w, st)
+	})
+	// The lines matched after one, answered as soon as there is one:
+	// janusd waits here.
+	mux.HandleFunc("GET /v1/syslog", func(w http.ResponseWriter, r *http.Request) {
+		after, err := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
+		if err != nil {
+			http.Error(w, "after: the last match read", http.StatusBadRequest)
+			return
+		}
+		wait, _ := time.ParseDuration(r.URL.Query().Get("wait"))
+		answer(w, ear.Matches(r.Context(), after, wait))
 	})
 	mux.HandleFunc("GET /v1/lists/{name}", func(w http.ResponseWriter, r *http.Request) {
 		p, ok := runner.Prefixes(r.PathValue("name"))
@@ -123,6 +144,7 @@ func main() {
 		}
 	}()
 	go runner.Run(ctx)
+	go ear.Run(ctx)
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 3*time.Second)

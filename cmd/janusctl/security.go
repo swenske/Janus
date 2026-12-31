@@ -369,6 +369,18 @@ func printSecurityStatus(st *janusv1beta1.SecurityStatusResponse) {
 		fmt.Println("Lists:")
 		printSecurityLists(st.GetLists())
 	}
+	if sl := st.GetSyslog(); sl != nil {
+		state := "listening on " + sl.GetListen() + ", UDP and TCP"
+		if sl.GetError() != "" {
+			state = "not listening: " + sl.GetError()
+		}
+		fmt.Printf("Syslog:     %s; %d line(s) of senders no source names\n", state, sl.GetStrangers())
+		rows := [][]string{{"SOURCE", "LINES", "MATCHED", "HELD AGAINST A CLIENT", "SEVERAL CLIENTS", "NO CLIENT", "DROPPED", "LAST LINE", "LAST MATCH"}}
+		for _, src := range sl.GetSources() {
+			rows = append(rows, []string{src.GetName(), fmt.Sprint(src.GetLines()), fmt.Sprint(src.GetMatched()), fmt.Sprint(src.GetAttributed()), fmt.Sprint(src.GetAmbiguous()), fmt.Sprint(src.GetUnattributed()), fmt.Sprint(src.GetDropped()), securityWhen(src.GetLastLineUnix()), securityWhen(src.GetLastMatchUnix())})
+		}
+		printColumns(rows)
+	}
 	if len(st.GetRecent()) > 0 {
 		fmt.Println("Last matches:")
 		printSecurityHits(st.GetRecent())

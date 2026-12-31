@@ -32,6 +32,54 @@ type GuardStatus struct {
 	// Policy is the SHA-256 of the policy file the daemon last read.
 	Policy string      `json:"policy"`
 	Lists  []GuardList `json:"lists"`
+	// Syslog is what the daemon hears, nil when the policy has it listen
+	// to nothing.
+	Syslog *GuardSyslog `json:"syslog,omitempty"`
+}
+
+// GuardSyslog is the daemon's syslog listener.
+type GuardSyslog struct {
+	// Listen is the address it listens on, over UDP and TCP.
+	Listen string `json:"listen"`
+	// Error is why it doesn't: the port is taken, the address isn't the
+	// node's.
+	Error string `json:"error,omitempty"`
+	// Strangers are the lines and connections of senders no source
+	// names: not read.
+	Strangers uint64              `json:"strangers"`
+	Sources   []GuardSyslogSource `json:"sources"`
+}
+
+// GuardSyslogSource is one source's lines as the daemon counted them.
+type GuardSyslogSource struct {
+	Name string `json:"name"`
+	// Lines were read, Matched had a pattern match, Dropped came faster
+	// than the daemon reads a source's.
+	Lines     uint64    `json:"lines"`
+	Matched   uint64    `json:"matched"`
+	Dropped   uint64    `json:"dropped"`
+	LastLine  time.Time `json:"last_line,omitzero"`
+	LastMatch time.Time `json:"last_match,omitzero"`
+}
+
+// GuardMatch is one line a source's pattern matched: who sent it and
+// when, and the address its "addr" group held, if it held one. Never the
+// line: it names accounts.
+type GuardMatch struct {
+	Seq    uint64     `json:"seq"`
+	Source string     `json:"source"`
+	Sender netip.Addr `json:"sender"`
+	At     time.Time  `json:"at"`
+	Addr   netip.Addr `json:"addr,omitzero"`
+}
+
+// GuardMatches are the matches after one (GET /v1/syslog?after=&wait=):
+// Next is what to ask after, Lost how many went by unread - the daemon
+// keeps the last few thousand.
+type GuardMatches struct {
+	Matches []GuardMatch `json:"matches"`
+	Next    uint64       `json:"next"`
+	Lost    uint64       `json:"lost,omitempty"`
 }
 
 // GuardList is one list as the daemon has it.
@@ -130,6 +178,14 @@ func (g *Guard) Contains(addr netip.Addr) ([]string, error) {
 	var c GuardContains
 	err := g.call(http.MethodGet, "/v1/contains?address="+url.QueryEscape(addr.String()), &c)
 	return c.Lists, err
+}
+
+// Matches asks for the lines matched after seq, waiting up to wait for
+// one: the daemon answers as soon as a line matches.
+func (g *Guard) Matches(after uint64, wait time.Duration) (GuardMatches, error) {
+	var m GuardMatches
+	err := g.call(http.MethodGet, fmt.Sprintf("/v1/syslog?after=%d&wait=%s", after, wait), &m)
+	return m, err
 }
 
 // Reload has the daemon read its policy file again.

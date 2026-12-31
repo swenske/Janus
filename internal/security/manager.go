@@ -69,6 +69,10 @@ type HAProxy interface {
 	TableSet(table, key string, values []haproxy.TableValue) error
 	TableShow(table, key string, filters []haproxy.TableFilter, limit int) (haproxy.StickTable, []haproxy.TableEntry, bool, error)
 	TableClear(table, key string, filters []haproxy.TableFilter, all bool) error
+	// SessionList and ShowStat tell who is connected to which server:
+	// what an application's line is held against (hearing.go).
+	SessionList(f haproxy.SessionFilter, limit int) ([]haproxy.Session, bool, error)
+	ShowStat() ([]byte, error)
 }
 
 // Manager is the module on a node. One per janusd.
@@ -148,6 +152,9 @@ type Manager struct {
 	counterMu sync.Mutex
 	counters  Counters
 	countedAt time.Time
+
+	// hearing is what the applications' lines became (hearing.go).
+	hearing hearing
 
 	now func() time.Time
 }
@@ -330,6 +337,7 @@ func (m *Manager) Run(ctx context.Context) {
 	if !Available() {
 		return
 	}
+	go m.hear(ctx)
 	second := time.NewTicker(time.Second)
 	defer second.Stop()
 	var n, pid int
@@ -1053,6 +1061,8 @@ type Status struct {
 	Error                  string
 	Protected, Unprotected []string
 	Recent                 []Hit
+	// Syslog is nil when the policy has the node hear no application.
+	Syslog *SyslogStatus
 }
 
 // ListStatus is one list of the policy as the node has it: what the
@@ -1076,9 +1086,10 @@ func (m *Manager) Status() Status {
 	if m.store != nil {
 		st.Decisions = m.store.Len()
 	}
-	if st.Error == "" && m.guardEr != "" && m.active != nil && len(m.active.Lists) > 0 {
+	if st.Error == "" && m.guardEr != "" && m.active != nil && (len(m.active.Lists) > 0 || m.active.Syslog.On()) {
 		st.Error = m.guardEr
 	}
+	st.Syslog = m.syslogStatus()
 	byName := map[string]GuardList{}
 	for _, gl := range m.guard.Lists {
 		byName[gl.Name] = gl

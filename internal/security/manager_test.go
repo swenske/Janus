@@ -23,6 +23,27 @@ type fakeHAProxy struct {
 	over    map[string][]haproxy.TableEntry // by the second filter's data
 	entries map[string]haproxy.TableEntry   // by key
 	fps     []haproxy.TableEntry            // the fingerprints' table
+	// sessions are the streams "show sess" lists, stat what "show stat"
+	// answers.
+	sessions []haproxy.Session
+	stat     string
+	// cleared are the entries TableClear removed, as "table key"; made,
+	// the fingerprints a verdict was ever written for: HAProxy keeps
+	// such an entry once its verdict is taken back.
+	cleared []string
+	made    map[string]bool
+}
+
+func (f *fakeHAProxy) SessionList(haproxy.SessionFilter, int) ([]haproxy.Session, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.sessions), false, nil
+}
+
+func (f *fakeHAProxy) ShowStat() ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return []byte(f.stat), nil
 }
 
 func (f *fakeHAProxy) Running() bool { return true }
@@ -38,6 +59,12 @@ func tableKey(table, key string) string {
 func (f *fakeHAProxy) TableSet(table, key string, values []haproxy.TableValue) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if table == FPTableName {
+		if f.made == nil {
+			f.made = map[string]bool{}
+		}
+		f.made[key] = true
+	}
 	key = tableKey(table, key)
 	for _, v := range values {
 		if v.Data == "gpt0" {
@@ -55,6 +82,18 @@ func (f *fakeHAProxy) TableShow(table, key string, filters []haproxy.TableFilter
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	head := haproxy.StickTable{Name: table, Type: "ipv6"}
+	if table == FPTableName && key != "" {
+		// One fingerprint: as counted, or the entry its verdict made.
+		for _, e := range f.fps {
+			if e.Key == key {
+				return head, []haproxy.TableEntry{e}, false, nil
+			}
+		}
+		if f.made[key] {
+			return head, []haproxy.TableEntry{entry(key, "gpt0", fmt.Sprint(f.gpt["fp:"+key]), "gpc0", "0")}, false, nil
+		}
+		return head, nil, false, nil
+	}
 	if table == FPTableName {
 		var out []haproxy.TableEntry
 		if len(filters) == 1 { // the verdicts
@@ -91,7 +130,15 @@ func (f *fakeHAProxy) TableShow(table, key string, filters []haproxy.TableFilter
 	return head, out, false, nil
 }
 
-func (f *fakeHAProxy) TableClear(string, string, []haproxy.TableFilter, bool) error { return nil }
+func (f *fakeHAProxy) TableClear(table, key string, _ []haproxy.TableFilter, _ bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleared = append(f.cleared, table+" "+key)
+	if table == FPTableName {
+		delete(f.made, key)
+	}
+	return nil
+}
 
 func (f *fakeHAProxy) verdict(key string) int64 {
 	f.mu.Lock()
@@ -581,6 +628,11 @@ func TestFingerprints(t *testing.T) {
 	}
 	if err := tm.DecideFingerprint(gone, false, 0, "", "alice"); err != nil || tm.hap.verdict("fp:"+gone) != 0 {
 		t.Errorf("letting a fingerprint in again: %v", err)
+	}
+	// The one no client ever showed leaves the table with its verdict;
+	// the one HAProxy counted stays, let in.
+	if want := []string{FPTableName + " " + gone}; !slices.Equal(tm.hap.cleared, want) {
+		t.Errorf("entries removed from the fingerprint table: %v, want %v", tm.hap.cleared, want)
 	}
 	// No frontend tracks them: said, not an error.
 	tm.HAProxyConfig = func() string { return "frontend web\n    bind :80\n" }

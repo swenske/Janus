@@ -16,7 +16,10 @@
 # the node blocks by itself whoever probes it, an AI crawler is denied,
 # the ladder gives the second block a longer time, and clients are counted
 # and refused by TLS fingerprint - on a frontend that ends TLS and on TCP
-# passed through. The decisions and
+# passed through. An application behind TCP passed through, which sees
+# only the node, sends its log by syslog: its refused sign-ins are held
+# against the one client that had just connected to it, which the node
+# blocks. The decisions and
 # the mode survive a reboot; an operator's firewall ruleset leaves the
 # module's table in place and may not use its name. No AVC denial.
 #
@@ -36,7 +39,11 @@ P_LIST="${QEMU_SECURITY_LIST_PORT:-$((18473 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_TLS="${QEMU_SECURITY_TLS_PORT:-$((18474 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_HTTPS="${QEMU_SECURITY_HTTPS_PORT:-$((18475 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_PASS="${QEMU_SECURITY_PASS_PORT:-$((18476 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_APP="${QEMU_SECURITY_APP_PORT:-$((18477 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_DRIVE="${QEMU_SECURITY_DRIVE_PORT:-$((18478 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_SYSLOG="${QEMU_SECURITY_SYSLOG_PORT:-$((18479 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 CLIENT=10.0.2.2 # what the node sees every connection of this test come from
+NODE=10.0.2.15  # the node's own address, as an application behind it sees its clients
 
 OVMF_CODE="${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}"
 OVMF_VARS_TEMPLATE="${OVMF_VARS_TEMPLATE:-/usr/share/OVMF/OVMF_VARS_4M.fd}"
@@ -44,12 +51,13 @@ OVMF_VARS_TEMPLATE="${OVMF_VARS_TEMPLATE:-/usr/share/OVMF/OVMF_VARS_4M.fd}"
 WORKDIR="$(mktemp -d)"
 QEMU_PID=""
 LIST_PID=""
+APP_PID=""
 cleanup() {
   [ -n "$QEMU_PID" ] && kill "$QEMU_PID" 2>/dev/null || true
-  if [ -n "$LIST_PID" ]; then
-    kill "$LIST_PID" 2>/dev/null || true
-    wait "$LIST_PID" 2>/dev/null || true
-  fi
+  for pid in $LIST_PID $APP_PID; do
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
   if [ "${QEMU_SECURITY_KEEP:-}" = 1 ]; then echo "kept $WORKDIR" >&2; else rm -rf "$WORKDIR"; fi
 }
 trap cleanup EXIT
@@ -103,6 +111,40 @@ http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
 PY
 LIST_PID=$!
 
+# An application behind the node, on this machine: it takes a sign-in on
+# each connection, and logs the ones it refuses by syslog - to the node,
+# naming the only client it ever sees, the node. "named ADDRESS" has it
+# name that address instead; "... tcp" sends the line over TCP.
+python3 - "$P_APP" "$P_SYSLOG" "$NODE" > "$WORKDIR/app.log" 2>&1 <<'PY' &
+import socket, socketserver, sys, time
+port, syslog, node = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+def log(who, tcp):
+    line = "<86>Dec 31 09:00:00 nas Connection: User [admin] from [%s] failed to sign in to [Drive] via [password] due to authorization failure" % who
+    if tcp:
+        with socket.create_connection(("127.0.0.1", syslog), timeout=5) as c:
+            c.sendall(("%d %s" % (len(line), line)).encode())
+    else:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as c:
+            c.sendto(line.encode(), ("127.0.0.1", syslog))
+class H(socketserver.StreamRequestHandler):
+    timeout = 10
+    def handle(self):
+        words = self.rfile.readline().decode(errors="replace").split()
+        print(words, flush=True)
+        if not words or words[0] == "good":
+            self.wfile.write(b"welcome\n")
+            return
+        who = words[1] if words[0] == "named" else node
+        log(who, words[-1] == "tcp")
+        self.wfile.write(b"refused\n")
+        time.sleep(0.5) # the client reads the refusal, then leaves
+class S(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+S(("127.0.0.1", port), H).serve_forever()
+PY
+APP_PID=$!
+
 DISK="$WORKDIR/disk.img"
 cp "$SRC_DISK" "$DISK"
 cp "$OVMF_VARS_TEMPLATE" "$WORKDIR/OVMF_VARS.fd"
@@ -112,7 +154,7 @@ boot() {
     -drive if=pflash,format=raw,file="$WORKDIR/OVMF_VARS.fd" \
     -drive file="$DISK",format=raw,if=virtio \
     -nographic -display none -m 512M \
-    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_HTTPS}-:8443,hostfwd=tcp::${P_PASS}-:6690" \
+    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_HTTPS}-:8443,hostfwd=tcp::${P_PASS}-:6690,hostfwd=tcp::${P_DRIVE}-:6691,hostfwd=udp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SYSLOG}-:5514" \
     -device virtio-net-pci,netdev=net0 \
     -serial file:"$LOG" </dev/null &
   QEMU_PID=$!
@@ -375,6 +417,13 @@ has "the refused fingerprint listed" "^$busy .* refused .*the test's curl" "$(ct
 if out="$(ctl security fingerprint-block nonsense 2>&1)"; then fail "refused a fingerprint that isn't one"; fi
 ctl security fingerprint-unblock "$busy" >/dev/null || fail "fingerprint-unblock"
 [ "$(https)" = "200" ] || fail "a fingerprint let in again is still refused"
+# One published elsewhere, that no client here ever showed: listed while
+# refused, gone from the list once let in again.
+unseen=00000000000000000000000000000001
+ctl security fingerprint-block "$unseen" >/dev/null || fail "fingerprint-block of one never seen"
+has "the never-seen fingerprint listed as refused" "^$unseen +0 .* refused" "$(ctl security fingerprints)"
+ctl security fingerprint-unblock "$unseen" >/dev/null || fail "fingerprint-unblock of one never seen"
+if ctl security fingerprints | grep -q "^$unseen "; then fail "a fingerprint never seen stays listed once let in again"; fi
 [ "$(pass)" = "200" ] || fail "TCP passed through doesn't reach the TLS frontend"
 [ "$(curl -sk -m 5 -o /dev/null -w '%{http_code}' "https://127.0.0.1:${P_PASS}/" || true)" = "000" ] || fail "TCP passed through lets in a client that comes by address, without the service's name"
 passed="$(ctl security fingerprints | awk '$1 ~ /^[0-9a-f]{32}$/ {print $1}' | grep -v "^$busy$" | while read -r fp; do
@@ -386,6 +435,74 @@ ctl security fingerprint-block "$passed" >/dev/null || fail "fingerprint-block o
 ctl security fingerprint-unblock "$passed" >/dev/null
 [ "$(pass)" = "200" ] || fail "the pass-through fingerprint let in again is still refused"
 echo "  ok: clients counted by TLS fingerprint - one refused whatever its address, another still in - on a frontend that ends TLS and on TCP passed through"
+
+# What applications log: an application behind TCP passed through sees
+# one client, the node. Its refused sign-ins, sent by syslog, are held
+# against the client that had just connected to it - the node's own
+# knowledge, not the line's.
+{
+  cat "$WORKDIR/haproxy.cfg"
+  printf '\nlisten drive\n    mode tcp\n    bind :6691\n    # security\n'
+  printf '    tcp-request connection track-sc2 src,ipmask(32,64) table janus_security\n'
+  printf '    tcp-request connection reject if { sc2_get_gpt0 eq 1 }\n'
+  printf '    server nas %s:%s\n' "$CLIENT" "$P_APP"
+} > "$WORKDIR/haproxy-drive.cfg"
+out="$(ctl haproxy apply-config "$WORKDIR/haproxy-drive.cfg" 2>&1)" || fail "apply-config with the application's listener: $out"
+cat > "$WORKDIR/syslog.json" <<'JSON'
+{"mode": "block", "detection": {"reports": {"over": 3}, "ban": ["10m", "1h"]},
+ "syslog": {"sources": [
+   {"name": "nas", "from": ["10.0.2.2"], "match": ["from \\[(?P<addr>[^\\]]+)\\] failed to (sign|log) in"], "within": "30s"}]}}
+JSON
+out="$(ctl security policy apply "$WORKDIR/syslog.json" 2>&1)" || fail "apply the policy that hears the application: $out"
+unblocked=$SECONDS # about when the client was last unblocked by hand: forgiven for a minute and a half
+listening() { ctl security status | grep -Eq "Syslog: +listening on :5514, UDP and TCP"; }
+wait_for 20 "the node to listen for syslog" listening
+wait_for 20 "HAProxy to answer with the application's listener" answers
+# signin WORDS...: one connection to the application through the node.
+signin() {
+  local answer=""
+  exec 3<>"/dev/tcp/127.0.0.1/${P_DRIVE}" || return 1
+  echo "$*" >&3
+  read -r -t 5 answer <&3 || true
+  exec 3<&- 3>&-
+  echo "$answer"
+}
+# heard: the source's lines read and matched, then those held against a
+# client, against nobody for several clients, and with no client found.
+heard() { ctl security status | awk '$1 == "nas" {print $2, $3, $4, $5, $6}'; }
+heard_is() { [ "$(heard)" = "$1" ]; }
+[ "$(signin good)" = "welcome" ] || fail "the application behind the node doesn't answer"
+wait_for 10 "nothing heard of a sign-in that went well" heard_is "0 0 0 0 0"
+# A line that names a client the node never saw isn't believed.
+[ "$(signin named 203.0.113.50)" = "refused" ] || fail "the application didn't refuse"
+wait_for 10 "a line naming a stranger to be heard and held against nobody" heard_is "1 1 0 0 1"
+if ctl security decisions | grep -q "^203.0.113.50 "; then fail "a line made the node block an address it never saw"; fi
+# Refused sign-ins, the application naming the node: each is held against
+# the one client that had just connected. Past the threshold - once the
+# client is no longer forgiven its last unblock - the node blocks it.
+for _ in 1 2 3; do
+  [ "$(signin bad)" = "refused" ] || fail "the application didn't refuse"
+done
+wait_for 10 "three refused sign-ins held against the client" heard_is "4 4 3 0 1"
+answers || fail "blocked at three refused sign-ins: the threshold is more than three"
+if [ $((SECONDS - unblocked)) -lt 95 ]; then sleep $((95 - (SECONDS - unblocked))); fi
+[ "$(signin bad tcp)" = "refused" ] || fail "the application didn't refuse"
+wait_for 20 "the node to block the client its application refused" refused
+has "the decision made of the application's lines" "^$CLIENT +block +auth +syslog:nas .*a refused sign-in nas logged \\(the only client that connected to $CLIENT in the 30s before\\)" "$(ctl security decisions)"
+wait_for 10 "the line sent over TCP to be counted" heard_is "5 5 4 0 1"
+has "the event of a line held against a client" "security.heard" "$(timeout 5 "$CTL_BIN" -endpoint "127.0.0.1:${P_GRPC}" -ca "$WORKDIR/ca.crt" -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" system events 2>&1 || true)"
+ctl version >/dev/null || fail "the API doesn't answer a client blocked for refused sign-ins"
+ctl security unblock "$CLIENT" >/dev/null
+wait_for 10 "HAProxy's port to answer once unblocked" answers
+# A sender the policy doesn't name is not read.
+sed -e 's/"from": \["10.0.2.2"\]/"from": ["192.0.2.20"]/' "$WORKDIR/syslog.json" > "$WORKDIR/syslog-other.json"
+grep -q '"from": \["192.0.2.20"\]' "$WORKDIR/syslog-other.json" || fail "the policy's sender wasn't replaced"
+out="$(ctl security policy apply "$WORKDIR/syslog-other.json" 2>&1)" || fail "apply the policy that names another sender: $out"
+[ "$(signin bad)" = "refused" ] || fail "the application didn't refuse"
+strangers() { ctl security status | grep -Eq "Syslog: .*; [1-9][0-9]* line\\(s\\) of senders no source names"; }
+wait_for 10 "a line from a sender no source names to be left unread" strangers
+heard_is "5 5 4 0 1" || fail "a line from a sender the policy doesn't name was read: $(heard)"
+echo "  ok: an application's refused sign-ins, sent by syslog, are held against the client that had just connected to it - blocked past the threshold; a line that names a stranger, or comes from one, changes nothing"
 
 # An operator's firewall ruleset replaces every table but the module's,
 # and may not use its name.
@@ -432,4 +549,4 @@ if grep -aq "avc:.*denied" "$LOG"; then
   grep -a "avc:.*denied" "$LOG" | sort | uniq -c >&2
   fail "AVC denials under enforcing"
 fi
-echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, a fake crawler blocked, TLS fingerprints counted and refused, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"
+echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, a fake crawler blocked, TLS fingerprints counted and refused, an application's refused sign-ins held against its client, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"

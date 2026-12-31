@@ -89,6 +89,9 @@ type Policy struct {
 	Table *Table `json:"table,omitempty"`
 	// Detection is what the node finds hostile by itself.
 	Detection *Detection `json:"detection,omitempty"`
+	// Syslog is what the node hears from the applications behind it:
+	// the refused sign-ins they log.
+	Syslog *Syslog `json:"syslog,omitempty"`
 	// MaxDecisions bounds the decisions in force (50 000).
 	MaxDecisions int `json:"max_decisions,omitempty"`
 }
@@ -379,6 +382,7 @@ func (p *Policy) Check() []string {
 		bad("max_decisions %d: %d at most", p.MaxDecisions, MaxDecisions)
 	}
 	errs = append(errs, p.Detection.check()...)
+	errs = append(errs, p.Syslog.check()...)
 	return errs
 }
 
@@ -399,8 +403,13 @@ func checkURL(raw string) string {
 // Canonical is p as the node saves it: indented JSON, keys in the
 // struct's order.
 func (p *Policy) Canonical() []byte {
-	b, _ := json.MarshalIndent(p, "", "  ")
-	return append(b, '\n')
+	// Written as typed: a pattern's "<" and a URL's "&" stay themselves.
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(p)
+	return b.Bytes()
 }
 
 // Redacted is p with the secrets of its sources masked: what a call that
