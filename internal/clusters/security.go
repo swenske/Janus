@@ -83,12 +83,16 @@ func (e *Engine) securityWithSecrets(id string, masked []byte) ([]byte, error) {
 	return p.Canonical(), nil
 }
 
+// noCredentialWords are in what an operation that stopped for a missing
+// credential left as the cluster's error.
+const noCredentialWords = "the cluster has no credential for"
+
 // MissingCredentialsError is a security policy that can't be sent: the
 // cluster holds no credential for some of its lists.
 type MissingCredentialsError struct{ Lists []string }
 
 func (e *MissingCredentialsError) Error() string {
-	return fmt.Sprintf("%s: the cluster has no credential for %s - give it first (janusctl cluster security-secret, or the cluster's page)", SecurityFile, listOf("list", e.Lists))
+	return fmt.Sprintf("%s: %s %s - give it first (janusctl cluster security-secret, or the cluster's page)", SecurityFile, noCredentialWords, listOf("list", e.Lists))
 }
 
 // KeptError is SetSecuritySecret's failure once the credential is kept:
@@ -226,6 +230,17 @@ func (e *Engine) SetSecuritySecret(ctx context.Context, id, list, value, actor s
 		e.Journal(id, actor, "security", "", 0, "the credential of list %s replaced", list)
 	default:
 		e.Journal(id, actor, "security", "", 0, "the credential of list %s given to the cluster: sent to its members with the policy, never shown again", list)
+	}
+	// An operation that stopped for want of a credential left its error
+	// on the cluster: once none is missing, it no longer says anything
+	// true - the version waits to be applied, and the cluster says that.
+	if _, missing := e.SecuritySecretsMissing(id); len(missing) == 0 {
+		_, _ = e.Store.Update(id, func(c *Cluster) error {
+			if strings.Contains(c.Error, noCredentialWords) {
+				c.Error = ""
+			}
+			return nil
+		})
 	}
 	if err := e.resendSecurity(ctx, id, actor); err != nil {
 		return &KeptError{Err: err}
