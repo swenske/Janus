@@ -17,6 +17,7 @@ import (
 	"github.com/swenske/Janus/internal/events"
 	"github.com/swenske/Janus/internal/haproxy"
 	"github.com/swenske/Janus/internal/haproxystat"
+	"github.com/swenske/Janus/internal/waf"
 )
 
 // HAProxy implements janusv1beta1.HAProxyServiceServer, backed by a
@@ -32,6 +33,9 @@ type HAProxy struct {
 	// History keeps every configuration ApplyConfig accepted
 	// (ConfigHistory); nil: none kept.
 	History *haproxy.History
+	// WAF manages the waf extension (waf.go); nil: not managed by this
+	// janusd.
+	WAF *waf.Manager
 }
 
 // GetConfig gives the configuration whole only to who may apply one: a

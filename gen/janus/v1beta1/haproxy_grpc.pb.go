@@ -50,6 +50,9 @@ const (
 	HAProxyService_ACMECheckPath_FullMethodName          = "/janus.v1beta1.HAProxyService/ACMECheckPath"
 	HAProxyService_ACMECertificateRequest_FullMethodName = "/janus.v1beta1.HAProxyService/ACMECertificateRequest"
 	HAProxyService_ACMEInstallCertificate_FullMethodName = "/janus.v1beta1.HAProxyService/ACMEInstallCertificate"
+	HAProxyService_WAFStatus_FullMethodName              = "/janus.v1beta1.HAProxyService/WAFStatus"
+	HAProxyService_WAFGetPolicy_FullMethodName           = "/janus.v1beta1.HAProxyService/WAFGetPolicy"
+	HAProxyService_WAFApplyPolicy_FullMethodName         = "/janus.v1beta1.HAProxyService/WAFApplyPolicy"
 	HAProxyService_TableList_FullMethodName              = "/janus.v1beta1.HAProxyService/TableList"
 	HAProxyService_TableShow_FullMethodName              = "/janus.v1beta1.HAProxyService/TableShow"
 	HAProxyService_TableClear_FullMethodName             = "/janus.v1beta1.HAProxyService/TableClear"
@@ -168,6 +171,17 @@ type HAProxyServiceClient interface {
 	// - and swaps it into the running HAProxy; or keeps in the
 	// certificate's status why it couldn't be obtained.
 	ACMEInstallCertificate(ctx context.Context, in *ACMEInstallCertificateRequest, opts ...grpc.CallOption) (*ACMECertificateStatus, error)
+	// WAFStatus reports the mode, the engine's state and versions, whether
+	// HAProxy reaches it, what is inspected, and which frontends have its
+	// lines.
+	WAFStatus(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*WAFStatusResponse, error)
+	// WAFGetPolicy returns the saved policy.
+	WAFGetPolicy(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*WAFGetPolicyResponse, error)
+	// WAFApplyPolicy replaces the policy: checked - its rules by the engine
+	// itself -, saved, given to the engine, and to HAProxy with a reload
+	// when what it reads of the policy changed. An empty policy removes it.
+	// validate_only checks and changes nothing.
+	WAFApplyPolicy(ctx context.Context, in *WAFApplyPolicyRequest, opts ...grpc.CallOption) (*WAFApplyPolicyResponse, error)
 	// TableList lists the running configuration's stick tables: each one's
 	// key type, size and entries in use.
 	TableList(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*TableListResponse, error)
@@ -508,6 +522,36 @@ func (c *hAProxyServiceClient) ACMEInstallCertificate(ctx context.Context, in *A
 	return out, nil
 }
 
+func (c *hAProxyServiceClient) WAFStatus(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*WAFStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WAFStatusResponse)
+	err := c.cc.Invoke(ctx, HAProxyService_WAFStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hAProxyServiceClient) WAFGetPolicy(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*WAFGetPolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WAFGetPolicyResponse)
+	err := c.cc.Invoke(ctx, HAProxyService_WAFGetPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hAProxyServiceClient) WAFApplyPolicy(ctx context.Context, in *WAFApplyPolicyRequest, opts ...grpc.CallOption) (*WAFApplyPolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WAFApplyPolicyResponse)
+	err := c.cc.Invoke(ctx, HAProxyService_WAFApplyPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hAProxyServiceClient) TableList(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*TableListResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TableListResponse)
@@ -678,6 +722,17 @@ type HAProxyServiceServer interface {
 	// - and swaps it into the running HAProxy; or keeps in the
 	// certificate's status why it couldn't be obtained.
 	ACMEInstallCertificate(context.Context, *ACMEInstallCertificateRequest) (*ACMECertificateStatus, error)
+	// WAFStatus reports the mode, the engine's state and versions, whether
+	// HAProxy reaches it, what is inspected, and which frontends have its
+	// lines.
+	WAFStatus(context.Context, *emptypb.Empty) (*WAFStatusResponse, error)
+	// WAFGetPolicy returns the saved policy.
+	WAFGetPolicy(context.Context, *emptypb.Empty) (*WAFGetPolicyResponse, error)
+	// WAFApplyPolicy replaces the policy: checked - its rules by the engine
+	// itself -, saved, given to the engine, and to HAProxy with a reload
+	// when what it reads of the policy changed. An empty policy removes it.
+	// validate_only checks and changes nothing.
+	WAFApplyPolicy(context.Context, *WAFApplyPolicyRequest) (*WAFApplyPolicyResponse, error)
 	// TableList lists the running configuration's stick tables: each one's
 	// key type, size and entries in use.
 	TableList(context.Context, *emptypb.Empty) (*TableListResponse, error)
@@ -798,6 +853,15 @@ func (UnimplementedHAProxyServiceServer) ACMECertificateRequest(context.Context,
 }
 func (UnimplementedHAProxyServiceServer) ACMEInstallCertificate(context.Context, *ACMEInstallCertificateRequest) (*ACMECertificateStatus, error) {
 	return nil, status.Error(codes.Unimplemented, "method ACMEInstallCertificate not implemented")
+}
+func (UnimplementedHAProxyServiceServer) WAFStatus(context.Context, *emptypb.Empty) (*WAFStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WAFStatus not implemented")
+}
+func (UnimplementedHAProxyServiceServer) WAFGetPolicy(context.Context, *emptypb.Empty) (*WAFGetPolicyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WAFGetPolicy not implemented")
+}
+func (UnimplementedHAProxyServiceServer) WAFApplyPolicy(context.Context, *WAFApplyPolicyRequest) (*WAFApplyPolicyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WAFApplyPolicy not implemented")
 }
 func (UnimplementedHAProxyServiceServer) TableList(context.Context, *emptypb.Empty) (*TableListResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TableList not implemented")
@@ -1371,6 +1435,60 @@ func _HAProxyService_ACMEInstallCertificate_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HAProxyService_WAFStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HAProxyServiceServer).WAFStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HAProxyService_WAFStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HAProxyServiceServer).WAFStatus(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _HAProxyService_WAFGetPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HAProxyServiceServer).WAFGetPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HAProxyService_WAFGetPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HAProxyServiceServer).WAFGetPolicy(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _HAProxyService_WAFApplyPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WAFApplyPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HAProxyServiceServer).WAFApplyPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HAProxyService_WAFApplyPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HAProxyServiceServer).WAFApplyPolicy(ctx, req.(*WAFApplyPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _HAProxyService_TableList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(emptypb.Empty)
 	if err := dec(in); err != nil {
@@ -1601,6 +1719,18 @@ var HAProxyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ACMEInstallCertificate",
 			Handler:    _HAProxyService_ACMEInstallCertificate_Handler,
+		},
+		{
+			MethodName: "WAFStatus",
+			Handler:    _HAProxyService_WAFStatus_Handler,
+		},
+		{
+			MethodName: "WAFGetPolicy",
+			Handler:    _HAProxyService_WAFGetPolicy_Handler,
+		},
+		{
+			MethodName: "WAFApplyPolicy",
+			Handler:    _HAProxyService_WAFApplyPolicy_Handler,
 		},
 		{
 			MethodName: "TableList",

@@ -32,6 +32,10 @@ type Module struct {
 	Binary string
 	// File is the configuration's name under Dir and RunDir.
 	File string
+	// RunFile, if set, is its name under RunDir instead: what the daemon
+	// reads isn't what is saved, and is named for what it is (Runtime
+	// makes it).
+	RunFile string
 	// RunDir is where the daemon reads its configuration.
 	RunDir string
 	// CheckArgs are the arguments that make Binary check the file at
@@ -50,7 +54,14 @@ func (m *Module) Available() bool {
 }
 
 // RunPath is where the daemon reads its configuration.
-func (m *Module) RunPath() string { return filepath.Join(m.RunDir, m.File) }
+func (m *Module) RunPath() string { return filepath.Join(m.RunDir, m.runFile()) }
+
+func (m *Module) runFile() string {
+	if m.RunFile != "" {
+		return m.RunFile
+	}
+	return m.File
+}
 
 // Saved returns the saved configuration; isDefault means there's none.
 func (m *Module) Saved() (config string, isDefault bool, err error) {
@@ -76,7 +87,7 @@ func (m *Module) Check(config string) ([]string, error) {
 	if err := os.MkdirAll(m.RunDir, 0o755); err != nil {
 		return nil, err
 	}
-	f, err := os.CreateTemp(m.RunDir, ".check-*-"+m.File)
+	f, err := os.CreateTemp(m.RunDir, ".check-*-"+m.runFile())
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +112,7 @@ func (m *Module) Check(config string) ([]string, error) {
 		}
 		var lines []string
 		for _, l := range strings.Split(strings.TrimRight(out.String(), "\n"), "\n") {
-			l = strings.ReplaceAll(l, f.Name(), m.File)
+			l = strings.ReplaceAll(l, f.Name(), m.runFile())
 			if strings.TrimSpace(l) != "" {
 				lines = append(lines, l)
 			}
@@ -130,7 +141,7 @@ func (m *Module) Save(config string) error {
 	if err := writeAtomic(Dir, m.File, []byte(config), true); err != nil {
 		return err
 	}
-	return writeAtomic(m.RunDir, m.File, []byte(m.runtime(config)), false)
+	return writeAtomic(m.RunDir, m.runFile(), []byte(m.runtime(config)), false)
 }
 
 func (m *Module) runtime(config string) string {
@@ -150,7 +161,7 @@ func (m *Module) Boot() error {
 	if err != nil || isDefault {
 		return err
 	}
-	return writeAtomic(m.RunDir, m.File, []byte(m.runtime(config)), false)
+	return writeAtomic(m.RunDir, m.runFile(), []byte(m.runtime(config)), false)
 }
 
 func writeAtomic(dir, name string, data []byte, sync bool) error {

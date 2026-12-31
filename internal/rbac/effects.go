@@ -109,6 +109,9 @@ var Effect = map[string]string{
 	"HAProxyService/ACMEStatus":             EffectRead,
 	"HAProxyService/ACMEGetConfig":          EffectRead,
 	"HAProxyService/ACMEApplyConfig":        EffectChange,
+	"HAProxyService/WAFStatus":              EffectRead,
+	"HAProxyService/WAFGetPolicy":           EffectRead,
+	"HAProxyService/WAFApplyPolicy":         EffectChange,
 	"HAProxyService/ACMERenew":              EffectChange,
 	"HAProxyService/ACMECheckPath":          EffectRead, // diagnosis: asks the CA's directory, orders nothing
 	"HAProxyService/ACMECertificateRequest": EffectChange,
