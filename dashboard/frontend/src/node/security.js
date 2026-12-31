@@ -1,7 +1,8 @@
 // The security extension's page (views/Security.jsx, docs/guide/
 // security-extension.md): the lines a frontend takes, how long a block
-// lasts, what a list's state is, the addresses typed in a field - pure,
-// held by npm test (security.test.js).
+// lasts, what a list's state is, the addresses typed in a field, what an
+// application's counts say there is to fix - pure, held by npm test
+// (security.test.js).
 
 // The lines of examples/security/haproxy.cfg marked "security", block by
 // block as the guide shows them: what an HTTP frontend takes, the two a
@@ -172,4 +173,40 @@ export function scoreText(score) {
 // default (the relay's 409, with the node's sentence).
 export function needsForce(err) {
   return err?.status === 409
+}
+
+// What the node heard by syslog from the applications behind it (the
+// status's syslog; the guide's "What applications log").
+
+// syslogState: where the node listens for the applications' lines, or
+// why it doesn't.
+export function syslogState(syslog) {
+  if (syslog?.error) return { listening: false, text: syslog.error }
+  return { listening: true, text: syslog?.listen || '' }
+}
+
+// sourceHints are what one application's counts say there is to look at,
+// in words (the guide's "Which client a line is held against", its last
+// paragraph): lines read and none matched - no sign-in refused yet, or a
+// pattern to fix -, matches that never found a client - no server at the
+// sender's address, or no frontend that counts its clients -, lines left
+// unread past the rate a source is read at. [{tone, text}], none when
+// there is nothing to say.
+export function sourceHints(source) {
+  const s = source || {}
+  const out = []
+  if (s.lines > 0 && !s.matched) {
+    // Not a fault by itself: an application logs much else.
+    out.push({ tone: '', text: 'it reads lines and none matched: no sign-in was refused yet, or its match has a pattern to fix.' })
+  }
+  if (s.matched > 0 && !s.attributed && !s.ambiguous) {
+    out.push({
+      tone: 'warn',
+      text: 'its matches found no client: HAProxy has no server at the address its lines come from, or no frontend that counts its clients - and a line that names an address the node never saw is not believed.',
+    })
+  }
+  if (s.dropped > 0) {
+    out.push({ tone: 'warn', text: `${s.dropped === 1 ? '1 line was' : `${s.dropped} lines were`} left unread: a source is read up to 200 lines a second.` })
+  }
+  return out
 }

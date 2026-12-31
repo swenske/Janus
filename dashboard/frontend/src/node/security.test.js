@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { DURATIONS, HTTP_LINES, POLL_MS, STARTER, TCP_FINGERPRINT_LINES, TCP_LINES, TLS_FINGERPRINT_GLOBAL, TLS_FINGERPRINT_LINES, actionLabel, actionTone, addressOf, byOf, durationLabel, isFingerprint, listState, needsForce, parseTargets, scoreText, untilText, verdictLabel } from './security.js'
+import { DURATIONS, HTTP_LINES, POLL_MS, STARTER, TCP_FINGERPRINT_LINES, TCP_LINES, TLS_FINGERPRINT_GLOBAL, TLS_FINGERPRINT_LINES, actionLabel, actionTone, addressOf, byOf, durationLabel, isFingerprint, listState, needsForce, parseTargets, scoreText, sourceHints, syslogState, untilText, verdictLabel } from './security.js'
 
 // securityBlocks are a frontend's blocks of lines marked "security" in
 // a haproxy.cfg, without their indentation: a comment that starts with
@@ -150,4 +150,35 @@ test('needsForce is the relay\'s 409', () => {
   assert.equal(needsForce({ status: 409 }), true)
   assert.equal(needsForce({ status: 400 }), false)
   assert.equal(needsForce(undefined), false)
+})
+
+test('where the node listens for the applications, or why not', () => {
+  assert.deepEqual(syslogState({ listen: ':5514', error: '' }), { listening: true, text: ':5514' })
+  assert.deepEqual(syslogState({ listen: ':5514', error: 'listen udp :5514: address already in use' }), { listening: false, text: 'listen udp :5514: address already in use' })
+})
+
+test("what an application's counts say there is to fix", () => {
+  const src = (lines, matched, attributed, ambiguous, unattributed, dropped = 0) => ({ name: 'nas', lines, matched, attributed, ambiguous, unattributed, dropped })
+  // Nothing heard, or everything held against a client: nothing to say.
+  assert.deepEqual(sourceHints(src(0, 0, 0, 0, 0)), [])
+  assert.deepEqual(sourceHints(src(5, 5, 4, 0, 1)), [])
+  assert.deepEqual(sourceHints(src(9, 3, 0, 3, 0)), []) // several clients each time: nothing to fix
+  // Lines read, none matched: a pattern to fix - or nobody refused yet.
+  const none = sourceHints(src(40, 0, 0, 0, 0))
+  assert.equal(none.length, 1)
+  assert.match(none[0].text, /pattern to fix/)
+  assert.equal(none[0].tone, '') // perhaps nobody was refused yet: said, not a warning
+  // A line that names a stranger: matched, and no client.
+  const stranger = sourceHints(src(1, 1, 0, 0, 1))
+  assert.equal(stranger.length, 1)
+  assert.match(stranger[0].text, /no server at the address its lines come from/)
+  assert.match(stranger[0].text, /no frontend that counts its clients/)
+  assert.match(stranger[0].text, /never saw/)
+  assert.equal(stranger[0].tone, 'warn')
+  // Some matches found their client: the rest is ordinary (an old connection, a stranger named).
+  assert.deepEqual(sourceHints(src(9, 6, 2, 0, 4)), [])
+  // Lines past the rate a source is read at.
+  assert.match(sourceHints(src(5, 5, 5, 0, 0, 1))[0].text, /^1 line was left unread/)
+  assert.match(sourceHints(src(5, 5, 5, 0, 0, 120))[0].text, /^120 lines were left unread/)
+  assert.deepEqual(sourceHints(undefined), [])
 })

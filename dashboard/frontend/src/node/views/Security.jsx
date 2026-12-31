@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   CheckCircle2,
   Download,
   ExternalLink,
@@ -20,6 +21,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { deleteJSON, getJSON, postJSON, putJSON } from '../api.js'
+import { lockedDomain } from '../cluster.js'
+import { useCluster } from '../clusterContext.js'
+import { ClusterLockNotice } from '../components/ClusterLock.jsx'
 import DataTable from '../components/DataTable.jsx'
 import { dateTime, duration, num } from '../format.js'
 import { navigate, useCountdown, usePoll } from '../hooks.jsx'
@@ -40,6 +44,8 @@ import {
   needsForce,
   parseTargets,
   scoreText,
+  sourceHints,
+  syslogState,
   untilText,
   verdictLabel,
 } from '../security.js'
@@ -55,7 +61,9 @@ import Fingerprints from './security/Fingerprints.jsx'
 // extension.md) - whom the node refuses before HAProxy takes the
 // connection, and why: the decisions in force, the lists the policy
 // names, the frontends that count their clients, the last matches, and
-// the policy itself, applied on trial like a firewall ruleset.
+// what the applications behind it log, and the policy itself, applied on
+// trial like a firewall ruleset - or, on a member of a cluster that
+// manages it, the cluster's.
 
 // Its page on the docs site, by the file's permalink.
 const DOCS = 'https://janus.sw-servers.net/docs/guide/security-extension.md'
@@ -68,6 +76,7 @@ const TABS = [
   { id: 'frontends', label: 'Frontends', icon: Shuffle },
   { id: 'matches', label: 'Last matches', icon: History },
   { id: 'fingerprints', label: 'Fingerprints', icon: Fingerprint },
+  { id: 'applications', label: 'Applications', icon: AppWindow },
   { id: 'policy', label: 'Policy', icon: FileCode2 },
 ]
 
@@ -198,6 +207,8 @@ export default function Security({ route }) {
             <Matches hits={st.recent} why={why} />
           ) : tab.id === 'fingerprints' ? (
             <Fingerprints mode={st.mode} />
+          ) : tab.id === 'applications' ? (
+            <Applications syslog={st.syslog} />
           ) : (
             <Policy draft={draft} setDraft={setDraft} onApplied={status.reload} />
           )}
@@ -823,6 +834,116 @@ function Matches({ hits, why }) {
   )
 }
 
+// Applications: what the node heard by syslog from the applications
+// behind it (the status's syslog, absent while the policy names none) -
+// where it listens or why it doesn't, the lines of senders no source
+// names, and for each source what became of its lines. Nothing to act
+// on: what there is to fix is the policy's, or HAProxy's configuration.
+function Applications({ syslog }) {
+  if (!syslog) {
+    return (
+      <Card title="Applications" icon={AppWindow}>
+        {/* A paragraph, not .empty: a link in running text is underlined (controller.css). */}
+        <p className="small muted" style={{ margin: 0 }}>
+          The policy names no application. It can name the ones behind this node that log the sign-ins they refuse, and have them send their logs here by syslog: each refused sign-in
+          is then held against the client that made it - the{' '}
+          <a href={`${DOCS}#what-applications-log`} target="_blank" rel="noreferrer">
+            guide
+          </a>{' '}
+          has the keys of the policy&apos;s <span className="mono">syslog</span>.
+        </p>
+      </Card>
+    )
+  }
+  const state = syslogState(syslog)
+  const sources = syslog.sources || []
+  const hints = sources.flatMap((s) => sourceHints(s).map((h) => ({ ...h, name: s.name })))
+  const when = (unix) => (unix ? <span className="nowrap">{dateTime(unix * 1000)}</span> : <span className="muted">–</span>)
+  return (
+    <Card
+      title="Applications"
+      icon={AppWindow}
+      actions={
+        state.listening ? (
+          <Badge tone="ok" dot>
+            listening
+          </Badge>
+        ) : (
+          <Badge tone="danger" dot>
+            not listening
+          </Badge>
+        )
+      }
+    >
+      <p className="small muted" style={{ marginTop: 0 }}>
+        The sign-ins the applications behind this node refuse, as they log them: sent here by syslog, each line a pattern matches is held against the client that made it - named in the
+        policy&apos;s <span className="mono">syslog</span> (
+        <a href={`${DOCS}#what-applications-log`} target="_blank" rel="noreferrer">
+          guide
+        </a>
+        ). The node keeps the counts, never the lines.
+      </p>
+      <div className="stack" style={{ gap: '0.8rem' }}>
+        {!state.listening && (
+          <div className="error-box" role="alert">
+            The node doesn&apos;t listen for syslog: {state.text}
+          </div>
+        )}
+        <dl className="kv">
+          <dt>Listening on</dt>
+          <dd>
+            {state.listening ? (
+              <>
+                <span className="mono">{state.text}</span> <span className="muted">- UDP and TCP</span>
+              </>
+            ) : (
+              <span className="muted">nowhere</span>
+            )}
+          </dd>
+          <dt>From other senders</dt>
+          <dd>
+            {syslog.strangers > 0 ? (
+              <>
+                <span className="mono">{num(syslog.strangers)}</span> {syslog.strangers === 1 ? 'line' : 'lines'} of senders no source names, not read - a source&apos;s{' '}
+                <span className="mono">from</span> has the application&apos;s addresses as the node sees them
+              </>
+            ) : (
+              <span className="muted">no line of a sender no source names</span>
+            )}
+          </dd>
+        </dl>
+        <DataTable
+          label="What each application logged"
+          filterable={sources.length > 8}
+          rows={sources.map((s) => ({ ...s, __key: s.name }))}
+          empty="The policy's syslog names no source."
+          columns={[
+            { key: 'name', label: 'Source', render: (s) => <span className="mono">{s.name}</span> },
+            { key: 'lines', label: 'Lines read', num: true, render: (s) => num(s.lines) },
+            { key: 'matched', label: 'Matched', num: true, render: (s) => num(s.matched) },
+            { key: 'attributed', label: 'Held against a client', num: true, render: (s) => num(s.attributed) },
+            { key: 'ambiguous', label: 'Several clients', num: true, render: (s) => num(s.ambiguous) },
+            { key: 'unattributed', label: 'No client', num: true, render: (s) => num(s.unattributed) },
+            { key: 'dropped', label: 'Dropped', num: true, render: (s) => (s.dropped ? num(s.dropped) : <span className="muted">0</span>) },
+            { key: 'last_line_unix', label: 'Last line', render: (s) => when(s.last_line_unix) },
+            { key: 'last_match_unix', label: 'Last match', render: (s) => when(s.last_match_unix) },
+          ]}
+        />
+        {hints.map((h) => (
+          <div key={`${h.name} ${h.text}`} className={h.tone ? `notice ${h.tone}` : 'notice'}>
+            <span className="mono">{h.name}</span>: {h.text}
+          </div>
+        ))}
+        <p className="small muted" style={{ margin: 0 }}>
+          A matched line is a refused sign-in. <strong>Held against a client</strong>: the address the line names, when the node saw it come through a frontend that counts its clients - or,
+          the line naming the node or nobody, the one client that had just connected to the application. <strong>Several clients</strong> had just connected: the line is held against
+          nobody. <strong>No client</strong>: the line names an address the node never saw, or nobody had just connected. <strong>Dropped</strong>: lines left unread, past 200 a second.
+        </p>
+      </div>
+    </Card>
+  )
+}
+
 function Policy({ draft, setDraft, onApplied }) {
   const [saved, setSaved] = useState(null) // { policy, is_default }
   const [loadError, setLoadError] = useState(null)
@@ -833,8 +954,13 @@ function Policy({ draft, setDraft, onApplied }) {
   const toast = useToast()
   const may = useMay()
   const canApply = may('SecurityService/SecurityApplyPolicy')
-  // Check is the apply RPC's validate-only call: kept while read-only.
-  const canCheck = may('SecurityService/SecurityApplyPolicy', 'validate')
+  // Check is the apply RPC's validate-only call: kept while read-only,
+  // and on a member whose cluster manages the policy - the node lets a
+  // check through its lock.
+  const canCheck = may('SecurityService/SecurityApplyPolicy', 'validate-locked')
+  // The policy is the cluster's here: no Apply, no Remove (may.js).
+  const { cluster } = useCluster()
+  const byCluster = !!lockedDomain(cluster, 'SecurityService/SecurityApplyPolicy')
 
   const load = async (reset) => {
     try {
@@ -915,6 +1041,7 @@ function Policy({ draft, setDraft, onApplied }) {
   if (!saved || draft == null) return <Loading />
   return (
     <div className="stack">
+      <ClusterLockNotice domain="security" />
       {result && !result.confirmed && result.accepted && (
         <div className="notice warn">
           <strong>Not confirmed.</strong> {result.error} The node reverts at {dateTime(result.revert_at_unix * 1000)}.
@@ -940,8 +1067,15 @@ function Policy({ draft, setDraft, onApplied }) {
           <a href={`${DOCS}#the-policy`} target="_blank" rel="noreferrer">
             guide
           </a>{' '}
-          has every key. A list source&apos;s credential reads back as <span className="mono">********</span>: left as it is, the node keeps the saved one.
+          has every key. A list source&apos;s credential reads back as <span className="mono">********</span>
+          {byCluster ? ': the cluster holds it.' : ': left as it is, the node keeps the saved one.'}
         </p>
+        {byCluster && (
+          <p className="small muted" style={{ marginTop: 0 }}>
+            What this node decides by itself stays its own: its decisions, the fingerprints it refuses, when its lists are fetched. Edit the policy here to check it on this node, then make
+            it a version of the cluster.
+          </p>
+        )}
         <Editor
           label="The security policy, as JSON"
           value={text}
@@ -986,7 +1120,7 @@ function Policy({ draft, setDraft, onApplied }) {
         </div>
         {!canCheck && (
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Checking and applying a policy takes the admin role on this node.
+            {byCluster ? 'Checking a policy takes the admin role on this node.' : 'Checking and applying a policy takes the admin role on this node.'}
           </p>
         )}
         {check && (
