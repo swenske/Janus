@@ -81,6 +81,7 @@ var notShown = map[string]string{
 	"janus_security_list_fetched_timestamp_seconds":    "a list's size is shown; when it was fetched is the node's own",
 	"janus_security_syslog_listening":                  "a node's own state: janusctl security status says why it doesn't listen",
 	"janus_security_syslog_matched_total":              "what an application logs is that application's signal; the blocks it leads to are in the refusals",
+	"janus_waf_mode":                                   "a node's own setting, not a signal",
 	"janus_time_stratum":                               "the offset and the last synchronization say more",
 	"janus_bgp_protocol_up":                            "the BGP sessions and the held-down protocols are shown",
 	"janus_logs_volume_size_bytes":                     "what's lost on LOGS is shown; its size is the node's own",
@@ -766,6 +767,27 @@ func dashboard() obj {
 			{ref: "B", expr: "max by (instance) (janus_security_decisions{" + sel + "})", legend: "{{instance}} · decisions"},
 		}, "none"))
 	defaults(secLists)["decimals"], defaults(secLists)["min"] = 0, 0
+	b.y += 6
+	wafMatched := b.add(timeseries("Requests the WAF held something against",
+		"Requests whose score reached the policy's threshold - refused (block mode, a 403) or detected (detect "+
+			"mode: they went on) - and the rules that found something ([waf]("+docs+"guide/waf-extension.md), the "+
+			"waf extension). Nothing drawn: nothing matched.",
+		b.pos(6, 12, 0), []q{
+			{ref: "A", expr: "sum by (instance, result) (increase(janus_waf_requests_total{" + sel + "}[$__rate_interval])) > 0",
+				legend: "{{instance}} · {{result}}"},
+			{ref: "B", expr: "sum by (instance) (increase(janus_waf_rule_matches_total{" + sel + "}[$__rate_interval])) > 0",
+				legend: "{{instance}} · rule matches"},
+			{ref: "Z", expr: "0 * count(" + up + ")", legend: "baseline"},
+		}, "none", hideBaseline))
+	defaults(wafMatched)["min"] = 0
+	wafEngine := b.add(timeseries("WAF engine",
+		"1 while the engine runs and HAProxy reaches it, on the nodes whose policy inspects requests. At 0 the "+
+			"inspected requests go on uninspected, or get a 503, as the policy's on_error says.",
+		b.pos(6, 12, 12), []q{
+			{ref: "A", expr: "min by (instance) (janus_waf_engine_running{" + sel + "})", legend: "{{instance}} · runs"},
+			{ref: "B", expr: "min by (instance) (janus_waf_engine_reached{" + sel + "})", legend: "{{instance}} · reached"},
+		}, "none"))
+	defaults(wafEngine)["decimals"], defaults(wafEngine)["min"], defaults(wafEngine)["max"] = 0, 0, 1
 
 	annotation := func(name, color, expr string) obj {
 		return obj{"datasource": ds, "enable": true, "name": name, "iconColor": color, "expr": expr,

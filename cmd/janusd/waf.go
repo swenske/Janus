@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"path/filepath"
 
 	"github.com/swenske/Janus/internal/extensions"
 	"github.com/swenske/Janus/internal/haproxy"
+	"github.com/swenske/Janus/internal/ring"
 	"github.com/swenske/Janus/internal/waf"
 )
 
@@ -33,12 +35,16 @@ func newWAF(manageHost bool, haproxyCfg string) *waf.Manager {
 }
 
 // startWAF gives the manager the node's HAProxy and janusd's supervisor,
-// once both exist.
-func startWAF(m *waf.Manager, hap *haproxy.Manager, svc *extensions.Manager) {
+// once both exist, and has it read what the engine says it matched -
+// output is the engine's, as janusd keeps it.
+func startWAF(m *waf.Manager, hap *haproxy.Manager, svc *extensions.Manager, output *ring.Ring[string]) {
 	if m == nil {
 		return
 	}
 	m.ReloadHAProxy = hap.Reload
 	m.ShowStat = hap.ShowStat
 	m.Services = svc
+	if output != nil {
+		go m.Follow(context.Background(), output)
+	}
 }

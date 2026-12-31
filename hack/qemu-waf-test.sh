@@ -6,7 +6,9 @@
 # Without a policy the engine doesn't run and nothing is inspected. A
 # broken policy is refused with what is wrong - a rule of its own by the
 # engine itself, in its words. With the documented lines in haproxy.cfg:
-# in detect mode an attack goes through and the engine logs it; in block
+# in detect mode an attack goes through, the engine logs it and the node
+# tells the request that would be refused (janusctl haproxy waf matches);
+# in block
 # mode it is refused (403) - an injection in the query, one in a POST's
 # body, a scanner's User-Agent - on the paths the policy names, and only
 # there; a rule of the policy's own refuses, a rule taken out no longer
@@ -14,7 +16,9 @@
 # stopped, a request goes on at once - or is refused (503) when the policy
 # says deny - and only on the paths inspected. What the engine holds
 # against requests counts against their client, which the security
-# extension then refuses in the kernel. Off, nothing is sent and the
+# extension then refuses in the kernel. The node counts what was matched
+# and refused, in its status and its metrics, and says of a number in
+# exclude that it names no rule. Off, nothing is sent and the
 # engine stops. The policy survives a reboot. No AVC denial.
 #
 # Usage: hack/qemu-waf-test.sh <disk.img> <janusctl-bin>
@@ -30,6 +34,7 @@ TIMEOUT="${QEMU_WAF_TIMEOUT:-60}"
 P_HTTP="${QEMU_WAF_HTTP_PORT:-$((18491 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_GRPC="${QEMU_WAF_GRPC_PORT:-$((18492 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_SCORED="${QEMU_WAF_SCORED_PORT:-$((18493 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_METRICS="${QEMU_WAF_METRICS_PORT:-$((18494 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 CLIENT=10.0.2.2 # what the node sees every connection of this test come from
 
 OVMF_CODE="${OVMF_CODE:-/usr/share/OVMF/OVMF_CODE_4M.fd}"
@@ -57,7 +62,7 @@ qemu-system-x86_64 -accel kvm -accel tcg \
   -drive if=pflash,format=raw,file="$WORKDIR/OVMF_VARS.fd" \
   -drive file="$DISK",format=raw,if=virtio \
   -nographic -display none -m 768M \
-  -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_SCORED}-:8081" \
+  -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_SCORED}-:8081,hostfwd=tcp::${P_METRICS}-:10056" \
   -device virtio-net-pci,netdev=net0 \
   -serial file:"$LOG" </dev/null &
 QEMU_PID=$!
@@ -144,7 +149,17 @@ is 200 /login -G --data-urlencode "$SQLI" || fail "detect mode refuses"
 logged() { ctl system logs waf 2>/dev/null | grep -q "Inbound Anomaly Score Exceeded"; }
 wait_for 10 "the engine to log what it saw" logged
 has "the engine's log names the rule set" "OWASP_CRS" "$(ctl system logs waf)"
-echo "  ok: in detect mode an attack goes through and the engine logs it"
+# What the node makes of it: the request, the rules that matched it, and
+# what block mode would have done.
+matched() { ctl haproxy waf matches 2>/dev/null | grep -Eq "would be refused · score [0-9]+ +/login\?id=1"; }
+wait_for 10 "the node to tell the request the engine matched" matched
+has "the rule that matched it" "^ +942100 +SQL Injection" "$(ctl haproxy waf matches)"
+has "the rules, ranked" "^942100 +[0-9]+ +[0-9]+ +[1-9]" "$(ctl haproxy waf matches -rules)"
+has "what was matched, in the status" "Matched: +[1-9][0-9]* rule matches, 0 requests refused, [1-9]" "$(ctl haproxy waf status)"
+echo "  ok: in detect mode an attack goes through, the engine logs it and the node tells the request that would be refused, with its rules"
+# The engine's log counts in seconds: what is matched from here on is
+# after the next change of policy, never in its second.
+sleep 1
 
 # Block: refused on the paths the policy names, and only there.
 apply "the policy in block mode" '{"mode": "block", "inspect": {"paths": ["/login", "/admin"]}}'
@@ -154,7 +169,24 @@ is 403 /admin/comment -d "name=alice" --data-urlencode "$XSS" || fail "an inject
 is 200 /admin/comment -d "name=alice&comment=nice+shoes" || fail "a normal POST is refused"
 is 403 /login -A "sqlmap/1.8.2#stable (https://sqlmap.org)" || fail "a scanner's User-Agent isn't refused"
 is 200 /shop -G --data-urlencode "$SQLI" || fail "a path the policy doesn't name is inspected"
-echo "  ok: in block mode an injection in the query, one in a POST's body and a scanner are refused - on the paths the policy names, and only there"
+# The node tells them refused, marks where the policy changed, and counts
+# them - in its status and in its metrics.
+refused_seen() { ctl haproxy waf matches 2>/dev/null | grep -Eq " {2}refused · score [0-9]+ +/login"; }
+wait_for 10 "the node to tell a refused request" refused_seen
+out="$(ctl haproxy waf matches)"
+has "the scanner's rule" "^ +913100 +Found User-Agent" "$out"
+has "where the policy changed" "^--- the policy changed here .*judged by the one before" "$out"
+has "only the requests one rule matched" "would be refused" "$(ctl haproxy waf matches -rule 942100)"
+if grep -q "913100" <<<"$(ctl haproxy waf matches -rule 941100)"; then fail "matches -rule shows the requests of other rules"; fi
+has "refusals counted" "Matched: +[0-9]+ rule matches, [1-9][0-9]* requests refused, [1-9]" "$(ctl haproxy waf status)"
+METRICS="$(curl -fsS -m 5 "http://127.0.0.1:${P_METRICS}/metrics")" || fail "no metrics on :10056"
+has "the mode's metric" '^janus_waf_mode 2$' "$METRICS"
+has "the engine's metrics" '^janus_waf_engine_running 1$' "$METRICS"
+has "the engine's metrics" '^janus_waf_engine_reached 1$' "$METRICS"
+has "the refusals' metric" '^janus_waf_requests_total\{result="refused"\} [1-9]' "$METRICS"
+has "the detections' metric" '^janus_waf_requests_total\{result="detected"\} [1-9]' "$METRICS"
+has "the matches' metric" '^janus_waf_rule_matches_total [1-9]' "$METRICS"
+echo "  ok: in block mode an injection in the query, one in a POST's body and a scanner are refused - on the paths the policy names, and only there -, told and counted by the node"
 
 # A rule of the policy's own, a rule taken out, and methods.
 apply "a rule of the policy's own" '{"mode": "block", "inspect": {"paths": ["/login"]}, "directives": ["SecRule REQUEST_URI \"@beginsWith /login/private\" \"id:1000001,phase:1,deny,status:403,msg:'"'"'ours'"'"'\""]}'
@@ -162,7 +194,9 @@ wait_for 20 "the policy's own rule to refuse" is 403 /login/private/x
 is 200 /login/public || fail "the policy's own rule refuses what it doesn't name"
 is 403 /login -A "sqlmap/1.8.2#stable (https://sqlmap.org)" || fail "the scanner isn't refused any more"
 # 913100: the rule that knows scanners by their User-Agent.
-apply "a rule taken out" '{"mode": "block", "inspect": {"paths": ["/login"]}, "exclude": [913100]}'
+# 913999 names no rule: said, and the policy applied all the same.
+apply "a rule taken out" '{"mode": "block", "inspect": {"paths": ["/login"]}, "exclude": [913100, 913999]}'
+has "a number that names no rule" "exclude: 913999 names no rule of the OWASP Core Rule Set [0-9.]+: nothing is taken out for it" "$out"
 wait_for 20 "the rule taken out to let the scanner through" is 200 /login -A "sqlmap/1.8.2#stable (https://sqlmap.org)"
 is 403 /login -G --data-urlencode "$SQLI" || fail "taking one rule out let an injection through"
 apply "POST only" '{"mode": "block", "inspect": {"paths": ["/login"], "methods": ["POST"]}}'

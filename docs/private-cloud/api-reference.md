@@ -77,6 +77,7 @@ The web application firewall: the waf extension ([docs/guide/waf-extension.md](.
 | `WAFStatus` | `Empty` → `WAFStatusResponse` | `os:reader` | haproxy | WAFStatus reports the mode, the engine's state and versions, whether HAProxy reaches it, what is inspected, and which frontends have its lines. |
 | `WAFGetPolicy` | `Empty` → `WAFGetPolicyResponse` | `os:reader` | haproxy | WAFGetPolicy returns the saved policy. |
 | `WAFApplyPolicy` | `WAFApplyPolicyRequest` → `WAFApplyPolicyResponse` | `os:operator` | haproxy | WAFApplyPolicy replaces the policy: checked - its rules by the engine itself -, saved, given to the engine, and to HAProxy with a reload when what it reads of the policy changed. An empty policy removes it. validate_only checks and changes nothing. |
+| `WAFMatches` | `WAFMatchesRequest` → `WAFMatchesResponse` | `os:operator` | haproxy | WAFMatches returns what the engine matched lately, the newest first: a rule that matched on a request each, a request's matches sharing its identifier - what a policy is tuned from in detect mode, before it blocks. The node keeps the last ones since its daemon started. What clients sent is in them: an operator's call. |
 
 Runtime diagnostics (stats socket "show table", "show sess", "show errors"): what the running HAProxy holds in its stick tables, the streams it is processing, the last requests and responses it refused as invalid. Read from the process, never kept.
 

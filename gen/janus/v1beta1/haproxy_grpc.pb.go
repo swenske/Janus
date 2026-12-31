@@ -53,6 +53,7 @@ const (
 	HAProxyService_WAFStatus_FullMethodName              = "/janus.v1beta1.HAProxyService/WAFStatus"
 	HAProxyService_WAFGetPolicy_FullMethodName           = "/janus.v1beta1.HAProxyService/WAFGetPolicy"
 	HAProxyService_WAFApplyPolicy_FullMethodName         = "/janus.v1beta1.HAProxyService/WAFApplyPolicy"
+	HAProxyService_WAFMatches_FullMethodName             = "/janus.v1beta1.HAProxyService/WAFMatches"
 	HAProxyService_TableList_FullMethodName              = "/janus.v1beta1.HAProxyService/TableList"
 	HAProxyService_TableShow_FullMethodName              = "/janus.v1beta1.HAProxyService/TableShow"
 	HAProxyService_TableClear_FullMethodName             = "/janus.v1beta1.HAProxyService/TableClear"
@@ -182,6 +183,12 @@ type HAProxyServiceClient interface {
 	// when what it reads of the policy changed. An empty policy removes it.
 	// validate_only checks and changes nothing.
 	WAFApplyPolicy(ctx context.Context, in *WAFApplyPolicyRequest, opts ...grpc.CallOption) (*WAFApplyPolicyResponse, error)
+	// WAFMatches returns what the engine matched lately, the newest first:
+	// a rule that matched on a request each, a request's matches sharing its
+	// identifier - what a policy is tuned from in detect mode, before it
+	// blocks. The node keeps the last ones since its daemon started. What
+	// clients sent is in them: an operator's call.
+	WAFMatches(ctx context.Context, in *WAFMatchesRequest, opts ...grpc.CallOption) (*WAFMatchesResponse, error)
 	// TableList lists the running configuration's stick tables: each one's
 	// key type, size and entries in use.
 	TableList(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*TableListResponse, error)
@@ -552,6 +559,16 @@ func (c *hAProxyServiceClient) WAFApplyPolicy(ctx context.Context, in *WAFApplyP
 	return out, nil
 }
 
+func (c *hAProxyServiceClient) WAFMatches(ctx context.Context, in *WAFMatchesRequest, opts ...grpc.CallOption) (*WAFMatchesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WAFMatchesResponse)
+	err := c.cc.Invoke(ctx, HAProxyService_WAFMatches_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hAProxyServiceClient) TableList(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*TableListResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TableListResponse)
@@ -733,6 +750,12 @@ type HAProxyServiceServer interface {
 	// when what it reads of the policy changed. An empty policy removes it.
 	// validate_only checks and changes nothing.
 	WAFApplyPolicy(context.Context, *WAFApplyPolicyRequest) (*WAFApplyPolicyResponse, error)
+	// WAFMatches returns what the engine matched lately, the newest first:
+	// a rule that matched on a request each, a request's matches sharing its
+	// identifier - what a policy is tuned from in detect mode, before it
+	// blocks. The node keeps the last ones since its daemon started. What
+	// clients sent is in them: an operator's call.
+	WAFMatches(context.Context, *WAFMatchesRequest) (*WAFMatchesResponse, error)
 	// TableList lists the running configuration's stick tables: each one's
 	// key type, size and entries in use.
 	TableList(context.Context, *emptypb.Empty) (*TableListResponse, error)
@@ -862,6 +885,9 @@ func (UnimplementedHAProxyServiceServer) WAFGetPolicy(context.Context, *emptypb.
 }
 func (UnimplementedHAProxyServiceServer) WAFApplyPolicy(context.Context, *WAFApplyPolicyRequest) (*WAFApplyPolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WAFApplyPolicy not implemented")
+}
+func (UnimplementedHAProxyServiceServer) WAFMatches(context.Context, *WAFMatchesRequest) (*WAFMatchesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WAFMatches not implemented")
 }
 func (UnimplementedHAProxyServiceServer) TableList(context.Context, *emptypb.Empty) (*TableListResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TableList not implemented")
@@ -1489,6 +1515,24 @@ func _HAProxyService_WAFApplyPolicy_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HAProxyService_WAFMatches_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WAFMatchesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HAProxyServiceServer).WAFMatches(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HAProxyService_WAFMatches_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HAProxyServiceServer).WAFMatches(ctx, req.(*WAFMatchesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _HAProxyService_TableList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(emptypb.Empty)
 	if err := dec(in); err != nil {
@@ -1731,6 +1775,10 @@ var HAProxyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WAFApplyPolicy",
 			Handler:    _HAProxyService_WAFApplyPolicy_Handler,
+		},
+		{
+			MethodName: "WAFMatches",
+			Handler:    _HAProxyService_WAFMatches_Handler,
 		},
 		{
 			MethodName: "TableList",

@@ -116,6 +116,7 @@ var Domain = map[string]string{
 	"HAProxyService/WAFStatus":              DomainHAProxy,
 	"HAProxyService/WAFGetPolicy":           DomainHAProxy,
 	"HAProxyService/WAFApplyPolicy":         DomainHAProxy,
+	"HAProxyService/WAFMatches":             DomainHAProxy,
 	"HAProxyService/ACMERenew":              DomainHAProxy,
 	"HAProxyService/ACMECheckPath":          DomainHAProxy,
 	"HAProxyService/ACMECertificateRequest": DomainHAProxy,

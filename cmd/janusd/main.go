@@ -72,6 +72,7 @@ import (
 	"github.com/swenske/Janus/internal/sysctl"
 	"github.com/swenske/Janus/internal/timesync"
 	"github.com/swenske/Janus/internal/vrrp"
+	"github.com/swenske/Janus/internal/waf"
 )
 
 // version is set via -ldflags "-X main.version=..." by the release build
@@ -550,7 +551,7 @@ func main() {
 	// put the saved one there, and the HAProxy health file it can track,
 	// before the services start.
 	vrrpMgr := vrrp.New(extMgr)
-	startWAF(wafMgr, haproxyMgr, extMgr)
+	startWAF(wafMgr, haproxyMgr, extMgr, serviceLogs[waf.ServiceID])
 	if *manageHost && vrrpMgr.Available() {
 		if err := vrrpMgr.Boot(); err != nil {
 			log.Printf("vrrp: %v", err)
@@ -773,7 +774,7 @@ func main() {
 	// The node's own Prometheus exporter (internal/exporter). The kernel
 	// log and STATE are only this node's to report when janusd runs it.
 	metrics := &metricsSources{version: version, started: started, ca: local.CA, serverCert: serverCert, console: console,
-		haproxy: haproxyMgr, ext: extMgr, net: netMgr, time: timeSvc, firewall: fwMgr, guard: secMgr, vrrp: vrrpMgr, bgp: bgpMgr, acme: acmeMgr, cluster: clusterStore}
+		haproxy: haproxyMgr, ext: extMgr, net: netMgr, time: timeSvc, firewall: fwMgr, guard: secMgr, waf: wafMgr, vrrp: vrrpMgr, bgp: bgpMgr, acme: acmeMgr, cluster: clusterStore}
 	if *manageHost {
 		metrics.kmsg = &kmsgwatch.Counts{ToldFile: "/run/janus/kmsg-oom-told", OnOOMKill: func(pid int, process string) {
 			log.Printf("kernel: out of memory - killed %s (%d)", process, pid)

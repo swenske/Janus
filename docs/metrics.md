@@ -154,6 +154,11 @@ authentication: restrict who reaches the port.
 | `janus_security_list_fetched_timestamp_seconds` | gauge | `list` | When each list was last fetched |
 | `janus_security_syslog_listening` | gauge | | 1 while the node listens for the applications' syslog, 0 when it couldn't open its port |
 | `janus_security_syslog_matched_total` | counter | `source`, `result` | Refused sign-ins the applications logged, by what became of each: `attributed` (held against one client), `ambiguous` (several clients could have been it), `unattributed` (no client found) |
+| `janus_waf_mode` | gauge | | The [waf extension](guide/waf-extension.md)'s mode: 0 off (or no policy), 1 detect, 2 block |
+| `janus_waf_engine_running` | gauge | | 1 while the engine runs, 0 when a policy inspects requests and it doesn't; absent while nothing is inspected |
+| `janus_waf_engine_reached` | gauge | | 1 while HAProxy reaches the engine, 0 when it doesn't: the inspected requests go on uninspected, or get a 503, as the policy's `on_error` says; absent while nothing is inspected |
+| `janus_waf_rule_matches_total` | counter | | Rules of the engine that found something in a request, since the node's daemon started |
+| `janus_waf_requests_total` | counter | `result` | Requests whose score reached the policy's threshold: `refused` (block mode, a 403) or `detected` (detect mode: they went on) |
 | `janus_vrrp_instance_state` | gauge | `instance`, `interface`, `state` | 1 for each VRRP instance's current state (`MASTER`, `BACKUP`, `FAULT`, `INIT`, `STOP`) - [VRRP](vrrp.md), the keepalived extension |
 | `janus_vrrp_instance_effective_priority` | gauge | `instance` | Its priority after tracking |
 | `janus_vrrp_instance_became_master_total` | counter | `instance` | Times it became master since keepalived started |
@@ -321,6 +326,13 @@ groups:
         annotations:
           summary: "Janus Let's Encrypt certificate not obtained (instance {{ $labels.instance }})"
           description: '{{ $labels.name }} on {{ $labels.instance }} is {{ $labels.state }}: HAProxy serves a stand-in.'
+      - alert: JanusWAFEngineDown
+        expr: janus_waf_engine_running == 0 or janus_waf_engine_reached == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Janus WAF engine down (instance {{ $labels.instance }})'
+          description: "The waf extension's engine doesn't run, or HAProxy doesn't reach it, on {{ $labels.instance }}: the requests its policy inspects go on uninspected - or get a 503 when the policy says on_error deny."
   # Clusters (docs/cluster.md). A node's metrics name no cluster:
   # janus_cluster_info does, joined on the target's instance. The
   # janus_cluster_member_* and janus_cluster_operation_* metrics are the

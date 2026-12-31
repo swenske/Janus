@@ -98,6 +98,13 @@ groups:
         annotations:
           summary: "Janus Let's Encrypt certificate not obtained (instance {{ $labels.instance }})"
           description: '{{ $labels.name }} on {{ $labels.instance }} is {{ $labels.state }}: HAProxy serves a stand-in.'
+      - alert: JanusWAFEngineDown
+        expr: janus_waf_engine_running == 0 or janus_waf_engine_reached == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Janus WAF engine down (instance {{ $labels.instance }})'
+          description: "The waf extension's engine doesn't run, or HAProxy doesn't reach it, on {{ $labels.instance }}: the requests its policy inspects go on uninspected - or get a 503 when the policy says on_error deny."
   # Clusters (docs/cluster.md). A node's metrics name no cluster:
   # janus_cluster_info does, joined on the target's instance. The
   # janus_cluster_member_* and janus_cluster_operation_* metrics are the

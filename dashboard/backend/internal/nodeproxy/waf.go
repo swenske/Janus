@@ -1,15 +1,10 @@
 package nodeproxy
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -22,8 +17,8 @@ import (
 
 // The waf extension's relay (docs/guide/waf-extension.md): the page of a
 // node whose image has it - Apps > WAF. The policy is one JSON document,
-// as janusctl takes it; what the engine matched comes from its log, read
-// here into rows.
+// as janusctl takes it; what the engine matched is the node's own account
+// of it (WAFMatches).
 
 type wafStatusJSON struct {
 	State                string   `json:"state"`
@@ -38,6 +33,12 @@ type wafStatusJSON struct {
 	UnprotectedFrontends []string `json:"unprotected_frontends"`
 	Error                string   `json:"error"`
 	FrontendLines        string   `json:"frontend_lines"`
+	// When the policy last changed since the node's daemon started (0:
+	// it didn't), and what the engine matched since then.
+	PolicyChangedUnix int64  `json:"policy_changed_unix"`
+	RuleMatches       uint64 `json:"rule_matches"`
+	RefusedRequests   uint64 `json:"refused_requests"`
+	DetectedRequests  uint64 `json:"detected_requests"`
 }
 
 func wafStatusOf(resp *janusv1beta1.WAFStatusResponse) wafStatusJSON {
@@ -48,6 +49,8 @@ func wafStatusOf(resp *janusv1beta1.WAFStatusResponse) wafStatusJSON {
 		Reached: resp.GetReached(), Inspected: resp.GetInspected(), OnError: resp.GetOnError(),
 		ProtectedFrontends: nonNilStrings(resp.GetProtectedFrontends()), UnprotectedFrontends: nonNilStrings(resp.GetUnprotectedFrontends()),
 		Error: resp.GetError(), FrontendLines: resp.GetFrontendLines(),
+		PolicyChangedUnix: resp.GetPolicyChangedUnix(), RuleMatches: resp.GetRuleMatches(),
+		RefusedRequests: resp.GetRefusedRequests(), DetectedRequests: resp.GetDetectedRequests(),
 	}
 }
 
@@ -61,12 +64,12 @@ func wafApplyResultOf(resp *janusv1beta1.WAFApplyPolicyResponse) wafApplyResult 
 	return wafApplyResult{Accepted: resp.GetAccepted(), Errors: nonNilStrings(resp.GetErrors()), Warnings: nonNilStrings(resp.GetWarnings())}
 }
 
-// wafMatch is one rule the engine matched on one request, as its log has
-// it. Request is the engine's identifier for the request: its matches
-// share it - the rules that found something, then, when its score
-// reaches the policy's threshold, the rule set's evaluation ("Inbound
-// Anomaly Score Exceeded (Total Score: 20)") and its report of the
-// scores.
+// wafMatch is one rule the engine matched on one request, as the node
+// gives it (WAFMatch). Request is the engine's identifier for the
+// request: its matches share it - the rules that found something, then,
+// when its score reaches the policy's threshold, the rule set's
+// evaluation ("Inbound Anomaly Score Exceeded (Total Score: 20)") and
+// its report of the scores.
 type wafMatch struct {
 	AtUnix  int64  `json:"at_unix"`
 	Client  string `json:"client"`
@@ -92,106 +95,8 @@ type wafMatch struct {
 	Blocking bool `json:"blocking"`
 }
 
-// Whose rule a match's is, by the file the engine read it from.
-const (
-	wafFromRuleSet = "rule_set"
-	wafFromEngine  = "engine"
-	wafFromPolicy  = "policy"
-)
-
-func wafRuleFrom(file string) string {
-	switch {
-	case strings.HasPrefix(file, "@owasp_crs/"):
-		return wafFromRuleSet
-	case strings.HasPrefix(file, "@"):
-		return wafFromEngine
-	}
-	return wafFromPolicy
-}
-
-// Bounds on what one look at the engine's log reads.
-const (
-	wafLogLines   = 4000
-	wafLogLimit   = 8 << 20
-	wafMatchLimit = 500
-)
-
-// parseWAFLog reads the engine's log - JSON lines, a "match" in those
-// that say a rule matched - into matches, the newest first, limit at
-// most, and whether the log had older ones. A request comes whole or not
-// at all: the matches of one the limit cuts through are left out.
-func parseWAFLog(log string, limit int) (matches []wafMatch, more bool) {
-	var out []wafMatch
-	sc := bufio.NewScanner(strings.NewReader(log))
-	sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
-	for sc.Scan() {
-		line := sc.Text()
-		// A line of the node's log may carry a prefix before the JSON.
-		i := strings.IndexByte(line, '{')
-		if i < 0 || !strings.Contains(line, `"match"`) {
-			continue
-		}
-		var rec struct {
-			Time  string `json:"time"`
-			Match *struct {
-				Client     string `json:"client"`
-				File       string `json:"file"`
-				RuleID     int    `json:"rule_id"`
-				Msg        string `json:"msg"`
-				Data       string `json:"data"`
-				Severity   string `json:"severity"`
-				URI        string `json:"uri"`
-				UniqueID   string `json:"unique_id"`
-				Disruptive bool   `json:"disruptive"`
-			} `json:"match"`
-		}
-		if json.Unmarshal([]byte(line[i:]), &rec) != nil || rec.Match == nil {
-			continue
-		}
-		m := wafMatch{
-			Client: rec.Match.Client, URI: rec.Match.URI, Rule: rec.Match.RuleID, Message: rec.Match.Msg,
-			Data: rec.Match.Data, Request: rec.Match.UniqueID, Severity: rec.Match.Severity,
-			From: wafRuleFrom(rec.Match.File), Blocking: rec.Match.Disruptive,
-		}
-		if m.Severity == "unknown" {
-			m.Severity = ""
-		}
-		if t, err := time.Parse(time.RFC3339, rec.Time); err == nil {
-			m.AtUnix = t.Unix()
-		}
-		out = append(out, m)
-	}
-	// Newest first.
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-		out[i], out[j] = out[j], out[i]
-	}
-	if len(out) > limit {
-		more = true
-		// The requests with a match beyond the limit: theirs are left out,
-		// wherever they are - two requests judged at once mix their lines.
-		cut := map[string]bool{}
-		for _, m := range out[limit:] {
-			if m.Request != "" {
-				cut[m.Request] = true
-			}
-		}
-		whole := make([]wafMatch, 0, limit)
-		for _, m := range out[:limit] {
-			if !cut[m.Request] {
-				whole = append(whole, m)
-			}
-		}
-		if len(whole) == 0 {
-			// One request alone is over the limit: its newest matches.
-			whole = out[:limit]
-		}
-		out = whole
-	}
-	if out == nil {
-		out = []wafMatch{}
-	}
-	return out, more
-}
+// wafMatchLimit is the most matches one look asks a node for.
+const wafMatchLimit = 500
 
 func registerWAFRoutes(mux *http.ServeMux, node *store.Node) {
 	empty := &emptypb.Empty{}
@@ -261,37 +166,33 @@ func registerWAFRoutes(mux *http.ServeMux, node *store.Node) {
 	})
 
 	// What the engine matched lately, the newest first: ?limit= (200)
-	// matches at most, and "more" when its log had older ones. From its
-	// log, as the node keeps it since its last boot: reading it takes what
-	// reading a service's log does.
+	// matches at most, a request whole or not at all, and "more" when
+	// there were older ones. The node's own account, since its daemon
+	// started: an operator's call there - what clients sent is in it.
 	mux.HandleFunc("GET /api/haproxy/waf/matches", func(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 {
 			limit = 200
 		}
 		limit = min(limit, wafMatchLimit)
-		unary(w, r, node, unaryTimeout, func(ctx context.Context, c *grpc.ClientConn) (any, error) {
-			stream, err := janusv1beta1.NewSystemServiceClient(c).Logs(ctx, &janusv1beta1.LogsRequest{Id: "waf", TailLines: wafLogLines})
+		waf(func(ctx context.Context, c janusv1beta1.HAProxyServiceClient) (any, error) {
+			resp, err := c.WAFMatches(ctx, &janusv1beta1.WAFMatchesRequest{Limit: uint32(limit)}) //nolint:gosec // G115: 1 to wafMatchLimit
+			switch status.Code(err) {
+			case codes.FailedPrecondition, codes.Unimplemented:
+				// The image has no waf extension: nothing was matched.
+				return map[string]any{"matches": []wafMatch{}, "more": false}, nil
+			}
 			if err != nil {
 				return nil, err
 			}
-			var b strings.Builder
-			for b.Len() < wafLogLimit {
-				msg, err := stream.Recv()
-				if errors.Is(err, io.EOF) {
-					break
-				}
-				if status.Code(err) == codes.NotFound {
-					// No such service: the image has no waf extension.
-					break
-				}
-				if err != nil {
-					return nil, err
-				}
-				b.Write(msg.GetBytes())
+			matches := make([]wafMatch, 0, len(resp.GetMatches()))
+			for _, m := range resp.GetMatches() {
+				matches = append(matches, wafMatch{
+					AtUnix: m.GetAtUnix(), Client: m.GetClient(), URI: m.GetUri(), Rule: int(m.GetRule()), Message: m.GetMessage(),
+					Data: m.GetData(), Request: m.GetRequest(), Severity: m.GetSeverity(), From: m.GetFrom(), Blocking: m.GetBlocking(),
+				})
 			}
-			matches, more := parseWAFLog(b.String(), limit)
-			return map[string]any{"matches": matches, "more": more}, nil
-		})
+			return map[string]any{"matches": matches, "more": resp.GetMore()}, nil
+		})(w, r)
 	})
 }

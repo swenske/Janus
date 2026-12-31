@@ -6,7 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -30,6 +30,10 @@ type fakeWAF struct {
 	mu         sync.Mutex
 	notInImage bool
 	applies    []*janusv1beta1.WAFApplyPolicyRequest
+	// matches are what the node says the engine matched, the newest
+	// first; asked, the limits it was asked with.
+	matches []*janusv1beta1.WAFMatch
+	asked   []uint32
 }
 
 var errNoWAF = status.Error(codes.FailedPrecondition, "the waf extension isn't in this node's image - optional modules are chosen when the image is built")
@@ -42,6 +46,7 @@ func (f *fakeWAF) WAFStatus(context.Context, *emptypb.Empty) (*janusv1beta1.WAFS
 		State: janusv1beta1.ModuleState_MODULE_STATE_RUNNING, Mode: "detect", Configured: true,
 		EngineVersion: "v0.9.2", RulesVersion: "4.32.0", Reached: "up", Inspected: "requests under /login", OnError: "pass",
 		ProtectedFrontends: []string{"web"}, FrontendLines: "filter spoe engine coraza config /etc/haproxy/janus-waf.spoe",
+		PolicyChangedUnix: 1798723830, RuleMatches: 7, RefusedRequests: 1, DetectedRequests: 2,
 	}, nil
 }
 
@@ -65,29 +70,23 @@ func (f *fakeWAF) WAFApplyPolicy(_ context.Context, req *janusv1beta1.WAFApplyPo
 	return &janusv1beta1.WAFApplyPolicyResponse{Accepted: true, Warnings: []string{"every request of the protected frontends is inspected"}}, nil
 }
 
-// fakeLogs plays the node's log of one service.
-type fakeLogs struct {
-	janusv1beta1.UnimplementedSystemServiceServer
-	lines  string
-	absent bool
-}
-
-func (f *fakeLogs) Logs(req *janusv1beta1.LogsRequest, stream grpc.ServerStreamingServer[janusv1beta1.Data]) error {
-	if f.absent || req.GetId() != "waf" {
-		return status.Errorf(codes.NotFound, "no logs for service %q", req.GetId())
+func (f *fakeWAF) WAFMatches(_ context.Context, req *janusv1beta1.WAFMatchesRequest) (*janusv1beta1.WAFMatchesResponse, error) {
+	if f.notInImage {
+		return nil, errNoWAF
 	}
-	return stream.Send(&janusv1beta1.Data{Bytes: []byte(f.lines)})
+	f.mu.Lock()
+	f.asked = append(f.asked, req.GetLimit())
+	f.mu.Unlock()
+	n := min(int(req.GetLimit()), len(f.matches))
+	return &janusv1beta1.WAFMatchesResponse{Matches: f.matches[:n], More: n < len(f.matches)}, nil
 }
 
-func wafCalls(t *testing.T, waf *fakeWAF, logs *fakeLogs) func(method, path, body string) (int, string, map[string]any) {
+func wafCalls(t *testing.T, waf *fakeWAF) func(method, path, body string) (int, string, map[string]any) {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
 	srv := grpc.NewServer()
 	if waf != nil {
 		janusv1beta1.RegisterHAProxyServiceServer(srv, waf)
-	}
-	if logs != nil {
-		janusv1beta1.RegisterSystemServiceServer(srv, logs)
 	}
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
@@ -114,29 +113,13 @@ func wafCalls(t *testing.T, waf *fakeWAF, logs *fakeLogs) func(method, path, bod
 	}
 }
 
-// wafLog is the engine's log as a real node keeps it (coraza-spoa 0.9.2,
-// Core Rule Set 4.32.0; the fields the relay doesn't read left out): a
-// request judged in detect mode - a rule, the score's evaluation, the
-// scores' report, none "disruptive" -, then in block mode - where the
-// engine says it of every match, of a rule that only scores too - a rule
-// of the policy's own, and one request under the threshold.
-const wafLog = `2026/12/31 13:28:40 extensions: started waf (waf, pid 76)
-{"level":"info","time":"2026-12-31T13:28:41Z","message":"Starting coraza-spoa"}
-{"level":"error","match":{"client":"198.51.100.7","file":"@owasp_crs/REQUEST-942-APPLICATION-ATTACK-SQLI.conf","line":6500,"rule_id":942100,"msg":"SQL Injection Attack Detected via libinjection","data":"Matched Data: 1 UNION SELECT found within ARGS:id","severity":"critical","tags":["OWASP_CRS"],"uri":"/login?id=1+UNION+SELECT","unique_id":"AAAA","disruptive":false,"phase":"request-body"},"time":"2026-12-31T13:30:00Z"}
-{"level":"error","match":{"client":"198.51.100.7","file":"@owasp_crs/REQUEST-949-BLOCKING-EVALUATION.conf","rule_id":949110,"msg":"Inbound Anomaly Score Exceeded (Total Score: 5)","data":"","severity":"unknown","tags":["anomaly-evaluation","OWASP_CRS"],"uri":"/login?id=1+UNION+SELECT","unique_id":"AAAA","disruptive":false},"time":"2026-12-31T13:30:00Z"}
-{"level":"error","match":{"client":"198.51.100.7","file":"@owasp_crs/RESPONSE-980-CORRELATION.conf","rule_id":980170,"msg":"Anomaly Scores: (Inbound Scores: blocking=5, detection=5, per_pl=5-0-0-0, threshold=5) - (Outbound Scores: blocking=0, detection=0, per_pl=0-0-0-0, threshold=4) - (SQLI=5, XSS=0, RFI=0, LFI=0, RCE=0, PHPI=0, HTTP=0, SESS=0, COMBINED_SCORE=5)","data":"","severity":"unknown","tags":["reporting","OWASP_CRS"],"uri":"/login?id=1+UNION+SELECT","unique_id":"AAAA","disruptive":false},"time":"2026-12-31T13:30:00Z"}
-not json at all {"match"
-{"level":"info","time":"2026-12-31T13:30:30Z","message":"Received SIGHUP, reloading configuration..."}
-{"level":"error","match":{"client":"2001:db8::9","file":"@owasp_crs/REQUEST-913-SCANNER-DETECTION.conf","rule_id":913100,"msg":"Found User-Agent associated with security scanner","data":"Matched Data: sqlmap found within REQUEST_HEADERS:user-agent: sqlmap/1.8.2","severity":"critical","uri":"/admin","unique_id":"BBBB","disruptive":true},"time":"2026-12-31T13:31:00Z"}
-{"level":"error","match":{"client":"2001:db8::9","file":"@owasp_crs/REQUEST-949-BLOCKING-EVALUATION.conf","rule_id":949110,"msg":"Inbound Anomaly Score Exceeded (Total Score: 5)","data":"","severity":"unknown","uri":"/admin","unique_id":"BBBB","disruptive":true},"time":"2026-12-31T13:31:00Z"}
-{"level":"error","match":{"client":"2001:db8::9","file":"","line":9830,"rule_id":1000001,"msg":"ours","data":"","severity":"unknown","tags":[],"uri":"/login/private/x","unique_id":"CCCC","disruptive":true},"time":"2026-12-31T13:31:05Z"}
-{"level":"warn","match":{"client":"2001:db8::9","file":"@owasp_crs/REQUEST-920-PROTOCOL-ENFORCEMENT.conf","rule_id":920350,"msg":"Host header is a numeric IP address","data":"192.0.2.10:8080","severity":"warning","uri":"/login","unique_id":"DDDD","disruptive":true},"time":"2026-12-31T13:31:10Z"}
-{"level":"error","match":{"client":"2001:db8::9","file":"@coraza.conf-recommended","rule_id":200002,"msg":"Failed to parse request body.","data":"","severity":"critical","uri":"/login","unique_id":"EEEE","disruptive":true},"time":"2026-12-31T13:31:12Z"}
-`
-
 func TestWAFRelay(t *testing.T) {
-	fake := &fakeWAF{}
-	call := wafCalls(t, fake, &fakeLogs{lines: wafLog})
+	fake := &fakeWAF{matches: []*janusv1beta1.WAFMatch{
+		{AtUnix: 1798723860, Client: "2001:db8::9", Uri: "/admin", Rule: 949110, Message: "Inbound Anomaly Score Exceeded (Total Score: 5)", From: "rule_set", Request: "BBBB", Blocking: true},
+		{AtUnix: 1798723860, Client: "2001:db8::9", Uri: "/admin", Rule: 913100, Message: "Found User-Agent associated with security scanner", Data: "Matched Data: sqlmap found within REQUEST_HEADERS:user-agent: sqlmap/1.8.2", Severity: "critical", From: "rule_set", Request: "BBBB", Blocking: true},
+		{AtUnix: 1798723800, Client: "198.51.100.7", Uri: "/login/private/x", Rule: 1000001, Message: "ours", From: "policy", Request: "AAAA"},
+	}}
+	call := wafCalls(t, fake)
 
 	code, body, st := call("GET", "/api/haproxy/waf/status", "")
 	if code != http.StatusOK || st["state"] != "running" || st["mode"] != "detect" || st["rules_version"] != "4.32.0" || st["reached"] != "up" {
@@ -174,69 +157,35 @@ func TestWAFRelay(t *testing.T) {
 		t.Errorf("removing the policy: %d %v", code, res)
 	}
 
-	// What the engine matched, the newest first, from its log.
+	// What the engine matched: the node's own account, as it gives it.
 	code, body, got := call("GET", "/api/haproxy/waf/matches", "")
 	matches, _ := got["matches"].([]any)
-	if code != http.StatusOK || len(matches) != 8 || got["more"] != false {
+	if code != http.StatusOK || len(matches) != 3 || got["more"] != false {
 		t.Fatalf("matches: %d %s", code, body)
 	}
 	match := func(i int) map[string]any { return matches[i].(map[string]any) }
-	// Whose rule each is: the engine's own settings', the rule set's, the
-	// policy's - and what the rule set's weigh.
-	if m := match(0); m["rule"] != float64(200002) || m["from"] != "engine" || m["severity"] != "critical" || m["request"] != "EEEE" {
-		t.Errorf("the newest match, a check of the engine's own: %v", m)
-	}
-	if m := match(1); m["rule"] != float64(920350) || m["from"] != "rule_set" || m["severity"] != "warning" || m["blocking"] != true || m["data"] != "192.0.2.10:8080" {
-		t.Errorf("a match under the threshold: %v", m)
-	}
-	if m := match(2); m["rule"] != float64(1000001) || m["from"] != "policy" || m["severity"] != "" || m["uri"] != "/login/private/x" {
-		t.Errorf("a rule of the policy's own: %v", m)
-	}
-	// In block mode the engine says "disruptive" of every match, in detect
-	// mode of none - the evaluation of a request's score included.
-	if m := match(3); m["rule"] != float64(949110) || m["blocking"] != true || m["request"] != "BBBB" || m["client"] != "2001:db8::9" || m["severity"] != "" {
+	if m := match(0); m["rule"] != float64(949110) || m["blocking"] != true || m["request"] != "BBBB" || m["client"] != "2001:db8::9" || m["severity"] != "" || m["at_unix"] != float64(1798723860) {
 		t.Errorf("the evaluation that refused: %v", m)
 	}
-	if m := match(4); m["rule"] != float64(913100) || m["blocking"] != true || m["request"] != "BBBB" || m["uri"] != "/admin" {
-		t.Errorf("the rule that scored, while blocking: %v", m)
+	if m := match(1); m["rule"] != float64(913100) || m["from"] != "rule_set" || m["severity"] != "critical" || m["uri"] != "/admin" || !strings.Contains(m["data"].(string), "sqlmap") {
+		t.Errorf("the rule that scored: %v", m)
 	}
-	if m := match(5); m["rule"] != float64(980170) || m["blocking"] != false || m["request"] != "AAAA" || !strings.Contains(m["message"].(string), "blocking=5") {
-		t.Errorf("the scores' report: %v", m)
+	if m := match(2); m["rule"] != float64(1000001) || m["from"] != "policy" || m["blocking"] != false || m["message"] != "ours" {
+		t.Errorf("a rule of the policy's own: %v", m)
 	}
-	if m := match(6); m["rule"] != float64(949110) || m["blocking"] != false || m["request"] != "AAAA" || m["at_unix"] != float64(1798723800) {
-		t.Errorf("the evaluation in detect mode: %v", m)
+	// The limit is the node's to apply - it never cuts a request -, 200
+	// when none is asked, never more than the relay's most.
+	_, _, got = call("GET", "/api/haproxy/waf/matches?limit=2", "")
+	if n := len(got["matches"].([]any)); n != 2 || got["more"] != true {
+		t.Errorf("limit=2: %d matches, more %v", n, got["more"])
 	}
-	if m := match(7); m["message"] != "SQL Injection Attack Detected via libinjection" || !strings.Contains(m["data"].(string), "UNION SELECT") || m["from"] != "rule_set" || m["blocking"] != false {
-		t.Errorf("the oldest match: %v", m)
+	call("GET", "/api/haproxy/waf/matches?limit=100000", "")
+	if want := []uint32{200, 2, wafMatchLimit}; !slices.Equal(fake.asked, want) {
+		t.Errorf("the limits the node was asked with: %v, want %v", fake.asked, want)
 	}
-	// A limit says that there is more, and never cuts a request: the three
-	// newest are whole, the next two would be half of BBBB's.
-	for limit, want := range map[int]int{1: 1, 3: 3, 4: 3, 5: 5, 7: 5, 8: 8} {
-		_, _, got := call("GET", "/api/haproxy/waf/matches?limit="+strconv.Itoa(limit), "")
-		if n := len(got["matches"].([]any)); n != want || got["more"] != (limit < 8) {
-			t.Errorf("limit=%d: %d matches, more %v - want %d", limit, n, got["more"], want)
-		}
-	}
-}
-
-// Two requests judged at once mix their lines in the engine's log: the one
-// a limit cuts through is left out wherever its matches are, and a
-// request alone over the limit keeps its newest.
-func TestWAFLogWholeRequests(t *testing.T) {
-	line := func(request string, rule int) string {
-		return `{"level":"error","match":{"client":"198.51.100.7","file":"@owasp_crs/x.conf","rule_id":` + strconv.Itoa(rule) + `,"msg":"m","uri":"/","unique_id":"` + request + `"},"time":"2026-12-31T13:30:00Z"}` + "\n"
-	}
-	log := line("OLD", 1) + line("MIXED", 2) + line("NEW", 3) + line("MIXED", 4) + line("NEW", 5)
-	got, more := parseWAFLog(log, 3)
-	if !more || len(got) != 2 || got[0].Rule != 5 || got[1].Rule != 3 {
-		t.Errorf("a request the limit cuts through: %+v, more %v", got, more)
-	}
-	got, more = parseWAFLog(line("ONE", 1)+line("ONE", 2)+line("ONE", 3), 2)
-	if !more || len(got) != 2 || got[0].Rule != 3 || got[1].Rule != 2 {
-		t.Errorf("one request over the limit: %+v, more %v", got, more)
-	}
-	if got, more := parseWAFLog("", 5); more || got == nil || len(got) != 0 {
-		t.Errorf("an empty log: %+v, more %v", got, more)
+	// The status says what the engine matched, and when the policy changed.
+	if _, body, _ := call("GET", "/api/haproxy/waf/status", ""); !strings.Contains(body, `"policy_changed_unix":1798723830`) || !strings.Contains(body, `"refused_requests":1`) || !strings.Contains(body, `"detected_requests":2`) || !strings.Contains(body, `"rule_matches":7`) {
+		t.Errorf("the status' counts: %s", body)
 	}
 }
 
@@ -244,7 +193,7 @@ func TestWAFLogWholeRequests(t *testing.T) {
 // from before it: the status says so, the rest is refused in the node's
 // words, and there is nothing matched.
 func TestWAFRelayWithoutTheExtension(t *testing.T) {
-	call := wafCalls(t, &fakeWAF{notInImage: true}, &fakeLogs{absent: true})
+	call := wafCalls(t, &fakeWAF{notInImage: true})
 	if code, body, st := call("GET", "/api/haproxy/waf/status", ""); code != http.StatusOK || st["state"] != "not_enabled" {
 		t.Errorf("status: %d %s", code, body)
 	}
@@ -255,7 +204,7 @@ func TestWAFRelayWithoutTheExtension(t *testing.T) {
 		t.Errorf("matches: %d %s %v", code, body, got)
 	}
 	// An older release: no such call at all.
-	old := wafCalls(t, nil, nil)
+	old := wafCalls(t, nil)
 	if code, body, st := old("GET", "/api/haproxy/waf/status", ""); code != http.StatusOK || st["state"] != "not_enabled" {
 		t.Errorf("status of an older node: %d %s", code, body)
 	}

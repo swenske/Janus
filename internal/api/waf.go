@@ -37,6 +37,10 @@ func (h *HAProxy) WAFStatus(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.
 		Inspected: st.Inspected, OnError: st.OnError,
 		ProtectedFrontends: st.Protected, UnprotectedFrontends: st.Unprotected,
 		FrontendLines: waf.FrontendLines(h.WAF.HAProxyDir),
+		RuleMatches:   st.Counts.Matches, RefusedRequests: st.Counts.Refused, DetectedRequests: st.Counts.Detected,
+	}
+	if !st.Changed.IsZero() {
+		resp.PolicyChangedUnix = st.Changed.Unix()
 	}
 	if st.Mode != waf.ModeOff {
 		if st.Service.State == "running" {
@@ -83,4 +87,31 @@ func (h *HAProxy) WAFApplyPolicy(ctx context.Context, req *janusv1beta1.WAFApply
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	return &janusv1beta1.WAFApplyPolicyResponse{Accepted: true, Warnings: warnings}, nil
+}
+
+// wafMatchesDefault is how many matches a call that names no limit gets.
+const wafMatchesDefault = 200
+
+func (h *HAProxy) WAFMatches(_ context.Context, req *janusv1beta1.WAFMatchesRequest) (*janusv1beta1.WAFMatchesResponse, error) {
+	m, err := h.waf()
+	if err != nil {
+		return nil, err
+	}
+	limit := int(req.GetLimit())
+	if limit == 0 {
+		limit = wafMatchesDefault
+	}
+	matches, more := m.Matches(limit)
+	resp := &janusv1beta1.WAFMatchesResponse{More: more, Matches: make([]*janusv1beta1.WAFMatch, 0, len(matches))}
+	for _, x := range matches {
+		w := &janusv1beta1.WAFMatch{
+			Client: x.Client, Uri: x.URI, Rule: uint32(max(x.Rule, 0)), Message: x.Message, Data: x.Data, //nolint:gosec // G115: a rule's number, never negative
+			Severity: x.Severity, From: x.From, Request: x.Request, Blocking: x.Blocking,
+		}
+		if !x.At.IsZero() {
+			w.AtUnix = x.At.Unix()
+		}
+		resp.Matches = append(resp.Matches, w)
+	}
+	return resp, nil
 }

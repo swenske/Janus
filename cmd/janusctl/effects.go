@@ -124,6 +124,7 @@ var effects = map[string]effectOf{
 	"haproxy waf check":      {effectReads, ""},
 	"haproxy waf apply":      {effectChanges, "in block mode requests are refused: check first, and start in detect"},
 	"haproxy waf remove":     {effectChanges, "nothing is inspected any more"},
+	"haproxy waf matches":    {effectReads, ""},
 	"haproxy acme status":    {effectReads, ""},
 	"haproxy acme get":       {effectReads, ""},
 	"haproxy acme check":     {effectReads, ""},

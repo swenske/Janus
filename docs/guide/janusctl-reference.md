@@ -1084,6 +1084,20 @@ No policy any more: nothing is inspected.
 janusctl haproxy waf remove
 ```
 
+##### janusctl haproxy waf matches
+
+What the engine matched lately, by request - what a policy is tuned from before it blocks.
+
+```text
+janusctl haproxy waf matches [-rules] [-rule NUMBER] [-limit N]
+```
+
+| Flag | |
+|---|---|
+| `-rules` | the rules that found something, the one that matched most first |
+| `-rule NUMBER` | only the requests this rule matched |
+| `-limit N` | how many matches to ask the node for (default 200) |
+
 ## Network
 
 ### janusctl network

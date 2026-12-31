@@ -172,6 +172,7 @@ a rescue volume attached ([recovery](guide/recovery.md#neither)).
 | `WAFStatus` | | ✅ | The waf extension: the mode, the engine's state and versions (coraza-spoa, the OWASP Core Rule Set), whether HAProxy reaches it, what is inspected, the frontends with and without its lines ([guide/waf-extension.md](guide/waf-extension.md)) |
 | `WAFGetPolicy` | | ✅ | The saved policy, a JSON document |
 | `WAFApplyPolicy` | | ✅ | Check (`validate_only`) or apply a policy - its rules checked by the engine itself -, given to the engine and to HAProxy; an empty one removes it |
+| `WAFMatches` | | ✅ | What the engine matched lately, the newest first - a rule on a request each, a request's matches sharing its identifier -, as the node keeps the last ones since its daemon started; an operator's call: what clients sent is in them |
 
 ## NetworkService
 

@@ -158,6 +158,12 @@ service HAProxyService {
   // when what it reads of the policy changed. An empty policy removes it.
   // validate_only checks and changes nothing.
   rpc WAFApplyPolicy(WAFApplyPolicyRequest) returns (WAFApplyPolicyResponse);
+  // WAFMatches returns what the engine matched lately, the newest first:
+  // a rule that matched on a request each, a request's matches sharing its
+  // identifier - what a policy is tuned from in detect mode, before it
+  // blocks. The node keeps the last ones since its daemon started. What
+  // clients sent is in them: an operator's call.
+  rpc WAFMatches(WAFMatchesRequest) returns (WAFMatchesResponse);
 
   // Runtime diagnostics (stats socket "show table", "show sess", "show
   // errors"): what the running HAProxy holds in its stick tables, the
@@ -801,6 +807,52 @@ message WAFStatusResponse {
   // frontend_lines are the lines a frontend takes to be protected, as
   // they read on this node.
   string frontend_lines = 12;
+  // When the policy last changed since the node's daemon started; 0 when
+  // it didn't. What the engine matched before was judged by another
+  // policy.
+  int64 policy_changed_unix = 13;
+  // Since the node's daemon started: the rules that found something,
+  // the requests refused (their score reached the threshold in block
+  // mode), and those that reached it in detect mode and went on.
+  uint64 rule_matches = 14;
+  uint64 refused_requests = 15;
+  uint64 detected_requests = 16;
+}
+
+message WAFMatchesRequest {
+  // How many matches at most: 200 when 0, never more than the node
+  // keeps. A request comes whole or not at all.
+  uint32 limit = 1;
+}
+
+message WAFMatchesResponse {
+  repeated WAFMatch matches = 1;
+  // There were older ones: left out by the limit, or no longer kept.
+  bool more = 2;
+}
+
+// WAFMatch is one rule the engine matched on one request.
+message WAFMatch {
+  int64 at_unix = 1;
+  string client = 2;
+  string uri = 3;
+  uint32 rule = 4;
+  string message = 5; // what the rule looks for
+  string data = 6; // what it found
+  // The rule's severity - "critical", "error", "warning", "notice": what
+  // a match adds to its request's score; "" for a rule that has none.
+  string severity = 7;
+  // Whose rule: "rule_set" (the Core Rule Set's), "engine" (a check of
+  // the engine's own settings) or "policy" (one of the policy's
+  // directives).
+  string from = 8;
+  // The engine's identifier for the request.
+  string request = 9;
+  // The engine was refusing when the rule matched (block mode): said of
+  // every match of a request then, of none in detect mode. A request was
+  // refused when the rule set's evaluation of its score (rules 949xxx)
+  // matched while blocking.
+  bool blocking = 10;
 }
 
 message WAFGetPolicyResponse {
