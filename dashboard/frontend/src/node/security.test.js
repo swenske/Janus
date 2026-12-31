@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { DURATIONS, HTTP_LINES, STARTER, TCP_FINGERPRINT_LINES, TCP_LINES, TLS_FINGERPRINT_GLOBAL, TLS_FINGERPRINT_LINES, actionLabel, actionTone, addressOf, byOf, listState, needsForce, parseTargets, scoreText, untilText, verdictLabel } from './security.js'
+import { DURATIONS, HTTP_LINES, POLL_MS, STARTER, TCP_FINGERPRINT_LINES, TCP_LINES, TLS_FINGERPRINT_GLOBAL, TLS_FINGERPRINT_LINES, actionLabel, actionTone, addressOf, byOf, durationLabel, isFingerprint, listState, needsForce, parseTargets, scoreText, untilText, verdictLabel } from './security.js'
 
 // securityBlocks are a frontend's blocks of lines marked "security" in
 // a haproxy.cfg, without their indentation: a comment that starts with
@@ -95,8 +95,22 @@ test('addressOf', () => {
   assert.equal(addressOf('2001:db8:bad::/48'), '2001:db8:bad::')
 })
 
-test('durations: an hour, twelve, a week, until unblocked', () => {
+test('durations: an hour, twelve, a week, until taken back - in each decision\'s words', () => {
   assert.deepEqual(DURATIONS.map((d) => d.seconds), [3600, 43200, 604800, 0])
+  assert.deepEqual(DURATIONS.map((d) => durationLabel(d, 'block')), ['1 h', '12 h', '7 d', 'Until unblocked'])
+  assert.equal(durationLabel(DURATIONS[3], 'allow'), 'Until removed')
+  assert.equal(durationLabel(DURATIONS[3], 'refuse'), 'Until let in again')
+  assert.equal(durationLabel(DURATIONS[0], 'refuse'), '1 h')
+  assert.equal(POLL_MS, 5000)
+})
+
+test('isFingerprint', () => {
+  assert.equal(isFingerprint('7587a1ac9a4f17b4e4e5fe226716f4df'), true)
+  assert.equal(isFingerprint(' 7587A1AC9A4F17B4E4E5FE226716F4DF '), true)
+  assert.equal(isFingerprint('7587a1ac9a4f17b4e4e5fe226716f4d'), false)
+  assert.equal(isFingerprint('7587a1ac9a4f17b4e4e5fe226716f4dg'), false)
+  assert.equal(isFingerprint(''), false)
+  assert.equal(isFingerprint(undefined), false)
 })
 
 test('actions and verdicts', () => {

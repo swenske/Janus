@@ -728,14 +728,22 @@ has its drawer. Its groups:
   all now**), **Frontends** (which track the table, and the lines to add
   with **Copy** - `HTTP_LINES`/`TCP_LINES`, held to
   `examples/security/haproxy.cfg` by `security.test.js`), **Last
-  matches**, **Policy** (the JSON in `Editor`, **Check**, **Apply…** with
+  matches**, **Fingerprints** (`views/security/Fingerprints.jsx`: the TLS
+  fingerprints HAProxy counted, busiest first, each with a copy button;
+  **Refuse…** - a dialog with Block's durations and a note -, **Let in
+  again**, **Refuse a fingerprint…** for one typed; while the node's
+  `tracked` is false, a notice and the lines that count them -
+  `TLS_FINGERPRINT_LINES`/`TCP_FINGERPRINT_LINES`, the example's too -,
+  folded otherwise), **Policy** (the JSON in `Editor`, **Check**, **Apply…** with
   its diff - on trial, confirmed by the Controller over a fresh
   connection for the account that applied it -, **Remove the policy…**; a
   credential reads back masked, kept when left as it is; the draft
-  outlives a look at another tab). Its status and decisions are asked
-  every 5 s whatever the refresh interval: each answer has the node list
-  its rules' counters. Reads are a reader's; `may` gives the decisions
-  and the lists' fetch to an operator, the policy to an admin.
+  outlives a look at another tab). Its status, decisions and
+  fingerprints are asked every 5 s whatever the refresh interval
+  (`POLL_MS`): each answer has the node list its rules' counters or
+  HAProxy's tables. Reads are a reader's; `may` gives the decisions, the
+  fingerprints' refusal and the lists' fetch to an operator, the policy
+  to an admin.
 - **Tools** - packet capture, files, connectivity test (`views/Probe.jsx`:
   each step as the node streams it - POST `/api/system/probe`, NDJSON,
   read with fetch: an EventSource would run the probe again once it
@@ -1331,7 +1339,7 @@ janusctl and Terraform don't see it.
 - **Never in the middle of an action** (`shared/holds.js`): an open
   confirmation (`ConfirmProvider`), a request running (`useAction`), a
   trial waiting for its Confirm (firewall, sysctl, the security policy),
-  the security page's block dialog, an upgrade followed
+  the security page's block and refuse dialogs, an upgrade followed
   (`Update.jsx`) hold the edit mode; the delay counts from their end.
   Text typed in an editor stays: read-only only hides its Apply.
 
