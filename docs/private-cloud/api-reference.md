@@ -70,6 +70,15 @@ ACME: the letsencrypt extension ([docs/letsencrypt.md](../letsencrypt.md)). The 
 | `ACMECertificateRequest` | `ACMECertificateRequestRequest` → `ACMECertificateRequestResponse` | `os:operator` | haproxy | ACMECertificateRequest makes a new private key and its certificate signing request for one of the configured certificates, for the Controller - or another orchestrator - to order it from the CA (path CONTROLLER_ORDERED). The key never leaves the node; a new request replaces the one waiting. |
 | `ACMEInstallCertificate` | `ACMEInstallCertificateRequest` → `ACMECertificateStatus` | `os:operator` | haproxy | ACMEInstallCertificate installs the certificate the CA issued for the request waiting - checked against its key and the configured domains - and swaps it into the running HAProxy; or keeps in the certificate's status why it couldn't be obtained. |
 
+The web application firewall: the waf extension ([docs/guide/waf-extension.md](../guide/waf-extension.md)). The requests a policy names are judged by the OWASP Core Rule Set before HAProxy lets them on; the node keeps the policy and writes from it what the engine and HAProxy read. Without the extension in the image, WAFStatus says so and the other calls answer FailedPrecondition.
+
+| Call | Request → response | Role | Domain | What it does |
+|---|---|---|---|---|
+| `WAFStatus` | `Empty` → `WAFStatusResponse` | `os:reader` | haproxy | WAFStatus reports the mode, the engine's state and versions, whether HAProxy reaches it, what is inspected, and which frontends have its lines. |
+| `WAFGetPolicy` | `Empty` → `WAFGetPolicyResponse` | `os:reader` | haproxy | WAFGetPolicy returns the saved policy. |
+| `WAFApplyPolicy` | `WAFApplyPolicyRequest` → `WAFApplyPolicyResponse` | `os:operator` | haproxy | WAFApplyPolicy replaces the policy: checked - its rules by the engine itself -, saved, given to the engine, and to HAProxy with a reload when what it reads of the policy changed. An empty policy removes it. validate_only checks and changes nothing. |
+| `WAFMatches` | `WAFMatchesRequest` → `WAFMatchesResponse` | `os:operator` | haproxy | WAFMatches returns what the engine matched lately, the newest first: a rule that matched on a request each, a request's matches sharing its identifier - what a policy is tuned from in detect mode, before it blocks. The node keeps the last ones since its daemon started. What clients sent is in them: an operator's call. |
+
 Runtime diagnostics (stats socket "show table", "show sess", "show errors"): what the running HAProxy holds in its stick tables, the streams it is processing, the last requests and responses it refused as invalid. Read from the process, never kept.
 
 | Call | Request → response | Role | Domain | What it does |

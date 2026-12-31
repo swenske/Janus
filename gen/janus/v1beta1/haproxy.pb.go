@@ -4779,6 +4779,573 @@ func (x *ErrorsShowResponse) GetErrors() []*CapturedError {
 	return nil
 }
 
+type WAFStatusResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         ModuleState            `protobuf:"varint,1,opt,name=state,proto3,enum=janus.v1beta1.ModuleState" json:"state,omitempty"`
+	Mode          string                 `protobuf:"bytes,2,opt,name=mode,proto3" json:"mode,omitempty"`                                        // "off", "detect" or "block"
+	Configured    bool                   `protobuf:"varint,3,opt,name=configured,proto3" json:"configured,omitempty"`                           // a policy is saved
+	EngineVersion string                 `protobuf:"bytes,4,opt,name=engine_version,json=engineVersion,proto3" json:"engine_version,omitempty"` // coraza-spoa's
+	RulesVersion  string                 `protobuf:"bytes,5,opt,name=rules_version,json=rulesVersion,proto3" json:"rules_version,omitempty"`    // the OWASP Core Rule Set's
+	// reached: "up" or "down", as HAProxy sees the engine; empty while
+	// nothing is inspected, or when HAProxy doesn't say.
+	Reached   string `protobuf:"bytes,6,opt,name=reached,proto3" json:"reached,omitempty"`
+	Inspected string `protobuf:"bytes,7,opt,name=inspected,proto3" json:"inspected,omitempty"`            // which requests, in words
+	OnError   string `protobuf:"bytes,8,opt,name=on_error,json=onError,proto3" json:"on_error,omitempty"` // "pass" or "deny": what a request the engine didn't judge gets
+	// protected_frontends are the frontends of haproxy.cfg that have the
+	// engine's lines; unprotected, the HTTP ones that don't.
+	ProtectedFrontends   []string `protobuf:"bytes,9,rep,name=protected_frontends,json=protectedFrontends,proto3" json:"protected_frontends,omitempty"`
+	UnprotectedFrontends []string `protobuf:"bytes,10,rep,name=unprotected_frontends,json=unprotectedFrontends,proto3" json:"unprotected_frontends,omitempty"`
+	Error                string   `protobuf:"bytes,11,opt,name=error,proto3" json:"error,omitempty"` // why the engine doesn't run
+	// frontend_lines are the lines a frontend takes to be protected, as
+	// they read on this node.
+	FrontendLines string `protobuf:"bytes,12,opt,name=frontend_lines,json=frontendLines,proto3" json:"frontend_lines,omitempty"`
+	// When the policy last changed since the node's daemon started; 0 when
+	// it didn't. What the engine matched before was judged by another
+	// policy.
+	PolicyChangedUnix int64 `protobuf:"varint,13,opt,name=policy_changed_unix,json=policyChangedUnix,proto3" json:"policy_changed_unix,omitempty"`
+	// Since the node's daemon started: the rules that found something,
+	// the requests refused (their score reached the threshold in block
+	// mode), and those that reached it in detect mode and went on.
+	RuleMatches      uint64 `protobuf:"varint,14,opt,name=rule_matches,json=ruleMatches,proto3" json:"rule_matches,omitempty"`
+	RefusedRequests  uint64 `protobuf:"varint,15,opt,name=refused_requests,json=refusedRequests,proto3" json:"refused_requests,omitempty"`
+	DetectedRequests uint64 `protobuf:"varint,16,opt,name=detected_requests,json=detectedRequests,proto3" json:"detected_requests,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *WAFStatusResponse) Reset() {
+	*x = WAFStatusResponse{}
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WAFStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WAFStatusResponse) ProtoMessage() {}
+
+func (x *WAFStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WAFStatusResponse.ProtoReflect.Descriptor instead.
+func (*WAFStatusResponse) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_haproxy_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *WAFStatusResponse) GetState() ModuleState {
+	if x != nil {
+		return x.State
+	}
+	return ModuleState_MODULE_STATE_NOT_ENABLED
+}
+
+func (x *WAFStatusResponse) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetConfigured() bool {
+	if x != nil {
+		return x.Configured
+	}
+	return false
+}
+
+func (x *WAFStatusResponse) GetEngineVersion() string {
+	if x != nil {
+		return x.EngineVersion
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetRulesVersion() string {
+	if x != nil {
+		return x.RulesVersion
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetReached() string {
+	if x != nil {
+		return x.Reached
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetInspected() string {
+	if x != nil {
+		return x.Inspected
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetOnError() string {
+	if x != nil {
+		return x.OnError
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetProtectedFrontends() []string {
+	if x != nil {
+		return x.ProtectedFrontends
+	}
+	return nil
+}
+
+func (x *WAFStatusResponse) GetUnprotectedFrontends() []string {
+	if x != nil {
+		return x.UnprotectedFrontends
+	}
+	return nil
+}
+
+func (x *WAFStatusResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetFrontendLines() string {
+	if x != nil {
+		return x.FrontendLines
+	}
+	return ""
+}
+
+func (x *WAFStatusResponse) GetPolicyChangedUnix() int64 {
+	if x != nil {
+		return x.PolicyChangedUnix
+	}
+	return 0
+}
+
+func (x *WAFStatusResponse) GetRuleMatches() uint64 {
+	if x != nil {
+		return x.RuleMatches
+	}
+	return 0
+}
+
+func (x *WAFStatusResponse) GetRefusedRequests() uint64 {
+	if x != nil {
+		return x.RefusedRequests
+	}
+	return 0
+}
+
+func (x *WAFStatusResponse) GetDetectedRequests() uint64 {
+	if x != nil {
+		return x.DetectedRequests
+	}
+	return 0
+}
+
+type WAFMatchesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many matches at most: 200 when 0, never more than the node
+	// keeps. A request comes whole or not at all.
+	Limit         uint32 `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WAFMatchesRequest) Reset() {
+	*x = WAFMatchesRequest{}
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WAFMatchesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WAFMatchesRequest) ProtoMessage() {}
+
+func (x *WAFMatchesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WAFMatchesRequest.ProtoReflect.Descriptor instead.
+func (*WAFMatchesRequest) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_haproxy_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *WAFMatchesRequest) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type WAFMatchesResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Matches []*WAFMatch            `protobuf:"bytes,1,rep,name=matches,proto3" json:"matches,omitempty"`
+	// There were older ones: left out by the limit, or no longer kept.
+	More          bool `protobuf:"varint,2,opt,name=more,proto3" json:"more,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WAFMatchesResponse) Reset() {
+	*x = WAFMatchesResponse{}
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WAFMatchesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WAFMatchesResponse) ProtoMessage() {}
+
+func (x *WAFMatchesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WAFMatchesResponse.ProtoReflect.Descriptor instead.
+func (*WAFMatchesResponse) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_haproxy_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *WAFMatchesResponse) GetMatches() []*WAFMatch {
+	if x != nil {
+		return x.Matches
+	}
+	return nil
+}
+
+func (x *WAFMatchesResponse) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
+}
+
+// WAFMatch is one rule the engine matched on one request.
+type WAFMatch struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AtUnix  int64                  `protobuf:"varint,1,opt,name=at_unix,json=atUnix,proto3" json:"at_unix,omitempty"`
+	Client  string                 `protobuf:"bytes,2,opt,name=client,proto3" json:"client,omitempty"`
+	Uri     string                 `protobuf:"bytes,3,opt,name=uri,proto3" json:"uri,omitempty"`
+	Rule    uint32                 `protobuf:"varint,4,opt,name=rule,proto3" json:"rule,omitempty"`
+	Message string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"` // what the rule looks for
+	Data    string                 `protobuf:"bytes,6,opt,name=data,proto3" json:"data,omitempty"`       // what it found
+	// The rule's severity - "critical", "error", "warning", "notice": what
+	// a match adds to its request's score; "" for a rule that has none.
+	Severity string `protobuf:"bytes,7,opt,name=severity,proto3" json:"severity,omitempty"`
+	// Whose rule: "rule_set" (the Core Rule Set's), "engine" (a check of
+	// the engine's own settings) or "policy" (one of the policy's
+	// directives).
+	From string `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`
+	// The engine's identifier for the request.
+	Request string `protobuf:"bytes,9,opt,name=request,proto3" json:"request,omitempty"`
+	// The engine was refusing when the rule matched (block mode): said of
+	// every match of a request then, of none in detect mode. A request was
+	// refused when the rule set's evaluation of its score (rules 949xxx)
+	// matched while blocking.
+	Blocking      bool `protobuf:"varint,10,opt,name=blocking,proto3" json:"blocking,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WAFMatch) Reset() {
+	*x = WAFMatch{}
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WAFMatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WAFMatch) ProtoMessage() {}
+
+func (x *WAFMatch) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WAFMatch.ProtoReflect.Descriptor instead.
+func (*WAFMatch) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_haproxy_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *WAFMatch) GetAtUnix() int64 {
+	if x != nil {
+		return x.AtUnix
+	}
+	return 0
+}
+
+func (x *WAFMatch) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+func (x *WAFMatch) GetUri() string {
+	if x != nil {
+		return x.Uri
+	}
+	return ""
+}
+
+func (x *WAFMatch) GetRule() uint32 {
+	if x != nil {
+		return x.Rule
+	}
+	return 0
+}
+
+func (x *WAFMatch) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *WAFMatch) GetData() string {
+	if x != nil {
+		return x.Data
+	}
+	return ""
+}
+
+func (x *WAFMatch) GetSeverity() string {
+	if x != nil {
+		return x.Severity
+	}
+	return ""
+}
+
+func (x *WAFMatch) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *WAFMatch) GetRequest() string {
+	if x != nil {
+		return x.Request
+	}
+	return ""
+}
+
+func (x *WAFMatch) GetBlocking() bool {
+	if x != nil {
+		return x.Blocking
+	}
+	return false
+}
+
+type WAFGetPolicyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Policy        []byte                 `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`                         // the JSON document
+	IsDefault     bool                   `protobuf:"varint,2,opt,name=is_default,json=isDefault,proto3" json:"is_default,omitempty"` // none is saved
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WAFGetPolicyResponse) Reset() {
+	*x = WAFGetPolicyResponse{}
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WAFGetPolicyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WAFGetPolicyResponse) ProtoMessage() {}
+
+func (x *WAFGetPolicyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WAFGetPolicyResponse.ProtoReflect.Descriptor instead.
+func (*WAFGetPolicyResponse) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_haproxy_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *WAFGetPolicyResponse) GetPolicy() []byte {
+	if x != nil {
+		return x.Policy
+	}
+	return nil
+}
+
+func (x *WAFGetPolicyResponse) GetIsDefault() bool {
+	if x != nil {
+		return x.IsDefault
+	}
+	return false
+}
+
+type WAFApplyPolicyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Policy        []byte                 `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"` // empty: no policy any more
+	ValidateOnly  bool                   `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WAFApplyPolicyRequest) Reset() {
+	*x = WAFApplyPolicyRequest{}
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WAFApplyPolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WAFApplyPolicyRequest) ProtoMessage() {}
+
+func (x *WAFApplyPolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WAFApplyPolicyRequest.ProtoReflect.Descriptor instead.
+func (*WAFApplyPolicyRequest) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_haproxy_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *WAFApplyPolicyRequest) GetPolicy() []byte {
+	if x != nil {
+		return x.Policy
+	}
+	return nil
+}
+
+func (x *WAFApplyPolicyRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+type WAFApplyPolicyResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Accepted bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	Errors   []string               `protobuf:"bytes,2,rep,name=errors,proto3" json:"errors,omitempty"`
+	// warnings: what is worth a look in a policy that was accepted.
+	Warnings      []string `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WAFApplyPolicyResponse) Reset() {
+	*x = WAFApplyPolicyResponse{}
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WAFApplyPolicyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WAFApplyPolicyResponse) ProtoMessage() {}
+
+func (x *WAFApplyPolicyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_haproxy_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WAFApplyPolicyResponse.ProtoReflect.Descriptor instead.
+func (*WAFApplyPolicyResponse) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_haproxy_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *WAFApplyPolicyResponse) GetAccepted() bool {
+	if x != nil {
+		return x.Accepted
+	}
+	return false
+}
+
+func (x *WAFApplyPolicyResponse) GetErrors() []string {
+	if x != nil {
+		return x.Errors
+	}
+	return nil
+}
+
+func (x *WAFApplyPolicyResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
 var File_janus_v1beta1_haproxy_proto protoreflect.FileDescriptor
 
 const file_janus_v1beta1_haproxy_proto_rawDesc = "" +
@@ -5141,13 +5708,61 @@ const file_janus_v1beta1_haproxy_proto_rawDesc = "" +
 	"\berror_at\x18\x04 \x01(\x05R\aerrorAt\"`\n" +
 	"\x12ErrorsShowResponse\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x04R\x05total\x124\n" +
-	"\x06errors\x18\x02 \x03(\v2\x1c.janus.v1beta1.CapturedErrorR\x06errors*\xaf\x01\n" +
+	"\x06errors\x18\x02 \x03(\v2\x1c.janus.v1beta1.CapturedErrorR\x06errors\"\xe6\x04\n" +
+	"\x11WAFStatusResponse\x120\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x1a.janus.v1beta1.ModuleStateR\x05state\x12\x12\n" +
+	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x1e\n" +
+	"\n" +
+	"configured\x18\x03 \x01(\bR\n" +
+	"configured\x12%\n" +
+	"\x0eengine_version\x18\x04 \x01(\tR\rengineVersion\x12#\n" +
+	"\rrules_version\x18\x05 \x01(\tR\frulesVersion\x12\x18\n" +
+	"\areached\x18\x06 \x01(\tR\areached\x12\x1c\n" +
+	"\tinspected\x18\a \x01(\tR\tinspected\x12\x19\n" +
+	"\bon_error\x18\b \x01(\tR\aonError\x12/\n" +
+	"\x13protected_frontends\x18\t \x03(\tR\x12protectedFrontends\x123\n" +
+	"\x15unprotected_frontends\x18\n" +
+	" \x03(\tR\x14unprotectedFrontends\x12\x14\n" +
+	"\x05error\x18\v \x01(\tR\x05error\x12%\n" +
+	"\x0efrontend_lines\x18\f \x01(\tR\rfrontendLines\x12.\n" +
+	"\x13policy_changed_unix\x18\r \x01(\x03R\x11policyChangedUnix\x12!\n" +
+	"\frule_matches\x18\x0e \x01(\x04R\vruleMatches\x12)\n" +
+	"\x10refused_requests\x18\x0f \x01(\x04R\x0frefusedRequests\x12+\n" +
+	"\x11detected_requests\x18\x10 \x01(\x04R\x10detectedRequests\")\n" +
+	"\x11WAFMatchesRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\rR\x05limit\"[\n" +
+	"\x12WAFMatchesResponse\x121\n" +
+	"\amatches\x18\x01 \x03(\v2\x17.janus.v1beta1.WAFMatchR\amatches\x12\x12\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\"\xf5\x01\n" +
+	"\bWAFMatch\x12\x17\n" +
+	"\aat_unix\x18\x01 \x01(\x03R\x06atUnix\x12\x16\n" +
+	"\x06client\x18\x02 \x01(\tR\x06client\x12\x10\n" +
+	"\x03uri\x18\x03 \x01(\tR\x03uri\x12\x12\n" +
+	"\x04rule\x18\x04 \x01(\rR\x04rule\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\x12\x12\n" +
+	"\x04data\x18\x06 \x01(\tR\x04data\x12\x1a\n" +
+	"\bseverity\x18\a \x01(\tR\bseverity\x12\x12\n" +
+	"\x04from\x18\b \x01(\tR\x04from\x12\x18\n" +
+	"\arequest\x18\t \x01(\tR\arequest\x12\x1a\n" +
+	"\bblocking\x18\n" +
+	" \x01(\bR\bblocking\"M\n" +
+	"\x14WAFGetPolicyResponse\x12\x16\n" +
+	"\x06policy\x18\x01 \x01(\fR\x06policy\x12\x1d\n" +
+	"\n" +
+	"is_default\x18\x02 \x01(\bR\tisDefault\"T\n" +
+	"\x15WAFApplyPolicyRequest\x12\x16\n" +
+	"\x06policy\x18\x01 \x01(\fR\x06policy\x12#\n" +
+	"\rvalidate_only\x18\x02 \x01(\bR\fvalidateOnly\"h\n" +
+	"\x16WAFApplyPolicyResponse\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x16\n" +
+	"\x06errors\x18\x02 \x03(\tR\x06errors\x12\x1a\n" +
+	"\bwarnings\x18\x03 \x03(\tR\bwarnings*\xaf\x01\n" +
 	"\fACMEPathMode\x12\x1e\n" +
 	"\x1aACME_PATH_MODE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15ACME_PATH_MODE_DIRECT\x10\x01\x12\x18\n" +
 	"\x14ACME_PATH_MODE_PROXY\x10\x02\x12#\n" +
 	"\x1fACME_PATH_MODE_CONTROLLER_RELAY\x10\x03\x12%\n" +
-	"!ACME_PATH_MODE_CONTROLLER_ORDERED\x10\x042\x83\x17\n" +
+	"!ACME_PATH_MODE_CONTROLLER_ORDERED\x10\x042\xc9\x19\n" +
 	"\x0eHAProxyService\x12E\n" +
 	"\tGetConfig\x12\x16.google.protobuf.Empty\x1a .janus.v1beta1.GetConfigResponse\x12V\n" +
 	"\vApplyConfig\x12!.janus.v1beta1.ApplyConfigRequest\x1a\".janus.v1beta1.ApplyConfigResponse0\x01\x12]\n" +
@@ -5181,6 +5796,11 @@ const file_janus_v1beta1_haproxy_proto_rawDesc = "" +
 	"\rACMECheckPath\x12#.janus.v1beta1.ACMECheckPathRequest\x1a$.janus.v1beta1.ACMECheckPathResponse\x12u\n" +
 	"\x16ACMECertificateRequest\x12,.janus.v1beta1.ACMECertificateRequestRequest\x1a-.janus.v1beta1.ACMECertificateRequestResponse\x12l\n" +
 	"\x16ACMEInstallCertificate\x12,.janus.v1beta1.ACMEInstallCertificateRequest\x1a$.janus.v1beta1.ACMECertificateStatus\x12E\n" +
+	"\tWAFStatus\x12\x16.google.protobuf.Empty\x1a .janus.v1beta1.WAFStatusResponse\x12K\n" +
+	"\fWAFGetPolicy\x12\x16.google.protobuf.Empty\x1a#.janus.v1beta1.WAFGetPolicyResponse\x12]\n" +
+	"\x0eWAFApplyPolicy\x12$.janus.v1beta1.WAFApplyPolicyRequest\x1a%.janus.v1beta1.WAFApplyPolicyResponse\x12Q\n" +
+	"\n" +
+	"WAFMatches\x12 .janus.v1beta1.WAFMatchesRequest\x1a!.janus.v1beta1.WAFMatchesResponse\x12E\n" +
 	"\tTableList\x12\x16.google.protobuf.Empty\x1a .janus.v1beta1.TableListResponse\x12N\n" +
 	"\tTableShow\x12\x1f.janus.v1beta1.TableShowRequest\x1a .janus.v1beta1.TableShowResponse\x12F\n" +
 	"\n" +
@@ -5203,7 +5823,7 @@ func file_janus_v1beta1_haproxy_proto_rawDescGZIP() []byte {
 }
 
 var file_janus_v1beta1_haproxy_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_janus_v1beta1_haproxy_proto_msgTypes = make([]protoimpl.MessageInfo, 72)
+var file_janus_v1beta1_haproxy_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
 var file_janus_v1beta1_haproxy_proto_goTypes = []any{
 	(ACMEPathMode)(0),                      // 0: janus.v1beta1.ACMEPathMode
 	(ServerSetStateRequest_State)(0),       // 1: janus.v1beta1.ServerSetStateRequest.State
@@ -5277,10 +5897,17 @@ var file_janus_v1beta1_haproxy_proto_goTypes = []any{
 	(*CapturedError)(nil),                  // 69: janus.v1beta1.CapturedError
 	(*ErrorLine)(nil),                      // 70: janus.v1beta1.ErrorLine
 	(*ErrorsShowResponse)(nil),             // 71: janus.v1beta1.ErrorsShowResponse
-	nil,                                    // 72: janus.v1beta1.MapGetResponse.EntriesEntry
-	nil,                                    // 73: janus.v1beta1.ACMEDNSProvider.SettingsEntry
-	(ModuleState)(0),                       // 74: janus.v1beta1.ModuleState
-	(*emptypb.Empty)(nil),                  // 75: google.protobuf.Empty
+	(*WAFStatusResponse)(nil),              // 72: janus.v1beta1.WAFStatusResponse
+	(*WAFMatchesRequest)(nil),              // 73: janus.v1beta1.WAFMatchesRequest
+	(*WAFMatchesResponse)(nil),             // 74: janus.v1beta1.WAFMatchesResponse
+	(*WAFMatch)(nil),                       // 75: janus.v1beta1.WAFMatch
+	(*WAFGetPolicyResponse)(nil),           // 76: janus.v1beta1.WAFGetPolicyResponse
+	(*WAFApplyPolicyRequest)(nil),          // 77: janus.v1beta1.WAFApplyPolicyRequest
+	(*WAFApplyPolicyResponse)(nil),         // 78: janus.v1beta1.WAFApplyPolicyResponse
+	nil,                                    // 79: janus.v1beta1.MapGetResponse.EntriesEntry
+	nil,                                    // 80: janus.v1beta1.ACMEDNSProvider.SettingsEntry
+	(ModuleState)(0),                       // 81: janus.v1beta1.ModuleState
+	(*emptypb.Empty)(nil),                  // 82: google.protobuf.Empty
 }
 var file_janus_v1beta1_haproxy_proto_depIdxs = []int32{
 	7,  // 0: janus.v1beta1.ConfigHistoryResponse.versions:type_name -> janus.v1beta1.ConfigVersionInfo
@@ -5289,7 +5916,7 @@ var file_janus_v1beta1_haproxy_proto_depIdxs = []int32{
 	17, // 3: janus.v1beta1.Backend.servers:type_name -> janus.v1beta1.BackendServer
 	16, // 4: janus.v1beta1.BackendListResponse.backends:type_name -> janus.v1beta1.Backend
 	1,  // 5: janus.v1beta1.ServerSetStateRequest.state:type_name -> janus.v1beta1.ServerSetStateRequest.State
-	72, // 6: janus.v1beta1.MapGetResponse.entries:type_name -> janus.v1beta1.MapGetResponse.EntriesEntry
+	79, // 6: janus.v1beta1.MapGetResponse.entries:type_name -> janus.v1beta1.MapGetResponse.EntriesEntry
 	26, // 7: janus.v1beta1.CertificateListResponse.certificates:type_name -> janus.v1beta1.CertificateInfo
 	36, // 8: janus.v1beta1.ACMEConfig.account:type_name -> janus.v1beta1.ACMEAccount
 	37, // 9: janus.v1beta1.ACMEConfig.certificates:type_name -> janus.v1beta1.ACMECertificate
@@ -5297,10 +5924,10 @@ var file_janus_v1beta1_haproxy_proto_depIdxs = []int32{
 	30, // 11: janus.v1beta1.ACMEConfig.path:type_name -> janus.v1beta1.ACMEPath
 	0,  // 12: janus.v1beta1.ACMEPath.mode:type_name -> janus.v1beta1.ACMEPathMode
 	30, // 13: janus.v1beta1.ACMECheckPathRequest.path:type_name -> janus.v1beta1.ACMEPath
-	73, // 14: janus.v1beta1.ACMEDNSProvider.settings:type_name -> janus.v1beta1.ACMEDNSProvider.SettingsEntry
+	80, // 14: janus.v1beta1.ACMEDNSProvider.settings:type_name -> janus.v1beta1.ACMEDNSProvider.SettingsEntry
 	29, // 15: janus.v1beta1.ACMEGetConfigResponse.config:type_name -> janus.v1beta1.ACMEConfig
 	29, // 16: janus.v1beta1.ACMEApplyConfigRequest.config:type_name -> janus.v1beta1.ACMEConfig
-	74, // 17: janus.v1beta1.ACMEStatusResponse.state:type_name -> janus.v1beta1.ModuleState
+	81, // 17: janus.v1beta1.ACMEStatusResponse.state:type_name -> janus.v1beta1.ModuleState
 	45, // 18: janus.v1beta1.ACMEStatusResponse.certificates:type_name -> janus.v1beta1.ACMECertificateStatus
 	0,  // 19: janus.v1beta1.ACMEStatusResponse.path_mode:type_name -> janus.v1beta1.ACMEPathMode
 	46, // 20: janus.v1beta1.FileListResponse.files:type_name -> janus.v1beta1.HAProxyFile
@@ -5313,83 +5940,93 @@ var file_janus_v1beta1_haproxy_proto_depIdxs = []int32{
 	65, // 27: janus.v1beta1.SessionListResponse.sessions:type_name -> janus.v1beta1.Session
 	70, // 28: janus.v1beta1.CapturedError.lines:type_name -> janus.v1beta1.ErrorLine
 	69, // 29: janus.v1beta1.ErrorsShowResponse.errors:type_name -> janus.v1beta1.CapturedError
-	75, // 30: janus.v1beta1.HAProxyService.GetConfig:input_type -> google.protobuf.Empty
-	3,  // 31: janus.v1beta1.HAProxyService.ApplyConfig:input_type -> janus.v1beta1.ApplyConfigRequest
-	11, // 32: janus.v1beta1.HAProxyService.ValidateConfig:input_type -> janus.v1beta1.ValidateConfigRequest
-	5,  // 33: janus.v1beta1.HAProxyService.ConfigHistory:input_type -> janus.v1beta1.ConfigHistoryRequest
-	9,  // 34: janus.v1beta1.HAProxyService.ConfigVersion:input_type -> janus.v1beta1.ConfigVersionRequest
-	75, // 35: janus.v1beta1.HAProxyService.Reload:input_type -> google.protobuf.Empty
-	75, // 36: janus.v1beta1.HAProxyService.Stats:input_type -> google.protobuf.Empty
-	75, // 37: janus.v1beta1.HAProxyService.ShowInfo:input_type -> google.protobuf.Empty
-	75, // 38: janus.v1beta1.HAProxyService.BackendList:input_type -> google.protobuf.Empty
-	19, // 39: janus.v1beta1.HAProxyService.ServerSetState:input_type -> janus.v1beta1.ServerSetStateRequest
-	75, // 40: janus.v1beta1.HAProxyService.MapList:input_type -> google.protobuf.Empty
-	21, // 41: janus.v1beta1.HAProxyService.MapGet:input_type -> janus.v1beta1.MapGetRequest
-	23, // 42: janus.v1beta1.HAProxyService.MapUpdate:input_type -> janus.v1beta1.MapUpdateRequest
-	54, // 43: janus.v1beta1.HAProxyService.MapLookup:input_type -> janus.v1beta1.PatternLookupRequest
-	24, // 44: janus.v1beta1.HAProxyService.ACLUpdate:input_type -> janus.v1beta1.ACLUpdateRequest
-	54, // 45: janus.v1beta1.HAProxyService.ACLLookup:input_type -> janus.v1beta1.PatternLookupRequest
-	75, // 46: janus.v1beta1.HAProxyService.CertificateList:input_type -> google.protobuf.Empty
-	27, // 47: janus.v1beta1.HAProxyService.CertificateUpload:input_type -> janus.v1beta1.CertificateUploadRequest
-	28, // 48: janus.v1beta1.HAProxyService.CertificateDelete:input_type -> janus.v1beta1.CertificateDeleteRequest
-	75, // 49: janus.v1beta1.HAProxyService.FileList:input_type -> google.protobuf.Empty
-	48, // 50: janus.v1beta1.HAProxyService.FileGet:input_type -> janus.v1beta1.FileGetRequest
-	50, // 51: janus.v1beta1.HAProxyService.FilePut:input_type -> janus.v1beta1.FilePutRequest
-	52, // 52: janus.v1beta1.HAProxyService.FileDelete:input_type -> janus.v1beta1.FileDeleteRequest
-	75, // 53: janus.v1beta1.HAProxyService.ACMEStatus:input_type -> google.protobuf.Empty
-	75, // 54: janus.v1beta1.HAProxyService.ACMEGetConfig:input_type -> google.protobuf.Empty
-	40, // 55: janus.v1beta1.HAProxyService.ACMEApplyConfig:input_type -> janus.v1beta1.ACMEApplyConfigRequest
-	42, // 56: janus.v1beta1.HAProxyService.ACMERenew:input_type -> janus.v1beta1.ACMERenewRequest
-	34, // 57: janus.v1beta1.HAProxyService.ACMECheckPath:input_type -> janus.v1beta1.ACMECheckPathRequest
-	31, // 58: janus.v1beta1.HAProxyService.ACMECertificateRequest:input_type -> janus.v1beta1.ACMECertificateRequestRequest
-	33, // 59: janus.v1beta1.HAProxyService.ACMEInstallCertificate:input_type -> janus.v1beta1.ACMEInstallCertificateRequest
-	75, // 60: janus.v1beta1.HAProxyService.TableList:input_type -> google.protobuf.Empty
-	59, // 61: janus.v1beta1.HAProxyService.TableShow:input_type -> janus.v1beta1.TableShowRequest
-	63, // 62: janus.v1beta1.HAProxyService.TableClear:input_type -> janus.v1beta1.TableClearRequest
-	64, // 63: janus.v1beta1.HAProxyService.SessionList:input_type -> janus.v1beta1.SessionListRequest
-	67, // 64: janus.v1beta1.HAProxyService.SessionShutdown:input_type -> janus.v1beta1.SessionShutdownRequest
-	68, // 65: janus.v1beta1.HAProxyService.ErrorsShow:input_type -> janus.v1beta1.ErrorsShowRequest
-	2,  // 66: janus.v1beta1.HAProxyService.GetConfig:output_type -> janus.v1beta1.GetConfigResponse
-	4,  // 67: janus.v1beta1.HAProxyService.ApplyConfig:output_type -> janus.v1beta1.ApplyConfigResponse
-	12, // 68: janus.v1beta1.HAProxyService.ValidateConfig:output_type -> janus.v1beta1.ValidateConfigResponse
-	6,  // 69: janus.v1beta1.HAProxyService.ConfigHistory:output_type -> janus.v1beta1.ConfigHistoryResponse
-	10, // 70: janus.v1beta1.HAProxyService.ConfigVersion:output_type -> janus.v1beta1.ConfigVersionResponse
-	13, // 71: janus.v1beta1.HAProxyService.Reload:output_type -> janus.v1beta1.ReloadResponse
-	14, // 72: janus.v1beta1.HAProxyService.Stats:output_type -> janus.v1beta1.HAProxyStatsResponse
-	15, // 73: janus.v1beta1.HAProxyService.ShowInfo:output_type -> janus.v1beta1.ShowInfoResponse
-	18, // 74: janus.v1beta1.HAProxyService.BackendList:output_type -> janus.v1beta1.BackendListResponse
-	75, // 75: janus.v1beta1.HAProxyService.ServerSetState:output_type -> google.protobuf.Empty
-	20, // 76: janus.v1beta1.HAProxyService.MapList:output_type -> janus.v1beta1.MapListResponse
-	22, // 77: janus.v1beta1.HAProxyService.MapGet:output_type -> janus.v1beta1.MapGetResponse
-	75, // 78: janus.v1beta1.HAProxyService.MapUpdate:output_type -> google.protobuf.Empty
-	55, // 79: janus.v1beta1.HAProxyService.MapLookup:output_type -> janus.v1beta1.PatternLookupResponse
-	75, // 80: janus.v1beta1.HAProxyService.ACLUpdate:output_type -> google.protobuf.Empty
-	55, // 81: janus.v1beta1.HAProxyService.ACLLookup:output_type -> janus.v1beta1.PatternLookupResponse
-	25, // 82: janus.v1beta1.HAProxyService.CertificateList:output_type -> janus.v1beta1.CertificateListResponse
-	75, // 83: janus.v1beta1.HAProxyService.CertificateUpload:output_type -> google.protobuf.Empty
-	75, // 84: janus.v1beta1.HAProxyService.CertificateDelete:output_type -> google.protobuf.Empty
-	47, // 85: janus.v1beta1.HAProxyService.FileList:output_type -> janus.v1beta1.FileListResponse
-	49, // 86: janus.v1beta1.HAProxyService.FileGet:output_type -> janus.v1beta1.FileGetResponse
-	51, // 87: janus.v1beta1.HAProxyService.FilePut:output_type -> janus.v1beta1.FilePutResponse
-	53, // 88: janus.v1beta1.HAProxyService.FileDelete:output_type -> janus.v1beta1.FileDeleteResponse
-	44, // 89: janus.v1beta1.HAProxyService.ACMEStatus:output_type -> janus.v1beta1.ACMEStatusResponse
-	39, // 90: janus.v1beta1.HAProxyService.ACMEGetConfig:output_type -> janus.v1beta1.ACMEGetConfigResponse
-	41, // 91: janus.v1beta1.HAProxyService.ACMEApplyConfig:output_type -> janus.v1beta1.ACMEApplyConfigResponse
-	43, // 92: janus.v1beta1.HAProxyService.ACMERenew:output_type -> janus.v1beta1.ACMERenewResponse
-	35, // 93: janus.v1beta1.HAProxyService.ACMECheckPath:output_type -> janus.v1beta1.ACMECheckPathResponse
-	32, // 94: janus.v1beta1.HAProxyService.ACMECertificateRequest:output_type -> janus.v1beta1.ACMECertificateRequestResponse
-	45, // 95: janus.v1beta1.HAProxyService.ACMEInstallCertificate:output_type -> janus.v1beta1.ACMECertificateStatus
-	57, // 96: janus.v1beta1.HAProxyService.TableList:output_type -> janus.v1beta1.TableListResponse
-	62, // 97: janus.v1beta1.HAProxyService.TableShow:output_type -> janus.v1beta1.TableShowResponse
-	75, // 98: janus.v1beta1.HAProxyService.TableClear:output_type -> google.protobuf.Empty
-	66, // 99: janus.v1beta1.HAProxyService.SessionList:output_type -> janus.v1beta1.SessionListResponse
-	75, // 100: janus.v1beta1.HAProxyService.SessionShutdown:output_type -> google.protobuf.Empty
-	71, // 101: janus.v1beta1.HAProxyService.ErrorsShow:output_type -> janus.v1beta1.ErrorsShowResponse
-	66, // [66:102] is the sub-list for method output_type
-	30, // [30:66] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	81, // 30: janus.v1beta1.WAFStatusResponse.state:type_name -> janus.v1beta1.ModuleState
+	75, // 31: janus.v1beta1.WAFMatchesResponse.matches:type_name -> janus.v1beta1.WAFMatch
+	82, // 32: janus.v1beta1.HAProxyService.GetConfig:input_type -> google.protobuf.Empty
+	3,  // 33: janus.v1beta1.HAProxyService.ApplyConfig:input_type -> janus.v1beta1.ApplyConfigRequest
+	11, // 34: janus.v1beta1.HAProxyService.ValidateConfig:input_type -> janus.v1beta1.ValidateConfigRequest
+	5,  // 35: janus.v1beta1.HAProxyService.ConfigHistory:input_type -> janus.v1beta1.ConfigHistoryRequest
+	9,  // 36: janus.v1beta1.HAProxyService.ConfigVersion:input_type -> janus.v1beta1.ConfigVersionRequest
+	82, // 37: janus.v1beta1.HAProxyService.Reload:input_type -> google.protobuf.Empty
+	82, // 38: janus.v1beta1.HAProxyService.Stats:input_type -> google.protobuf.Empty
+	82, // 39: janus.v1beta1.HAProxyService.ShowInfo:input_type -> google.protobuf.Empty
+	82, // 40: janus.v1beta1.HAProxyService.BackendList:input_type -> google.protobuf.Empty
+	19, // 41: janus.v1beta1.HAProxyService.ServerSetState:input_type -> janus.v1beta1.ServerSetStateRequest
+	82, // 42: janus.v1beta1.HAProxyService.MapList:input_type -> google.protobuf.Empty
+	21, // 43: janus.v1beta1.HAProxyService.MapGet:input_type -> janus.v1beta1.MapGetRequest
+	23, // 44: janus.v1beta1.HAProxyService.MapUpdate:input_type -> janus.v1beta1.MapUpdateRequest
+	54, // 45: janus.v1beta1.HAProxyService.MapLookup:input_type -> janus.v1beta1.PatternLookupRequest
+	24, // 46: janus.v1beta1.HAProxyService.ACLUpdate:input_type -> janus.v1beta1.ACLUpdateRequest
+	54, // 47: janus.v1beta1.HAProxyService.ACLLookup:input_type -> janus.v1beta1.PatternLookupRequest
+	82, // 48: janus.v1beta1.HAProxyService.CertificateList:input_type -> google.protobuf.Empty
+	27, // 49: janus.v1beta1.HAProxyService.CertificateUpload:input_type -> janus.v1beta1.CertificateUploadRequest
+	28, // 50: janus.v1beta1.HAProxyService.CertificateDelete:input_type -> janus.v1beta1.CertificateDeleteRequest
+	82, // 51: janus.v1beta1.HAProxyService.FileList:input_type -> google.protobuf.Empty
+	48, // 52: janus.v1beta1.HAProxyService.FileGet:input_type -> janus.v1beta1.FileGetRequest
+	50, // 53: janus.v1beta1.HAProxyService.FilePut:input_type -> janus.v1beta1.FilePutRequest
+	52, // 54: janus.v1beta1.HAProxyService.FileDelete:input_type -> janus.v1beta1.FileDeleteRequest
+	82, // 55: janus.v1beta1.HAProxyService.ACMEStatus:input_type -> google.protobuf.Empty
+	82, // 56: janus.v1beta1.HAProxyService.ACMEGetConfig:input_type -> google.protobuf.Empty
+	40, // 57: janus.v1beta1.HAProxyService.ACMEApplyConfig:input_type -> janus.v1beta1.ACMEApplyConfigRequest
+	42, // 58: janus.v1beta1.HAProxyService.ACMERenew:input_type -> janus.v1beta1.ACMERenewRequest
+	34, // 59: janus.v1beta1.HAProxyService.ACMECheckPath:input_type -> janus.v1beta1.ACMECheckPathRequest
+	31, // 60: janus.v1beta1.HAProxyService.ACMECertificateRequest:input_type -> janus.v1beta1.ACMECertificateRequestRequest
+	33, // 61: janus.v1beta1.HAProxyService.ACMEInstallCertificate:input_type -> janus.v1beta1.ACMEInstallCertificateRequest
+	82, // 62: janus.v1beta1.HAProxyService.WAFStatus:input_type -> google.protobuf.Empty
+	82, // 63: janus.v1beta1.HAProxyService.WAFGetPolicy:input_type -> google.protobuf.Empty
+	77, // 64: janus.v1beta1.HAProxyService.WAFApplyPolicy:input_type -> janus.v1beta1.WAFApplyPolicyRequest
+	73, // 65: janus.v1beta1.HAProxyService.WAFMatches:input_type -> janus.v1beta1.WAFMatchesRequest
+	82, // 66: janus.v1beta1.HAProxyService.TableList:input_type -> google.protobuf.Empty
+	59, // 67: janus.v1beta1.HAProxyService.TableShow:input_type -> janus.v1beta1.TableShowRequest
+	63, // 68: janus.v1beta1.HAProxyService.TableClear:input_type -> janus.v1beta1.TableClearRequest
+	64, // 69: janus.v1beta1.HAProxyService.SessionList:input_type -> janus.v1beta1.SessionListRequest
+	67, // 70: janus.v1beta1.HAProxyService.SessionShutdown:input_type -> janus.v1beta1.SessionShutdownRequest
+	68, // 71: janus.v1beta1.HAProxyService.ErrorsShow:input_type -> janus.v1beta1.ErrorsShowRequest
+	2,  // 72: janus.v1beta1.HAProxyService.GetConfig:output_type -> janus.v1beta1.GetConfigResponse
+	4,  // 73: janus.v1beta1.HAProxyService.ApplyConfig:output_type -> janus.v1beta1.ApplyConfigResponse
+	12, // 74: janus.v1beta1.HAProxyService.ValidateConfig:output_type -> janus.v1beta1.ValidateConfigResponse
+	6,  // 75: janus.v1beta1.HAProxyService.ConfigHistory:output_type -> janus.v1beta1.ConfigHistoryResponse
+	10, // 76: janus.v1beta1.HAProxyService.ConfigVersion:output_type -> janus.v1beta1.ConfigVersionResponse
+	13, // 77: janus.v1beta1.HAProxyService.Reload:output_type -> janus.v1beta1.ReloadResponse
+	14, // 78: janus.v1beta1.HAProxyService.Stats:output_type -> janus.v1beta1.HAProxyStatsResponse
+	15, // 79: janus.v1beta1.HAProxyService.ShowInfo:output_type -> janus.v1beta1.ShowInfoResponse
+	18, // 80: janus.v1beta1.HAProxyService.BackendList:output_type -> janus.v1beta1.BackendListResponse
+	82, // 81: janus.v1beta1.HAProxyService.ServerSetState:output_type -> google.protobuf.Empty
+	20, // 82: janus.v1beta1.HAProxyService.MapList:output_type -> janus.v1beta1.MapListResponse
+	22, // 83: janus.v1beta1.HAProxyService.MapGet:output_type -> janus.v1beta1.MapGetResponse
+	82, // 84: janus.v1beta1.HAProxyService.MapUpdate:output_type -> google.protobuf.Empty
+	55, // 85: janus.v1beta1.HAProxyService.MapLookup:output_type -> janus.v1beta1.PatternLookupResponse
+	82, // 86: janus.v1beta1.HAProxyService.ACLUpdate:output_type -> google.protobuf.Empty
+	55, // 87: janus.v1beta1.HAProxyService.ACLLookup:output_type -> janus.v1beta1.PatternLookupResponse
+	25, // 88: janus.v1beta1.HAProxyService.CertificateList:output_type -> janus.v1beta1.CertificateListResponse
+	82, // 89: janus.v1beta1.HAProxyService.CertificateUpload:output_type -> google.protobuf.Empty
+	82, // 90: janus.v1beta1.HAProxyService.CertificateDelete:output_type -> google.protobuf.Empty
+	47, // 91: janus.v1beta1.HAProxyService.FileList:output_type -> janus.v1beta1.FileListResponse
+	49, // 92: janus.v1beta1.HAProxyService.FileGet:output_type -> janus.v1beta1.FileGetResponse
+	51, // 93: janus.v1beta1.HAProxyService.FilePut:output_type -> janus.v1beta1.FilePutResponse
+	53, // 94: janus.v1beta1.HAProxyService.FileDelete:output_type -> janus.v1beta1.FileDeleteResponse
+	44, // 95: janus.v1beta1.HAProxyService.ACMEStatus:output_type -> janus.v1beta1.ACMEStatusResponse
+	39, // 96: janus.v1beta1.HAProxyService.ACMEGetConfig:output_type -> janus.v1beta1.ACMEGetConfigResponse
+	41, // 97: janus.v1beta1.HAProxyService.ACMEApplyConfig:output_type -> janus.v1beta1.ACMEApplyConfigResponse
+	43, // 98: janus.v1beta1.HAProxyService.ACMERenew:output_type -> janus.v1beta1.ACMERenewResponse
+	35, // 99: janus.v1beta1.HAProxyService.ACMECheckPath:output_type -> janus.v1beta1.ACMECheckPathResponse
+	32, // 100: janus.v1beta1.HAProxyService.ACMECertificateRequest:output_type -> janus.v1beta1.ACMECertificateRequestResponse
+	45, // 101: janus.v1beta1.HAProxyService.ACMEInstallCertificate:output_type -> janus.v1beta1.ACMECertificateStatus
+	72, // 102: janus.v1beta1.HAProxyService.WAFStatus:output_type -> janus.v1beta1.WAFStatusResponse
+	76, // 103: janus.v1beta1.HAProxyService.WAFGetPolicy:output_type -> janus.v1beta1.WAFGetPolicyResponse
+	78, // 104: janus.v1beta1.HAProxyService.WAFApplyPolicy:output_type -> janus.v1beta1.WAFApplyPolicyResponse
+	74, // 105: janus.v1beta1.HAProxyService.WAFMatches:output_type -> janus.v1beta1.WAFMatchesResponse
+	57, // 106: janus.v1beta1.HAProxyService.TableList:output_type -> janus.v1beta1.TableListResponse
+	62, // 107: janus.v1beta1.HAProxyService.TableShow:output_type -> janus.v1beta1.TableShowResponse
+	82, // 108: janus.v1beta1.HAProxyService.TableClear:output_type -> google.protobuf.Empty
+	66, // 109: janus.v1beta1.HAProxyService.SessionList:output_type -> janus.v1beta1.SessionListResponse
+	82, // 110: janus.v1beta1.HAProxyService.SessionShutdown:output_type -> google.protobuf.Empty
+	71, // 111: janus.v1beta1.HAProxyService.ErrorsShow:output_type -> janus.v1beta1.ErrorsShowResponse
+	72, // [72:112] is the sub-list for method output_type
+	32, // [32:72] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_janus_v1beta1_haproxy_proto_init() }
@@ -5404,7 +6041,7 @@ func file_janus_v1beta1_haproxy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_janus_v1beta1_haproxy_proto_rawDesc), len(file_janus_v1beta1_haproxy_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   72,
+			NumMessages:   79,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

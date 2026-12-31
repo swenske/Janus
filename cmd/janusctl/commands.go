@@ -342,6 +342,19 @@ var commands = &command{name: "janusctl", subs: []*command{
 			{name: "csr", args: "NAME", help: "a new key kept on the node, and its certificate signing request - to order the certificate elsewhere", pos: []argKind{argACMEName}, required: 1},
 			{name: "install", args: "NAME CHAIN-FILE", help: "install the certificate issued for the request waiting", pos: []argKind{argACMEName, argFile}, required: 2},
 		}},
+		{name: "waf", help: "the web application firewall (waf extension)", subs: []*command{
+			{name: "status", help: "the mode, the engine, what is inspected, which frontends have its lines"},
+			{name: "lines", help: "the lines a frontend takes to be protected, as they read on this node"},
+			{name: "get", help: "the saved policy, as JSON"},
+			{name: "check", args: "FILE", help: "check a policy - its rules by the engine itself", pos: []argKind{argFile}, required: 1},
+			{name: "apply", args: "FILE", help: "save a policy, give it to the engine and to HAProxy", pos: []argKind{argFile}, required: 1},
+			{name: "remove", help: "no policy any more: nothing is inspected"},
+			{name: "matches", help: "what the engine matched lately, by request - what a policy is tuned from before it blocks", flags: []flagDef{
+				boolFlag("rules", "the rules that found something, the one that matched most first"),
+				valFlag("rule", "NUMBER", "only the requests this rule matched", argNone),
+				valFlag("limit", "N", "how many matches to ask the node for (default 200)", argNone),
+			}},
+		}},
 	}},
 	{name: "network", group: "🌐 Network", help: "addresses, routes, firewall, VRRP, BGP, Consul", subs: []*command{
 		{name: "status", help: "interfaces and their links (speed, negotiated or forced), addresses, routes, DNS, clock"},

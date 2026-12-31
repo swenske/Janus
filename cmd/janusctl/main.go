@@ -1102,6 +1102,9 @@ func runHAProxy(conn *grpc.ClientConn, args []string) {
 	case "acme":
 		runACME(conn, args[1:])
 
+	case "waf":
+		runWAF(conn, args[1:])
+
 	case "show-info":
 		c, cancel := ctx()
 		defer cancel()

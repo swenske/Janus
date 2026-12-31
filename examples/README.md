@@ -19,4 +19,5 @@ nowhere.
 | [`prometheus/`](prometheus/) | [Observability](../docs/private-cloud/observability.md), [metrics](../docs/metrics.md) | `make examples-check` (promtool) |
 | [`telemetry/report.json`](telemetry/report.json) | [Usage report](../docs/guide/telemetry.md) | `go test ./dashboard/backend/internal/telemetry` - the Controller's own report type, field for field |
 | [`security/`](security/) | [Security extension](../docs/guide/security-extension.md) | `go test ./internal/security` - the node's own policy parser, and the frontends it finds protected; `make qemu-security-test` applies the same haproxy.cfg lines on a real node |
+| [`waf/`](waf/) | [WAF extension](../docs/guide/waf-extension.md) | `go test ./internal/waf` - the node's own policy parser, and the lines it gives a frontend; `make qemu-waf-test` applies the same haproxy.cfg on a real node |
 | [`compose/compose.yaml`](compose/compose.yaml) | [The Controller](../dashboard/README.md#the-compose-setup) | `make examples-check` (`docker compose config`) |

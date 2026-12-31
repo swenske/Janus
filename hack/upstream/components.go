@@ -248,6 +248,19 @@ var components = []*component{
 		extension: "prometheus-node-exporter", shipped: "usr/local/sbin/node_exporter",
 	},
 	{
+		// The waf extension's engine, built from source the same way
+		// (extensions/waf/Dockerfile). The OWASP Core Rule Set comes with
+		// it, pinned by its go.mod: a new rule set is a new coraza-spoa.
+		name: "coraza-spoa", title: "coraza-spoa (waf extension: Coraza and the OWASP Core Rule Set)", kind: kindExtension,
+		versionVar: "CORAZA_SPOA_VERSION", sumVars: map[string]string{"": "CORAZA_SPOA_SHA256"},
+		feed: githubReleases{repo: "corazawaf/coraza-spoa"}, track: trackMajor,
+		url:       goModuleZip("github.com/corazawaf/coraza-spoa"),
+		checks:    []check{goSumDB{module: "github.com/corazawaf/coraza-spoa"}},
+		vulns:     []vulnSource{govulnSource{module: "github.com/corazawaf/coraza-spoa"}},
+		purl:      func(v string) string { return "pkg:golang/github.com/corazawaf/coraza-spoa@v" + plain(v) },
+		extension: "waf", shipped: "usr/local/sbin/coraza-spoa",
+	},
+	{
 		name: "libmnl", title: "libmnl (nftables extension)", kind: kindExtension,
 		extension:  "nftables",
 		versionVar: "LIBMNL_VERSION", sumVars: map[string]string{"": "LIBMNL_SHA256"},

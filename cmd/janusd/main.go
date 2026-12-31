@@ -72,6 +72,7 @@ import (
 	"github.com/swenske/Janus/internal/sysctl"
 	"github.com/swenske/Janus/internal/timesync"
 	"github.com/swenske/Janus/internal/vrrp"
+	"github.com/swenske/Janus/internal/waf"
 )
 
 // version is set via -ldflags "-X main.version=..." by the release build
@@ -265,6 +266,9 @@ func main() {
 		}
 	}
 	bootSecurity(secMgr)
+	// The waf extension's policy, read before HAProxy starts: it asks
+	// for the files made from it.
+	wafMgr := newWAF(*manageHost, *haproxyCfg)
 
 	// Network, hostname and clock come first: the node's certificates
 	// are issued for its hostname and addresses, and dated by its clock.
@@ -413,6 +417,12 @@ func main() {
 						files = append(files, f)
 					}
 				}
+				// The waf extension's backend, and the SPOE file beside it.
+				if wafMgr != nil {
+					if f := wafMgr.HAProxyFiles(); f != "" {
+						files = append(files, f)
+					}
+				}
 				return files
 			}
 			haproxyMgr.LocalPeer = clusterStore.LocalPeer
@@ -541,6 +551,7 @@ func main() {
 	// put the saved one there, and the HAProxy health file it can track,
 	// before the services start.
 	vrrpMgr := vrrp.New(extMgr)
+	startWAF(wafMgr, haproxyMgr, extMgr, serviceLogs[waf.ServiceID])
 	if *manageHost && vrrpMgr.Available() {
 		if err := vrrpMgr.Boot(); err != nil {
 			log.Printf("vrrp: %v", err)
@@ -763,7 +774,7 @@ func main() {
 	// The node's own Prometheus exporter (internal/exporter). The kernel
 	// log and STATE are only this node's to report when janusd runs it.
 	metrics := &metricsSources{version: version, started: started, ca: local.CA, serverCert: serverCert, console: console,
-		haproxy: haproxyMgr, ext: extMgr, net: netMgr, time: timeSvc, firewall: fwMgr, guard: secMgr, vrrp: vrrpMgr, bgp: bgpMgr, acme: acmeMgr, cluster: clusterStore}
+		haproxy: haproxyMgr, ext: extMgr, net: netMgr, time: timeSvc, firewall: fwMgr, guard: secMgr, waf: wafMgr, vrrp: vrrpMgr, bgp: bgpMgr, acme: acmeMgr, cluster: clusterStore}
 	if *manageHost {
 		metrics.kmsg = &kmsgwatch.Counts{ToldFile: "/run/janus/kmsg-oom-told", OnOOMKill: func(pid int, process string) {
 			log.Printf("kernel: out of memory - killed %s (%d)", process, pid)
@@ -823,7 +834,7 @@ func main() {
 	// Every accepted configuration, next to haproxy.cfg - on STATE on a
 	// node, like the configuration itself.
 	haproxyHistory := &haproxy.History{Dir: filepath.Join(filepath.Dir(*haproxyCfg), "history")}
-	apicompat.Register(srv, &janusv1beta1.HAProxyService_ServiceDesc, &api.HAProxy{Manager: haproxyMgr, ACME: acmeMgr, History: haproxyHistory})
+	apicompat.Register(srv, &janusv1beta1.HAProxyService_ServiceDesc, &api.HAProxy{Manager: haproxyMgr, ACME: acmeMgr, History: haproxyHistory, WAF: wafMgr})
 	access := &api.Access{Fleet: fleet, Local: local, ServerCert: serverCert}
 	apicompat.Register(srv, &janusv1beta1.AccessService_ServiceDesc, access)
 	apicompat.Register(srv, &janusv1beta1.NetworkService_ServiceDesc, &api.Network{Net: netMgr, Time: timeSvc, Firewall: fwMgr, VRRP: vrrpMgr, HAProxyHealthy: gateHealthy, BGP: bgpMgr, Consul: consulMgr, ConsulRegistrar: consulReg, Services: extMgr})

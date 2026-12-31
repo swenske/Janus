@@ -31,6 +31,7 @@ import (
 	"github.com/swenske/Janus/internal/security"
 	"github.com/swenske/Janus/internal/timesync"
 	"github.com/swenske/Janus/internal/vrrp"
+	"github.com/swenske/Janus/internal/waf"
 )
 
 // metricsSources is what the node's exporter reads at scrape time.
@@ -46,6 +47,7 @@ type metricsSources struct {
 	kmsg       *kmsgwatch.Counts
 	firewall   *firewall.Manager
 	guard      *security.Manager // the security extension; nil without it
+	waf        *waf.Manager      // the waf extension; nil without it
 	vrrp       *vrrp.Manager
 	bgp        *bgp.Manager
 	acme       *acme.Manager
@@ -67,7 +69,7 @@ type metricsSources struct {
 const haproxyCertTTL = time.Minute
 
 func (m *metricsSources) collectors() []exporter.Collector {
-	return []exporter.Collector{m.node, m.certificates, m.haproxyMetrics, m.services, m.network, m.firewallMetrics, m.guardMetrics, m.vrrpMetrics, m.bgpMetrics, m.acmeMetrics, m.clusterMetrics, m.security, m.apiRequests, m.logshipMetrics, m.consoleMetrics}
+	return []exporter.Collector{m.node, m.certificates, m.haproxyMetrics, m.services, m.network, m.firewallMetrics, m.guardMetrics, m.wafMetrics, m.vrrpMetrics, m.bgpMetrics, m.acmeMetrics, m.clusterMetrics, m.security, m.apiRequests, m.logshipMetrics, m.consoleMetrics}
 }
 
 func gauge(name, help string, samples ...exporter.Sample) exporter.Family {
@@ -308,6 +310,33 @@ func (m *metricsSources) firewallMetrics() []exporter.Family {
 }
 
 var vrrpStates = []string{"MASTER", "BACKUP", "FAULT", "INIT", "STOP"}
+
+// wafMetrics are the waf extension's: its mode, its engine, what it
+// matched.
+func (m *metricsSources) wafMetrics() []exporter.Family {
+	if m.waf == nil || !m.waf.Available() {
+		return nil
+	}
+	st, err := m.waf.Status()
+	if err != nil {
+		return nil
+	}
+	mode := map[string]float64{waf.ModeOff: 0, waf.ModeDetect: 1, waf.ModeBlock: 2}[st.Mode]
+	fams := []exporter.Family{
+		gauge("janus_waf_mode", "The waf extension's mode: 0 off (or no policy), 1 detect (judges and logs, refuses nothing), 2 block.", sample(mode)),
+		counter("janus_waf_rule_matches_total", "Rules of the engine that found something in a request, since the node's daemon started.", sample(float64(st.Counts.Matches))),
+		counter("janus_waf_requests_total", "Requests whose score reached the policy's threshold, by what became of them: refused (block mode, a 403) or detected (detect mode: they went on).",
+			sample(float64(st.Counts.Refused), "result", "refused"), sample(float64(st.Counts.Detected), "result", "detected")),
+	}
+	if st.Mode != waf.ModeOff {
+		// Only where an engine is expected: a node whose policy inspects
+		// nothing has none to run, and none to reach.
+		fams = append(fams,
+			gauge("janus_waf_engine_running", "1 while the engine runs, 0 when a policy inspects requests and it doesn't.", sample(exporter.Bool(st.Service.State == "running"))),
+			gauge("janus_waf_engine_reached", "1 while HAProxy reaches the engine, 0 when it doesn't: the inspected requests then go on uninspected, or get a 503, as the policy's on_error says.", sample(exporter.Bool(st.Reached != "down"))))
+	}
+	return fams
+}
 
 // guardMetrics are the security extension's: what it refuses, its lists.
 func (m *metricsSources) guardMetrics() []exporter.Family {

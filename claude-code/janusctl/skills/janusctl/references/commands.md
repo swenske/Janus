@@ -115,6 +115,13 @@ janusctl -endpoint HOST:PORT -ca FILE -cert FILE -key FILE COMMAND ...
 - `janusctl haproxy acme test-path [-user NAME] [-password-file FILE] [-ca FILE] [direct | proxy URL | controller URL]` - reads - fetch the CA's directory the saved way, or the given one
 - `janusctl haproxy acme csr NAME` - **changes** - a new key kept on the node, and its certificate signing request - to order the certificate elsewhere
 - `janusctl haproxy acme install NAME CHAIN-FILE` - **changes** - install the certificate issued for the request waiting
+- `janusctl haproxy waf status` - reads - the mode, the engine, what is inspected, which frontends have its lines
+- `janusctl haproxy waf lines` - reads - the lines a frontend takes to be protected, as they read on this node
+- `janusctl haproxy waf get` - reads - the saved policy, as JSON
+- `janusctl haproxy waf check FILE` - reads - check a policy - its rules by the engine itself
+- `janusctl haproxy waf apply FILE` - **changes** - save a policy, give it to the engine and to HAProxy. In block mode requests are refused: check first, and start in detect
+- `janusctl haproxy waf remove` - **changes** - no policy any more: nothing is inspected. Nothing is inspected any more
+- `janusctl haproxy waf matches [-rules] [-rule NUMBER] [-limit N]` - reads - what the engine matched lately, by request - what a policy is tuned from before it blocks
 
 ## Network
 

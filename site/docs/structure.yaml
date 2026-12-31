@@ -55,6 +55,7 @@ topics:
               - { file: docs/guide/haproxy-runtime.md, label: "Stick tables, sessions, errors" }
               - { file: docs/letsencrypt.md, label: Let's Encrypt }
               - { file: docs/guide/letsencrypt-controller.md, label: "Let's Encrypt through the Controller" }
+              - { file: docs/guide/waf-extension.md, label: WAF (judging requests) }
               - { file: docs/guide/kernel-tuning.md, label: Kernel tuning }
               - { file: docs/guide/cpu-features.md, label: CPU features }
           - label: Network

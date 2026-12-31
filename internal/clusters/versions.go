@@ -37,6 +37,8 @@ import (
 //	security.json      the security extension's policy, the same on every
 //	                   member (security.go) - a list's credential masked:
 //	                   the cluster keeps those apart, sealed
+//	waf.json           the waf extension's policy, the same on every
+//	                   member (waf.go)
 //
 // A version is never changed: a new one is made.
 
@@ -52,6 +54,9 @@ const ACMEFile = "letsencrypt.json"
 
 // SecurityFile is a version's security policy (domain security).
 const SecurityFile = "security.json"
+
+// WAFFile is a version's WAF policy (domain waf).
+const WAFFile = "waf.json"
 
 var fileNamePattern = regexp.MustCompile(`^files/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,99})?$`)
 
@@ -82,8 +87,8 @@ func CheckFiles(files map[string][]byte) error {
 	}
 	for p, data := range files {
 		_, tmpl := templates[p]
-		if p != "haproxy.cfg" && p != ACMEFile && p != SecurityFile && !tmpl && !fileNamePattern.MatchString(p) {
-			return fmt.Errorf("%s: a version holds haproxy.cfg, files/NAME, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json, security.json", p)
+		if p != "haproxy.cfg" && p != ACMEFile && p != SecurityFile && p != WAFFile && !tmpl && !fileNamePattern.MatchString(p) {
+			return fmt.Errorf("%s: a version holds haproxy.cfg, files/NAME, keepalived.conf, bird.conf, firewall.nft, letsencrypt.json, security.json, waf.json", p)
 		}
 		if len(data) > maxVersionFile {
 			return fmt.Errorf("%s: %d bytes, %d at most", p, len(data), maxVersionFile)
@@ -98,6 +103,11 @@ func CheckFiles(files map[string][]byte) error {
 		}
 		if p == SecurityFile {
 			if _, err := securityPolicy(data); err != nil {
+				return err
+			}
+		}
+		if p == WAFFile {
+			if _, err := wafPolicy(data); err != nil {
 				return err
 			}
 		}
@@ -347,6 +357,12 @@ func Render(v *Version, c *Cluster, name string) (*Rendered, error) {
 				return nil, err
 			}
 			r.Modules["security"] = pol.Canonical()
+		case p == WAFFile:
+			pol, err := wafPolicy(b)
+			if err != nil {
+				return nil, err
+			}
+			r.Modules["waf"] = pol.Canonical()
 		default:
 			domain, ok := templates[p]
 			if !ok {

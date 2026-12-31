@@ -126,6 +126,10 @@ var Required = map[string][]string{
 	"/janus.v1beta1.HAProxyService/ACMEStatus":             readers,
 	"/janus.v1beta1.HAProxyService/ACMEGetConfig":          readers, // secrets come back empty
 	"/janus.v1beta1.HAProxyService/ACMEApplyConfig":        operators,
+	"/janus.v1beta1.HAProxyService/WAFStatus":              readers,
+	"/janus.v1beta1.HAProxyService/WAFGetPolicy":           readers, // a policy holds no secret
+	"/janus.v1beta1.HAProxyService/WAFApplyPolicy":         operators,
+	"/janus.v1beta1.HAProxyService/WAFMatches":             operators, // what clients sent is in them, as in a service's log
 	"/janus.v1beta1.HAProxyService/ACMERenew":              operators,
 	"/janus.v1beta1.HAProxyService/ACMECheckPath":          operators, // reaches out to the CA
 	"/janus.v1beta1.HAProxyService/ACMECertificateRequest": operators, // a new key, kept on the node

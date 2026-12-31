@@ -140,6 +140,31 @@ service HAProxyService {
   // certificate's status why it couldn't be obtained.
   rpc ACMEInstallCertificate(ACMEInstallCertificateRequest) returns (ACMECertificateStatus);
 
+  // The web application firewall: the waf extension
+  // (docs/guide/waf-extension.md). The requests a policy names are judged
+  // by the OWASP Core Rule Set before HAProxy lets them on; the node
+  // keeps the policy and writes from it what the engine and HAProxy read.
+  // Without the extension in the image, WAFStatus says so and the other
+  // calls answer FailedPrecondition.
+
+  // WAFStatus reports the mode, the engine's state and versions, whether
+  // HAProxy reaches it, what is inspected, and which frontends have its
+  // lines.
+  rpc WAFStatus(google.protobuf.Empty) returns (WAFStatusResponse);
+  // WAFGetPolicy returns the saved policy.
+  rpc WAFGetPolicy(google.protobuf.Empty) returns (WAFGetPolicyResponse);
+  // WAFApplyPolicy replaces the policy: checked - its rules by the engine
+  // itself -, saved, given to the engine, and to HAProxy with a reload
+  // when what it reads of the policy changed. An empty policy removes it.
+  // validate_only checks and changes nothing.
+  rpc WAFApplyPolicy(WAFApplyPolicyRequest) returns (WAFApplyPolicyResponse);
+  // WAFMatches returns what the engine matched lately, the newest first:
+  // a rule that matched on a request each, a request's matches sharing its
+  // identifier - what a policy is tuned from in detect mode, before it
+  // blocks. The node keeps the last ones since its daemon started. What
+  // clients sent is in them: an operator's call.
+  rpc WAFMatches(WAFMatchesRequest) returns (WAFMatchesResponse);
+
   // Runtime diagnostics (stats socket "show table", "show sess", "show
   // errors"): what the running HAProxy holds in its stick tables, the
   // streams it is processing, the last requests and responses it refused
@@ -759,4 +784,90 @@ message ErrorLine {
 message ErrorsShowResponse {
   uint64 total = 1; // errors captured since HAProxy started
   repeated CapturedError errors = 2;
+}
+
+// --- The waf extension ---
+
+message WAFStatusResponse {
+  ModuleState state = 1;
+  string mode = 2; // "off", "detect" or "block"
+  bool configured = 3; // a policy is saved
+  string engine_version = 4; // coraza-spoa's
+  string rules_version = 5; // the OWASP Core Rule Set's
+  // reached: "up" or "down", as HAProxy sees the engine; empty while
+  // nothing is inspected, or when HAProxy doesn't say.
+  string reached = 6;
+  string inspected = 7; // which requests, in words
+  string on_error = 8; // "pass" or "deny": what a request the engine didn't judge gets
+  // protected_frontends are the frontends of haproxy.cfg that have the
+  // engine's lines; unprotected, the HTTP ones that don't.
+  repeated string protected_frontends = 9;
+  repeated string unprotected_frontends = 10;
+  string error = 11; // why the engine doesn't run
+  // frontend_lines are the lines a frontend takes to be protected, as
+  // they read on this node.
+  string frontend_lines = 12;
+  // When the policy last changed since the node's daemon started; 0 when
+  // it didn't. What the engine matched before was judged by another
+  // policy.
+  int64 policy_changed_unix = 13;
+  // Since the node's daemon started: the rules that found something,
+  // the requests refused (their score reached the threshold in block
+  // mode), and those that reached it in detect mode and went on.
+  uint64 rule_matches = 14;
+  uint64 refused_requests = 15;
+  uint64 detected_requests = 16;
+}
+
+message WAFMatchesRequest {
+  // How many matches at most: 200 when 0, never more than the node
+  // keeps. A request comes whole or not at all.
+  uint32 limit = 1;
+}
+
+message WAFMatchesResponse {
+  repeated WAFMatch matches = 1;
+  // There were older ones: left out by the limit, or no longer kept.
+  bool more = 2;
+}
+
+// WAFMatch is one rule the engine matched on one request.
+message WAFMatch {
+  int64 at_unix = 1;
+  string client = 2;
+  string uri = 3;
+  uint32 rule = 4;
+  string message = 5; // what the rule looks for
+  string data = 6; // what it found
+  // The rule's severity - "critical", "error", "warning", "notice": what
+  // a match adds to its request's score; "" for a rule that has none.
+  string severity = 7;
+  // Whose rule: "rule_set" (the Core Rule Set's), "engine" (a check of
+  // the engine's own settings) or "policy" (one of the policy's
+  // directives).
+  string from = 8;
+  // The engine's identifier for the request.
+  string request = 9;
+  // The engine was refusing when the rule matched (block mode): said of
+  // every match of a request then, of none in detect mode. A request was
+  // refused when the rule set's evaluation of its score (rules 949xxx)
+  // matched while blocking.
+  bool blocking = 10;
+}
+
+message WAFGetPolicyResponse {
+  bytes policy = 1; // the JSON document
+  bool is_default = 2; // none is saved
+}
+
+message WAFApplyPolicyRequest {
+  bytes policy = 1; // empty: no policy any more
+  bool validate_only = 2;
+}
+
+message WAFApplyPolicyResponse {
+  bool accepted = 1;
+  repeated string errors = 2;
+  // warnings: what is worth a look in a policy that was accepted.
+  repeated string warnings = 3;
 }

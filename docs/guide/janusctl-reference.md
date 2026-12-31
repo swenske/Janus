@@ -1032,6 +1032,72 @@ Install the certificate issued for the request waiting.
 janusctl haproxy acme install NAME CHAIN-FILE
 ```
 
+#### janusctl haproxy waf
+
+The web application firewall (waf extension).
+
+##### janusctl haproxy waf status
+
+The mode, the engine, what is inspected, which frontends have its lines.
+
+```text
+janusctl haproxy waf status
+```
+
+##### janusctl haproxy waf lines
+
+The lines a frontend takes to be protected, as they read on this node.
+
+```text
+janusctl haproxy waf lines
+```
+
+##### janusctl haproxy waf get
+
+The saved policy, as JSON.
+
+```text
+janusctl haproxy waf get
+```
+
+##### janusctl haproxy waf check
+
+Check a policy - its rules by the engine itself.
+
+```text
+janusctl haproxy waf check FILE
+```
+
+##### janusctl haproxy waf apply
+
+Save a policy, give it to the engine and to HAProxy.
+
+```text
+janusctl haproxy waf apply FILE
+```
+
+##### janusctl haproxy waf remove
+
+No policy any more: nothing is inspected.
+
+```text
+janusctl haproxy waf remove
+```
+
+##### janusctl haproxy waf matches
+
+What the engine matched lately, by request - what a policy is tuned from before it blocks.
+
+```text
+janusctl haproxy waf matches [-rules] [-rule NUMBER] [-limit N]
+```
+
+| Flag | |
+|---|---|
+| `-rules` | the rules that found something, the one that matched most first |
+| `-rule NUMBER` | only the requests this rule matched |
+| `-limit N` | how many matches to ask the node for (default 200) |
+
 ## Network
 
 ### janusctl network

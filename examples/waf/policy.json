@@ -1,0 +1,15 @@
+{
+  "mode": "detect",
+  "inspect": {
+    "paths": [
+      "/admin",
+      "/login"
+    ]
+  },
+  "paranoia": 1,
+  "threshold": 5,
+  "on_error": "pass",
+  "exclude": [
+    920350
+  ]
+}

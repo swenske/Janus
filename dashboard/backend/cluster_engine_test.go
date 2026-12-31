@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -23,6 +24,7 @@ import (
 	"github.com/swenske/Janus/internal/acme"
 	"github.com/swenske/Janus/internal/clusters"
 	"github.com/swenske/Janus/internal/security"
+	"github.com/swenske/Janus/internal/waf"
 )
 
 // fakeMember is a node as the cluster engine sees it.
@@ -252,7 +254,7 @@ func (f *clusterFake) ClusterGet(_ context.Context, m clusters.Member) (*janusv1
 	fm := f.node(m)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	lockable := []string{"haproxy", "files", "vrrp", "bgp", "firewall", "acme", "security"}
+	lockable := []string{"haproxy", "files", "vrrp", "bgp", "firewall", "acme", "security", "waf"}
 	if fm.noSecurityLock {
 		lockable = lockable[:6] // a release from before the security policy's lock
 	}
@@ -1595,6 +1597,85 @@ const securityPolicyDoc = `{
      "header": {"name": "Authorization", "value": "%s"}}
   ]
 }`
+
+// The WAF policy as a cluster's domain: a version's waf.json is every
+// member's policy, locked there; a broken one never makes a version, a
+// member that changed its own is told drifted and never overwritten.
+func TestClusterWAF(t *testing.T) {
+	a, f, nodes := clusterApp(t, "lb-1", "lb-2")
+	c := newCluster(t, a, nodes, "lb-1", "lb-2")
+	ctx := context.Background()
+	if err := a.clusters.Create(ctx, c.ID, "lb-1", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	files := func(policy string) map[string][]byte {
+		return map[string][]byte{"haproxy.cfg": []byte("global # lb-1\n"), "waf.json": []byte(policy)}
+	}
+	// A policy a node would refuse never makes a version.
+	if _, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(`{"mode": "blok"}`)); err == nil || !strings.Contains(err.Error(), `waf.json: mode "blok"`) {
+		t.Fatalf("a version with a broken policy: %v", err)
+	}
+	v2, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(`{"mode":"detect","inspect":{"paths":["/login"]},"exclude":[942100,913100]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Managed, and a version without the file: refused before any member
+	// is touched.
+	if err := a.clusters.SetManaged(c.ID, []string{"haproxy", "files", "waf"}, 2, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	v3, err := a.clusters.Store.NewVersion(c.ID, "admin", "", map[string][]byte{"haproxy.cfg": []byte("global # lb-1\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.clusters.Apply(ctx, c.ID, v3.Version, nil, "admin"); err == nil || !strings.Contains(err.Error(), "configures no waf") {
+		t.Fatalf("a version without waf.json, the domain managed: %v", err)
+	}
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	// Every member has it, as a node saves it, and locks it.
+	want, errs := waf.Parse([]byte(`{"mode":"detect","inspect":{"paths":["/login"]},"exclude":[942100,913100]}`))
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	for _, name := range []string{"lb-1", "lb-2"} {
+		if got := f.nodes[name].modules["waf"]; !bytes.Equal(got, want.Canonical()) {
+			t.Errorf("%s's policy: %s", name, got)
+		}
+		if !slices.Contains(f.nodes[name].info.Managed, "waf") {
+			t.Errorf("%s doesn't lock the policy: %v", name, f.nodes[name].info.Managed)
+		}
+	}
+	// The same version again changes nothing on a member.
+	mark := f.mark()
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.callsSince(mark); slices.ContainsFunc(calls, func(c string) bool {
+		return strings.Contains(c, "ModuleApply") && strings.Contains(c, "waf") && !strings.HasSuffix(c, "check")
+	}) {
+		t.Errorf("the same policy was applied again: %v", calls)
+	}
+	// A member whose policy was changed by hand: drifted, said, never
+	// overwritten by the check.
+	f.nodes["lb-2"].modules["waf"] = []byte(`{"mode": "block"}`)
+	c, _ = a.clusters.Store.Get(c.ID)
+	a.clusters.reconcile(ctx, c)
+	if ms := a.clusters.Store.State(c.ID).Members["lb-2"]; !slices.Equal(ms.Drift, []string{"waf"}) {
+		t.Errorf("lb-2's drift: %+v", ms)
+	}
+	if got := string(f.nodes["lb-2"].modules["waf"]); got != `{"mode": "block"}` {
+		t.Errorf("the check overwrote lb-2's policy: %s", got)
+	}
+	// An apply takes it back.
+	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.nodes["lb-2"].modules["waf"]; !bytes.Equal(got, want.Canonical()) {
+		t.Errorf("lb-2's policy after an apply: %s", got)
+	}
+}
 
 // The security policy as a cluster's domain: the same on every member, a
 // list's credential never in a version - the cluster keeps it apart and

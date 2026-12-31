@@ -530,6 +530,9 @@ What a fingerprint is good for, and what it isn't:
   one refusal covers them all.
 - Browsers that shuffle their ClientHello on purpose (Chrome does, for
   its extensions) show many JA3 values: what is stable is the tools'.
+  JA4, which sorts the lists to stay the same there, isn't computed:
+  HAProxy sorts nothing without Lua, and a node's HAProxy is built
+  without it.
 - A client that imitates a browser's ClientHello has the browser's
   fingerprint. It is one signal among the others.
 

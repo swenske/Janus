@@ -49,13 +49,18 @@ test('the domains are the engine’s, in an apply’s order', () => {
   // internal/clusters clusters.go Domains.
   assert.deepEqual(
     DOMAINS.map((d) => d.id),
-    ['haproxy', 'files', 'acme', 'firewall', 'security', 'vrrp', 'bgp'],
+    ['haproxy', 'files', 'acme', 'firewall', 'security', 'waf', 'vrrp', 'bgp'],
   )
   assert.equal(DOMAINS.find((d) => d.id === 'security').file, SECURITY_FILE)
   // The security policy is the same on every member: never a template.
   assert.ok(!TEMPLATES.includes(SECURITY_FILE))
   assert.equal(pathError(SECURITY_FILE), '')
   assert.match(pathError('security.yaml'), /security\.json/)
+  // The WAF policy too: one file, the same on every member.
+  assert.equal(DOMAINS.find((d) => d.id === 'waf').file, 'waf.json')
+  assert.ok(!TEMPLATES.includes('waf.json'))
+  assert.equal(pathError('waf.json'), '')
+  assert.deepEqual(domainsOf(['waf.json', 'haproxy.cfg']), ['haproxy', 'waf'])
 })
 
 test('the lists of a security policy that take a credential', () => {

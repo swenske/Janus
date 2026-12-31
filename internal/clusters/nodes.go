@@ -65,8 +65,8 @@ type Nodes interface {
 	FilePut(ctx context.Context, m Member, name string, data []byte) error
 	FileDelete(ctx context.Context, m Member, name string) error
 	CertificateUpload(ctx context.Context, m Member, req *janusv1beta1.CertificateUploadRequest) error
-	// ModuleConfig and ModuleApply: vrrp, bgp, firewall, security - the
-	// firewall's and the security policy's on trial, confirmed. A
+	// ModuleConfig and ModuleApply: vrrp, bgp, firewall, security, waf -
+	// the firewall's and the security policy's on trial, confirmed. A
 	// member's security policy is read with its credentials masked.
 	ModuleConfig(ctx context.Context, m Member, domain string) ([]byte, error)
 	ModuleApply(ctx context.Context, m Member, domain string, cfg []byte, validateOnly bool) error
@@ -588,6 +588,18 @@ func (g GRPC) CertificateUpload(ctx context.Context, m Member, req *janusv1beta1
 }
 
 func (g GRPC) ModuleConfig(ctx context.Context, m Member, domain string) ([]byte, error) {
+	if domain == "waf" {
+		c, err := g.haproxy(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		// Nothing when it has no policy.
+		resp, err := c.WAFGetPolicy(ctx, &emptypb.Empty{})
+		if err != nil || resp.GetIsDefault() {
+			return nil, nodeError(err)
+		}
+		return resp.GetPolicy(), nil
+	}
 	if domain == "security" {
 		conn, err := g.Conn(ctx, m)
 		if err != nil {
@@ -620,6 +632,21 @@ func (g GRPC) ModuleConfig(ctx context.Context, m Member, domain string) ([]byte
 }
 
 func (g GRPC) ModuleApply(ctx context.Context, m Member, domain string, cfg []byte, validateOnly bool) error {
+	if domain == "waf" {
+		c, err := g.haproxy(ctx, m)
+		if err != nil {
+			return err
+		}
+		// No trial: a WAF policy can't cut a member off from its API.
+		resp, err := c.WAFApplyPolicy(ctx, &janusv1beta1.WAFApplyPolicyRequest{Policy: cfg, ValidateOnly: validateOnly})
+		if err != nil {
+			return nodeError(err)
+		}
+		if !resp.GetAccepted() {
+			return fmt.Errorf("%s: %s", WAFFile, strings.Join(resp.GetErrors(), "; "))
+		}
+		return nil
+	}
 	if domain == "security" {
 		conn, err := g.Conn(ctx, m)
 		if err != nil {

@@ -25,6 +25,10 @@ with a sidebar:
   the addresses it refuses and why, blocking and allowing by hand, its
   lists and its policy (see
   [`docs/guide/security-extension.md`](../docs/guide/security-extension.md)).
+  On a node with the waf extension, WAF: what its engine matched, by
+  request and by rule, a rule taken out at a time while it only detects,
+  the switch to block, its policy (see
+  [`docs/guide/waf-extension.md`](../docs/guide/waf-extension.md)).
 - **Tools** - packet capture to a `.pcap` download (see
   [`docs/packet-capture.md`](../docs/packet-capture.md)), and a
   read-only file browser (preview, download a file or a folder as .tar).
@@ -641,7 +645,7 @@ keeps - accounts, nodes, the fleet, hypervisors, machines, the audit,
 its master key - and each node's configuration read through its API
 (HAProxy's configuration, maps and files, network, firewall, VRRP, BGP,
 Consul, Let's Encrypt, the exporters, the security policy - its lists'
-credentials masked), never a node's private keys: the
+credentials masked -, the waf policy), never a node's private keys: the
 API doesn't hand them out, by design - a certificate you uploaded comes
 back from where you keep it, Let's Encrypt's are issued again.
 

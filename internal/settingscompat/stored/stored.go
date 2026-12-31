@@ -31,6 +31,7 @@ import (
 	"github.com/swenske/Janus/internal/security"
 	"github.com/swenske/Janus/internal/settingscompat"
 	"github.com/swenske/Janus/internal/sysctl"
+	"github.com/swenske/Janus/internal/waf"
 )
 
 // Root is where STATE is mounted on a node (rootfs/init) - a variable
@@ -65,6 +66,7 @@ var Documents = []Document{
 	{Name: "cluster", Path: "haproxy/cluster/cluster.json", Go: reflect.TypeFor[cluster.Membership]()},
 	{Name: "sysctl", Path: "config/sysctl.d/90-haproxy-tuning.conf", Lines: true, LinesKnown: sysctl.EditableNames},
 	{Name: "security", Path: "config/security.json", Go: reflect.TypeFor[security.Policy]()},
+	{Name: "waf", Path: "config/waf.json", Go: reflect.TypeFor[waf.Policy]()},
 }
 
 // Find is the document named name.

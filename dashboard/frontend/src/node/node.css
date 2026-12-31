@@ -515,3 +515,27 @@ mark.refused { background: var(--danger-soft); color: var(--danger); outline: 1p
    whole of it on hover). */
 .consul-id { overflow-wrap: anywhere; }
 .consul-check-output { max-width: 22rem; margin-top: 0.2rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* The WAF's page (views/Waf.jsx): the mode's switch with its line, a
+   warning that leads with its sign, and what the engine matched as a
+   list of requests - who, what, the outcome on a line, the rules that
+   found something under it. A URI and what a rule matched are a client's
+   words: they wrap anywhere. */
+.waf-mode { gap: 0.8rem; }
+.waf-mode > .small { flex: 1 1 18rem; }
+.notice.waf-cost { display: flex; align-items: flex-start; gap: 0.6rem; }
+.notice.waf-cost > svg { flex: none; margin-top: 0.15rem; color: var(--warn); }
+.notice.waf-flow { justify-content: space-between; gap: 0.8rem; }
+.notice.waf-flow > div { flex: 1 1 24rem; }
+.waf-rules-table td { vertical-align: top; }
+.waf-requests { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.waf-request { padding: 0.6rem 0.8rem; border-top: 1px solid var(--border); }
+.waf-request:first-child { border-top: none; }
+.waf-changed { padding: 0.35rem 0.8rem; border-top: 1px dashed var(--border); }
+.waf-changed:first-child { border-top: none; }
+.waf-changed + .waf-request { border-top-style: dashed; }
+.waf-request-head { display: flex; align-items: baseline; gap: 0.3rem 0.8rem; flex-wrap: wrap; }
+.waf-uri { min-width: 0; overflow-wrap: anywhere; }
+.waf-request-rules { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.92rem; }
+.waf-request-rules > li { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); gap: 0.6rem; }
+.waf-data { display: block; overflow-wrap: anywhere; }

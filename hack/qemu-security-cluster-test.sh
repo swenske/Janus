@@ -20,6 +20,12 @@
 # the policy with the credential. The credential taken away, the cluster
 # says what its version still asks for. No AVC denial.
 #
+# Where the image has the waf extension too (make's does), the WAF policy
+# is a domain the same way (docs/guide/clusters.md "The WAF policy"): a
+# broken waf.json never makes a version; applied, the members refuse an
+# injection on the path it names and lock the policy; a member released
+# by hand drifts and the next apply puts it back; lb-3 gets it on joining.
+#
 # Usage: hack/qemu-security-cluster-test.sh <disk.img> <janusctl-bin>
 set -euo pipefail
 # shellcheck source=state-read.sh
@@ -113,7 +119,7 @@ node() { # node INDEX: http on BASE+10*i, API on +1
     -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
     -drive if=pflash,format=raw,file="$WORKDIR/$i.vars" \
     -drive file="$WORKDIR/$i.img",format=raw,if=virtio \
-    -nographic -display none -monitor none -m 512M \
+    -nographic -display none -monitor none -m 768M \
     -netdev "user,id=net0,hostfwd=tcp::$((BASE + 10 * i))-:8080,hostfwd=tcp::$((BASE + 10 * i + 1))-:9505" \
     -device "virtio-net-pci,netdev=net0,mac=52:54:00:aa:04:0$i" \
     -netdev "socket,id=lan,mcast=$MCAST,localaddr=127.0.0.1" \
@@ -251,6 +257,55 @@ clean() { alice cluster check edge >/dev/null 2>&1; }
 wait_for 30 "check clean after the apply" clean
 echo "  ok: a member released by hand drifts (check exits 1); the next apply puts the policy back, and the lock"
 
+# The WAF policy as a domain too (docs/guide/clusters.md "The WAF
+# policy"), where the image has the waf extension.
+WAF=1
+if alice -n lb-1 haproxy waf status 2>/dev/null | grep -Eq "State: +not_enabled"; then WAF=0; fi
+# http NODE PATH [curl args...]: the status of one request to a node's
+# frontend, by a name - the rule set scores a numeric Host.
+http() { curl -s -m 5 -o /dev/null -w '%{http_code}' --resolve "shop.example.test:$((BASE + 10 * $1)):127.0.0.1" "${@:3}" "http://shop.example.test:$((BASE + 10 * $1))$2" || true; }
+answers() { [ "$(http "$1" "$2" "${@:4}")" = "$3" ]; } # answers NODE PATH STATUS [curl args...]
+SQLI="id=1 UNION SELECT username,password FROM users"
+if [ "$WAF" = 1 ]; then
+  # The frontend's lines are part of the cluster's haproxy.cfg.
+  alice -n lb-1 haproxy waf lines > "$WORKDIR/waf.lines" || fail "the waf's lines"
+  awk -v lines="$WORKDIR/waf.lines" '{print} /^    bind :8080$/ {while ((getline l < lines) > 0) print l}' "$DIR/haproxy.cfg" > "$WORKDIR/with-waf.cfg"
+  grep -q "filter spoe" "$WORKDIR/with-waf.cfg" || fail "the waf's lines didn't go into the cluster's haproxy.cfg"
+  cp "$WORKDIR/with-waf.cfg" "$DIR/haproxy.cfg"
+  # A policy a node would refuse never makes a version.
+  printf '{"mode": "blok"}\n' > "$DIR/waf.json"
+  if out="$(alice cluster apply edge "$DIR" -manage haproxy,files,security,waf -m "the sign-in form" 2>&1)"; then fail "a version with a broken waf policy was made: $out"; fi
+  check "the broken policy's complaint" 'waf.json: mode "blok"' "$out"
+  printf '{"mode": "block", "inspect": {"paths": ["/login"]}}\n' > "$DIR/waf.json"
+  out="$(alice cluster apply edge "$DIR" -manage haproxy,files,security,waf -m "the sign-in form, blocked" 2>&1)" || fail "apply the waf policy: $out"
+  for i in 1 2; do
+    check "lb-$i runs the waf policy" "Mode: +block" "$(alice -n "lb-$i" haproxy waf status)"
+    wait_for 30 "lb-$i to refuse an injection" answers "$i" /login 403 -G --data-urlencode "$SQLI"
+    answers "$i" /shop 200 -G --data-urlencode "$SQLI" || fail "lb-$i inspects a path the policy doesn't name"
+    check "lb-$i tells the refused request" " {2}refused · score" "$(alice -n "lb-$i" haproxy waf matches)"
+  done
+  # The lock: the policy is the cluster's; a check, and what the engine
+  # matched, stay each member's.
+  printf '{"mode": "detect", "inspect": {"paths": ["/login"]}}\n' > "$WORKDIR/waf-other.json"
+  out="$(alice -n lb-2 haproxy waf apply "$WORKDIR/waf-other.json" 2>&1 || true)"
+  check "alice's direct waf apply refused" "the WAF policy is managed by cluster edge" "$out"
+  out="$(own 2 haproxy waf apply "$WORKDIR/waf-other.json" 2>&1 || true)"
+  check "the node's own admin's waf apply refused" "the WAF policy is managed by cluster edge" "$out"
+  alice -n lb-2 haproxy waf check "$WORKDIR/waf-other.json" >/dev/null || fail "a waf check refused on a member"
+  # Released by hand, a member drifts; the next apply puts it back.
+  alice -n lb-2 cluster release waf >/dev/null || fail "release waf on lb-2"
+  out="$(alice -n lb-2 haproxy waf apply "$WORKDIR/waf-other.json" 2>&1)" || fail "a waf policy on lb-2 once released: $out"
+  if out="$(alice cluster check edge 2>&1)"; then fail "check passed over a member whose waf policy drifted: $out"; fi
+  check "lb-2's waf policy drifted" "lb-2 .*drifted: waf" "$out"
+  check "lb-2 left as it is" "Mode: +detect" "$(alice -n lb-2 haproxy waf status)"
+  out="$(alice cluster apply edge "$DIR" 2>&1)" || fail "the apply that takes lb-2's waf policy back: $out"
+  check "lb-2 back to the cluster's waf policy" "Mode: +block" "$(alice -n lb-2 haproxy waf status)"
+  wait_for 30 "check clean after the apply" clean
+  echo "  ok: the WAF policy as a domain - a broken one never makes a version; applied, both members refuse an injection on the path it names and lock it; a drift is reported and put back"
+else
+  echo "  skipped: the WAF policy as a domain - this image has no waf extension"
+fi
+
 # The list's host changes its key: the cluster's credential replaced
 # reaches the members at once, with no new version.
 printf 'n3w-key' > "$WORKDIR/key"
@@ -277,7 +332,14 @@ out="$(alice cluster add edge lb-3 -address 192.168.84.3 2>&1)" || fail "add lb-
 check "lb-3 runs the policy" "Mode: +block" "$(alice -n lb-3 security status)"
 wait_for 60 "lb-3's list fetched with the credential" list_ok 3
 check "lb-3 locks the policy" "the security policy is managed by cluster edge" "$(alice -n lb-3 security policy apply "$WORKDIR/other.json" 2>&1 || true)"
-echo "  ok: lb-3 joined and got the policy, its credential with it"
+also=""
+if [ "$WAF" = 1 ]; then
+  also=" - and the WAF policy"
+  check "lb-3 runs the waf policy" "Mode: +block" "$(alice -n lb-3 haproxy waf status)"
+  wait_for 30 "lb-3 to refuse an injection" answers 3 /login 403 -G --data-urlencode "$SQLI"
+  check "lb-3 locks the waf policy" "the WAF policy is managed by cluster edge" "$(alice -n lb-3 haproxy waf apply "$WORKDIR/waf-other.json" 2>&1 || true)"
+fi
+echo "  ok: lb-3 joined and got the policy, its credential with it$also"
 
 # Taken away: the cluster says what its version still asks for, and
 # applies nothing new.
