@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bot,
   Boxes,
+  BrickWallShield,
   Cable,
   ChartLine,
   CirclePlus,
@@ -83,6 +84,7 @@ const JanusExporter = lazyView(() => import('./views/JanusExporter.jsx'))
 const NodeExporter = lazyView(() => import('./views/NodeExporter.jsx'))
 const Security = lazyView(() => import('./views/Security.jsx'))
 const VRRP = lazyView(() => import('./views/VRRP.jsx'))
+const Waf = lazyView(() => import('./views/Waf.jsx'))
 const BGP = lazyView(() => import('./views/BGP.jsx'))
 const Consul = lazyView(() => import('./views/Consul.jsx'))
 const LetsEncrypt = lazyView(() => import('./views/LetsEncrypt.jsx'))
@@ -128,6 +130,8 @@ const NAV = [
       { path: '/apps/firewall', label: 'Firewall · nftables', icon: Shield, view: Firewall, moduleKey: 'firewall' },
       // Its tabs are routes (#/apps/security/lists), as HAProxy's.
       { path: '/apps/security', label: 'Security', icon: ShieldAlert, view: Security, extension: ['security'], prefix: true },
+      // The waf extension's page, its tabs routes too; its calls are HAProxy's.
+      { path: '/apps/waf', label: 'WAF', icon: BrickWallShield, view: Waf, extension: ['waf'], needs: 'HAProxyService/WAFStatus', prefix: true },
       { path: '/apps/letsencrypt', label: "Let's Encrypt", icon: LockKeyhole, view: LetsEncrypt, extension: ['letsencrypt'], needs: 'HAProxyService/ACMEStatus' },
       { path: '/apps/consul', label: 'Consul', icon: Waypoints, view: Consul, extension: ['consul'] },
       { path: '/system/update?extensions', label: 'Add or remove apps…', icon: CirclePlus, link: true, needs: 'LifecycleService/Upgrade' },

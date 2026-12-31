@@ -4,7 +4,7 @@ import { useOverflows } from '../../../shared/overflows.js'
 import { useToast } from '../../../shared/ui.jsx'
 
 // CopyBlock shows lines to put in a configuration, with a button that
-// copies them: the Security page's lines for HAProxy's frontends.
+// copies them: the Security and WAF pages' lines for HAProxy's frontends.
 export default function CopyBlock({ label, text }) {
   const toast = useToast()
   // Wider than a narrow window, the lines scroll in their box, which then
