@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/swenske/Janus/internal/ring"
 )
@@ -120,9 +121,11 @@ func parseMatch(line string) (Match, bool) {
 	if json.Unmarshal([]byte(line[i:]), &rec) != nil || rec.Match == nil {
 		return Match{}, false
 	}
+	// What a client sent is in the URI and in what a rule found: kept
+	// short - the engine's log has the whole of it.
 	m := Match{
-		Client: rec.Match.Client, URI: rec.Match.URI, Rule: rec.Match.RuleID, Message: rec.Match.Msg,
-		Data: rec.Match.Data, Request: rec.Match.UniqueID, Severity: rec.Match.Severity,
+		Client: clip(rec.Match.Client, 64), URI: clip(rec.Match.URI, maxURI), Rule: rec.Match.RuleID, Message: clip(rec.Match.Msg, maxText),
+		Data: clip(rec.Match.Data, maxText), Request: clip(rec.Match.UniqueID, 64), Severity: clip(rec.Match.Severity, 16),
 		From: ruleFrom(rec.Match.File), Blocking: rec.Match.Disruptive,
 	}
 	if m.Severity == "unknown" {
@@ -136,6 +139,27 @@ func parseMatch(line string) (Match, bool) {
 
 // MatchesKept is how many matches the node keeps: the last ones.
 const MatchesKept = 2000
+
+// What a kept match holds of a request at most: a client chooses how
+// long its URI and the value a rule matched are, and janusd keeps two
+// thousand of them in memory.
+const (
+	maxURI  = 1024
+	maxText = 512
+)
+
+// clip cuts s to n bytes at most, at a character's boundary, and says
+// so with an ellipsis.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := n
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
+}
 
 // Follow reads the engine's output as janusd keeps it - lines is its
 // service's log - until ctx is done.

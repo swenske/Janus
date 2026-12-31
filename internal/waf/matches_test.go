@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/swenske/Janus/internal/ring"
 )
@@ -228,5 +229,26 @@ func TestUnknownRules(t *testing.T) {
 	}
 	if got := numbers([]int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}); got != "1, 2, 3, 4, 5, 6, 7, 8 and 2 more" {
 		t.Errorf("numbers: %q", got)
+	}
+}
+
+// What a client sent is kept short: its URI and what a rule found in it
+// are as long as the client likes, and the node keeps two thousand.
+func TestMatchesKeepRequestsShort(t *testing.T) {
+	long := strings.Repeat("é", 5000)
+	m := noted(`{"match":{"client":"198.51.100.7","file":"@owasp_crs/x.conf","rule_id":942100,"msg":"m","data":"Matched Data: ` + long + `","uri":"/login?q=` + long + `","unique_id":"A"},"time":"2026-12-31T13:30:00Z"}`)
+	got, _ := m.Matches(0)
+	if len(got) != 1 {
+		t.Fatalf("matches: %+v", got)
+	}
+	x := got[0]
+	if len(x.URI) > maxURI+len("…") || !strings.HasPrefix(x.URI, "/login?q=é") || !strings.HasSuffix(x.URI, "…") || !utf8.ValidString(x.URI) {
+		t.Errorf("the URI kept: %d bytes, valid %v", len(x.URI), utf8.ValidString(x.URI))
+	}
+	if len(x.Data) > maxText+len("…") || !strings.HasSuffix(x.Data, "…") || !utf8.ValidString(x.Data) {
+		t.Errorf("the data kept: %d bytes, valid %v", len(x.Data), utf8.ValidString(x.Data))
+	}
+	if clip("short", 10) != "short" || clip("abcdef", 3) != "abc…" || clip("éé", 3) != "é…" {
+		t.Errorf("clip: %q %q %q", clip("short", 10), clip("abcdef", 3), clip("éé", 3))
 	}
 }
