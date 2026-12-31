@@ -58,9 +58,9 @@ func (f *fakeHAProxy) TableShow(table, key string, filters []haproxy.TableFilter
 	if table == FPTableName {
 		var out []haproxy.TableEntry
 		if len(filters) == 1 { // the verdicts
-			for k := range f.gpt {
+			for k, v := range f.gpt {
 				if fp, ok := strings.CutPrefix(k, "fp:"); ok {
-					out = append(out, haproxy.TableEntry{Key: fp})
+					out = append(out, entry(fp, "gpt0", fmt.Sprint(v)))
 				}
 			}
 			return head, out, false, nil
@@ -75,9 +75,9 @@ func (f *fakeHAProxy) TableShow(table, key string, filters []haproxy.TableFilter
 	}
 	if len(filters) == 1 && filters[0].Data == "gpt0" {
 		var out []haproxy.TableEntry
-		for k := range f.gpt {
+		for k, v := range f.gpt {
 			if !strings.HasPrefix(k, "fp:") {
-				out = append(out, haproxy.TableEntry{Key: k})
+				out = append(out, entry(k, "gpt0", fmt.Sprint(v)))
 			}
 		}
 		return head, out, false, nil
@@ -586,5 +586,68 @@ func TestFingerprints(t *testing.T) {
 	tm.HAProxyConfig = func() string { return "frontend web\n    bind :80\n" }
 	if _, tracked, err := tm.Fingerprints(0); tracked || err != nil {
 		t.Errorf("without the lines: tracked %v, %v", tracked, err)
+	}
+}
+
+// An operator's unblock holds: the counts HAProxy still has against the
+// address - a minute's worth - don't block it again at the next look.
+func TestUnblockForgives(t *testing.T) {
+	tm := newModule(t, `{"mode": "block", "detection": {"probes": {"over": 20}}}`)
+	tm.hap.over["gpc_rate[0]"] = []haproxy.TableEntry{entry("::ffff:198.41.0.4", "gpc0_rate(60000)", "45")}
+	tm.detect()
+	if _, total := tm.Decisions(netip.Addr{}, "", 0); total != 1 {
+		t.Fatal("the scanner isn't blocked")
+	}
+	if n, err := tm.Revoke([]string{"198.41.0.4"}, "alice"); n != 1 || err != nil {
+		t.Fatalf("Revoke = %d %v", n, err)
+	}
+	tm.now = tm.now.Add(5 * time.Second)
+	tm.detect()
+	if ds, total := tm.Decisions(netip.Addr{}, "", 0); total != 0 {
+		t.Fatalf("blocked again five seconds after it was unblocked: %+v", ds)
+	}
+	// Past that, if it still probes, it is blocked again - for longer.
+	tm.now = tm.now.Add(Forgive)
+	tm.detect()
+	d, ok := tm.store.Get(netip.MustParsePrefix("198.41.0.4/32"))
+	if !ok || d.Strikes != 2 {
+		t.Errorf("still probing after it was forgiven: %+v", d)
+	}
+}
+
+// The verdicts HAProxy holds follow the mode: a block the module no
+// longer makes - it observes now, or it is off - must not stay refused in
+// HAProxy's table, where the kernel's rules can't take it back.
+func TestVerdictsFollowTheMode(t *testing.T) {
+	tm := newModule(t, `{"mode": "block"}`)
+	if _, err := tm.Decide(DecideRequest{Targets: []string{"198.41.0.4"}, Action: ActionBlock}); err != nil {
+		t.Fatal(err)
+	}
+	fp := "7587a1ac9a4f17b4e4e5fe226716f4df"
+	if err := tm.DecideFingerprint(fp, true, 0, "", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	verdicts := func() (int64, int64) { return tm.hap.verdict("::ffff:198.41.0.4"), tm.hap.verdict("fp:" + fp) }
+	if a, f := verdicts(); a != verdictBlocked || f != verdictBlocked {
+		t.Fatalf("in block mode: %d %d", a, f)
+	}
+	apply := func(doc string) {
+		t.Helper()
+		if _, errs, _, err := tm.ApplyTrial([]byte(doc), 0); err != nil {
+			t.Fatalf("%v %v", errs, err)
+		}
+		tm.syncTables() // what the apply starts by itself, here in step
+	}
+	apply(`{"mode": "observe"}`)
+	if a, f := verdicts(); a != verdictJudged || f != verdictJudged {
+		t.Errorf("observing: %d %d, want judged without refusing", a, f)
+	}
+	apply(``)
+	if a, f := verdicts(); a != 0 || f != 0 {
+		t.Errorf("the module off: %d %d left in HAProxy's tables", a, f)
+	}
+	apply(`{"mode": "block"}`)
+	if a, f := verdicts(); a != verdictBlocked || f != verdictBlocked {
+		t.Errorf("blocking again: %d %d", a, f)
 	}
 }

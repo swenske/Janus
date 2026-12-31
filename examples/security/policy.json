@@ -33,6 +33,7 @@
       "name": "googlebot",
       "url": "https://developers.google.com/static/crawling/ipranges/common-crawlers.json",
       "action": "allow",
+      "crawler": "googlebot",
       "refresh": "24h"
     }
   ],

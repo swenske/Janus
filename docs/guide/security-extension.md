@@ -76,6 +76,7 @@ the lists, and what the node detects by itself.
       "name": "googlebot",
       "url": "https://developers.google.com/static/crawling/ipranges/common-crawlers.json",
       "action": "allow",
+      "crawler": "googlebot",
       "refresh": "24h"
     }
   ],
@@ -186,6 +187,7 @@ addresses.
 | `field` | Where the address is: a key's name for JSON, a column's number (from 1) or its header's name for CSV and TSV. |
 | `action` | `block` (the default), `allow`, or `observe` - counted only, in block mode too. |
 | `cause` | One word that says what the list is about, shown with what it refuses. |
+| `crawler` | On an allow list: the word of the `User-Agent` of the crawler whose published ranges the list is - see [crawlers that are who they say](#crawlers-that-are-who-they-say). |
 | `refresh` | How often it is fetched (`"6h"`); five minutes at least. |
 | `header` | A request header, for a source that wants a credential. |
 | `ca_cert` | The certificate authority (PEM) of a source of your own: with it, that authority alone is trusted for this list. |
@@ -311,6 +313,10 @@ frontend web
     # for, by the User-Agent of a scanner.
     http-request sc-add-gpc(0,2) path,lower,map_beg_int(/etc/haproxy/janus-security/paths.map,0)
     http-request sc-add-gpc(0,2) req.fhdr(user-agent),lower,map_sub_int(/etc/haproxy/janus-security/agents.map,0)
+    # security: a client that says it is a crawler whose ranges the policy
+    # has, from an address outside them, is a fake.
+    http-request set-var(txn.janus_crawler) req.fhdr(user-agent),lower,map_sub(/etc/haproxy/janus-security/crawlers.map)
+    http-request sc-add-gpc(0,2) int(25) if { var(txn.janus_crawler) -m found } !{ src,map_ip(/etc/haproxy/janus-security/crawler-ranges.map),strcmp(txn.janus_crawler) eq 0 }
     # security: a refused sign-in counts against the client.
     http-after-response sc-inc-gpc(1,2) if { status 401 403 }
     default_backend app
@@ -398,6 +404,11 @@ recorded, marked as what the node *would* block, and nothing is refused.
 
 An address the policy allows is never blocked by the detection.
 
+Unblocking an address the node blocked forgives it for a minute and a
+half: what HAProxy still counts against it - its counts are over the last
+ten seconds and the last minute - doesn't block it again at the next
+look. If it goes on, it is blocked again after that, for longer.
+
 > [!NOTE]
 > `probes` and `auth` need HAProxy 3.2 or later: an older HAProxy counts
 > them, but doesn't let the node read the counts. `connections` and
@@ -432,6 +443,19 @@ project keeps the reference list of these names.
 
 A crawler that doesn't name itself is not caught by this: it is a client
 like another, and the other detections apply to it.
+
+### Crawlers that are who they say
+
+The search engines and several AI companies publish the addresses their
+crawlers come from. An allow list of those ranges that names the
+crawler - `"crawler": "googlebot"`, the word its `User-Agent` holds - does
+two things: the real crawler is never caught by the detection, and a
+client that says it is Googlebot from **another** address adds 25 to its
+probe score at each request, on the frontends that have the lines for it.
+A fake is blocked within seconds with the default threshold.
+
+Nobody is told a fake before the crawler's ranges are known: after a
+boot, until its list is fetched.
 
 ## Fingerprints
 

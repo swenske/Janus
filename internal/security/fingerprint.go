@@ -225,10 +225,7 @@ func (m *Manager) markFingerprint(fp string, on bool) {
 	}
 	verdict := int64(0)
 	if on {
-		verdict = verdictJudged
-		if m.active.ModeOr() == ModeBlock {
-			verdict = verdictBlocked
-		}
+		verdict = m.verdictOf(true)
 	}
 	err := m.HAProxy.TableSet(FPTableName, fp, []haproxy.TableValue{{Data: "gpt0", Value: verdict}})
 	if err != nil && !errors.Is(err, haproxy.ErrNotFound) {
@@ -244,30 +241,28 @@ func (m *Manager) expireFingerprints() {
 	}
 }
 
-// syncFingerprints writes every fingerprint's verdict again when
-// HAProxy's table lost it.
+// syncFingerprints brings the fingerprint table's verdicts in step with
+// the fingerprints refused and the mode, as syncTable does the
+// addresses'.
 func (m *Manager) syncFingerprints() {
-	_, marked, _, err := m.HAProxy.TableShow(FPTableName, "", []haproxy.TableFilter{{Data: "gpt0", Op: "gt", Value: 0}}, fpTableSize)
+	have, err := m.markedVerdicts(FPTableName, fpTableSize)
 	if err != nil {
 		return
-	}
-	have := map[string]bool{}
-	for _, e := range marked {
-		have[e.Key] = true
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.store == nil {
 		return
 	}
-	want := m.store.Fingerprints()
-	for fp := range want {
-		if !have[fp] {
+	want := m.verdictOf(true)
+	refused := m.store.Fingerprints()
+	for fp := range refused {
+		if want != 0 && have[fp] != want {
 			m.markFingerprint(fp, true)
 		}
 	}
 	for fp := range have {
-		if _, ok := want[fp]; !ok {
+		if _, ok := refused[fp]; !ok || want == 0 {
 			m.markFingerprint(fp, false)
 		}
 	}

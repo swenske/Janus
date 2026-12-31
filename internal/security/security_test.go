@@ -424,3 +424,37 @@ func TestExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestCrawlerMaps(t *testing.T) {
+	off := false
+	lists := []List{
+		{Name: "googlebot", URL: "https://x.example/g.json", Action: ActionAllow, Crawler: "googlebot"},
+		{Name: "bing", URL: "https://x.example/b.json", Action: ActionAllow, Crawler: "bingbot"},
+		{Name: "idle", URL: "https://x.example/i.json", Action: ActionAllow, Crawler: "idlebot", Enabled: &off},
+		{Name: "friends", URL: "https://x.example/f.txt", Action: ActionAllow},
+	}
+	content := map[string]GuardPrefixes{
+		"googlebot": {V4: []netip.Prefix{netip.MustParsePrefix("66.249.64.0/27")}, V6: []netip.Prefix{netip.MustParsePrefix("2001:4860:4801:10::/64")}},
+		"idle":      {V4: []netip.Prefix{netip.MustParsePrefix("203.0.114.0/24")}},
+		"friends":   {V4: []netip.Prefix{netip.MustParsePrefix("203.0.115.0/24")}},
+	}
+	names, ranges := crawlerMapsOf(lists, content)
+	if !strings.Contains(names, "googlebot googlebot\n") || !strings.Contains(ranges, "66.249.64.0/27 googlebot\n") || !strings.Contains(ranges, "2001:4860:4801:10::/64 googlebot\n") {
+		t.Errorf("the maps:\n%s\n%s", names, ranges)
+	}
+	// Bing's ranges aren't fetched yet: nobody is a fake Bingbot before
+	// they are. A list that is off, or that names no crawler, is none.
+	for _, not := range []string{"bingbot", "idlebot", "203.0.114", "203.0.115"} {
+		if strings.Contains(names+ranges, not) {
+			t.Errorf("the maps hold %q:\n%s\n%s", not, names, ranges)
+		}
+	}
+	for doc, want := range map[string]string{
+		`{"lists": [{"name": "g", "url": "https://x.example/g", "crawler": "googlebot"}]}`:                     "action allow",
+		`{"lists": [{"name": "g", "url": "https://x.example/g", "action": "allow", "crawler": "Google Bot"}]}`: "lowercase",
+	} {
+		if _, errs := Parse([]byte(doc)); len(errs) == 0 || !strings.Contains(strings.Join(errs, "; "), want) {
+			t.Errorf("%s: %v, want a complaint about %q", doc, errs, want)
+		}
+	}
+}

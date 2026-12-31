@@ -123,9 +123,14 @@ type Manager struct {
 	hits  []Hit // newest last
 
 	reports reportWindow
+	// forgiven are the targets an operator unblocked, and until when the
+	// detection leaves them alone (Forgive).
+	forgiven map[netip.Prefix]time.Time
 	// tablePolicy is what HAProxy's files are made from: read without the
 	// lock (HAProxyFiles).
 	tablePolicy atomic.Pointer[tablePolicy]
+	// crawlerMaps likewise: the crawlers' maps as last made.
+	crawlerMaps atomic.Pointer[crawlerMaps]
 
 	now func() time.Time
 }
@@ -589,6 +594,9 @@ func (m *Manager) switchTo(p *Policy) error {
 		}
 	}
 	m.syncHAProxyFiles(before, p)
+	// The verdicts HAProxy holds follow the mode: not under the lock,
+	// the sync takes it.
+	go m.syncTables()
 	return nil
 }
 
@@ -776,11 +784,38 @@ func (m *Manager) Revoke(targets []string, by string) (int, error) {
 		if d, ok := m.store.Get(pfx); ok {
 			m.store.Delete(pfx)
 			gone = append(gone, d)
+			if d.Origin == OriginEngine || d.Origin == OriginReport {
+				// What the node itself decided: the counts behind it are
+				// still there.
+				m.forgive(pfx)
+			}
 			events.Publish("security.revoked", map[string]any{"target": d.Key, "action": d.Action, "cause": d.Cause, "by": by})
 		}
 	}
 	m.unapply(gone)
 	return len(gone), nil
+}
+
+// Forgive is how long the detection leaves alone an address an operator
+// unblocked: what HAProxy counted against it is still there for a minute
+// - its counts are over the last 10 seconds and the last minute -, and an
+// unblock that the next look undoes is no unblock.
+const Forgive = 90 * time.Second
+
+// forgive has the detection leave target alone for a while, and forgets
+// what was reported against it.
+func (m *Manager) forgive(target netip.Prefix) {
+	if m.forgiven == nil {
+		m.forgiven = map[netip.Prefix]time.Time{}
+	}
+	now := m.now()
+	for k, until := range m.forgiven {
+		if !until.After(now) {
+			delete(m.forgiven, k)
+		}
+	}
+	m.forgiven[target] = now.Add(Forgive)
+	m.reports.forget(target)
 }
 
 // Decisions returns the decisions in force - those that hold addr when
@@ -905,6 +940,7 @@ func (m *Manager) syncLists() {
 			m.lastErr = err.Error()
 			log.Printf("security: the allowed addresses: %v", err)
 		}
+		m.syncCrawlerMaps()
 	}
 }
 

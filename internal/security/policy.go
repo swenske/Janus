@@ -109,6 +109,11 @@ type List struct {
 	Action string `json:"action,omitempty"`
 	// Cause says what the list is about: "reputation", "attack"...
 	Cause string `json:"cause,omitempty"`
+	// Crawler makes an allow list the published ranges of a crawler: the
+	// word its User-Agent holds, in lowercase ("googlebot"). A client
+	// that says it is that crawler from an address outside the list is
+	// scored as a probe by the frontends that have the lines for it.
+	Crawler string `json:"crawler,omitempty"`
 	// Refresh is how often it is fetched ("6h"); 5 minutes at least.
 	Refresh string `json:"refresh,omitempty"`
 	// Enabled: false keeps the list in the policy, unused.
@@ -217,6 +222,8 @@ var (
 	listName  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	causeName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 	headerKey = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+	// A crawler's word is a key of a HAProxy map: one word, no space.
+	crawlerName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,39}$`)
 )
 
 // Parse reads a policy document strictly - an operator's: a key it
@@ -312,6 +319,14 @@ func (p *Policy) Check() []string {
 		case "", ActionBlock, ActionAllow, ActionObserve:
 		default:
 			bad("%s: action %q: block, allow or observe", where, l.Action)
+		}
+		if l.Crawler != "" {
+			if !crawlerName.MatchString(l.Crawler) {
+				bad("%s: crawler %q: the word its User-Agent holds, in lowercase - letters, digits, dots and dashes", where, l.Crawler)
+			}
+			if l.ActionOr() != ActionAllow {
+				bad("%s: a crawler's list is its published ranges: action allow", where)
+			}
 		}
 		if l.Cause != "" && !causeName.MatchString(l.Cause) {
 			bad("%s: cause %q must be lowercase letters, digits, dashes and underscores, 32 at most", where, l.Cause)

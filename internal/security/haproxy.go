@@ -34,6 +34,12 @@ const (
 	PathsMap  = "paths.map"   // request paths that begin with a key -> weight
 	AgentsMap = "agents.map"  // parts of User-Agent values -> weight
 	AIBotsMap = "ai-bots.map" // parts of the AI crawlers' User-Agent -> 1
+	// CrawlersMap names the crawlers whose ranges the policy has: the
+	// word of their User-Agent -> the list's name; CrawlerRangesMap,
+	// each of those ranges -> the list's name. A client that says it is
+	// one from an address that isn't its own is a fake.
+	CrawlersMap      = "crawlers.map"
+	CrawlerRangesMap = "crawler-ranges.map"
 
 	verdictBlocked = 1
 	verdictJudged  = 2
@@ -99,7 +105,12 @@ func (m *Manager) HAProxyFiles() string {
 	}
 	paths, agents, ai := RuleMaps(t.rules, RulesDir)
 	dir := filepath.Join(m.HAProxyDir, MapsDir)
-	for name, content := range map[string]string{PathsMap: paths, AgentsMap: agents, AIBotsMap: ai} {
+	crawlers := m.crawlerMaps.Load()
+	if crawlers == nil {
+		crawlers = &crawlerMaps{names: CrawlerMaps(nil, nil)}
+		crawlers.ranges = crawlers.names
+	}
+	for name, content := range map[string]string{PathsMap: paths, AgentsMap: agents, AIBotsMap: ai, CrawlersMap: crawlers.names, CrawlerRangesMap: crawlers.ranges} {
 		if err := writeIfChanged(filepath.Join(dir, name), []byte(content)); err != nil {
 			log.Printf("security: %v", err)
 		}
@@ -147,6 +158,69 @@ func RuleMaps(r *Rules, dir string) (paths, agents, aiBots string) {
 		}
 	}
 	return mapFile(p), mapFile(a), mapFile(ai)
+}
+
+// crawlerMaps are the two crawler maps' contents, as last made.
+type crawlerMaps struct{ names, ranges string }
+
+// CrawlerMaps are the contents of the crawlers' two maps: lists are the
+// policy's, content what each allow list holds now. The first of them is
+// only its header when no list names a crawler.
+func CrawlerMaps(lists []List, content map[string]GuardPrefixes) string {
+	names, _ := crawlerMapsOf(lists, content)
+	return names
+}
+
+func crawlerMapsOf(lists []List, content map[string]GuardPrefixes) (names, ranges string) {
+	var n, r strings.Builder
+	n.WriteString("# Written by janusd for the security extension.\n")
+	r.WriteString("# Written by janusd for the security extension.\n")
+	seen := map[string]bool{}
+	for _, l := range lists {
+		c := content[l.Name]
+		// A crawler is named only once its ranges are known: until its
+		// list is fetched - after a boot - nobody can be told a fake.
+		if l.Crawler == "" || !l.On() || seen[l.Crawler] || len(c.V4)+len(c.V6) == 0 {
+			continue
+		}
+		seen[l.Crawler] = true
+		fmt.Fprintf(&n, "%s %s\n", l.Crawler, l.Name)
+		for _, p := range c.V4 {
+			fmt.Fprintf(&r, "%s %s\n", p, l.Name)
+		}
+		for _, p := range c.V6 {
+			fmt.Fprintf(&r, "%s %s\n", p, l.Name)
+		}
+	}
+	return n.String(), r.String()
+}
+
+// syncCrawlerMaps makes the crawlers' maps from the allow lists as they
+// are now, and reloads HAProxy when they changed - it reads a map when it
+// starts. Called with the lock held.
+func (m *Manager) syncCrawlerMaps() {
+	var lists []List
+	if m.active != nil {
+		lists = m.active.Lists
+	}
+	names, ranges := crawlerMapsOf(lists, m.allowed)
+	next := &crawlerMaps{names: names, ranges: ranges}
+	prev := m.crawlerMaps.Swap(next)
+	if prev == nil {
+		none, _ := crawlerMapsOf(nil, nil)
+		prev = &crawlerMaps{names: none, ranges: none}
+	}
+	if *prev == *next {
+		return
+	}
+	if m.HAProxyDir == "" || m.ReloadHAProxy == nil {
+		return
+	}
+	go func() {
+		if err := m.ReloadHAProxy(); err != nil {
+			log.Printf("security: reloading HAProxy for the crawlers' ranges: %v", err)
+		}
+	}()
 }
 
 // readMap adds a map file's lines to into: "key weight", # comments.
@@ -249,10 +323,7 @@ func (m *Manager) mark(d Decision, on bool) {
 	}
 	verdict := int64(0)
 	if on {
-		verdict = verdictJudged
-		if d.Action == ActionBlock && m.active.ModeOr() == ModeBlock {
-			verdict = verdictBlocked
-		}
+		verdict = m.verdictOf(d.Action == ActionBlock)
 	}
 	err := m.HAProxy.TableSet(TableName, key, []haproxy.TableValue{{Data: "gpt0", Value: verdict}})
 	if err != nil && !errors.Is(err, haproxy.ErrNotFound) {
@@ -260,39 +331,67 @@ func (m *Manager) mark(d Decision, on bool) {
 	}
 }
 
-// syncTable writes every decision's verdict again when HAProxy's table
-// may have lost them: a new process that learnt nothing from the one
-// before it.
-func (m *Manager) syncTable() {
-	if m.HAProxy == nil || !m.HAProxy.Running() {
-		return
+// markedVerdicts reads the verdicts a table holds: gpt0 by key.
+func (m *Manager) markedVerdicts(table string, limit int) (map[string]int64, error) {
+	_, marked, _, err := m.HAProxy.TableShow(table, "", []haproxy.TableFilter{{Data: "gpt0", Op: "gt", Value: 0}}, limit)
+	if err != nil {
+		return nil, err
 	}
-	head, marked, _, err := m.HAProxy.TableShow(TableName, "", []haproxy.TableFilter{{Data: "gpt0", Op: "gt", Value: 0}}, 1_000_000)
+	have := map[string]int64{}
+	for _, e := range marked {
+		v := int64(verdictJudged)
+		for _, d := range e.Data {
+			if d.Name == "gpt0" {
+				if n, err := strconv.ParseInt(d.Value, 10, 64); err == nil {
+					v = n
+				}
+			}
+		}
+		have[e.Key] = v
+	}
+	return have, nil
+}
+
+// verdictOf is what the table says of a decision in the mode in force:
+// refused, judged without refusing - or nothing, with the module off.
+func (m *Manager) verdictOf(block bool) int64 {
+	switch mode := m.active.ModeOr(); {
+	case mode == ModeOff || m.Skip != "":
+		return 0
+	case block && mode == ModeBlock:
+		return verdictBlocked
+	}
+	return verdictJudged
+}
+
+// syncTable brings the address table's verdicts in step with the
+// decisions and the mode: after a new HAProxy process that learnt
+// nothing from the one before it, and after a policy whose mode changed
+// - a block the module no longer makes must not stay in HAProxy.
+func (m *Manager) syncTable() {
+	have, err := m.markedVerdicts(TableName, 1_000_000)
 	if err != nil {
 		return
 	}
-	_ = head
-	have := map[string]bool{}
-	for _, e := range marked {
-		have[e.Key] = true
-	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.store == nil || !m.loaded {
+	if m.store == nil {
 		return
 	}
-	want := map[string]Decision{}
+	want := map[string]int64{}
 	for _, d := range m.store.List() {
 		if d.Action == ActionAllow {
 			continue
 		}
 		if key, ok := TableKey(d.Target); ok {
-			want[key] = d
+			if v := m.verdictOf(d.Action == ActionBlock); v != 0 {
+				want[key] = v
+			}
 		}
 	}
-	for key, d := range want {
-		if !have[key] {
-			m.mark(d, true)
+	for key, v := range want {
+		if have[key] != v {
+			_ = m.HAProxy.TableSet(TableName, key, []haproxy.TableValue{{Data: "gpt0", Value: v}})
 		}
 	}
 	for key := range have {

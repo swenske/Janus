@@ -113,6 +113,9 @@ func (m *Manager) offence(target netip.Prefix, cause, origin, by, note string) b
 	if _, ok := m.store.Get(target); ok {
 		return false
 	}
+	if until, ok := m.forgiven[target]; ok && until.After(m.now()) {
+		return false // an operator just unblocked it
+	}
 	for _, a := range m.allowPrefixes() {
 		if a.Overlaps(target) {
 			return false

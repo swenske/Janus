@@ -318,7 +318,11 @@ ctl version >/dev/null || fail "the API doesn't answer an address the detection 
 ctl security unblock "$CLIENT" >/dev/null
 wait_for 10 "HAProxy's port to answer once unblocked" answers
 # The policy's own rule, and the ladder: a second time is an hour.
-sleep 61 # the first probes leave HAProxy's one-minute window
+# Unblocked by hand, it is left alone for a minute and a half: what
+# HAProxy still counts against it doesn't block it again.
+sleep 15
+answers || fail "an address unblocked by hand was blocked again by what HAProxy still counted against it"
+sleep 80 # past the time it is forgiven for
 get /my-trap/x >/dev/null
 wait_for 30 "the node to block the second probe" refused
 until_of() { ctl security decisions | awk -v c="$CLIENT" '$1 == c {print $6}'; }
@@ -327,6 +331,26 @@ left=$(( $(date -d "$(until_of)" +%s) - $(date +%s) ))
 ctl security unblock "$CLIENT" >/dev/null
 wait_for 10 "HAProxy's port to answer once unblocked" answers
 echo "  ok: with the documented lines, an AI crawler is denied and whoever probes is blocked by the node itself - ten minutes, then an hour"
+
+# A crawler that isn't who it says: the policy has TestBot's published
+# ranges, and the client isn't in them.
+printf '{"prefixes": [{"ipv4Prefix": "198.51.100.0/27"}, {"ipv6Prefix": "2001:db8:77::/64"}]}\n' > "$WORKDIR/lists/testbot.json"
+cat > "$WORKDIR/crawler.json" <<JSON
+{"mode": "block", "detection": {"probes": {"over": 20}, "ban": ["10m", "1h"]},
+ "lists": [{"name": "testbot", "url": "http://$CLIENT:$P_LIST/testbot.json", "action": "allow", "crawler": "testbot", "allow_private": true}]}
+JSON
+out="$(ctl security policy apply "$WORKDIR/crawler.json" 2>&1)" || fail "apply the crawler's policy: $out"
+wait_for 30 "the crawler's ranges" list_loaded testbot 2
+wait_for 30 "HAProxy to answer with the crawlers' maps" answers
+sleep 95 # the reload that loads the maps, and the time the last unblock forgives the client for
+[ "$(http -A 'Mozilla/5.0 (compatible; SomeBot/1.0)')" = "200" ] || fail "a crawler the policy doesn't know is refused"
+get / -A 'Mozilla/5.0 (compatible; TestBot/2.1; +http://testbot.example/bot.html)' >/dev/null
+has "the fake crawler's score" "Counted: .*probe (2[5-9]|[3-9][0-9])" "$(ctl security explain "$CLIENT")"
+wait_for 30 "the node to block a crawler that isn't who it says" refused
+has "the fake crawler's decision" "^$CLIENT +block +probe +detection " "$(ctl security decisions)"
+ctl security unblock "$CLIENT" >/dev/null
+wait_for 10 "HAProxy's port to answer once unblocked" answers
+echo "  ok: a client that says it is a crawler, from an address outside the crawler's published ranges, is blocked"
 
 # Fingerprints: the same program from any address. curl with TLS 1.3 and
 # curl held to TLS 1.2 greet the server differently - two fingerprints;
@@ -404,4 +428,4 @@ if grep -aq "avc:.*denied" "$LOG"; then
   grep -a "avc:.*denied" "$LOG" | sort | uniq -c >&2
   fail "AVC denials under enforcing"
 fi
-echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, TLS fingerprints counted and refused, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"
+echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, a fake crawler blocked, TLS fingerprints counted and refused, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"
