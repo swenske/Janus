@@ -49,7 +49,7 @@ func (e *Engine) SyncACME(ctx context.Context, c *Cluster, actor string) error {
 	if src == nil || len(c.Members) < 2 {
 		return nil
 	}
-	ost, err := e.Nodes.ACMEStatus(ctx, *src)
+	ost, err := e.acmeStatus(ctx, *src)
 	if err != nil {
 		return fmt.Errorf("%s's Let's Encrypt: %v", src.Name, err)
 	}
@@ -63,13 +63,13 @@ func (e *Engine) SyncACME(ctx context.Context, c *Cluster, actor string) error {
 		// at once without it, they answered HTTP-01 with their own
 		// account until the next check, and the new orderer's challenges
 		// reaching them failed (v2026.10.25-3's lab).
-		if _, err := e.Nodes.ClusterSet(ctx, *src, e.SetRequest(c, *src, nil, nil)); err != nil {
+		if err := e.tell(ctx, c, *src); err != nil {
 			return fmt.Errorf("telling %s it orders the Let's Encrypt certificates: %v", src.Name, err)
 		}
 		if err := e.waitLearnt(ctx, c, *src, actor); err != nil {
 			return fmt.Errorf("telling %s it orders the Let's Encrypt certificates: %v", src.Name, err)
 		}
-		if ost, err = e.Nodes.ACMEStatus(ctx, *src); err != nil {
+		if ost, err = e.acmeStatus(ctx, *src); err != nil {
 			return fmt.Errorf("%s's Let's Encrypt: %v", src.Name, err)
 		}
 		if ost.GetOrderedBy() != "" {
@@ -95,7 +95,7 @@ func (e *Engine) SyncACME(ctx context.Context, c *Cluster, actor string) error {
 		if m.Name == src.Name {
 			continue
 		}
-		mst, err := e.Nodes.ACMEStatus(ctx, m)
+		mst, err := e.acmeStatus(ctx, m)
 		if err != nil {
 			failed = append(failed, fmt.Sprintf("%s: %v", m.Name, err))
 			continue
@@ -139,6 +139,21 @@ func (e *Engine) SyncACME(ctx context.Context, c *Cluster, actor string) error {
 	return nil
 }
 
+// acmeStatus is member m's Let's Encrypt, AskTimeout at most.
+func (e *Engine) acmeStatus(ctx context.Context, m Member) (*janusv1beta1.ACMEStatusResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, AskTimeout)
+	defer cancel()
+	return e.Nodes.ACMEStatus(ctx, m)
+}
+
+// tell sends member m the membership again, TellTimeout at most.
+func (e *Engine) tell(ctx context.Context, c *Cluster, m Member) error {
+	ctx, cancel := context.WithTimeout(ctx, TellTimeout)
+	defer cancel()
+	_, err := e.Nodes.ClusterSet(ctx, m, e.SetRequest(c, m, nil, nil))
+	return err
+}
+
 // tellOrderer sends every member the membership again: who orders the
 // cluster's certificates, and the thumbprint known for it - one member at
 // a time: one whose HTTP-01 answer changes reloads HAProxy, and learns
@@ -155,7 +170,7 @@ func (e *Engine) tellMembers(ctx context.Context, c *Cluster, skip, actor string
 		if m.Name == skip {
 			continue
 		}
-		if _, err := e.Nodes.ClusterSet(ctx, m, e.SetRequest(c, m, nil, nil)); err != nil {
+		if err := e.tell(ctx, c, m); err != nil {
 			failed = append(failed, fmt.Sprintf("%s: %v", m.Name, err))
 			continue
 		}

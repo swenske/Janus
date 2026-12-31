@@ -63,6 +63,9 @@ tests:
       - series: 'janus_cluster_operation_running{job="janus-controller", instance="ctl:8080", cluster_id="c2", cluster_name="web"}'
         values: '1x200'
 
+      # web: the Controller last looked at web-1 as the test starts.
+      - series: 'janus_cluster_member_checked_timestamp_seconds{job="janus-controller", instance="ctl:8080", cluster_id="c2", cluster_name="web", member="web-1"}'
+        values: '0x300'
     alert_rule_test:
       - eval_time: 1m30s
         alertname: JanusClusterVRRPNoMaster
@@ -153,3 +156,12 @@ tests:
             exp_annotations:
               summary: 'Janus cluster operation running for long (cluster web)'
               description: 'An operation has been running on cluster web for 30 minutes - an apply, a member added, a scale or a recycle waits for a member: its journal says which.'
+      - eval_time: 64m
+        alertname: JanusClusterNotChecked
+      - eval_time: 70m
+        alertname: JanusClusterNotChecked
+        exp_alerts:
+          - exp_labels: {severity: critical, job: janus-controller, instance: 'ctl:8080', cluster_id: c2, cluster_name: web, member: web-1}
+            exp_annotations:
+              summary: 'Janus cluster no longer checked (cluster web, member web-1)'
+              description: 'The Controller looks at web-1, member of cluster web, every 10 minutes, and last did 1h 10m 0s ago: its member certificate and the TLS ticket keys are not renewed meanwhile.'

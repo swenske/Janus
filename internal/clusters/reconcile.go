@@ -18,19 +18,52 @@ import (
 // never overwritten - the next apply does that. A member the cluster
 // drained that came back in service - a reboot on a release that keeps no
 // drain across one - is drained again (keepDrained). Member certificates are
-// renewed past two thirds of their life, the TLS ticket key ring rotated
+// renewed past half their life, the TLS ticket key ring rotated
 // every TicketsEvery - renewed while a member that left still knows it.
 // The Controller does it in a loop; janusctl cluster check, when asked.
+//
+// Nothing here may wait for a member that is off without a limit: a call
+// to one waits for its connection until the caller's deadline (onceMore),
+// and the Controller looks at its clusters one after the other - the
+// others were no longer checked, their member certificates left to
+// expire, while one cluster was off.
+
+// Vars: the tests change them.
+var (
+	// AskTimeout is how long a member has to answer what a check reads of
+	// it.
+	AskTimeout = 30 * time.Second
+	// TellTimeout is how long a member has to take what it is told or
+	// pull it, a reload included.
+	TellTimeout = 90 * time.Second
+	// StepTimeout, times its members, is how long a step of a cluster's
+	// check may take: the calls it makes have their own limits, this one
+	// ends what they'd miss. Past it, the next check goes on.
+	StepTimeout = 3 * time.Minute
+)
+
+// step runs one step of cluster c's check, StepTimeout a member at most.
+func step(ctx context.Context, c *Cluster, run func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(max(len(c.Members), 1))*StepTimeout)
+	defer cancel()
+	return run(ctx)
+}
 
 // Reconcile looks at cluster c's members and records what it sees; again:
 // one is in error.
 func (e *Engine) Reconcile(ctx context.Context, c *Cluster) (again bool) {
 	st := e.Store.State(c.ID)
+	// The member the secrets come from didn't answer: what goes through it
+	// waits for the next check.
+	sourceOff := false
 	for _, m := range c.Members {
 		prev := st.Members[m.Name]
-		mctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		mctx, cancel := context.WithTimeout(ctx, AskTimeout)
 		ms, info := e.observe(mctx, c, m, prev)
 		cancel()
+		if info == nil && m.Name == c.SecretsFrom {
+			sourceOff = true
+		}
 		if info != nil && prev.Drained && !info.GetDrained() {
 			ms = e.keepDrained(ctx, c, m, ms, info)
 		}
@@ -45,15 +78,15 @@ func (e *Engine) Reconcile(ctx context.Context, c *Cluster) (again bool) {
 		}
 		_ = e.Store.UpdateState(c.ID, func(s *State) { s.Members[m.Name] = ms })
 	}
-	if cur, ok := e.Store.Get(c.ID); ok {
-		if err := e.SyncACME(ctx, cur, Actor); err != nil {
+	if cur, ok := e.Store.Get(c.ID); ok && !sourceOff {
+		if err := step(ctx, cur, func(ctx context.Context) error { return e.SyncACME(ctx, cur, Actor) }); err != nil {
 			log.Printf("cluster %s: %v", c.Name, err)
 			again = true
 		}
 	}
 	if c.Balancer != nil {
 		if cur, ok := e.Store.Get(c.ID); ok {
-			if err := e.reconcileBalancer(ctx, cur); err != nil {
+			if err := step(ctx, cur, func(ctx context.Context) error { return e.reconcileBalancer(ctx, cur) }); err != nil {
 				again = true
 			}
 		}
@@ -63,12 +96,15 @@ func (e *Engine) Reconcile(ctx context.Context, c *Cluster) (again bool) {
 		every = 24 * time.Hour
 	}
 	if len(e.Store.State(c.ID).TicketsRenew) > 0 {
-		if err := e.RenewTickets(ctx, c, Actor); err != nil {
+		if sourceOff {
+			return true
+		}
+		if err := step(ctx, c, func(ctx context.Context) error { return e.RenewTickets(ctx, c, Actor) }); err != nil {
 			log.Printf("cluster %s: TLS ticket keys: %v", c.Name, err)
 			again = true
 		}
 	} else if len(c.Members) > 1 && !again && time.Since(st.TicketsRotated) > every {
-		if err := e.RotateTickets(ctx, c); err != nil {
+		if err := step(ctx, c, func(ctx context.Context) error { return e.RotateTickets(ctx, c) }); err != nil {
 			log.Printf("cluster %s: TLS ticket keys: %v", c.Name, err)
 			again = true
 		} else {
