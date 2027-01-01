@@ -245,6 +245,13 @@ The count comes from the frontend's lines. A frontend that has the lines
 of an earlier release is still protected, and counts nothing: the status
 names it - take the lines again.
 
+It is within a few percent of what happened, not exact: two of HAProxy's
+threads counting at once lose one now and then - about one in a hundred
+under heavy load in our lab -, a reload of HAProxy under load loses what
+the process it replaces counts while it finishes, and a request still
+waiting for a verdict when its client gives up is counted too. What
+HAProxy refused on the engine's verdict is counted exactly.
+
 ## With the security extension
 
 The engine judges requests; it doesn't remember clients. The
