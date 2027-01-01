@@ -17,7 +17,11 @@
 # while the policy blocks and let in while it only observes,
 # the ladder gives the second block a longer time, and clients are counted
 # and refused by TLS fingerprint - on a frontend that ends TLS and on TCP
-# passed through. An application behind TCP passed through, which sees
+# passed through. Behind the PROXY protocol - the example's pair of
+# frontends, and the test playing the proxy in front of the node - the
+# client the header names is the one counted and blocked, and HAProxy
+# refuses it where the kernel only ever sees the proxy. An application
+# behind TCP passed through, which sees
 # only the node, sends its log by syslog: its refused sign-ins are held
 # against the one client that had just connected to it, which the node
 # blocks. The decisions and
@@ -43,6 +47,8 @@ P_PASS="${QEMU_SECURITY_PASS_PORT:-$((18476 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_APP="${QEMU_SECURITY_APP_PORT:-$((18477 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_DRIVE="${QEMU_SECURITY_DRIVE_PORT:-$((18478 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_SYSLOG="${QEMU_SECURITY_SYSLOG_PORT:-$((18479 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_SHARED="${QEMU_SECURITY_SHARED_PORT:-$((18480 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
+P_PROXY="${QEMU_SECURITY_PROXY_PORT:-$((18483 + ${JANUS_TEST_PORT_OFFSET:-0}))}" # 18481-18482: qemu-powerbutton-test
 CLIENT=10.0.2.2 # what the node sees every connection of this test come from
 NODE=10.0.2.15  # the node's own address, as an application behind it sees its clients
 
@@ -159,7 +165,7 @@ boot() {
     -drive if=pflash,format=raw,file="$WORKDIR/OVMF_VARS.fd" \
     -drive file="$DISK",format=raw,if=virtio \
     -nographic -display none -m 512M \
-    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_HTTPS}-:8443,hostfwd=tcp::${P_PASS}-:6690,hostfwd=tcp::${P_DRIVE}-:6691,hostfwd=udp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SYSLOG}-:5514" \
+    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_HTTPS}-:8443,hostfwd=tcp::${P_PASS}-:6690,hostfwd=tcp::${P_DRIVE}-:6691,hostfwd=udp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SHARED}-:443,hostfwd=tcp::${P_PROXY}-:8444" \
     -device virtio-net-pci,netdev=net0 \
     -serial file:"$LOG" </dev/null &
   QEMU_PID=$!
@@ -259,15 +265,15 @@ echo "  ok: unblocked at once; a block of six seconds ends by itself"
 # Observing: nothing is refused, everything is counted.
 echo '{"mode": "observe"}' > "$WORKDIR/observe.json"
 out="$(ctl security policy apply "$WORKDIR/observe.json" 2>&1)" || fail "apply observe: $out"
+# No detection, no list: the node takes the policy and says it finds
+# nothing by itself.
+has "the note of a policy that detects nothing" "note: nothing is detected: the policy has no detection on" "$out"
 out="$(ctl security block -force "$CLIENT" 2>&1)" || fail "block while observing: $out"
 has "the warning that nothing is refused" "nothing is refused: the module's mode is observe" "$out"
 http >/dev/null
 answers || fail "observe mode refused a connection"
 has "the verdict while observing" "Verdict: +observe" "$(ctl security explain "$CLIENT")"
 observed() { ctl security status | grep -Eq "; [1-9][0-9]* observed without refusing"; }
-# No detection, no list: the node takes the policy and says it finds
-# nothing by itself.
-has "the note of a policy that detects nothing" "note: nothing is detected: the policy has no detection on" "$out"
 wait_for 10 "the observed count" observed
 # What is only observed isn't counted as refused - in the status nor in
 # the metric a graph or an alert reads.
@@ -340,12 +346,20 @@ echo "  ok: a policy left unconfirmed reverts by itself"
 # blocks whoever probes. Six requests for /.env are a score of 30.
 # The example the docs show, its backends replaced: an answer of HAProxy's
 # own - this node has no server behind it - and, for the TCP it passes
-# through, its own TLS frontend.
+# through, its own TLS frontend. Two things of the test's own on the
+# frontend that takes its clients by the PROXY protocol: a bind where the
+# test plays the proxy in front of the node, and names clients that
+# aren't its own address; and a name whose clients stay out of the count,
+# as the guide shows.
 sed -e 's|^    default_backend app$|    http-request return status 200 content-type text/plain string "ok\\n"|' \
   -e 's|^    server nas 192.0.2.20:6690 check$|    server self 127.0.0.1:8443|' \
+  -e 's|^    bind abns@sites accept-proxy ssl crt /etc/haproxy/files/certs/site.pem$|&\n    bind :8444 accept-proxy|' \
+  -e 's|^    tcp-request session track-sc2 src,ipmask(32,64) table janus_security$|& unless { ssl_fc_sni -i private.example.net }|' \
   "$(dirname "$0")/../examples/security/haproxy.cfg" > "$WORKDIR/haproxy.cfg"
-[ "$(grep -c 'http-request return status 200' "$WORKDIR/haproxy.cfg")" = 2 ] || fail "the example's default_backend lines weren't found"
+[ "$(grep -c 'http-request return status 200' "$WORKDIR/haproxy.cfg")" = 3 ] || fail "the example's default_backend lines weren't found"
 grep -q 'server self 127.0.0.1:8443' "$WORKDIR/haproxy.cfg" || fail "the example's pass-through server wasn't found"
+grep -q '^    bind :8444 accept-proxy$' "$WORKDIR/haproxy.cfg" || fail "the example's frontend behind the PROXY protocol wasn't found"
+grep -q '^    tcp-request session track-sc2 .* unless { ssl_fc_sni -i private.example.net }$' "$WORKDIR/haproxy.cfg" || fail "the example's session rule wasn't found"
 # The certificate its TLS frontend names.
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=site.test" -days 2 \
   -keyout "$WORKDIR/site.key" -out "$WORKDIR/site.crt" 2>/dev/null
@@ -365,7 +379,9 @@ JSON
 out="$(ctl security policy apply "$WORKDIR/detect.json" 2>&1)" || fail "apply detection: $out"
 has "the detection's policy confirmed" "confirmed over a new connection" "$out"
 wait_for 20 "HAProxy to answer with the new configuration" answers
-has "the protected frontends" "tracked in HAProxy: web, secure, passthrough" "$(ctl security status)"
+out="$(ctl security status)"
+has "the protected frontends" "tracked in HAProxy: web, secure, passthrough, sites" "$out"
+has "the frontend in front of the one that counts, left out" "not tracked .*: shared" "$out"
 wait_for 20 "an AI crawler to be denied once the policy blocks again" crawler_gets 403
 [ "$(http -A 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0')" = "200" ] || fail "a browser is denied"
 for _ in 1 2 3 4 5 6; do get /.env >/dev/null; done
@@ -545,6 +561,67 @@ wait_for 10 "a line from a sender no source names to be left unread" strangers
 heard_is "5 5 4 0 1" || fail "a line from a sender the policy doesn't name was read: $(heard)"
 echo "  ok: an application's refused sign-ins, sent by syslog, are held against the client that had just connected to it - blocked past the threshold; a line that names a stranger, or comes from one, changes nothing"
 
+# Behind the PROXY protocol. Through the example's pair - a TCP frontend
+# that hands its clients to an HTTP one with their address in a PROXY
+# header - what the client does is counted by the frontend behind, whose
+# lines are session rules. Then the test plays the proxy itself, on the
+# bind it added to that frontend, and names clients that aren't its own
+# address: the node counts and blocks the client the header names, and
+# HAProxy refuses it - the kernel can't, it only ever sees the proxy,
+# which still gets in with its other clients.
+# shared PATH [NAME]: a request to the shared port, for a name.
+shared() {
+  local name="${2:-site.example.net}"
+  curl -sk -m 5 -o /dev/null -w '%{http_code}' --resolve "$name:${P_SHARED}:127.0.0.1" "https://$name:${P_SHARED}$1" || true
+}
+[ "$(shared /)" = "200" ] || fail "the frontend behind the PROXY protocol doesn't answer through the one in front of it"
+[ "$(shared / files.example.net)" = "200" ] || fail "the shared port doesn't pass the other name's TLS through"
+# Nothing of the client's earlier probes is left in HAProxy's minute: the
+# one sent now, through the pair only, is what shows.
+probes_of() { ctl security explain "$1" | sed -n 's/^Counted: .*probe \([0-9][0-9]*\).*/\1/p'; }
+no_probes() { [ -z "$(probes_of "$CLIENT")" ]; }
+wait_for 70 "what HAProxy counted of the client's earlier probes to be over" no_probes
+# A name the test's configuration leaves out of the count: what its
+# clients do isn't held against them.
+[ "$(shared /.env private.example.net)" = "200" ] || fail "the name left out of the count doesn't answer"
+no_probes || fail "a probe for a name left out of the count was counted: $(ctl security explain "$CLIENT")"
+shared /.env >/dev/null
+[ -n "$(probes_of "$CLIENT")" ] || fail "a probe through the pair isn't counted against its client: $(ctl security explain "$CLIENT")"
+# proxied CLIENT PATH: one request to the frontend behind, as the proxy in
+# front of the node sends it - a PROXY header that names CLIENT, then the
+# request. The answer's status; 000 when the node closed without one.
+proxied() {
+  python3 - "$P_PROXY" "$1" "$NODE" "$2" <<'PROXIED' || true
+import socket, sys
+port, client, node, path = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+code = "000"
+try:
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as c:
+        c.sendall(("PROXY TCP4 %s %s 40000 8444\r\nGET %s HTTP/1.1\r\nHost: site.example.net\r\nConnection: close\r\n\r\n" % (client, node, path)).encode())
+        answer = c.recv(64)
+        if answer.startswith(b"HTTP/1."):
+            code = answer.split()[1].decode()
+except OSError:
+    pass
+print(code)
+PROXIED
+}
+named=192.0.2.77 # a client of the proxy, and another
+other=192.0.2.78
+[ "$(proxied "$named" /)" = "200" ] || fail "the frontend behind the PROXY protocol doesn't answer the proxy"
+for _ in 1 2 3 4 5 6; do proxied "$named" /.env >/dev/null; done
+has "the score of the client the PROXY header names" "Counted: .*probe [1-9]" "$(ctl security explain "$named")"
+named_blocked() { ctl security decisions | grep -Eq "^$named +block +probe +detection "; }
+wait_for 20 "the node to block the client the PROXY header names" named_blocked
+if ctl security decisions | grep -q "^$CLIENT "; then fail "the proxy was judged for what its client did"; fi
+named_gets() { [ "$(proxied "$named" /)" = "$1" ]; }
+wait_for 10 "HAProxy to refuse the blocked client behind the proxy" named_gets 000
+[ "$(proxied "$other" /)" = "200" ] || fail "another client of the same proxy is refused with the blocked one"
+answers || fail "the proxy itself is refused: only its client was blocked"
+ctl security unblock "$named" >/dev/null
+wait_for 10 "the client behind the proxy to get in again once unblocked" named_gets 200
+echo "  ok: behind the PROXY protocol the client the header names is the one counted and blocked - refused by HAProxy, while the proxy and its other clients still get in"
+
 # An operator's firewall ruleset replaces every table but the module's,
 # and may not use its name.
 out="$(ctl security block -force -for 1h "$CLIENT" 2>&1)" || fail "block: $out"
@@ -590,4 +667,4 @@ if grep -aq "avc:.*denied" "$LOG"; then
   grep -a "avc:.*denied" "$LOG" | sort | uniq -c >&2
   fail "AVC denials under enforcing"
 fi
-echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, a fake crawler blocked, TLS fingerprints counted and refused, an application's refused sign-ins held against its client, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"
+echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, a fake crawler blocked, TLS fingerprints counted and refused, an application's refused sign-ins held against its client, a client behind the PROXY protocol counted and refused by HAProxy, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"

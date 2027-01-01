@@ -397,6 +397,40 @@ frontend passthrough
     tcp-request content accept if { req.ssl_hello_type 1 }
     default_backend files
 
+# One port for two kinds of service - TLS passed through for one name,
+# ended here for the others: the TCP frontend hands those clients to the
+# HTTP one, with their address in a PROXY protocol header. A frontend that
+# gets its clients that way - from a frontend of this file as here, or
+# from a load balancer in front of the node - takes the two lines as
+# "tcp-request session" rules: a "tcp-request connection" rule is read
+# before the header, when the only address there is the proxy's, and
+# counts nobody. The frontend in front has none of the lines: its clients
+# are counted behind it, and would be counted twice.
+frontend shared
+    mode tcp
+    bind :443
+    option tcplog
+    tcp-request inspect-delay 5s
+    tcp-request content accept if { req.ssl_hello_type 1 }
+    use_backend files if { req.ssl_sni -i files.example.net }
+    default_backend to_sites
+
+frontend sites
+    bind abns@sites accept-proxy ssl crt /etc/haproxy/files/certs/site.pem
+    # security: behind the PROXY protocol, as session rules - read once
+    # the header has given the client's address.
+    tcp-request session track-sc2 src,ipmask(32,64) table janus_security
+    tcp-request session reject if { sc2_get_gpt0 eq 1 }
+    # security: known probes add to the client's score - by the path asked
+    # for, by the User-Agent of a scanner.
+    http-request sc-add-gpc(0,2) path,lower,map_beg_int(/etc/haproxy/janus-security/paths.map,0)
+    http-request sc-add-gpc(0,2) req.fhdr(user-agent),lower,map_sub_int(/etc/haproxy/janus-security/agents.map,0)
+    default_backend app
+
+backend to_sites
+    mode tcp
+    server sites abns@sites send-proxy-v2
+
 backend app
     server app1 192.0.2.10:8080 check
 
@@ -418,11 +452,56 @@ The kernel still refuses, there too, what a decision or a list blocks.
 > release that doesn't know it; a node with the lines and no policy has
 > nothing that stops it.
 
+### Behind the PROXY protocol
+
+A frontend may get its clients from a proxy that passes their address in
+a PROXY protocol header - `accept-proxy` on its `bind` line, or a
+`tcp-request connection expect-proxy` rule: a load balancer in front of
+the node, or a TCP frontend of the same file that splits one port between
+services, as `shared` does above for `sites`. HAProxy reads that header
+**after** the frontend's `tcp-request connection` rules. The two first
+lines, written as the other frontends have them, then see the proxy's
+address and never the client's: every client counts as the proxy - or
+nobody is counted at all, when the proxy is a frontend of the same file.
+
+There, write them as `tcp-request session` rules - the `http-request`
+lines stay as they are:
+
+```haproxy
+tcp-request session track-sc2 src,ipmask(32,64) table janus_security
+tcp-request session reject if { sc2_get_gpt0 eq 1 }
+```
+
+They are read once the header has given the client's address, and count
+and refuse the client itself. Three things follow:
+
+- **The frontend in front takes none of the lines.** Its clients are
+  counted behind it; with the lines in both, each connection counts
+  twice. `janusctl security status` lists it as not tracked: what it
+  hands to the frontend behind is counted there, what it passes
+  elsewhere - TLS passed through to a server - isn't.
+- **The kernel doesn't know these clients**: it sees the proxy. When the
+  proxy is another machine, a blocked client is refused by the `reject`
+  line alone, at the cost of a connection HAProxy accepts first - and the
+  proxy's own address belongs in the policy's `allow`: nothing its
+  clients do, and no list, should ever close the node to it.
+- **A name can be left out.** With TLS ended on that frontend, a
+  condition on the name the client asked for keeps a site's clients out
+  of the table altogether:
+  `... table janus_security unless { ssl_fc_sni -i private.example.net }`.
+
 ## What the node detects
 
 With a `detection` section, the node reads every few seconds what
 HAProxy counted for each client of the protected frontends, and blocks
 the addresses over a threshold.
+
+The section is what turns detection on - an empty one, `"detection": {}`,
+runs every detection below with its default. A policy that observes or
+blocks without it, and without a list that blocks or observes, finds
+nothing by itself: the node accepts it and says so when the policy is
+checked or applied - only the decisions made by hand or shared by the
+fleet apply then.
 
 | Detection | What is counted | Default |
 |---|---|---|
@@ -496,13 +575,6 @@ when it starts: going to `block` or leaving it reloads HAProxy a moment
 after the policy is applied.
 
 A crawler that doesn't name itself is not caught by this: it is a client
-The section is what turns detection on - an empty one, `"detection": {}`,
-runs every detection below with its default. A policy that observes or
-blocks without it, and without a list that blocks or observes, finds
-nothing by itself: the node accepts it and says so when the policy is
-checked or applied - only the decisions made by hand or shared by the
-fleet apply then.
-
 like another, and the other detections apply to it.
 
 ### Crawlers that are who they say

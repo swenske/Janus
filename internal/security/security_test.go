@@ -404,9 +404,15 @@ func TestExamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// "shared" hands its clients to "sites" with their address in a PROXY
+	// header: they are counted there, by session rules, and not twice.
 	protected, unprotected := Frontends(string(cfg))
-	if !slices.Equal(protected, []string{"web", "secure", "passthrough"}) || len(unprotected) != 0 {
+	if !slices.Equal(protected, []string{"web", "secure", "passthrough", "sites"}) || !slices.Equal(unprotected, []string{"shared"}) {
 		t.Errorf("examples/security/haproxy.cfg: protected %v, unprotected %v", protected, unprotected)
+	}
+	if !strings.Contains(string(cfg), "tcp-request session track-sc2 src,ipmask(32,64) table "+TableName+"\n") ||
+		!strings.Contains(string(cfg), "tcp-request session reject if { sc2_get_gpt0 eq 1 }\n") {
+		t.Error("examples/security/haproxy.cfg: the frontend behind the PROXY protocol doesn't have the lines as session rules")
 	}
 	// The maps it reads are the ones the node writes.
 	for _, name := range []string{PathsMap, AgentsMap, AIBotsMap} {
