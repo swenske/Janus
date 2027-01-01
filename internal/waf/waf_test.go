@@ -128,7 +128,7 @@ func TestRender(t *testing.T) {
 
 	hap := HAProxyConfig(p)
 	for _, want := range []string{
-		"global\n    set-var proc.janus_waf_closed int(1)\n",
+		"global\n    set-var proc.janus_waf_closed int(1)\n    set-var proc.janus_waf_refused int(0)\n    set-var proc.janus_waf_unjudged int(0)\n",
 		"defaults janus_waf_defaults\n    mode tcp\n",
 		"backend janus_waf from janus_waf_defaults\n    option spop-check\n    server waf 127.0.0.1:10058 check inter 1s fall 1 rise 1\n",
 	} {
@@ -136,10 +136,10 @@ func TestRender(t *testing.T) {
 			t.Errorf("HAProxy's file lacks %q:\n%s", want, hap)
 		}
 	}
-	if s := HAProxyConfig(nil); !strings.Contains(s, "int(0)") {
+	if s := HAProxyConfig(nil); !strings.Contains(s, ClosedVar+" int(0)") {
 		t.Errorf("no policy refuses on error:\n%s", s)
 	}
-	if s := HAProxyConfig(&Policy{Mode: ModeOff, OnError: OnErrorDeny}); !strings.Contains(s, "int(0)") {
+	if s := HAProxyConfig(&Policy{Mode: ModeOff, OnError: OnErrorDeny}); !strings.Contains(s, ClosedVar+" int(0)") {
 		t.Errorf("an off policy refuses on error:\n%s", s)
 	}
 }
@@ -235,7 +235,7 @@ func newManager(t *testing.T) (*Manager, *fakeServices, *int) {
 	m.Services = svc
 	m.HAProxyDir = filepath.Join(dir, "haproxy")
 	m.HAProxyConfig = func() string {
-		return "defaults\n    mode http\nfrontend web\n    filter spoe engine coraza config /etc/haproxy/janus-waf.spoe\nfrontend plain\n    bind :8080\n"
+		return "defaults\n    mode http\nfrontend web\n    " + strings.ReplaceAll(FrontendLines("/etc/haproxy"), "\n", "\n    ") + "\nfrontend plain\n    bind :8080\n"
 	}
 	reloads := 0
 	m.ReloadHAProxy = func() error {
@@ -423,9 +423,9 @@ func TestExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := string(raw)
-	protected, unprotected := Frontends(cfg)
-	if !slices.Equal(protected, []string{"web", "scored"}) || len(unprotected) != 0 {
-		t.Errorf("examples/waf/haproxy.cfg: protected %v, unprotected %v", protected, unprotected)
+	protected, unprotected, outdated := frontends(cfg)
+	if !slices.Equal(protected, []string{"web", "scored"}) || len(unprotected) != 0 || len(outdated) != 0 {
+		t.Errorf("examples/waf/haproxy.cfg: protected %v, unprotected %v, with lines that don't count %v", protected, unprotected, outdated)
 	}
 	want := FrontendLines("/etc/haproxy")
 	for _, name := range []string{"web", "scored"} {
@@ -459,4 +459,28 @@ func wafLines(cfg, frontend string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// A frontend with an earlier release's lines is protected, and counts
+// nothing: it is named, and a policy's check says so.
+func TestOutdatedLines(t *testing.T) {
+	cfg := "defaults\n    mode http\nfrontend old\n    bind :80\n    filter spoe engine coraza config /etc/haproxy/janus-waf.spoe\n" +
+		"    http-request deny deny_status 403 if { var(txn.coraza.action) -m str deny }\n" +
+		"frontend new\n    bind :81\n    " + strings.ReplaceAll(FrontendLines("/etc/haproxy"), "\n", "\n    ") + "\n"
+	protected, _, outdated := frontends(cfg)
+	if !slices.Equal(protected, []string{"old", "new"}) || !slices.Equal(outdated, []string{"old"}) {
+		t.Fatalf("protected %v, outdated %v", protected, outdated)
+	}
+	m := New()
+	m.HAProxyConfig = func() string { return cfg }
+	p, errs := Parse([]byte(`{"mode": "block", "inspect": {"paths": ["/login"]}}`))
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if w := strings.Join(m.warnings(p), "\n"); !strings.Contains(w, "old has the waf's lines of an earlier release") || !strings.Contains(w, "janusctl haproxy waf lines") {
+		t.Errorf("warnings: %q", w)
+	}
+	if w := OutdatedWarning([]string{"a", "b"}); !strings.HasPrefix(w, "a, b have ") {
+		t.Errorf("two of them: %q", w)
+	}
 }

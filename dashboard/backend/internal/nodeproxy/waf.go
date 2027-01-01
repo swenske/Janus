@@ -39,6 +39,12 @@ type wafStatusJSON struct {
 	RuleMatches       uint64 `json:"rule_matches"`
 	RefusedRequests   uint64 `json:"refused_requests"`
 	DetectedRequests  uint64 `json:"detected_requests"`
+	// Inspected requests the engine didn't judge - down, or too late:
+	// HAProxy's own count, as RefusedRequests is.
+	UnjudgedRequests uint64 `json:"unjudged_requests"`
+	// The frontends whose lines are an earlier release's: protected, and
+	// in no count.
+	OutdatedFrontends []string `json:"outdated_frontends"`
 }
 
 func wafStatusOf(resp *janusv1beta1.WAFStatusResponse) wafStatusJSON {
@@ -51,6 +57,7 @@ func wafStatusOf(resp *janusv1beta1.WAFStatusResponse) wafStatusJSON {
 		Error: resp.GetError(), FrontendLines: resp.GetFrontendLines(),
 		PolicyChangedUnix: resp.GetPolicyChangedUnix(), RuleMatches: resp.GetRuleMatches(),
 		RefusedRequests: resp.GetRefusedRequests(), DetectedRequests: resp.GetDetectedRequests(),
+		UnjudgedRequests: resp.GetUnjudgedRequests(), OutdatedFrontends: nonNilStrings(resp.GetOutdatedFrontends()),
 	}
 }
 

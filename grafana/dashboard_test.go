@@ -770,13 +770,16 @@ func dashboard() obj {
 	b.y += 6
 	wafMatched := b.add(timeseries("Requests the WAF held something against",
 		"Requests whose score reached the policy's threshold - refused (block mode, a 403) or detected (detect "+
-			"mode: they went on) - and the rules that found something ([waf]("+docs+"guide/waf-extension.md), the "+
+			"mode: they went on) -, the rules that found something, and the inspected requests the engine didn't "+
+			"judge in time: an engine that is down or overloaded ([waf]("+docs+"guide/waf-extension.md), the "+
 			"waf extension). Nothing drawn: nothing matched.",
 		b.pos(6, 12, 0), []q{
 			{ref: "A", expr: "sum by (instance, result) (increase(janus_waf_requests_total{" + sel + "}[$__rate_interval])) > 0",
 				legend: "{{instance}} · {{result}}"},
 			{ref: "B", expr: "sum by (instance) (increase(janus_waf_rule_matches_total{" + sel + "}[$__rate_interval])) > 0",
 				legend: "{{instance}} · rule matches"},
+			{ref: "C", expr: "sum by (instance) (increase(janus_waf_unjudged_requests_total{" + sel + "}[$__rate_interval])) > 0",
+				legend: "{{instance}} · not judged in time"},
 			{ref: "Z", expr: "0 * count(" + up + ")", legend: "baseline"},
 		}, "none", hideBaseline))
 	defaults(wafMatched)["min"] = 0

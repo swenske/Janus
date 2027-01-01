@@ -193,9 +193,10 @@ func (m *Manager) note(line string) {
 	m.matches.Append(match)
 	switch match.Kind() {
 	case KindEvaluation:
-		if match.Blocking {
-			m.counts.refused.Add(1)
-		} else {
+		// While blocking, HAProxy counts what it refuses itself
+		// (RefusedVar): the engine logs its verdict whether HAProxy still
+		// waited for it or not.
+		if !match.Blocking {
 			m.counts.detected.Add(1)
 		}
 	case KindReport:
@@ -204,20 +205,75 @@ func (m *Manager) note(line string) {
 	}
 }
 
-// Counts are what the engine matched since janusd started.
+// reloadCounter adds a counter of HAProxy's up across its reloads: each
+// new process starts it again at zero.
+type reloadCounter struct{ last, base int64 }
+
+func (c *reloadCounter) see(v int64) {
+	if v < c.last {
+		c.base += c.last
+	}
+	c.last = v
+}
+
+func (c *reloadCounter) total() uint64 { return uint64(max(c.base+c.last, 0)) } //nolint:gosec // G115: never negative
+
+// haproxyCounts reads what the frontends' lines count in the running
+// HAProxy: the requests refused on the engine's verdict, and those the
+// engine didn't judge. HAProxyFiles reads them before each new HAProxy
+// starts, and Watch often: little is lost across a reload.
+func (m *Manager) haproxyCounts() (refused, unjudged uint64) {
+	m.hap.mu.Lock()
+	defer m.hap.mu.Unlock()
+	if m.ProcVar != nil {
+		if v, err := m.ProcVar(RefusedVar); err == nil {
+			m.hap.refused.see(v)
+		}
+		if v, err := m.ProcVar(UnjudgedVar); err == nil {
+			m.hap.unjudged.see(v)
+		}
+	}
+	return m.hap.refused.total(), m.hap.unjudged.total()
+}
+
+// Watch reads HAProxy's counts every interval while a policy has
+// requests inspected, until ctx is done: a reload starts them again.
+func (m *Manager) Watch(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if p := m.active.Load(); p != nil && p.ModeOr() != ModeOff {
+				m.haproxyCounts()
+			}
+		}
+	}
+}
+
+// Counts are what the engine matched, and what HAProxy did of it, since
+// janusd started.
 type Counts struct {
 	// Matches: rules that found something - the rule set's evaluation and
 	// report of a request's score aren't counted.
 	Matches uint64
-	// Refused: requests whose score reached the threshold while the
-	// engine refused - a 403. Detected: those that reached it in detect
-	// mode, and went on.
+	// Refused: requests HAProxy refused on the engine's verdict - a 403.
+	// Detected: those whose score reached the threshold in detect mode,
+	// and went on.
 	Refused, Detected uint64
+	// Unjudged: inspected requests the engine didn't judge - it was down,
+	// or answered too late: they went on, or got a 503, as the policy's
+	// on_error says. HAProxy's count, a little under the truth when many
+	// threads count at once.
+	Unjudged uint64
 }
 
 // Counts returns them.
 func (m *Manager) Counts() Counts {
-	return Counts{Matches: m.counts.matches.Load(), Refused: m.counts.refused.Load(), Detected: m.counts.detected.Load()}
+	refused, unjudged := m.haproxyCounts()
+	return Counts{Matches: m.counts.matches.Load(), Refused: refused, Detected: m.counts.detected.Load(), Unjudged: unjudged}
 }
 
 // Matches returns what the engine matched lately, the newest first,

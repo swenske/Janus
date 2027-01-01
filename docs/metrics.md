@@ -158,7 +158,8 @@ authentication: restrict who reaches the port.
 | `janus_waf_engine_running` | gauge | | 1 while the engine runs, 0 when a policy inspects requests and it doesn't; absent while nothing is inspected |
 | `janus_waf_engine_reached` | gauge | | 1 while HAProxy reaches the engine, 0 when it doesn't: the inspected requests go on uninspected, or get a 503, as the policy's `on_error` says; absent while nothing is inspected |
 | `janus_waf_rule_matches_total` | counter | | Rules of the engine that found something in a request, since the node's daemon started |
-| `janus_waf_requests_total` | counter | `result` | Requests whose score reached the policy's threshold: `refused` (block mode, a 403) or `detected` (detect mode: they went on) |
+| `janus_waf_requests_total` | counter | `result` | Requests whose score reached the policy's threshold: `refused` (HAProxy answered 403 on the engine's verdict) or `detected` (detect mode: they went on) |
+| `janus_waf_unjudged_requests_total` | counter | | Inspected requests the engine didn't judge - it was down, or answered too late: they went on, or got a 503, as the policy's `on_error` says. HAProxy's own count, a little under the truth when many threads count at once |
 | `janus_vrrp_instance_state` | gauge | `instance`, `interface`, `state` | 1 for each VRRP instance's current state (`MASTER`, `BACKUP`, `FAULT`, `INIT`, `STOP`) - [VRRP](vrrp.md), the keepalived extension |
 | `janus_vrrp_instance_effective_priority` | gauge | `instance` | Its priority after tracking |
 | `janus_vrrp_instance_became_master_total` | counter | `instance` | Times it became master since keepalived started |
@@ -333,6 +334,13 @@ groups:
         annotations:
           summary: 'Janus WAF engine down (instance {{ $labels.instance }})'
           description: "The waf extension's engine doesn't run, or HAProxy doesn't reach it, on {{ $labels.instance }}: the requests its policy inspects go on uninspected - or get a 503 when the policy says on_error deny."
+      - alert: JanusWAFNotJudging
+        expr: increase(janus_waf_unjudged_requests_total[5m]) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Janus WAF not judging every request (instance {{ $labels.instance }})'
+          description: "On {{ $labels.instance }} the waf extension's engine didn't judge {{ $value | humanize }} inspected requests in 5 minutes - down, or given more than it can judge: they went on uninspected, or got a 503 when the policy says on_error deny."
   # Clusters (docs/cluster.md). A node's metrics name no cluster:
   # janus_cluster_info does, joined on the target's instance. The
   # janus_cluster_member_* and janus_cluster_operation_* metrics are the

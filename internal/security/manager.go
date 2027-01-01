@@ -1051,17 +1051,21 @@ func (m *Manager) RefreshList(name string) error {
 
 // Status is the module as a status call shows it.
 type Status struct {
-	Mode                   string
-	Configured             bool
-	TrialPending           bool
-	TrialRevertAt          time.Time
-	Counters               Counters
-	Decisions, Allowed     int
-	Lists                  []ListStatus
-	EngineVersion          string
-	Error                  string
-	Protected, Unprotected []string
-	Recent                 []Hit
+	Mode          string
+	Configured    bool
+	TrialPending  bool
+	TrialRevertAt time.Time
+	Counters      Counters
+	// RefusedByDecisions and RefusedByLists: the connections refused
+	// since the rules were loaded. Counters also has what was only
+	// observed - counted in the kernel where a refusal would have been.
+	RefusedByDecisions, RefusedByLists uint64
+	Decisions, Allowed                 int
+	Lists                              []ListStatus
+	EngineVersion                      string
+	Error                              string
+	Protected, Unprotected             []string
+	Recent                             []Hit
 	// Syslog is nil when the policy has the node hear no application.
 	Syslog *SyslogStatus
 }
@@ -1110,8 +1114,19 @@ func (m *Manager) Status() Status {
 		}
 		st.Counters = c
 	}
+	// What the kernel counted where a refusal would have been isn't one
+	// when nothing was refused: in observe mode, and for a list that only
+	// observes. The table is made anew with each policy, so a count is
+	// all of one kind.
+	if st.Mode == ModeBlock {
+		st.RefusedByDecisions = st.Counters.Decisions
+	}
 	for _, l := range lists {
-		st.Lists = append(st.Lists, ListStatus{List: l, Guard: byName[l.Name], Hits: st.Counters.Lists[l.Name]})
+		hits := st.Counters.Lists[l.Name]
+		st.Lists = append(st.Lists, ListStatus{List: l, Guard: byName[l.Name], Hits: hits})
+		if st.Mode == ModeBlock && l.ActionOr() == ActionBlock {
+			st.RefusedByLists += hits
+		}
 	}
 	st.Protected, st.Unprotected = m.frontends()
 	st.Recent = m.Hits(netip.Addr{}, 20)

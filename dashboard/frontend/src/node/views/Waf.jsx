@@ -403,6 +403,25 @@ function State({ st, saved, canApply, busy, setMode }) {
             <strong>HAProxy doesn&apos;t reach the engine</strong>: {st.on_error === 'deny' ? 'an inspected request is refused with a 503' : 'the inspected requests go on, uninspected'}.
           </div>
         )}
+        {st.unjudged_requests > 0 && (
+          <div className="notice warn" role="note">
+            <strong>
+              {plural(st.unjudged_requests, 'inspected request')} {st.unjudged_requests === 1 ? 'wasn’t' : 'weren’t'} judged in time
+            </strong>{' '}
+            since the node started - the engine was down, or given more than it can judge: {st.on_error === 'deny' ? 'they got a 503' : 'they went on, uninspected'} (
+            <span className="mono">on_error: {st.on_error || 'pass'}</span>).{' '}
+            {st.on_error !== 'deny' && 'With pass, a client that floods an inspected path gets its requests through: name fewer paths, or refuse what isn’t judged (deny).'}
+          </div>
+        )}
+        {st.outdated_frontends?.length > 0 && (
+          <div className="notice warn">
+            <strong>
+              {st.outdated_frontends.join(', ')} {st.outdated_frontends.length === 1 ? 'has' : 'have'} the lines of an earlier release
+            </strong>
+            : protected, and in no count - what is refused there and what the engine doesn&apos;t judge isn&apos;t shown. Take the lines again, under{' '}
+            <a href={`#${BASE}/frontends`}>Frontends</a>.
+          </div>
+        )}
         {st.mode !== 'off' && protectedCount === 0 && (
           <div className="notice warn">
             <strong>No frontend has the WAF&apos;s lines: nothing is inspected</strong> until one does - they are under <a href={`#${BASE}/frontends`}>Frontends</a>.
@@ -456,6 +475,8 @@ function State({ st, saved, canApply, busy, setMode }) {
           <dd>{st.inspected || <span className="muted">nothing</span>}</dd>
           <dt>If the engine doesn&apos;t answer</dt>
           <dd>{st.configured ? onErrorText(st.on_error) : <span className="muted">–</span>}</dd>
+          <dt>Not judged in time</dt>
+          <dd>{st.unjudged_requests > 0 ? <Badge tone="warn">{plural(st.unjudged_requests, 'request')}</Badge> : <span className="muted">none since the node started</span>}</dd>
           <dt>Frontends</dt>
           <dd>
             <a href={`#${BASE}/frontends`}>
@@ -546,10 +567,17 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
           <strong>The mode is off: nothing is inspected.</strong> What is below is what the engine matched before.
         </div>
       )}
+      {st.unjudged_requests > 0 && st.mode === 'block' && (
+        <div className="notice warn">
+          <strong>A request marked <em>refused</em> was refused by the engine.</strong> It got its 403 only where the verdict came in time:{' '}
+          {plural(st.unjudged_requests, 'inspected request')} got none since the node started, and {st.on_error === 'deny' ? 'got a 503' : 'went on'}. The engine logs what it finds
+          whether HAProxy still waited for it or not.
+        </div>
+      )}
       {poll.error && <ErrorBox error={poll.error} />}
       <div className="grid grid-4">
         <Stat label="Requests with a match" value={poll.data ? num(sum.requests) : '–'} sub="among the engine's last matches" />
-        <Stat label="Refused" value={poll.data ? num(sum.refused) : '–'} sub="got a 403, in block mode" tone={sum.refused ? 'danger' : undefined} />
+        <Stat label="Refused" value={poll.data ? num(sum.refused) : '–'} sub="by the engine, among those shown" tone={sum.refused ? 'danger' : undefined} />
         <Stat label="Would be refused" value={poll.data ? num(sum.would) : '–'} sub="went on, in detect mode" tone={sum.would ? 'warn' : undefined} />
         <Stat label="Rules that matched" value={poll.data ? num(rules.length) : '–'} sub={excluded.length ? `${plural(excluded.length, 'rule')} taken out by the policy` : 'none taken out by the policy'} />
       </div>
@@ -762,6 +790,7 @@ function Request({ request: r }) {
 function Frontends({ st }) {
   const withLines = st.protected_frontends
   const without = st.unprotected_frontends
+  const outdated = st.outdated_frontends || []
   return (
     <div className="stack">
       <Card title="HAProxy's frontends" icon={Shuffle}>
@@ -776,13 +805,21 @@ function Frontends({ st }) {
             <dt>With the lines</dt>
             <dd>
               {withLines.length ? (
-                <span className="chips">
-                  {withLines.map((f) => (
-                    <Badge key={f} tone="ok">
-                      {f}
-                    </Badge>
-                  ))}
-                </span>
+                <>
+                  <span className="chips">
+                    {withLines.map((f) => (
+                      <Badge key={f} tone={outdated.includes(f) ? 'warn' : 'ok'}>
+                        {f}
+                        {outdated.includes(f) && ' · earlier lines'}
+                      </Badge>
+                    ))}
+                  </span>
+                  {outdated.length > 0 && (
+                    <div className="small muted" style={{ marginTop: '0.35rem' }}>
+                      A frontend with an earlier release&apos;s lines is protected, and counts nothing: take the lines below again.
+                    </div>
+                  )}
+                </>
               ) : (
                 <span className="muted">none - nothing is inspected</span>
               )}

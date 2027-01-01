@@ -1729,6 +1729,17 @@ func TestClusterSecurity(t *testing.T) {
 	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "two\nlines", "admin"); err == nil {
 		t.Error("a credential of two lines")
 	}
+	// The apply that stopped left its error on the cluster, as the job
+	// that ran it does; another kind of error is not the credential's to
+	// clear.
+	stopped := err.Error()
+	setError := func(msg string) {
+		t.Helper()
+		if _, err := a.clusters.Store.Update(c.ID, func(c *clusters.Cluster) error { c.Error = msg; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setError(stopped)
 	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "Bearer abc", "admin"); err != nil {
 		t.Fatal(err)
 	}
@@ -1736,6 +1747,17 @@ func TestClusterSecurity(t *testing.T) {
 	if !slices.Equal(c.SecuritySecrets, []string{"ours"}) {
 		t.Errorf("the cluster's credentials: %v", c.SecuritySecrets)
 	}
+	if c.Error != "" {
+		t.Errorf("the missing credential's error stays once it is given: %q", c.Error)
+	}
+	setError("lb-2: connection refused")
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "Bearer abc", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ = a.clusters.Store.Get(c.ID); c.Error != "lb-2: connection refused" {
+		t.Errorf("another error was cleared by a credential: %q", c.Error)
+	}
+	setError("")
 	if err := a.clusters.Apply(ctx, c.ID, v2.Version, nil, "admin"); err != nil {
 		t.Fatal(err)
 	}

@@ -38,6 +38,7 @@ func (h *HAProxy) WAFStatus(_ context.Context, _ *emptypb.Empty) (*janusv1beta1.
 		ProtectedFrontends: st.Protected, UnprotectedFrontends: st.Unprotected,
 		FrontendLines: waf.FrontendLines(h.WAF.HAProxyDir),
 		RuleMatches:   st.Counts.Matches, RefusedRequests: st.Counts.Refused, DetectedRequests: st.Counts.Detected,
+		UnjudgedRequests: st.Counts.Unjudged, OutdatedFrontends: st.Outdated,
 	}
 	if !st.Changed.IsZero() {
 		resp.PolicyChangedUnix = st.Changed.Unix()

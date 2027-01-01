@@ -2,6 +2,7 @@ package waf
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -75,10 +76,40 @@ func TestMatches(t *testing.T) {
 	if x := got[7]; x.Message != "SQL Injection Attack Detected via libinjection" || !strings.Contains(x.Data, "UNION SELECT") || x.From != FromRuleSet {
 		t.Errorf("the oldest match: %+v", x)
 	}
-	// Counted: the rules that found something - not the rule set's own
-	// account of a score -, a request refused, one that would have been.
-	if c := m.Counts(); c != (Counts{Matches: 5, Refused: 1, Detected: 1}) {
-		t.Errorf("counts: %+v", c)
+	// Counted from the engine's output: the rules that found something -
+	// not the rule set's own account of a score - and the request that
+	// would have been refused. What was refused is HAProxy's to count:
+	// the engine logs a verdict whether HAProxy still waited for it or
+	// not.
+	if c := m.Counts(); c != (Counts{Matches: 5, Detected: 1}) {
+		t.Errorf("counts without HAProxy's: %+v", c)
+	}
+	// HAProxy's own counts, added up across its reloads: each new process
+	// starts them again at zero.
+	vars := map[string]int64{RefusedVar: 3, UnjudgedVar: 40}
+	m.ProcVar = func(name string) (int64, error) {
+		v, ok := vars[name]
+		if !ok {
+			return 0, errors.New("not found")
+		}
+		return v, nil
+	}
+	if c := m.Counts(); c.Refused != 3 || c.Unjudged != 40 || c.Detected != 1 {
+		t.Errorf("counts with HAProxy's: %+v", c)
+	}
+	vars[RefusedVar], vars[UnjudgedVar] = 1, 0 // reloaded, then one more refused
+	if c := m.Counts(); c.Refused != 4 || c.Unjudged != 40 {
+		t.Errorf("counts across a reload: %+v", c)
+	}
+	vars[RefusedVar], vars[UnjudgedVar] = 2, 5
+	if c := m.Counts(); c.Refused != 5 || c.Unjudged != 45 {
+		t.Errorf("counts going on: %+v", c)
+	}
+	// HAProxy doesn't answer: what was counted stays.
+	delete(vars, RefusedVar)
+	delete(vars, UnjudgedVar)
+	if c := m.Counts(); c.Refused != 5 || c.Unjudged != 45 {
+		t.Errorf("counts while HAProxy doesn't answer: %+v", c)
 	}
 	// A limit says that there is more, and never cuts a request: the three
 	// newest are whole, the next two would be half of BBBB's.

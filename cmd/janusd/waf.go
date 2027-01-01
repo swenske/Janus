@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/swenske/Janus/internal/extensions"
 	"github.com/swenske/Janus/internal/haproxy"
@@ -43,8 +44,12 @@ func startWAF(m *waf.Manager, hap *haproxy.Manager, svc *extensions.Manager, out
 	}
 	m.ReloadHAProxy = hap.Reload
 	m.ShowStat = hap.ShowStat
+	m.ProcVar = hap.ProcVar
 	m.Services = svc
 	if output != nil {
 		go m.Follow(context.Background(), output)
 	}
+	// HAProxy's counts start again at each of its reloads: read often,
+	// little is lost across one.
+	go m.Watch(context.Background(), 2*time.Second)
 }

@@ -325,8 +325,10 @@ func (m *metricsSources) wafMetrics() []exporter.Family {
 	fams := []exporter.Family{
 		gauge("janus_waf_mode", "The waf extension's mode: 0 off (or no policy), 1 detect (judges and logs, refuses nothing), 2 block.", sample(mode)),
 		counter("janus_waf_rule_matches_total", "Rules of the engine that found something in a request, since the node's daemon started.", sample(float64(st.Counts.Matches))),
-		counter("janus_waf_requests_total", "Requests whose score reached the policy's threshold, by what became of them: refused (block mode, a 403) or detected (detect mode: they went on).",
+		counter("janus_waf_requests_total", "Requests whose score reached the policy's threshold, by what became of them: refused (HAProxy answered 403 on the engine's verdict) or detected (detect mode: they went on).",
 			sample(float64(st.Counts.Refused), "result", "refused"), sample(float64(st.Counts.Detected), "result", "detected")),
+		counter("janus_waf_unjudged_requests_total", "Inspected requests the engine didn't judge - it was down, or answered too late: they went on, or got a 503, as the policy's on_error says. HAProxy's own count, a little under the truth when many threads count at once.",
+			sample(float64(st.Counts.Unjudged))),
 	}
 	if st.Mode != waf.ModeOff {
 		// Only where an engine is expected: a node whose policy inspects
@@ -345,10 +347,8 @@ func (m *metricsSources) guardMetrics() []exporter.Family {
 	}
 	st := m.guard.Status()
 	mode := map[string]float64{security.ModeOff: 0, security.ModeObserve: 1, security.ModeBlock: 2}[st.Mode]
-	var byLists uint64
 	var entries, matches, fetched, failing []exporter.Sample
 	for _, l := range st.Lists {
-		byLists += l.Hits
 		entries = append(entries, sample(float64(l.Guard.Entries), "list", l.List.Name))
 		matches = append(matches, sample(float64(l.Hits), "list", l.List.Name))
 		if !l.Guard.FetchedAt.IsZero() {
@@ -361,7 +361,7 @@ func (m *metricsSources) guardMetrics() []exporter.Family {
 		gauge("janus_security_trial_pending", "1 while a security policy is on trial: it reverts unless confirmed.", sample(exporter.Bool(st.TrialPending))),
 		gauge("janus_security_decisions", "Decisions in force: addresses and prefixes blocked, allowed, or that the node would block.", sample(float64(st.Decisions))),
 		counter("janus_security_refused_total", "Connections refused since the rules were loaded, by what refused them: a decision, or a list.",
-			sample(float64(st.Counters.Decisions), "by", "decisions"), sample(float64(byLists), "by", "lists")),
+			sample(float64(st.RefusedByDecisions), "by", "decisions"), sample(float64(st.RefusedByLists), "by", "lists")),
 		counter("janus_security_observed_total", "Connections that matched without being refused since the rules were loaded: the module, or the list, only observes.", sample(float64(st.Counters.Observed))),
 	}
 	if len(entries) > 0 {

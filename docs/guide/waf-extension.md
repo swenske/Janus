@@ -137,6 +137,10 @@ frontend web
     # (their bodies too, up to what HAProxy buffers).
     option http-buffer-request
     filter spoe engine coraza config /etc/haproxy/janus-waf.spoe
+    # waf: counted - what is refused on the engine's verdict, and what the
+    # engine didn't judge in time.
+    http-request set-var(proc.janus_waf_refused) var(proc.janus_waf_refused),add(1) if { var(txn.coraza.action) -m str deny }
+    http-request set-var(proc.janus_waf_unjudged) var(proc.janus_waf_unjudged),add(1) if { var(txn.coraza.error) -m int gt 0 }
     http-request deny deny_status 403 if { var(txn.coraza.action) -m str deny }
     # waf: a request the engine couldn't judge is refused when the policy
     # says so (on_error).
@@ -160,6 +164,10 @@ frontend scored
     # (their bodies too, up to what HAProxy buffers).
     option http-buffer-request
     filter spoe engine coraza config /etc/haproxy/janus-waf.spoe
+    # waf: counted - what is refused on the engine's verdict, and what the
+    # engine didn't judge in time.
+    http-request set-var(proc.janus_waf_refused) var(proc.janus_waf_refused),add(1) if { var(txn.coraza.action) -m str deny }
+    http-request set-var(proc.janus_waf_unjudged) var(proc.janus_waf_unjudged),add(1) if { var(txn.coraza.error) -m int gt 0 }
     http-request deny deny_status 403 if { var(txn.coraza.action) -m str deny }
     # waf: a request the engine couldn't judge is refused when the policy
     # says so (on_error).
@@ -213,6 +221,29 @@ Under more requests than it can judge the engine falls behind, and that
 is what happens: with `pass` the excess goes on uninspected, with `deny`
 it is refused. Choose `deny` only for paths where an uninspected request
 is worse than a refused one - and keep what is inspected small.
+
+> [!WARNING]
+> With `pass`, a client that sends more than the engine can judge gets
+> its requests through, attacks among them. On a node with two
+> processors, forty connections posting 2 KiB bodies to an inspected path
+> were enough in our lab: most injections sent meanwhile were answered
+> 200. With `deny` the same load got a 503 for every request, and nothing
+> through. `pass` keeps a site up when its engine fails; it is not a
+> defence against someone who aims at the engine.
+
+The node counts the inspected requests that got no verdict - **not
+judged**, in `janusctl haproxy waf status`, on the node's page and in
+`janus_waf_unjudged_requests_total` - and the example alert rules have
+one for it. HAProxy counts them itself, with the requests it refuses on
+the engine's verdict: the engine logs a verdict whether HAProxy still
+waited for it or not, so in `janusctl haproxy waf matches` a request
+marked *refused* was refused by the engine, and got its 403 only where
+the verdict came in time. While that count grows, read the list with it
+in mind.
+
+The count comes from the frontend's lines. A frontend that has the lines
+of an earlier release is still protected, and counts nothing: the status
+names it - take the lines again.
 
 ## With the security extension
 
@@ -286,13 +317,15 @@ applied (`waf.policy`).
 
 `janusctl haproxy waf status` says the mode, the engine's version and the
 rule set's, what is inspected, whether HAProxy reaches the engine, the
-frontends with and without the lines, and how much was matched since the
-node's daemon started.
+frontends with and without the lines, how much was matched and refused
+since the node's daemon started, and how many inspected requests the
+engine [didn't judge](#when-the-engine-doesnt-answer).
 
 The node's [metrics](../metrics.md) have the mode, whether the engine runs
-and HAProxy reaches it, the rules that matched and the requests refused
-or detected (`janus_waf_*`); the example alert rules have one for an
-engine that is down.
+and HAProxy reaches it, the rules that matched, the requests refused or
+detected and those not judged in time (`janus_waf_*`); the example alert
+rules have one for an engine that is down and one for requests it
+doesn't judge.
 
 ## The engine on the node
 

@@ -849,7 +849,12 @@ has its drawer. Its groups:
   can't cut the node's API off. On a member whose cluster manages the
   `waf` domain, `ClusterLockNotice` says so above the state and `may`
   offers no change (`LOCKED_WRITES`); **Check** stays
-  (`validate-locked`). Status, policy and - on the Matches tab
+  (`validate-locked`). The state says how many inspected requests the
+  engine didn't judge in time (`unjudged_requests`, HAProxy's own count)
+  and which frontends have an earlier release's lines
+  (`outdated_frontends`: protected, in no count); in block mode the
+  Matches tab then says that *refused* is the engine's verdict - a 403
+  only where it came in time. Status, policy and - on the Matches tab
   only - the matches are asked every 5 s whatever the refresh interval
   (`POLL_MS`): a status has the node ask HAProxy whether it reaches the
   engine. Reads are a

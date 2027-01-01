@@ -4804,13 +4804,20 @@ type WAFStatusResponse struct {
 	// policy.
 	PolicyChangedUnix int64 `protobuf:"varint,13,opt,name=policy_changed_unix,json=policyChangedUnix,proto3" json:"policy_changed_unix,omitempty"`
 	// Since the node's daemon started: the rules that found something,
-	// the requests refused (their score reached the threshold in block
-	// mode), and those that reached it in detect mode and went on.
+	// the requests HAProxy refused on the engine's verdict (a 403), and
+	// those whose score reached the threshold in detect mode and went on.
 	RuleMatches      uint64 `protobuf:"varint,14,opt,name=rule_matches,json=ruleMatches,proto3" json:"rule_matches,omitempty"`
 	RefusedRequests  uint64 `protobuf:"varint,15,opt,name=refused_requests,json=refusedRequests,proto3" json:"refused_requests,omitempty"`
 	DetectedRequests uint64 `protobuf:"varint,16,opt,name=detected_requests,json=detectedRequests,proto3" json:"detected_requests,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Inspected requests the engine didn't judge since the node's daemon
+	// started - it was down, or answered too late: they went on, or got a
+	// 503, as on_error says. HAProxy's own count.
+	UnjudgedRequests uint64 `protobuf:"varint,17,opt,name=unjudged_requests,json=unjudgedRequests,proto3" json:"unjudged_requests,omitempty"`
+	// The frontends whose lines are an earlier release's and count
+	// neither: what happens there shows in no count.
+	OutdatedFrontends []string `protobuf:"bytes,18,rep,name=outdated_frontends,json=outdatedFrontends,proto3" json:"outdated_frontends,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *WAFStatusResponse) Reset() {
@@ -4953,6 +4960,20 @@ func (x *WAFStatusResponse) GetDetectedRequests() uint64 {
 		return x.DetectedRequests
 	}
 	return 0
+}
+
+func (x *WAFStatusResponse) GetUnjudgedRequests() uint64 {
+	if x != nil {
+		return x.UnjudgedRequests
+	}
+	return 0
+}
+
+func (x *WAFStatusResponse) GetOutdatedFrontends() []string {
+	if x != nil {
+		return x.OutdatedFrontends
+	}
+	return nil
 }
 
 type WAFMatchesRequest struct {
@@ -5708,7 +5729,7 @@ const file_janus_v1beta1_haproxy_proto_rawDesc = "" +
 	"\berror_at\x18\x04 \x01(\x05R\aerrorAt\"`\n" +
 	"\x12ErrorsShowResponse\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x04R\x05total\x124\n" +
-	"\x06errors\x18\x02 \x03(\v2\x1c.janus.v1beta1.CapturedErrorR\x06errors\"\xe6\x04\n" +
+	"\x06errors\x18\x02 \x03(\v2\x1c.janus.v1beta1.CapturedErrorR\x06errors\"\xc2\x05\n" +
 	"\x11WAFStatusResponse\x120\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1a.janus.v1beta1.ModuleStateR\x05state\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x1e\n" +
@@ -5728,7 +5749,9 @@ const file_janus_v1beta1_haproxy_proto_rawDesc = "" +
 	"\x13policy_changed_unix\x18\r \x01(\x03R\x11policyChangedUnix\x12!\n" +
 	"\frule_matches\x18\x0e \x01(\x04R\vruleMatches\x12)\n" +
 	"\x10refused_requests\x18\x0f \x01(\x04R\x0frefusedRequests\x12+\n" +
-	"\x11detected_requests\x18\x10 \x01(\x04R\x10detectedRequests\")\n" +
+	"\x11detected_requests\x18\x10 \x01(\x04R\x10detectedRequests\x12+\n" +
+	"\x11unjudged_requests\x18\x11 \x01(\x04R\x10unjudgedRequests\x12-\n" +
+	"\x12outdated_frontends\x18\x12 \x03(\tR\x11outdatedFrontends\")\n" +
 	"\x11WAFMatchesRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\rR\x05limit\"[\n" +
 	"\x12WAFMatchesResponse\x121\n" +

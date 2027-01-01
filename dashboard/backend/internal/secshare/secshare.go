@@ -150,6 +150,9 @@ type Block struct {
 	Until time.Time
 }
 
+// readsAtOnce is how many nodes a round asks for their blocks at once.
+const readsAtOnce = 16
+
 // ErrNoExtension is a node whose image has no security extension, or
 // whose release doesn't know it.
 var ErrNoExtension = errors.New("the node has no security extension")
@@ -167,7 +170,8 @@ type Nodes interface {
 // NodeStatus is what the last round saw of one node.
 type NodeStatus struct {
 	Name string `json:"name"`
-	// Extension is false for a node without the security extension.
+	// Extension is false for a node without the security extension - and
+	// for one that never answered: nothing is known of it.
 	Extension bool `json:"extension"`
 	// Gives are the blocks of its own the node passes on; Receives, those
 	// of the others it holds now.
@@ -216,16 +220,40 @@ func (e *Engine) Status() map[string]NodeStatus {
 func (e *Engine) Round(ctx context.Context, s Settings) {
 	now := e.Now()
 	nodes := e.Nodes.List()
+	before := e.Status()
 	status := map[string]NodeStatus{}
 	blocks := map[string][]Block{}
+	// Every node is asked at once: one that is off takes its whole
+	// timeout to say nothing, and a block must not wait for it to reach
+	// the others.
+	type answer struct {
+		blocks []Block
+		err    error
+	}
+	answers := make([]answer, len(nodes))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, readsAtOnce)
+	for i, n := range nodes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			bs, err := e.Nodes.Blocks(ctx, n)
+			answers[i] = answer{bs, err}
+		}()
+	}
+	wg.Wait()
 	var with []Node // those that have the extension and answered
-	for _, n := range nodes {
+	for i, n := range nodes {
 		st := NodeStatus{Name: n.Name, Checked: now}
-		bs, err := e.Nodes.Blocks(ctx, n)
+		bs, err := answers[i].blocks, answers[i].err
 		switch {
 		case errors.Is(err, ErrNoExtension):
 		case err != nil:
-			st.Extension, st.Error = true, err.Error()
+			// It didn't answer: it has the extension if it said so before,
+			// and nothing is known of a node never heard.
+			st.Extension, st.Error = before[n.ID].Extension, err.Error()
 		default:
 			st.Extension = true
 			blocks[n.ID] = bs

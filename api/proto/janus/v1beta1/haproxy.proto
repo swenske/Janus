@@ -812,11 +812,18 @@ message WAFStatusResponse {
   // policy.
   int64 policy_changed_unix = 13;
   // Since the node's daemon started: the rules that found something,
-  // the requests refused (their score reached the threshold in block
-  // mode), and those that reached it in detect mode and went on.
+  // the requests HAProxy refused on the engine's verdict (a 403), and
+  // those whose score reached the threshold in detect mode and went on.
   uint64 rule_matches = 14;
   uint64 refused_requests = 15;
   uint64 detected_requests = 16;
+  // Inspected requests the engine didn't judge since the node's daemon
+  // started - it was down, or answered too late: they went on, or got a
+  // 503, as on_error says. HAProxy's own count.
+  uint64 unjudged_requests = 17;
+  // The frontends whose lines are an earlier release's and count
+  // neither: what happens there shows in no count.
+  repeated string outdated_frontends = 18;
 }
 
 message WAFMatchesRequest {
