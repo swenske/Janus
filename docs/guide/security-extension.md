@@ -147,7 +147,7 @@ node and applied again at every boot.
 | `mode` | `off`, `observe` or `block`. |
 | `allow` | Addresses and prefixes never refused, whatever blocks them elsewhere. |
 | `lists` | Addresses fetched from elsewhere - [below](#lists). |
-| `detection` | What the node finds hostile by itself - [below](#what-the-node-detects). Without it, the node detects nothing. |
+| `detection` | What the node finds hostile by itself - [below](#what-the-node-detects). Without it, the node detects nothing; `"detection": {}` turns every detection on with its default. |
 | `table` | HAProxy's stick table: `size` (50 000 addresses) and `expire` (`"1h"`). |
 | `max_decisions` | How many decisions may be in force (50 000). |
 
@@ -496,6 +496,13 @@ when it starts: going to `block` or leaving it reloads HAProxy a moment
 after the policy is applied.
 
 A crawler that doesn't name itself is not caught by this: it is a client
+The section is what turns detection on - an empty one, `"detection": {}`,
+runs every detection below with its default. A policy that observes or
+blocks without it, and without a list that blocks or observes, finds
+nothing by itself: the node accepts it and says so when the policy is
+checked or applied - only the decisions made by hand or shared by the
+fleet apply then.
+
 like another, and the other detections apply to it.
 
 ### Crawlers that are who they say

@@ -265,6 +265,9 @@ http >/dev/null
 answers || fail "observe mode refused a connection"
 has "the verdict while observing" "Verdict: +observe" "$(ctl security explain "$CLIENT")"
 observed() { ctl security status | grep -Eq "; [1-9][0-9]* observed without refusing"; }
+# No detection, no list: the node takes the policy and says it finds
+# nothing by itself.
+has "the note of a policy that detects nothing" "note: nothing is detected: the policy has no detection on" "$out"
 wait_for 10 "the observed count" observed
 # What is only observed isn't counted as refused - in the status nor in
 # the metric a graph or an alert reads.

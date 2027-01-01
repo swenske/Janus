@@ -457,6 +457,34 @@ func TestDetection(t *testing.T) {
 	}
 }
 
+// A policy that observes or blocks with no detection on and no list that
+// judges finds nothing by itself: the node says so, and only then.
+func TestAPolicyThatDetectsNothingSaysSo(t *testing.T) {
+	tm := newModule(t, "")
+	for doc, want := range map[string]bool{
+		`{"mode": "observe"}`:                          true,
+		`{"mode": "block"}`:                            true,
+		`{"mode": "block", "allow": ["192.0.2.0/24"]}`: true,
+		`{"mode": "observe", "detection": {"connections": {"off": true}, "errors": {"off": true}, "probes": {"off": true}, "auth": {"off": true}, "reports": {"off": true}}}`: true,
+		`{"mode": "observe", "lists": [{"name": "ours", "url": "https://lists.example.net/a.txt", "action": "allow"}]}`:                                                       true,
+		`{"mode": "observe", "lists": [{"name": "ours", "url": "https://lists.example.net/a.txt", "enabled": false}]}`:                                                        true,
+		`{"mode": "off"}`:                                false,
+		`{"mode": "observe", "detection": {}}`:           false,
+		`{"mode": "block", "detection": {"probes": {}}}`: false,
+		`{"mode": "observe", "lists": [{"name": "ours", "url": "https://lists.example.net/a.txt", "action": "observe"}]}`: false,
+		`{"mode": "block", "lists": [{"name": "ours", "url": "https://lists.example.net/a.txt"}]}`:                        false,
+	} {
+		errs, warnings := tm.Check([]byte(doc))
+		if len(errs) > 0 {
+			t.Errorf("%s: refused: %v", doc, errs)
+			continue
+		}
+		if got := slices.Contains(warnings, NothingDetected); got != want {
+			t.Errorf("%s: warned %v, want %v (%q)", doc, got, want, warnings)
+		}
+	}
+}
+
 func TestObserveModeRefusesNothing(t *testing.T) {
 	tm := newModule(t, `{"mode": "observe", "detection": {}}`)
 	if strings.Contains(tm.last(), " drop") {

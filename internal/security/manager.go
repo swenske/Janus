@@ -559,11 +559,22 @@ func (m *Manager) parse(doc []byte) (*Policy, []string) {
 	return p, nil
 }
 
+// NothingDetected warns about a policy that observes or blocks with no
+// detection on and no list that blocks or observes.
+const NothingDetected = `nothing is detected: the policy has no detection on ("detection": {} turns the default ones on) and no list that blocks or observes - only the decisions made by hand or shared by the fleet apply`
+
 func (m *Manager) warnings(p *Policy) []string {
 	if p == nil {
 		return nil
 	}
 	var w []string
+	// A policy that finds nothing by itself: no detection on - a nil
+	// Detection detects nothing -, no list that judges. Easy to write
+	// ({"mode": "observe"} alone), and it looks like it works.
+	judges := func(l List) bool { return l.On() && l.ActionOr() != ActionAllow }
+	if p.ModeOr() != ModeOff && p.Detection.Thresholds() == (Thresholds{}) && !slices.ContainsFunc(p.Lists, judges) {
+		w = append(w, NothingDetected)
+	}
 	if p.Detection != nil && m.HAProxyVersion != nil && !scoresReadable(m.HAProxyVersion()) {
 		w = append(w, "this node's HAProxy is older than 3.2: probes and refused sign-ins are counted, but only 3.2 and later let the node read those counts - floods and errors are still detected")
 	}
