@@ -2147,13 +2147,18 @@ the end - the policies and the lines in `haproxy.cfg` removed first.
   from the blocked client, lists (large, with a credential, failing), a
   client probing known paths, a reboot.
 - **Sharing**: blocks lent for a minute through the Controller, timed to
-  the other nodes, held past the loan, then unblocked; some nodes off.
+  the other nodes, held past the loan, then unblocked; some nodes off,
+  then silent (packets to them dropped on the Controller's host).
 - **The WAF**: `detect` then `block`, the engine stopped with each
   `on_error`; `GET` and 2 KiB `POST` on an inspected path, one that
   isn't, and a frontend without the lines, with the engine's CPU.
 - **The engine overloaded**: injections sent while 4 to 100 connections
   `POST` to the inspected path. What the **client** got is compared with
   what the node counts.
+  Since v2026.12.31-2 the test frontend adds the engine's answer to each
+  response (`http-after-response set-header` with `txn.coraza.error` and
+  `txn.coraza.action`), so the clients know which requests weren't
+  judged; a run where every request is awaited gives the count's error.
 - **Clusters**: both policies in a version, a list's credential, a
   change after a release by hand, a member added, a member replaced.
 - **The pages**, in the pinned browser, both themes. On every node with
@@ -2652,3 +2657,7 @@ of what ran:
   the engine overloaded; `clu.py`: a cluster's versions, credential,
   members; `secpage`: pages in the browser, both themes
   (v2026.12.31).
+- `over NAME pass|deny CONNS [reload]`, `exact N CONNS`: the overloaded
+  engine, the clients' answers against the node's counts; `d3`: what
+  counts as refused; `share NAME`, `card`: blocks made at any moment of
+  the Controller's round, what the sharing card says (v2026.12.31-2).
