@@ -341,9 +341,10 @@ image:
 - any other node: install a new one, then move the old one's state to it
   ([replacing a node](replacing-a-node.md)).
 
-The default image and most schematics are far from 64 MiB: only the
-heaviest extensions together (Consul, the Prometheus exporters, Let's
-Encrypt) come near it.
+The default image and most schematics are far from 64 MiB. Every
+extension together no longer fits it - about 66 MiB - and the heaviest
+ones together (Consul, the WAF, the Prometheus exporters, Let's Encrypt)
+come near it.
 
 ## When an update reverted
 
