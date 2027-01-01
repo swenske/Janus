@@ -196,7 +196,7 @@ func (m *Manager) Boot() error {
 		}
 		m.saved, m.active = p, p
 	}
-	tp := tableOf(m.active)
+	tp := tableOf(m.active, m.Skip != "")
 	m.tablePolicy.Store(&tp)
 	if err := m.writeGuardPolicy(); err != nil {
 		return err
@@ -223,7 +223,11 @@ func (m *Manager) Unskip() error {
 		return nil
 	}
 	m.Skip = ""
-	return m.applyAll()
+	err := m.applyAll()
+	// HAProxy's files follow: the AI crawlers' map stayed empty while
+	// nothing was refused.
+	m.followTable(tableOf(m.active, true), tableOf(m.active, false))
+	return err
 }
 
 // writeGuardPolicy gives the daemon the policy in force: the lists it
@@ -555,11 +559,22 @@ func (m *Manager) parse(doc []byte) (*Policy, []string) {
 	return p, nil
 }
 
+// NothingDetected warns about a policy that observes or blocks with no
+// detection on and no list that blocks or observes.
+const NothingDetected = `nothing is detected: the policy has no detection on ("detection": {} turns the default ones on) and no list that blocks or observes - only the decisions made by hand or shared by the fleet apply`
+
 func (m *Manager) warnings(p *Policy) []string {
 	if p == nil {
 		return nil
 	}
 	var w []string
+	// A policy that finds nothing by itself: no detection on - a nil
+	// Detection detects nothing -, no list that judges. Easy to write
+	// ({"mode": "observe"} alone), and it looks like it works.
+	judges := func(l List) bool { return l.On() && l.ActionOr() != ActionAllow }
+	if p.ModeOr() != ModeOff && p.Detection.Thresholds() == (Thresholds{}) && !slices.ContainsFunc(p.Lists, judges) {
+		w = append(w, NothingDetected)
+	}
 	if p.Detection != nil && m.HAProxyVersion != nil && !scoresReadable(m.HAProxyVersion()) {
 		w = append(w, "this node's HAProxy is older than 3.2: probes and refused sign-ins are counted, but only 3.2 and later let the node read those counts - floods and errors are still detected")
 	}
