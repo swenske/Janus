@@ -315,3 +315,77 @@ func TestAJustAdmittedNodeIsJoining(t *testing.T) {
 		t.Fatalf("once it trusts the fleet: %+v", nt)
 	}
 }
+
+// A node the Controller couldn't reach when it looked - it started while
+// the node booted - is asked again within errorRetry, not at the next
+// pass ten minutes later: the Fleet page stops saying "no route to host"
+// of a node that answers. The nodes that were fine are left alone.
+func TestAnUnreachedNodeIsAskedAgainSoon(t *testing.T) {
+	a, _, _ := fleetApp(t)
+	alpha, _ := realFleetNode(t, a, "alpha")
+	beta, _ := realFleetNode(t, a, "beta")
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	a.trustAll(ctx)
+	if a.trust.get(alpha.ID).State != trustTrusted || a.trust.get(beta.ID).State != trustTrusted {
+		t.Fatalf("not trusted: %+v %+v", a.trust.get(alpha.ID), a.trust.get(beta.ID))
+	}
+	if len(a.trust.unreached()) != 0 {
+		t.Fatalf("unreached with every node trusted: %v", a.trust.unreached())
+	}
+	// What a look that found alpha off leaves.
+	a.trust.set(alpha.ID, nodeTrust{State: trustError, Error: "connection error: no route to host"})
+	before := a.trust.get(beta.ID).Checked
+	if u := a.trust.unreached(); len(u) != 1 || !u[alpha.ID] {
+		t.Fatalf("unreached: %v", u)
+	}
+	time.Sleep(5 * time.Millisecond)
+	a.trustUnreached(ctx)
+	if nt := a.trust.get(alpha.ID); nt.State != trustTrusted || nt.Error != "" {
+		t.Errorf("alpha, asked again: %+v", nt)
+	}
+	if got := a.trust.get(beta.ID).Checked; !got.Equal(before) {
+		t.Error("beta was asked again too: only the unreached nodes are")
+	}
+
+	// The loop does it by itself: a node that stays off is asked again at
+	// each errorRetry, the others only at the next pass.
+	off := &store.Node{Name: "off", Address: "127.0.0.1:1", CACertPEM: alpha.CACertPEM, Fleet: true, FleetBundle: alpha.FleetBundle}
+	if err := a.store.Add(off); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { nodeproxy.Forget(off.ID) })
+	// The loop has ended before its settings are put back: it reads them.
+	oldRetry, oldTimeout := errorRetry, trustTimeout
+	errorRetry, trustTimeout = 20*time.Millisecond, 300*time.Millisecond
+	looped := make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		<-looped
+		errorRetry, trustTimeout = oldRetry, oldTimeout
+	})
+	go func() {
+		defer close(looped)
+		a.trustLoop(ctx)
+	}()
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for i := 0; !ok(); i++ {
+			if i > 250 {
+				t.Fatalf("%s: off %+v", what, a.trust.get(off.ID))
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	until("the pass that finds the node off", func() bool { return a.trust.get(off.ID).State == trustError })
+	first, alphaAt := a.trust.get(off.ID).Checked, a.trust.get(alpha.ID).Checked
+	until("the node asked again", func() bool { return a.trust.get(off.ID).Checked.After(first) })
+	second := a.trust.get(off.ID).Checked
+	until("and again", func() bool { return a.trust.get(off.ID).Checked.After(second) })
+	if nt := a.trust.get(off.ID); nt.State != trustError || nt.Error == "" {
+		t.Errorf("a node that is off: %+v", nt)
+	}
+	if got := a.trust.get(alpha.ID).Checked; !got.Equal(alphaAt) {
+		t.Error("alpha was asked again with the node that is off")
+	}
+}
