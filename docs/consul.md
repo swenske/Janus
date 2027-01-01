@@ -176,7 +176,9 @@ udp dport 8301 ip saddr 192.0.2.0/24 accept
 
 ## Size
 
-The agent is about 30 MB of the image (compressed), next to about 16 MB
+The agent is about 30 MB of the image (compressed), next to about 17 MB
 for the base. An image with every extension, Consul included, is about
-58 MiB: it fits the 128 MiB boot slots, and the 64 MiB ones of disks
-made before them; the image build checks it on every release.
+66 MiB: it fits the 128 MiB boot slots - the image build checks it on
+every release -, and no longer the 64 MiB ones of disks made before
+them, which take it with an extension or two left out
+([when a release doesn't fit](guide/updates.md#when-a-release-doesnt-fit)).

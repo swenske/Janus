@@ -64,8 +64,8 @@ const PILLARS = [
     icon: Feather,
     title: 'Light',
     points: [
-      'A 16 MB root filesystem with 4 binaries - a Go init and its shutdown command, janusd and HAProxy - beside a signed kernel image: nothing else unless you add it.',
-      'A 52 MB compressed VM disk, both update slots included; boots straight to a serving HAProxy.',
+      'A 17 MB root filesystem with 4 binaries - a Go init and its shutdown command, janusd and HAProxy - beside a signed kernel image: nothing else unless you add it.',
+      'A 53 MB compressed VM disk, both update slots included; boots straight to a serving HAProxy.',
       'Built from scratch (LFS-style), from a kernel configured symbol by symbol.',
       'Optional software is chosen per image, not installed: an image carries exactly what you picked.',
     ],
@@ -98,7 +98,7 @@ const FEATURES = [
   {
     icon: Boxes,
     title: 'Extensions',
-    text: 'A firewall (nftables), VRRP (keepalived), BGP (BIRD), Let’s Encrypt certificates - even for a node without the internet, through a proxy or your Controller -, Consul, Prometheus node_exporter and the QEMU guest agent. Pick them in the builder: they are part of the signed image.',
+    text: 'A firewall (nftables), hostile addresses refused in the kernel (security), a web application firewall on the paths you choose (Coraza and the OWASP Core Rule Set), VRRP (keepalived), BGP (BIRD), Let’s Encrypt certificates - even for a node without the internet, through a proxy or your Controller -, Consul, Prometheus node_exporter and the QEMU guest agent. Pick them in the builder: they are part of the signed image.',
   },
   {
     icon: SlidersHorizontal,
@@ -235,7 +235,7 @@ export default function Landing() {
         </div>
         <div className="hero-facts">
           <div>
-            <strong>16 MB</strong>
+            <strong>17 MB</strong>
             <span>root filesystem, 4 binaries</span>
           </div>
           <div>
