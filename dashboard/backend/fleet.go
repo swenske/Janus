@@ -49,7 +49,8 @@ type nodeTrust struct {
 
 // trustTracker runs the nodes' trust: once at start, each time something
 // changes (the fleet is confirmed or renewed, a node is admitted), and
-// every ten minutes - a node updated meanwhile, a new bundle.
+// every ten minutes - a node updated meanwhile, a new bundle. A node that
+// didn't answer is asked again every minute until it does.
 type trustTracker struct {
 	mu    sync.Mutex
 	nodes map[string]nodeTrust
@@ -171,6 +172,19 @@ func (t *trustTracker) set(id string, nt nodeTrust) {
 	t.nodes[id] = nt
 }
 
+// unreached are the nodes whose last look ended on an error.
+func (t *trustTracker) unreached() map[string]bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string]bool{}
+	for id, nt := range t.nodes {
+		if nt.State == trustError {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 func (t *trustTracker) get(id string) nodeTrust {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -180,21 +194,69 @@ func (t *trustTracker) get(id string) nodeTrust {
 	return nodeTrust{State: trustWaiting}
 }
 
+// errorRetry is how soon a node that didn't answer is asked again. A
+// Controller started while a node boots found it unreachable, and the
+// Fleet page went on saying so for ten minutes after the node was back.
+var errorRetry = time.Minute
+
+// trustTimeout is how long one look at a node may take: a node that is
+// off takes all of it - the connection is waited for.
+var trustTimeout = 30 * time.Second
+
 func (a *app) trustLoop(ctx context.Context) {
 	a.trust.mu.Lock()
 	a.trust.looping = true
 	a.trust.mu.Unlock()
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
+	a.trustAll(ctx)
 	for {
-		a.trustAll(ctx)
+		var again <-chan time.Time
+		if len(a.trust.unreached()) > 0 {
+			again = time.After(errorRetry)
+		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-again:
+			a.trustUnreached(ctx)
 		case <-tick.C:
+			a.trustAll(ctx)
 		case <-a.trust.kick:
+			a.trustAll(ctx)
 		}
 	}
+}
+
+// trustUnreached asks again the nodes the last look ended on an error
+// for - off, starting, a network that dropped - and only them: the
+// others wait for the next pass. Not a pass of its own: what waits for
+// one (KickAndWait) waits for all the nodes.
+func (a *app) trustUnreached(ctx context.Context) {
+	if a.fleet.Status().State != fleet.StateReady {
+		return
+	}
+	ids := a.trust.unreached()
+	sem := make(chan struct{}, trustParallel)
+	var wg sync.WaitGroup
+	for _, n := range a.store.List() {
+		if !ids[n.ID] {
+			continue
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			nctx, cancel := context.WithTimeout(ctx, trustTimeout)
+			nt := a.ensureTrust(nctx, n)
+			cancel()
+			a.trust.set(n.ID, nt)
+			if nt.State == trustTrusted {
+				a.pending.RemoveApproved(n.ID)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // trustParallel is how many nodes the trust loop brings along at once.
@@ -217,7 +279,7 @@ func (a *app) trustAll(ctx context.Context) {
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			nctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			nctx, cancel := context.WithTimeout(ctx, trustTimeout)
 			nt := a.ensureTrust(nctx, n)
 			cancel()
 			if nt.State == trustNeedsKit && a.trust.joining(n.ID) {
