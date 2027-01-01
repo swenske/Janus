@@ -53,14 +53,32 @@ type tablePolicy struct {
 	size   int
 	expire time.Duration
 	rules  *Rules
+	// refuses: the module refuses - block mode, and no rescue volume
+	// keeps its rules out this boot. Only then does the AI crawlers' map
+	// hold names (maps).
+	refuses bool
 }
 
-func tableOf(p *Policy) tablePolicy {
-	t := tablePolicy{size: p.TableSize(), expire: p.TableExpire()}
+// tableOf is what of p HAProxy's files are made from. skipped: a rescue
+// volume keeps the module's rules out (Manager.Skip).
+func tableOf(p *Policy, skipped bool) tablePolicy {
+	t := tablePolicy{size: p.TableSize(), expire: p.TableExpire(), refuses: p.ModeOr() == ModeBlock && !skipped}
 	if p != nil && p.Detection != nil {
 		t.rules = p.Detection.Rules
 	}
 	return t
+}
+
+// maps are the three maps' contents for t: RuleMaps', and the AI
+// crawlers' own map empty unless the module refuses. A frontend's deny
+// line reads that map whatever the mode: with names in it, a module that
+// only observes - or is off - refused every AI crawler.
+func (t tablePolicy) maps(dir string) (paths, agents, aiBots string) {
+	paths, agents, aiBots = RuleMaps(t.rules, dir)
+	if !t.refuses {
+		aiBots = mapFile(nil)
+	}
+	return paths, agents, aiBots
 }
 
 // TableConfig is the content of janusd's file: the backend that holds the
@@ -94,7 +112,7 @@ func (m *Manager) HAProxyFiles() string {
 	}
 	t := m.tablePolicy.Load()
 	if t == nil {
-		v := tableOf(nil)
+		v := tableOf(nil, false)
 		t = &v
 	}
 	peers := m.Peers != nil && m.Peers()
@@ -103,7 +121,7 @@ func (m *Manager) HAProxyFiles() string {
 		log.Printf("security: %v - HAProxy runs without the security table", err)
 		return ""
 	}
-	paths, agents, ai := RuleMaps(t.rules, RulesDir)
+	paths, agents, ai := t.maps(RulesDir)
 	dir := filepath.Join(m.HAProxyDir, MapsDir)
 	crawlers := m.crawlerMaps.Load()
 	if crawlers == nil {
@@ -134,7 +152,8 @@ func writeIfChanged(path string, data []byte) error {
 
 // RuleMaps are the three maps' contents: the image's rules (dir), unless
 // the policy leaves them out, and the policy's own on top - a key of the
-// policy replaces the image's, a weight of 0 takes it out.
+// policy replaces the image's, a weight of 0 takes it out. The AI
+// crawlers' map is the one of a module that blocks (tablePolicy.maps).
 func RuleMaps(r *Rules, dir string) (paths, agents, aiBots string) {
 	p, a, ai := map[string]int{}, map[string]int{}, map[string]int{}
 	if r.BuiltinOn() {
@@ -253,15 +272,22 @@ func mapFile(m map[string]int) string {
 
 // syncHAProxyFiles follows a change of policy: the maps are written at
 // once - HAProxy reads them when it starts - and HAProxy is reloaded when
-// what it loaded differs: the table's size, a rule.
+// what it loaded differs: the table's size, a rule, or the mode when it
+// fills or empties the AI crawlers' map.
 func (m *Manager) syncHAProxyFiles(before, after *Policy) {
-	was, is := tableOf(before), tableOf(after)
+	skipped := m.Skip != ""
+	m.followTable(tableOf(before, skipped), tableOf(after, skipped))
+}
+
+// followTable makes is what HAProxy's files are made from, and reloads
+// HAProxy when they differ from was's.
+func (m *Manager) followTable(was, is tablePolicy) {
 	m.tablePolicy.Store(&is)
 	if m.HAProxyDir == "" || m.ReloadHAProxy == nil {
 		return
 	}
-	p0, a0, ai0 := RuleMaps(was.rules, RulesDir)
-	p1, a1, ai1 := RuleMaps(is.rules, RulesDir)
+	p0, a0, ai0 := was.maps(RulesDir)
+	p1, a1, ai1 := is.maps(RulesDir)
 	if was.size == is.size && was.expire == is.expire && p0 == p1 && a0 == a1 && ai0 == ai1 {
 		return
 	}

@@ -450,7 +450,8 @@ look. If it goes on, it is blocked again after that, for longer.
 
 What HAProxy counts against a client starts again when HAProxy is
 reloaded - a configuration applied, a certificate renewed, a policy
-whose rules changed, which reloads it a moment after the apply has
+whose rules changed or that starts or stops denying the AI crawlers,
+which reloads it a moment after the apply has
 returned: a client on its way to a threshold gets a fresh count, over
 ten seconds or a minute. What the node already refuses is not
 forgotten: decisions are the node's, kept in the kernel and on its disk.
@@ -486,6 +487,13 @@ the frontends that have the line for it. `detection.rules.ai_bots` says
 otherwise: `"score"` counts each of their requests as a probe, `"allow"`
 lets them in. The [ai.robots.txt](https://github.com/ai-robots-txt/ai.robots.txt)
 project keeps the reference list of these names.
+
+They are denied only while the mode is `block`. A policy that observes
+lets them in and doesn't count them: the 403 is HAProxy's own answer, no
+decision of the node stands behind it to record. The line reads a list
+of names the node fills while it blocks, and HAProxy reads that list
+when it starts: going to `block` or leaving it reloads HAProxy a moment
+after the policy is applied.
 
 A crawler that doesn't name itself is not caught by this: it is a client
 like another, and the other detections apply to it.

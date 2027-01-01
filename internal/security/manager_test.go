@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -701,6 +702,131 @@ func TestVerdictsFollowTheMode(t *testing.T) {
 	apply(`{"mode": "block"}`)
 	if a, f := verdicts(); a != verdictBlocked || f != verdictBlocked {
 		t.Errorf("blocking again: %d %d", a, f)
+	}
+}
+
+// imageRules moves RulesDir to a directory with rules like the image's.
+func imageRules(t *testing.T) {
+	t.Helper()
+	old := RulesDir
+	t.Cleanup(func() { RulesDir = old })
+	RulesDir = t.TempDir()
+	for name, content := range map[string]string{PathsMap: "/.env 5\n", AgentsMap: "sqlmap 10\n", AIBotsMap: "gptbot 1\nclaudebot 1\n"} {
+		if err := os.WriteFile(filepath.Join(RulesDir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// haproxyMap is a map as the module writes it for HAProxy's next start.
+func haproxyMap(t *testing.T, m *Manager, name string) string {
+	t.Helper()
+	if m.HAProxyFiles() == "" {
+		t.Fatal("no file for HAProxy")
+	}
+	data, err := os.ReadFile(filepath.Join(m.HAProxyDir, MapsDir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// reloadsAsked waits for the reloads the module asks for in the
+// background, then a moment more for one too many.
+func reloadsAsked(t *testing.T, reloads *atomic.Int32, want int32, after string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); reloads.Load() < want && time.Now().Before(deadline); {
+		time.Sleep(2 * time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := reloads.Load(); got != want {
+		t.Errorf("%s: %d reload(s) of HAProxy asked so far, want %d", after, got, want)
+	}
+}
+
+// A frontend's deny line reads the AI crawlers' map whatever the mode:
+// the map holds names only while the module refuses, and HAProxy - which
+// reads a map when it starts - is reloaded when a change of mode fills
+// or empties it. A module that observes, or is off, refuses nobody.
+func TestAICrawlersDeniedOnlyWhileBlocking(t *testing.T) {
+	imageRules(t)
+	tm := newModule(t, `{"mode": "observe"}`)
+	tm.HAProxyDir = t.TempDir()
+	var reloads atomic.Int32
+	tm.ReloadHAProxy = func() error { reloads.Add(1); return nil }
+	apply := func(doc string, want int32) {
+		t.Helper()
+		if _, errs, _, err := tm.ApplyTrial([]byte(doc), 0); err != nil {
+			t.Fatalf("%s: %v %v", doc, errs, err)
+		}
+		reloadsAsked(t, &reloads, want, doc)
+	}
+	denied := func() bool { return strings.Contains(haproxyMap(t, tm.Manager, AIBotsMap), "gptbot 1\n") }
+	scored := func() bool { return strings.Contains(haproxyMap(t, tm.Manager, AgentsMap), "gptbot 1\n") }
+
+	if denied() {
+		t.Fatal("a node that starts observing denies the AI crawlers")
+	}
+	apply(`{"mode": "block"}`, 1)
+	if !denied() || scored() {
+		t.Error("block mode: the AI crawlers aren't in their map")
+	}
+	apply(`{"mode": "observe"}`, 2)
+	if denied() {
+		t.Error("observe mode denies the AI crawlers")
+	}
+	// Nothing HAProxy loaded changes between observing and off.
+	apply(``, 2)
+	if denied() {
+		t.Error("the module off denies the AI crawlers")
+	}
+	// Scored like scanners: in the scanners' map, in every mode.
+	apply(`{"mode": "observe", "detection": {"rules": {"ai_bots": "score"}}}`, 3)
+	if denied() || !scored() {
+		t.Error("ai_bots score, observing: the crawlers aren't scored")
+	}
+	apply(`{"mode": "block", "detection": {"rules": {"ai_bots": "score"}}}`, 3)
+	if denied() || !scored() {
+		t.Error("ai_bots score, blocking: the crawlers aren't scored")
+	}
+	// Left alone: in no map, in every mode.
+	apply(`{"mode": "block", "detection": {"rules": {"ai_bots": "allow"}}}`, 4)
+	if denied() || scored() {
+		t.Error("ai_bots allow, blocking: the crawlers are in a map")
+	}
+	apply(`{"mode": "observe", "detection": {"rules": {"ai_bots": "allow"}}}`, 4)
+	if denied() || scored() {
+		t.Error("ai_bots allow, observing: the crawlers are in a map")
+	}
+	// The probes' rules are the same in every mode.
+	if paths := haproxyMap(t, tm.Manager, PathsMap); !strings.Contains(paths, "/.env 5\n") {
+		t.Errorf("the paths' map while observing:\n%s", paths)
+	}
+}
+
+// A rescue volume keeps the module's rules out for a boot: nothing is
+// refused then, the AI crawlers neither - until its window has closed.
+func TestAICrawlersWhileSkipped(t *testing.T) {
+	imageRules(t)
+	newModule(t, `{"mode": "block"}`)
+	skipped := New()
+	skipped.Skip = "the rescue volume says skip"
+	skipped.ApplyNFT = func(string) error { return nil }
+	skipped.HAProxyDir = t.TempDir()
+	var reloads atomic.Int32
+	skipped.ReloadHAProxy = func() error { reloads.Add(1); return nil }
+	if err := skipped.Boot(); err != nil {
+		t.Fatal(err)
+	}
+	if ai := haproxyMap(t, skipped, AIBotsMap); strings.Contains(ai, "gptbot") {
+		t.Errorf("a skipped boot denies the AI crawlers:\n%s", ai)
+	}
+	if err := skipped.Unskip(); err != nil {
+		t.Fatal(err)
+	}
+	reloadsAsked(t, &reloads, 1, "after the window")
+	if ai := haproxyMap(t, skipped, AIBotsMap); !strings.Contains(ai, "gptbot 1\n") {
+		t.Errorf("after the window, in block mode:\n%s", ai)
 	}
 }
 

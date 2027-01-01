@@ -13,7 +13,8 @@
 # opens -, a source's credential is never read back, and the list
 # refreshed without the address lets it in again. A policy left
 # unconfirmed reverts by itself. With the documented lines in haproxy.cfg
-# the node blocks by itself whoever probes it, an AI crawler is denied,
+# the node blocks by itself whoever probes it, an AI crawler is denied
+# while the policy blocks and let in while it only observes,
 # the ladder gives the second block a longer time, and clients are counted
 # and refused by TLS fingerprint - on a frontend that ends TLS and on TCP
 # passed through. An application behind TCP passed through, which sees
@@ -348,6 +349,13 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj 
 cat "$WORKDIR/site.crt" "$WORKDIR/site.key" > "$WORKDIR/site.pem"
 ctl haproxy file-put certs/site.pem "$WORKDIR/site.pem" >/dev/null || fail "file-put the site's certificate"
 out="$(ctl haproxy apply-config "$WORKDIR/haproxy.cfg" 2>&1)" || fail "apply-config with the security lines: $out"
+# The crawlers of AI companies are denied only while the policy blocks:
+# the deny line reads a map the node fills then, and HAProxy reads a map
+# when it starts - the node reloads it a moment after the mode changed.
+crawler_gets() { [ "$(http -A 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)')" = "$1" ]; }
+wait_for 20 "an AI crawler to be denied while the policy blocks" crawler_gets 403
+out="$(ctl security policy apply "$WORKDIR/observe.json" 2>&1)" || fail "apply observe with the security lines: $out"
+wait_for 20 "an AI crawler to be let in while the policy only observes" crawler_gets 200
 cat > "$WORKDIR/detect.json" <<'JSON'
 {"mode": "block", "detection": {"probes": {"over": 20}, "ban": ["10m", "1h"], "rules": {"paths": {"/my-trap": 30}}}}
 JSON
@@ -355,7 +363,7 @@ out="$(ctl security policy apply "$WORKDIR/detect.json" 2>&1)" || fail "apply de
 has "the detection's policy confirmed" "confirmed over a new connection" "$out"
 wait_for 20 "HAProxy to answer with the new configuration" answers
 has "the protected frontends" "tracked in HAProxy: web, secure, passthrough" "$(ctl security status)"
-[ "$(http -A 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)')" = "403" ] || fail "an AI crawler isn't denied"
+wait_for 20 "an AI crawler to be denied once the policy blocks again" crawler_gets 403
 [ "$(http -A 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0')" = "200" ] || fail "a browser is denied"
 for _ in 1 2 3 4 5 6; do get /.env >/dev/null; done
 has "the score HAProxy counts" "Counted: .*probe [1-9]" "$(ctl security explain "$CLIENT")"
@@ -393,7 +401,7 @@ left=$(( $(date -d "$(until_of)" +%s) - $(date +%s) ))
 [ "$left" -gt 3000 ] && [ "$left" -le 3600 ] || fail "the second block lasts ${left}s, want about an hour"
 ctl security unblock "$CLIENT" >/dev/null
 wait_for 10 "HAProxy's port to answer once unblocked" answers
-echo "  ok: with the documented lines, an AI crawler is denied and whoever probes is blocked by the node itself - ten minutes, then an hour"
+echo "  ok: with the documented lines, an AI crawler is denied while the policy blocks and let in while it observes, and whoever probes is blocked by the node itself - ten minutes, then an hour"
 
 # A crawler that isn't who it says: the policy has TestBot's published
 # ranges, and the client isn't in them.

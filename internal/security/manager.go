@@ -196,7 +196,7 @@ func (m *Manager) Boot() error {
 		}
 		m.saved, m.active = p, p
 	}
-	tp := tableOf(m.active)
+	tp := tableOf(m.active, m.Skip != "")
 	m.tablePolicy.Store(&tp)
 	if err := m.writeGuardPolicy(); err != nil {
 		return err
@@ -223,7 +223,11 @@ func (m *Manager) Unskip() error {
 		return nil
 	}
 	m.Skip = ""
-	return m.applyAll()
+	err := m.applyAll()
+	// HAProxy's files follow: the AI crawlers' map stayed empty while
+	// nothing was refused.
+	m.followTable(tableOf(m.active, true), tableOf(m.active, false))
+	return err
 }
 
 // writeGuardPolicy gives the daemon the policy in force: the lists it
