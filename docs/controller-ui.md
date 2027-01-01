@@ -853,8 +853,9 @@ has its drawer. Its groups:
   engine didn't judge in time (`unjudged_requests`, HAProxy's own count)
   and which frontends have an earlier release's lines
   (`outdated_frontends`: protected, in no count); in block mode the
-  Matches tab then says that *refused* is the engine's verdict - a 403
-  only where it came in time. Status, policy and - on the Matches tab
+  Matches tab's notice then says that *refused* is the engine's verdict -
+  a 403 only where it came in time - in place of "got a 403", never
+  beside it. Status, policy and - on the Matches tab
   only - the matches are asked every 5 s whatever the refresh interval
   (`POLL_MS`): a status has the node ask HAProxy whether it reaches the
   engine. Reads are a

@@ -526,6 +526,9 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
     )
 
   const unseen = excluded.filter((n) => !rules.some((r) => r.rule === n))
+  // Requests went on, or got a 503, without the engine's verdict: what it
+  // logged of them came too late to be a refusal.
+  const late = st.unjudged_requests > 0
   const pick = (text) => {
     setFilter(text)
     setShown(REQUESTS_PAGE)
@@ -551,10 +554,20 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
           )}
         </div>
       ) : st.mode === 'block' ? (
-        <div className="notice row waf-flow">
+        <div className={`notice row waf-flow${late ? ' warn' : ''}`}>
           <div>
-            <strong>Block mode: a request marked <em>refused</em> got a 403.</strong> One of your application&apos;s own among them? Take the rule that matched it out - or go back to detect
-            while you look: nothing is refused there.
+            {late ? (
+              <>
+                <strong>Block mode: a request marked <em>refused</em> was refused by the engine.</strong> It got its 403 only where the verdict came in time:{' '}
+                {plural(st.unjudged_requests, 'inspected request')} got none since the node started, and {st.on_error === 'deny' ? 'got a 503' : 'went on'}. The engine logs what it finds
+                whether HAProxy still waited for it or not.{' '}
+              </>
+            ) : (
+              <>
+                <strong>Block mode: a request marked <em>refused</em> got a 403.</strong>{' '}
+              </>
+            )}
+            One of your application&apos;s own among them? Take the rule that matched it out - or go back to detect while you look: nothing is refused there.
           </div>
           {canApply && (
             <button className="small" disabled={change.busy} onClick={() => setMode('detect')}>
@@ -565,13 +578,6 @@ function Matches({ st, saved, mayLogs, poll, requests, canApply, change, setMode
       ) : (
         <div className="notice">
           <strong>The mode is off: nothing is inspected.</strong> What is below is what the engine matched before.
-        </div>
-      )}
-      {st.unjudged_requests > 0 && st.mode === 'block' && (
-        <div className="notice warn">
-          <strong>A request marked <em>refused</em> was refused by the engine.</strong> It got its 403 only where the verdict came in time:{' '}
-          {plural(st.unjudged_requests, 'inspected request')} got none since the node started, and {st.on_error === 'deny' ? 'got a 503' : 'went on'}. The engine logs what it finds
-          whether HAProxy still waited for it or not.
         </div>
       )}
       {poll.error && <ErrorBox error={poll.error} />}
