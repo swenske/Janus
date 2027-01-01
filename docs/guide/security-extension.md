@@ -448,6 +448,13 @@ half: what HAProxy still counts against it - its counts are over the last
 ten seconds and the last minute - doesn't block it again at the next
 look. If it goes on, it is blocked again after that, for longer.
 
+What HAProxy counts against a client starts again when HAProxy is
+reloaded - a configuration applied, a certificate renewed, a policy
+whose rules changed, which reloads it a moment after the apply has
+returned: a client on its way to a threshold gets a fresh count, over
+ten seconds or a minute. What the node already refuses is not
+forgotten: decisions are the node's, kept in the kernel and on its disk.
+
 > [!NOTE]
 > `probes` and `auth` need HAProxy 3.2 or later: an older HAProxy counts
 > them, but doesn't let the node read the counts. `connections` and
@@ -631,6 +638,11 @@ alone each time. It has limits, and the node doesn't guess past them:
   address its lines come from;
 - a sign-in refused on a connection older than `within` - a page left
   open, then a wrong password - is held against nobody;
+- the client must still be connected when the line reaches the node: one
+  that leaves the instant it is refused may be gone by then, and its
+  line is held against nobody (`no client`, in the status). Browsers and
+  sync clients keep their connection; a script that opens one for each
+  try may not;
 - while several new clients reach the application at once, its lines
   are held against nobody: `ambiguous`, in the status. The node's own
   [detection](#what-the-node-detects) still counts each of them.

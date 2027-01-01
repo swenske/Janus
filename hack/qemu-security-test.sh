@@ -137,7 +137,11 @@ class H(socketserver.StreamRequestHandler):
         who = words[1] if words[0] == "named" else node
         log(who, words[-1] == "tcp")
         self.wfile.write(b"refused\n")
-        time.sleep(0.5) # the client reads the refusal, then leaves
+        # The connection outlives the refusal, as a browser's or a sync
+        # client's does: the node looks at who is connected when the line
+        # reaches it, and on a loaded runner that once took more than the
+        # half second this used to leave (v2026.12.31-3's first build).
+        time.sleep(3)
 class S(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -355,7 +359,21 @@ has "the protected frontends" "tracked in HAProxy: web, secure, passthrough" "$(
 [ "$(http -A 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0')" = "200" ] || fail "a browser is denied"
 for _ in 1 2 3 4 5 6; do get /.env >/dev/null; done
 has "the score HAProxy counts" "Counted: .*probe [1-9]" "$(ctl security explain "$CLIENT")"
-wait_for 30 "the node to block whoever probes it" refused
+# The policy's rules changed: the node reloads HAProxy a moment after the
+# apply has returned, and what the process it replaces had counted goes
+# with it. Six probes the reload cut in two aren't enough (the runners,
+# v2026.12.31-3's build): the next six all reach the new process.
+wait_refused() {
+  local deadline=$((SECONDS + $1))
+  until refused; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 1
+  done
+}
+if ! wait_refused 10; then
+  for _ in 1 2 3 4 5 6; do get /.env >/dev/null; done
+  wait_refused 20 || fail "the node to block whoever probes it - not after two rounds of probes, 30s"
+fi
 out="$(ctl security decisions)"
 has "the engine's decision" "^$CLIENT +block +probe +detection .*of known probes in a minute \(more than 20\)" "$out"
 grep -aq "security: $CLIENT blocked until .*: probe, .* (time 1)" "$LOG" || fail "the block isn't in the node's log"
@@ -474,11 +492,20 @@ signin() {
 # client, against nobody for several clients, and with no client found.
 heard() { ctl security status | awk '$1 == "nas" {print $2, $3, $4, $5, $6}'; }
 heard_is() { [ "$(heard)" = "$1" ]; }
+# expect_heard COUNTS WHAT: waits for the source's counts, and says what
+# they were when they never came.
+expect_heard() {
+  local deadline=$((SECONDS + 15))
+  until heard_is "$1"; do
+    [ "$SECONDS" -lt "$deadline" ] || fail "$2 - not within 15s: heard \"$(heard)\", want \"$1\""
+    sleep 1
+  done
+}
 [ "$(signin good)" = "welcome" ] || fail "the application behind the node doesn't answer"
-wait_for 10 "nothing heard of a sign-in that went well" heard_is "0 0 0 0 0"
+expect_heard "0 0 0 0 0" "nothing heard of a sign-in that went well"
 # A line that names a client the node never saw isn't believed.
 [ "$(signin named 203.0.113.50)" = "refused" ] || fail "the application didn't refuse"
-wait_for 10 "a line naming a stranger to be heard and held against nobody" heard_is "1 1 0 0 1"
+expect_heard "1 1 0 0 1" "a line naming a stranger to be heard and held against nobody"
 if ctl security decisions | grep -q "^203.0.113.50 "; then fail "a line made the node block an address it never saw"; fi
 # Refused sign-ins, the application naming the node: each is held against
 # the one client that had just connected. Past the threshold - once the
@@ -486,13 +513,13 @@ if ctl security decisions | grep -q "^203.0.113.50 "; then fail "a line made the
 for _ in 1 2 3; do
   [ "$(signin bad)" = "refused" ] || fail "the application didn't refuse"
 done
-wait_for 10 "three refused sign-ins held against the client" heard_is "4 4 3 0 1"
+expect_heard "4 4 3 0 1" "three refused sign-ins held against the client"
 answers || fail "blocked at three refused sign-ins: the threshold is more than three"
 if [ $((SECONDS - unblocked)) -lt 95 ]; then sleep $((95 - (SECONDS - unblocked))); fi
 [ "$(signin bad tcp)" = "refused" ] || fail "the application didn't refuse"
 wait_for 20 "the node to block the client its application refused" refused
 has "the decision made of the application's lines" "^$CLIENT +block +auth +syslog:nas .*a refused sign-in nas logged \\(the only client that connected to $CLIENT in the 30s before\\)" "$(ctl security decisions)"
-wait_for 10 "the line sent over TCP to be counted" heard_is "5 5 4 0 1"
+expect_heard "5 5 4 0 1" "the line sent over TCP to be counted"
 has "the event of a line held against a client" "security.heard" "$(timeout 5 "$CTL_BIN" -endpoint "127.0.0.1:${P_GRPC}" -ca "$WORKDIR/ca.crt" -cert "$WORKDIR/admin.crt" -key "$WORKDIR/admin.key" system events 2>&1 || true)"
 ctl version >/dev/null || fail "the API doesn't answer a client blocked for refused sign-ins"
 ctl security unblock "$CLIENT" >/dev/null
