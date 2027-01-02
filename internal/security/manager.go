@@ -144,6 +144,7 @@ type Manager struct {
 	// names, by list, and countrySets the node's rules made from them.
 	countries   map[string]*CountryData
 	countrySets []CountrySet
+	judging     judging
 	// countriesRefused: the kernel didn't take them, they are due again.
 	countriesRefused bool
 	// countryMaps are HAProxy's two maps of them, as last made; pushMu

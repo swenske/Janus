@@ -112,6 +112,7 @@ func (m *Manager) useCountries() {
 // makeCountrySets makes the node's rules from the countries' data.
 func (m *Manager) makeCountrySets() {
 	m.countrySets = nil
+	m.judging = judgingOf(m.active, m.countries, m.judging)
 	if m.active == nil || m.active.Countries == nil {
 		return
 	}
@@ -121,7 +122,7 @@ func (m *Manager) makeCountrySets() {
 		}
 		s := CountrySet{
 			Name: r.Name, Only: len(r.Only) > 0, Ports: r.Ports, Refuse: r.Blocks() && m.active.ModeOr() == ModeBlock,
-			Ready4: ready(r, m.countries, "4"), Ready6: ready(r, m.countries, "6"),
+			Ready4: m.judging[r.Name+":4"], Ready6: m.judging[r.Name+":6"],
 		}
 		for _, code := range r.Codes() {
 			for _, f := range families {
@@ -277,7 +278,7 @@ func (m *Manager) makeCountryMaps() bool {
 		v4, v6 := m.rules().allowed()
 		allowed = append(v4, v6...)
 	}
-	next := countryMapsOf(p, m.countries, allowed, p.ModeOr() == ModeBlock)
+	next := countryMapsOf(p, m.countries, m.judging, allowed, p.ModeOr() == ModeBlock)
 	prev := m.countryMaps.Swap(next)
 	if prev == nil {
 		return p != nil
@@ -290,7 +291,7 @@ func (m *Manager) loadedCountryMaps() *countryMaps {
 	if c := m.countryMaps.Load(); c != nil {
 		return c
 	}
-	return countryMapsOf(nil, nil, nil, false)
+	return countryMapsOf(nil, nil, nil, nil, false)
 }
 
 // pushCountryMaps writes the maps' files and replaces the maps of the
@@ -304,8 +305,8 @@ func (m *Manager) pushCountryMaps() {
 	maps := m.loadedCountryMaps()
 	dir := filepath.Join(m.HAProxyDir, MapsDir)
 	countries, rules := filepath.Join(dir, CountriesMap), filepath.Join(dir, CountryRulesMap)
-	for path, content := range map[string]string{countries: maps.countries, rules: maps.rules} {
-		if err := writeIfChanged(path, []byte(content)); err != nil {
+	for _, f := range [][2]string{{countries, maps.countries}, {rules, maps.rules}} {
+		if err := writeIfChanged(f[0], []byte(f[1])); err != nil {
 			log.Printf("security: %v", err)
 		}
 	}
@@ -320,16 +321,46 @@ func (m *Manager) pushCountryMaps() {
 		}
 		return true
 	}
-	// Two maps, and no moment when one is ahead of the other: no rule
-	// while the countries change, unless the rules stay as they are.
-	sameRules := m.pushed.rules == maps.rules
-	if sameRules && m.pushed.countries == maps.countries {
-		return
+	// Two maps, each replaced at once, and no moment when the rules are
+	// not there: a client refused before and after would get in between
+	// (a large country takes HAProxy a second). The countries go first:
+	// the earlier rules judge them as they did, or as the new ones will -
+	// rules ahead of their countries would refuse whom they let in. Nor
+	// are they taken off a HAProxy that just started: it read the files.
+	if m.pushed.rules != maps.rules {
+		if r := eased(m.pushed.rules, maps.rules); r != m.pushed.rules {
+			if !replace(rules, r) {
+				return
+			}
+			m.pushed.rules = r
+		}
 	}
-	m.pushed = countryMaps{}
-	if (sameRules || replace(rules, mapHeader)) && replace(countries, maps.countries) && (sameRules || replace(rules, maps.rules)) {
-		m.pushed = *maps
+	if m.pushed.countries != maps.countries {
+		if !replace(countries, maps.countries) {
+			return
+		}
+		m.pushed.countries = maps.countries
 	}
+	if m.pushed.rules != maps.rules && replace(rules, maps.rules) {
+		m.pushed.rules = maps.rules
+	}
+}
+
+// eased is the rules HAProxy has, letting in the addresses of no known
+// country wherever next does: a rule whose countries' addresses are gone
+// waits for them, and would refuse its own clients once they left the
+// map.
+func eased(rules, next string) string {
+	for l := range strings.Lines(next) {
+		key, verdict, _ := strings.Cut(strings.TrimSpace(l), " ")
+		if verdict != countryPass || !strings.HasSuffix(key, ":"+unknown4) && !strings.HasSuffix(key, ":"+unknown6) {
+			continue
+		}
+		for _, v := range []string{countryRefuse, countryObserve} {
+			rules = strings.Replace(rules, "\n"+key+" "+v+"\n", "\n"+key+" "+countryPass+"\n", 1)
+		}
+	}
+	return rules
 }
 
 func (m *Manager) countryFrontends() map[string][]string {
@@ -436,7 +467,7 @@ func (m *Manager) countryStatus(st *Status) {
 	for _, r := range m.active.Countries.Rules {
 		st.Countries = append(st.Countries, CountryRuleStatus{
 			Rule: r, Refuses: r.Blocks() && st.Mode == ModeBlock,
-			Waiting: len(r.Only) > 0 && (!ready(r, m.countries, "4") || !ready(r, m.countries, "6")),
+			Waiting: len(r.Only) > 0 && (!m.judging[r.Name+":4"] || !m.judging[r.Name+":6"]),
 		})
 	}
 	for _, l := range m.active.Countries.lists() {
@@ -495,7 +526,7 @@ func (m *Manager) explainCountries(addr netip.Addr) (codes []string, blocked, ob
 	}
 	for _, r := range m.active.Countries.Rules {
 		in := slices.ContainsFunc(codes, func(c string) bool { return slices.Contains(r.Codes(), c) })
-		if in == (len(r.Only) > 0) || len(r.Only) > 0 && !ready(r, m.countries, family) {
+		if in == (len(r.Only) > 0) || len(r.Only) > 0 && !m.judging[r.Name+":"+family] {
 			continue
 		}
 		why := fmt.Sprintf("country rule %s: in %s", r.Name, strings.Join(codes, ", "))

@@ -138,7 +138,9 @@ func (m *Manager) judge(target netip.Prefix, cause, origin, by, note string) (De
 	if m.store == nil || m.active == nil || !m.loaded {
 		return Decision{}, false
 	}
-	if _, ok := m.store.Get(target); ok {
+	// One recorded while the module observed refuses nobody: once it
+	// blocks, the same target is judged again.
+	if d, ok := m.store.Get(target); ok && (d.Action != ActionObserve || m.active.ModeOr() != ModeBlock) {
 		return Decision{}, false
 	}
 	if until, ok := m.forgiven[target]; ok && until.After(m.now()) {

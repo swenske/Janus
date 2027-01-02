@@ -30,10 +30,11 @@ func TestCountryMapsInHAProxy(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	maps := countryMapsOf(p, map[string]*CountryData{
+	data := map[string]*CountryData{
 		"country.fr.4": {V4: prefixes("2.0.0.0/8")}, "country.fr.6": {V6: prefixes("2a01::/20")},
 		"country.be.4": {V4: prefixes("5.0.0.0/16")}, "country.be.6": {V6: prefixes("2a02:a000::/24")},
-	}, prefixes("9.9.9.9/32"), true)
+	}
+	maps := countryMapsOf(p, data, judgingOf(p, data, nil), prefixes("9.9.9.9/32"), true)
 	dir := t.TempDir()
 	write := func(name, content string) string {
 		path := filepath.Join(dir, name)

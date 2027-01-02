@@ -301,9 +301,9 @@ type CountrySet struct {
 	Refuse bool // what it matches is refused; false: counted only
 	Ports  []int
 	V4, V6 []netip.Prefix
-	// Ready4 and Ready6: every country of the rule has its prefixes of
-	// that family. A rule that lets only some in judges nobody until
-	// then: it would refuse everyone.
+	// Ready4 and Ready6: the rule judges that family (see judging). One
+	// that lets only some countries in judges nobody until it has their
+	// prefixes: it would refuse everyone.
 	Ready4, Ready6 bool
 }
 
@@ -426,9 +426,9 @@ type countryMaps struct{ countries, rules string }
 const mapHeader = "# Written by janusd for the security extension.\n"
 
 // countryMapsOf makes the maps of p's frontend rules. data is each
-// country's list, by name; allowed, the prefixes never refused; refuses,
+// country's list, by name; judging, the families each rule judges; allowed, the prefixes never refused; refuses,
 // whether the module does.
-func countryMapsOf(p *Policy, data map[string]*CountryData, allowed []netip.Prefix, refuses bool) *countryMaps {
+func countryMapsOf(p *Policy, data map[string]*CountryData, judging judging, allowed []netip.Prefix, refuses bool) *countryMaps {
 	out := &countryMaps{countries: mapHeader, rules: mapHeader}
 	if p == nil || p.Countries == nil || p.ModeOr() == ModeOff {
 		return out
@@ -460,7 +460,7 @@ func countryMapsOf(p *Policy, data map[string]*CountryData, allowed []netip.Pref
 		fmt.Fprintf(&rules, "%s: %s\n%s:%s %s\n", r.Name, verdict, r.Name, privateCode, countryPass)
 		for i, unknown := range []string{unknown4, unknown6} {
 			v := verdict
-			if !ready(r, data, families[i]) {
+			if !judging[r.Name+":"+families[i]] {
 				v = countryPass
 			}
 			fmt.Fprintf(&rules, "%s:%s %s\n", r.Name, unknown, v)
@@ -504,9 +504,33 @@ func countryMapsOf(p *Policy, data map[string]*CountryData, allowed []netip.Pref
 	return out
 }
 
-// ready reports whether every country of r has its prefixes of a family.
-func ready(r CountryRule, data map[string]*CountryData, family string) bool {
-	return !slices.ContainsFunc(r.Codes(), func(code string) bool { return data[countryList(code, family)] == nil })
+// judging holds, as "rule:family", what the rules that let only some
+// countries in judge. Such a rule waits - it lets everyone in - until it
+// has the prefixes of all its countries; once it judges, a country added
+// to it doesn't open it again: that country's clients stay refused, as
+// they were, until its prefixes come.
+type judging map[string]bool
+
+func judgingOf(p *Policy, data map[string]*CountryData, before judging) judging {
+	out := judging{}
+	if p == nil || p.Countries == nil {
+		return out
+	}
+	for _, r := range p.Countries.Rules {
+		if len(r.Only) == 0 {
+			continue
+		}
+		for _, f := range families {
+			has := 0
+			for _, code := range r.Only {
+				if data[countryList(code, f)] != nil {
+					has++
+				}
+			}
+			out[r.Name+":"+f] = has == len(r.Only) || has > 0 && before[r.Name+":"+f]
+		}
+	}
+	return out
 }
 
 // cover is a set of prefixes, asked which hold another.

@@ -29,6 +29,7 @@ type fakeHAProxy struct {
 	sessions []haproxy.Session
 	stat     string
 	maps     map[string][]string // as MapReplace left them
+	replaced func()              // after each, with the lock held
 	vars     map[string]int64
 	// cleared are the entries TableClear removed, as "table key"; made,
 	// the fingerprints a verdict was ever written for: HAProxy keeps
@@ -58,6 +59,9 @@ func (f *fakeHAProxy) MapReplace(name string, lines []string) error {
 		f.maps = map[string][]string{}
 	}
 	f.maps[filepath.Base(name)] = lines
+	if f.replaced != nil {
+		f.replaced()
+	}
 	return nil
 }
 
@@ -537,6 +541,18 @@ func TestObserveModeRefusesNothing(t *testing.T) {
 	}
 	if e, _ := tm.Explain(netip.MustParseAddr("198.41.0.5")); e.Verdict != ActionObserve || !strings.Contains(e.Reason, "only observes") {
 		t.Errorf("Explain = %+v", e)
+	}
+	// The module blocks: what it only observed is judged again.
+	if _, _, _, err := tm.ApplyTrial([]byte(`{"mode": "block", "detection": {}}`), 0); err != nil {
+		t.Fatal(err)
+	}
+	tm.syncTables() // as the switch does, in the background
+	tm.detect()
+	if d, _ := tm.store.Get(netip.MustParsePrefix("198.41.0.4/32")); d.Action != ActionBlock {
+		t.Errorf("observed, then seen again by a module that blocks: %+v", d)
+	}
+	if !strings.Contains(tm.last(), "198.41.0.4") {
+		t.Errorf("the kernel wasn't told: %q", tm.last())
 	}
 }
 

@@ -380,13 +380,16 @@ func (m *Manager) markedVerdicts(table string, limit int) (map[string]int64, err
 }
 
 // verdictOf is what the table says of a decision in the mode in force:
-// refused, judged without refusing - or nothing, with the module off.
+// refused, judged without refusing - or nothing, with the module off or
+// for what it only observed before it blocked.
 func (m *Manager) verdictOf(block bool) int64 {
 	switch mode := m.active.ModeOr(); {
 	case mode == ModeOff || m.Skip != "":
 		return 0
 	case block && mode == ModeBlock:
 		return verdictBlocked
+	case mode == ModeBlock:
+		return 0 // recorded while it observed: to be judged again
 	}
 	return verdictJudged
 }
