@@ -2188,6 +2188,28 @@ frontend that reads the PROXY protocol.
   addresses or more on a node of 512 MiB, scrapes in parallel and the
   Firewall page open - no process killed, the memory level.
 - **In a cluster**, with the frontend's lines in the same version.
+- **Does a rule ever open**: a refused client asks without a pause, from
+  four loops, while HAProxy reloads, a configuration is applied, the
+  policy changes, the countries are fetched again; then the same for the
+  kernel's rule. Any answer but a refusal is an opening, and its length
+  grows with the countries: try the four largest. v2027.01.02-2's
+  service rules opened for 0.04 to 1.15 s.
+- **From `observe` to `block`**: an address recorded while observing goes
+  on, and one never seen before starts.
+
+A port bound twice in the test's `haproxy.cfg` shares its connections
+between two frontends, and half of them then escape the rule: check the
+`bind` lines first.
+
+### Lone probes lost in failovers
+
+Since v2027.01.02-2, when the two versions don't lose the same: the
+failovers again with the versions by turns (old, new, old, new), 5,000
+probes of each at least, from two idle clients at once, and from a node
+of the VIP's own network, without the router. Packets are captured on
+both nodes and both clients, so each loss is placed: the request never
+reached the node, the answer never reached the client, or the address
+moved during the request (a reset by the node that took it).
 
 ### A cluster whose members are off
 
