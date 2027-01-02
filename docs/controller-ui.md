@@ -266,8 +266,9 @@ otherwise.
 the machines, each as cards or a list (`ViewToggle`, remembered per
 browser as `janus-hypervisors-view` and `janus-machines-view`; a row's
 set-up steps, errors, notices and history on a row below it): one card per host -
-libvirt or Proxmox VE (the form's **Kind**, fixed once added; a Proxmox
-token's secret is write-only: `has_token_secret`) - added in steps (for
+libvirt, Proxmox VE or external (the form's **Kind**, fixed once added; a
+Proxmox token's secret, and an external hypervisor's token, are
+write-only: `has_token_secret`; an external one has no host preparation) - added in steps (for
 libvirt the command that authorizes the Controller's key; then the SSH
 host key or the API's certificate read and compared with the host's
 own, then trusted - a Proxmox node given its CA needs none), then its

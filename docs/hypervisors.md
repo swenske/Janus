@@ -15,7 +15,9 @@ machines, and neither touches anything else. On the host, the
 hypervisor itself enforces the same boundary: a polkit policy for
 libvirt, an API token whose rights cover one pool for Proxmox (below).
 
-VMware and Hyper-V are planned. Terraform (and OpenTofu,
+A platform of your own can serve the same purpose, through a small HTTPS
+API: [External hypervisors](guide/external-hypervisor.md). VMware and
+Hyper-V are planned. Terraform (and OpenTofu,
 Terragrunt) drive it with the Janus provider: [terraform.md](terraform.md).
 
 ## What a libvirt host needs
@@ -1004,10 +1006,10 @@ the one a Terraform provider needs, for the planned one:
 
 | Method and path | |
 |---|---|
-| `GET`, `POST /api/hypervisors` | list, add (`{name, kind: "libvirt", controller_address, labels, libvirt: {host, user, socket, pool, networks, name_prefix}}`, or `{name, kind: "proxmox", controller_address, labels, token_secret, proxmox: {url, node, token_id, pool, storage, image_storage, networks, name_prefix, vmids, ca_cert, cpu_model}}` - Proxmox networks: `vmbr0`, `vmbr0.20`, `vmbr0.100-199`, `vmbr0.*`; a machine's interface names one bridge or VLAN, `vmbr0.150`; `cpu_model`: [its machines' CPU model](#the-cpu-model-of-proxmox-ve-machines), `x86-64-v2-AES` when left out, always in the answers; `labels`: `{"dc": "lgs"}`, [inherited by its nodes](#labels-where-a-hypervisor-is)) - the token secret is never in an answer (`has_token_secret`) |
+| `GET`, `POST /api/hypervisors` | list, add (`{name, kind: "libvirt", controller_address, labels, libvirt: {host, user, socket, pool, networks, name_prefix}}`, or `{name, kind: "proxmox", controller_address, labels, token_secret, proxmox: {url, node, token_id, pool, storage, image_storage, networks, name_prefix, vmids, ca_cert, cpu_model}}`, or `{name, kind: "external", controller_address, labels, token_secret, external: {url, networks, name_prefix, ca_cert}}` - Proxmox networks: `vmbr0`, `vmbr0.20`, `vmbr0.100-199`, `vmbr0.*`; a machine's interface names one bridge or VLAN, `vmbr0.150`; `cpu_model`: [its machines' CPU model](#the-cpu-model-of-proxmox-ve-machines), `x86-64-v2-AES` when left out, always in the answers; `labels`: `{"dc": "lgs"}`, [inherited by its nodes](#labels-where-a-hypervisor-is)) - the token secret is never in an answer (`has_token_secret`) |
 | `GET`, `PATCH`, `DELETE /api/hypervisors/{id}` | one; change (the fields given - those left out keep their value, `{"labels": ...}` alone changes the labels alone; another host or API address must be trusted again; a Proxmox token secret is kept unless one is given, and so is its `cpu_model`; `labels` given replace them - `{}` clears them); remove (refused while it has machines) |
 | `POST /api/hypervisors/preparation` | what to run on the host for these settings (the add form's body, plus `id` for one already added: its key goes in): `{steps: [{title, about, script}], script, has_key}` |
-| `POST /api/hypervisors/{id}/probe` | what the host presents: `{host_key, fingerprint}` (libvirt), `{fingerprint, subject, issuer}` (the API's certificate, Proxmox) |
+| `POST /api/hypervisors/{id}/probe` | what the host presents: `{host_key, fingerprint}` (libvirt), `{fingerprint, subject, issuer}` (the API's certificate, Proxmox and external) |
 | `POST /api/hypervisors/{id}/trust` | `{fingerprint}`: pins the host key or certificate, if the host presents that one |
 | `GET /api/hypervisors/{id}/status` | the host, CPU use, and each of its machines' state; Proxmox: `host.machine_cpu_error` when the node's processor can't run its machines' CPU model |
 | `GET`, `POST /api/machines` | list; create (`{name, hypervisor_id, vcpus, memory_mib, version, extensions, haproxy, kernel, image: {url, sha256}, nics: [{network, name, mac, mode, addresses, gateway}], dns, ntp, update_reboot_mode, secure_boot}`) - `update_reboot_mode`: how the node reboots into an update of its version or image, `kexec` (straight into the new kernel, without the firmware) or `firmware`, the default (left out of the answers); `secure_boot`: `true` starts it with [Secure Boot](guide/secure-boot.md#from-the-controller) on - a `version` from before v2026.10.31 is refused |

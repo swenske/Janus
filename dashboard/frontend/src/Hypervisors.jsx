@@ -105,6 +105,7 @@ const emptyHV = {
   cpu_model: 'x86-64-v2-AES',
   cpu_other: false,
   ca_cert: '',
+  // external: url, token_secret and ca_cert, as for Proxmox
 }
 
 // The CPU models a Proxmox hypervisor's machines may get - the x86-64
@@ -128,19 +129,20 @@ function toForm(hv) {
   if (!hv) return emptyHV
   const l = hv.libvirt || {}
   const p = hv.proxmox || {}
+  const x = hv.external || {}
   return {
     ...emptyHV,
     kind: hv.kind,
     name: hv.name,
     controller_address: hv.controller_address || '',
     labels: labelString(hv.labels),
-    networks: (l.networks || p.networks || []).join(', '),
-    name_prefix: l.name_prefix || p.name_prefix || '',
+    networks: (l.networks || p.networks || x.networks || []).join(', '),
+    name_prefix: l.name_prefix || p.name_prefix || x.name_prefix || '',
     host: l.host || '',
     user: l.user || '',
     pool: l.pool || '',
     socket: l.socket || '',
-    url: p.url || '',
+    url: p.url || x.url || '',
     node: p.node || '',
     token_id: p.token_id || '',
     pve_pool: p.pool || '',
@@ -149,7 +151,7 @@ function toForm(hv) {
     vmids: p.vmids || '',
     cpu_model: cpuModelOf(hv),
     cpu_other: !CPU_MODELS.some((m) => m.id === cpuModelOf(hv)),
-    ca_cert: p.ca_cert || '',
+    ca_cert: p.ca_cert || x.ca_cert || '',
   }
 }
 
@@ -162,7 +164,7 @@ function splitList(s) {
 
 // hvNetworks: the networks a hypervisor's machines may use, any kind.
 export function hvNetworks(hv) {
-  return hv?.libvirt?.networks || hv?.proxmox?.networks || []
+  return hv?.libvirt?.networks || hv?.proxmox?.networks || hv?.external?.networks || []
 }
 
 // A Proxmox network may stand for several: "vmbr0.100-199", "vmbr0.*" -
@@ -273,6 +275,13 @@ function hvBody(f) {
       },
     }
   }
+  if (f.kind === 'external') {
+    return {
+      ...common,
+      ...(f.token_secret.trim() ? { token_secret: f.token_secret.trim() } : {}),
+      external: { url: f.url.trim(), networks: splitList(f.networks), name_prefix: f.name_prefix.trim(), ca_cert: f.ca_cert.trim() },
+    }
+  }
   return {
     ...common,
     libvirt: {
@@ -295,8 +304,11 @@ function saveBody(f) {
 
 // What a host's preparation names, per kind: changed, the host needs
 // preparing again. And what the preparation needs.
-const PREPARED = { libvirt: ['user', 'pool', 'networks', 'name_prefix'], proxmox: ['token_id', 'pve_pool', 'storage', 'image_storage', 'networks', 'node'] }
-const NEEDED = { libvirt: ['name', 'host', 'user', 'pool'], proxmox: ['name', 'url', 'node', 'token_id', 'pve_pool', 'storage', 'image_storage'] }
+const PREPARED = { libvirt: ['user', 'pool', 'networks', 'name_prefix'], proxmox: ['token_id', 'pve_pool', 'storage', 'image_storage', 'networks', 'node'], external: [] }
+const NEEDED = { libvirt: ['name', 'host', 'user', 'pool'], proxmox: ['name', 'url', 'node', 'token_id', 'pve_pool', 'storage', 'image_storage'], external: ['name', 'url'] }
+
+// EXTERNAL_DOCS is the API an external hypervisor serves.
+const EXTERNAL_DOCS = 'https://janus.sw-servers.net/docs/guide/external-hypervisor.md'
 
 function Field({ label, children }) {
   return (
@@ -357,6 +369,7 @@ function HypervisorForm({ hv, onSaved, onClose }) {
   const [busy, run] = useAction()
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const pve = f.kind === 'proxmox'
+  const ext = f.kind === 'external'
   const ready = NEEDED[f.kind].every((k) => f[k].trim()) && splitList(f.networks).length > 0
   const saved0 = toForm(hv)
   const reprepare = hv && PREPARED[f.kind].some((k) => (k === 'networks' ? splitList(f[k]).join() !== splitList(saved0[k]).join() : f[k].trim() !== saved0[k]))
@@ -399,6 +412,7 @@ function HypervisorForm({ hv, onSaved, onClose }) {
             >
               <option value="libvirt">libvirt / KVM - over SSH</option>
               <option value="proxmox">Proxmox VE - its API, with a token</option>
+              <option value="external">External - a platform that serves the Controller&apos;s hypervisor API</option>
             </select>
           </Field>
         )}
@@ -407,6 +421,14 @@ function HypervisorForm({ hv, onSaved, onClose }) {
             <>
               A Proxmox VE node, through its API with a token whose rights cover one pool, two storages and the networks listed here - nothing else, not even seeing other virtual
               machines. <strong>Show host preparation</strong> sets it up, the token included.
+            </>
+          ) : ext ? (
+            <>
+              A platform of your own that makes the virtual machines itself, and serves the{' '}
+              <a href={EXTERNAL_DOCS} target="_blank" rel="noreferrer">
+                external hypervisor API
+              </a>
+              . The Controller asks it, with the token it gave you; what that token may reach is the platform&apos;s to limit.
             </>
           ) : (
             <>
@@ -417,7 +439,7 @@ function HypervisorForm({ hv, onSaved, onClose }) {
         </p>
         <div className="grid grid-2">
           <Field label="Name">
-            <input value={f.name} onChange={set('name')} required placeholder={pve ? 'pve01' : 'kvm01'} />
+            <input value={f.name} onChange={set('name')} required placeholder={pve ? 'pve01' : ext ? 'cloud' : 'kvm01'} />
           </Field>
           {pve ? (
             <>
@@ -463,6 +485,24 @@ function HypervisorForm({ hv, onSaved, onClose }) {
               </Field>
               <CPUModelField f={f} setF={setF} />
             </>
+          ) : ext ? (
+            <>
+              <Field label="API URL">
+                <input value={f.url} onChange={set('url')} required placeholder="https://cloud.example.net/janus/v1" />
+              </Field>
+              <Field label={hv?.has_token_secret ? 'Token (kept - give one to replace it)' : 'Token, from the platform'}>
+                <input type="password" autoComplete="off" value={f.token_secret} onChange={set('token_secret')} required={!hv} placeholder={hv?.has_token_secret ? '••••••••' : ''} />
+              </Field>
+              <Field label="Networks machines may use (the platform's names, comma-separated)">
+                <input value={f.networks} onChange={set('networks')} required placeholder="front, backend" />
+              </Field>
+              <Field label="Virtual machine name prefix (default janus-)">
+                <input value={f.name_prefix} onChange={set('name_prefix')} placeholder="janus-" />
+              </Field>
+              <Field label="Controller address its machines register at (default: this Controller's own guess)">
+                <input value={f.controller_address} onChange={set('controller_address')} placeholder="10.0.0.10:8443" />
+              </Field>
+            </>
           ) : (
             <>
               <Field label="SSH host (host or host:port)">
@@ -492,13 +532,13 @@ function HypervisorForm({ hv, onSaved, onClose }) {
         <Field label={`Labels its nodes inherit (key=value, comma-separated; ${PLACE_KEYS.join(', ')}... - a node's own label wins on the same key)`}>
           <input className="mono" value={f.labels} onChange={set('labels')} placeholder={PLACE_EXAMPLE} />
         </Field>
-        {pve && (
+        {(pve || ext) && (
           <Field label="CA certificate of the API (optional, PEM) - a certificate renewed now and then stays trusted; without it, you confirm the certificate's fingerprint once added">
             <textarea rows={3} className="mono" value={f.ca_cert} onChange={set('ca_cert')} placeholder="-----BEGIN CERTIFICATE-----" />
           </Field>
         )}
-        {hv && !pve && f.host.trim() !== (hv.libvirt?.host || '') && <div className="notice warn">Another host: its host key will have to be confirmed again.</div>}
-        {hv && pve && f.url.trim() !== (hv.proxmox?.url || '') && !f.ca_cert.trim() && (
+        {hv && !pve && !ext && f.host.trim() !== (hv.libvirt?.host || '') && <div className="notice warn">Another host: its host key will have to be confirmed again.</div>}
+        {hv && (pve || ext) && f.url.trim() !== toForm(hv).url && !f.ca_cert.trim() && (
           <div className="notice warn">Another address: its certificate will have to be confirmed again.</div>
         )}
         {hv && pve && hv.machines > 0 && f.cpu_model.trim() !== cpuModelOf(hv) && (
@@ -519,15 +559,17 @@ function HypervisorForm({ hv, onSaved, onClose }) {
           <button className="primary" type="submit" disabled={busy}>
             {busy ? 'Saving…' : hv ? 'Save' : 'Add hypervisor'}
           </button>
-          <button
-            type="button"
-            onClick={() => setPrep(!prep)}
-            disabled={!ready && !prep}
-            aria-expanded={prep}
-            title={ready ? 'What to run on the host, with these settings' : missing}
-          >
-            <ListChecks size={15} /> {prep ? 'Hide host preparation' : 'Show host preparation'}
-          </button>
+          {!ext && (
+            <button
+              type="button"
+              onClick={() => setPrep(!prep)}
+              disabled={!ready && !prep}
+              aria-expanded={prep}
+              title={ready ? 'What to run on the host, with these settings' : missing}
+            >
+              <ListChecks size={15} /> {prep ? 'Hide host preparation' : 'Show host preparation'}
+            </button>
+          )}
         </div>
       </form>
       {prep && ready && <HostPrep body={{ ...hvBody(f), ...(hv ? { id: hv.id } : {}) }} />}
@@ -649,7 +691,8 @@ function TrustSteps({ hv, onTrusted }) {
   const readOnly = useReadOnly()
   const [probe, setProbe] = useState(null)
   const [prep, setPrep] = useState(false)
-  const pve = hv.kind === 'proxmox'
+  const ext = hv.kind === 'external'
+  const pve = hv.kind === 'proxmox' || ext // an API, with a certificate
   const user = hv.libvirt?.user
   const keyFile = `~${user}/.ssh/authorized_keys`
   const authorize = `grep -qxF '${hv.authorized_key}' ${keyFile} || echo '${hv.authorized_key}' >> ${keyFile}`
@@ -679,7 +722,7 @@ function TrustSteps({ hv, onTrusted }) {
   return (
     <div className="stack trust-steps">
       {prep && <PrepModal hv={hv} onClose={() => setPrep(false)} />}
-      {pve ? (
+      {ext ? null : pve ? (
         prepButton
       ) : (
         <>
@@ -717,9 +760,9 @@ function TrustSteps({ hv, onTrusted }) {
             </div>
           )}
           <div className="muted small">
-            Compare it with the {pve ? "node's own, on the node" : "host's own, on the host"}:{' '}
-            <code>{pve ? 'openssl x509 -noout -fingerprint -sha256 -in /etc/pve/local/pveproxy-ssl.pem' : 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'}</code>
-            {pve && " (pve-ssl.pem without a certificate of your own) - the preparation's last step prints it."}
+            Compare it with the {ext ? "platform's own" : pve ? "node's own, on the node" : "host's own, on the host"}:{' '}
+            <code>{ext ? 'openssl x509 -noout -fingerprint -sha256 -in CERTIFICATE' : pve ? 'openssl x509 -noout -fingerprint -sha256 -in /etc/pve/local/pveproxy-ssl.pem' : 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'}</code>
+            {pve && !ext && " (pve-ssl.pem without a certificate of your own) - the preparation's last step prints it."}
           </div>
           {readOnly ? (
             <div className="muted small">Read-only: turn editing on to trust this {pve ? 'certificate' : 'host'}.</div>
@@ -766,6 +809,7 @@ function hvBadge(hv, status) {
 }
 
 function hvWhere(hv) {
+  if (hv.kind === 'external') return `${hv.external?.url} · external`
   return hv.kind === 'proxmox' ? `${hv.proxmox?.node} · ${hv.proxmox?.token_id?.split('!')[0]} · Proxmox VE` : `${hv.libvirt?.user}@${hv.libvirt?.host} · libvirt`
 }
 
@@ -778,7 +822,7 @@ function HVError({ hv, error }) {
       {error}
       {authError && (
         <div style={{ marginTop: '0.4rem' }}>
-          {hv.kind === 'proxmox' ? "Check the API token's ID and secret (Edit)." : "Add the Controller's public key to the user's authorized_keys (Edit shows it)."}
+          {hv.kind === 'external' ? "Check the API's token (Edit)." : hv.kind === 'proxmox' ? "Check the API token's ID and secret (Edit)." : "Add the Controller's public key to the user's authorized_keys (Edit shows it)."}
         </div>
       )}
     </div>
@@ -833,7 +877,7 @@ function HypervisorCard({ hv, status, onEdit, onRemove, onTrusted }) {
             {!host.storage.error && (
               <div className="gauge-cell">
                 <Gauge label={`${host.storage.name} allocated`} color="var(--chart-4)" value={host.storage.allocated} max={host.storage.capacity} />
-                <span className="muted small">{hv.kind === 'proxmox' ? 'Storage' : 'Pool'}</span>
+                <span className="muted small">{hv.kind === 'libvirt' ? 'Pool' : 'Storage'}</span>
               </div>
             )}
           </div>
@@ -868,7 +912,7 @@ function HypervisorCard({ hv, status, onEdit, onRemove, onTrusted }) {
               {gib(host.memory_total - host.memory_free)} of {gib(host.memory_total)} used ({pct(host.memory_total - host.memory_free, host.memory_total)})
             </dd>
             <dt>
-              <HardDrive size={13} /> {hv.kind === 'proxmox' ? 'Storage' : 'Pool'}
+              <HardDrive size={13} /> {hv.kind === 'libvirt' ? 'Pool' : 'Storage'}
             </dt>
             <dd>
               {host.storage.error ? (

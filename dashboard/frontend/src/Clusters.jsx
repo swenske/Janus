@@ -165,7 +165,7 @@ function ClusterList({ nodes }) {
 const MACHINE_DEFAULTS = { count: 2, vcpus: 2, memory: 1024, version: '', network: '', nic: 'eth0', anti: 'required', seed: '' }
 
 // hvNetworks are the networks a hypervisor record offers its machines.
-const hvNetworks = (hv) => hv?.libvirt?.networks || hv?.proxmox?.networks || []
+const hvNetworks = (hv) => hv?.libvirt?.networks || hv?.proxmox?.networks || hv?.external?.networks || []
 
 function CreateCluster({ nodes, onCancel, onCreated }) {
   const [from, setFrom] = useState('nodes') // or 'machines'
