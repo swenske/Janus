@@ -167,8 +167,13 @@ export function credentialLists(text) {
   for (const l of Array.isArray(policy?.lists) ? policy.lists : []) {
     if (l && typeof l === 'object' && l.header && typeof l.name === 'string' && l.name && !out.includes(l.name)) out.push(l.name)
   }
+  if (policy?.fetch?.proxy?.password) out.push(PROXY_CREDENTIAL)
   return out
 }
+
+// PROXY_CREDENTIAL names the password of the proxy the lists come
+// through, among the lists' credentials (security.ProxySecret).
+export const PROXY_CREDENTIAL = 'fetch.proxy'
 
 // securityCredentials are the credentials of a cluster's security lists
 // as its page lists them: the lists the version shown asks one for

@@ -168,6 +168,7 @@ janusctl -endpoint HOST:PORT -ca FILE -cert FILE -key FILE COMMAND ...
 - `janusctl security fingerprint-unblock [-for DURATION] [-note TEXT] FINGERPRINT` - **changes** - let a fingerprint in again
 - `janusctl security lists` - reads - the policy's lists: entries, matches, last fetch
 - `janusctl security refresh [LIST]` - **changes** - fetch a list now, or every one. The node fetches the list from its host now
+- `janusctl security list-put LIST FILE` - **changes** - give a node without Internet a list its policy has pushed (FILE "-": the standard input). The list's addresses are replaced by the file's: refused at once when the list and the policy block
 - `janusctl security policy get` - reads - the saved policy, as JSON, its credentials masked
 - `janusctl security policy check FILE` - reads - validate a policy
 - `janusctl security policy apply [-timeout DURATION] [-no-confirm] FILE` - **changes** - apply a policy on trial, then confirm it. On trial: janusctl confirms over a new connection, else the node reverts by itself

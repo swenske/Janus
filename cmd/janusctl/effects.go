@@ -161,6 +161,7 @@ var effects = map[string]effectOf{
 	"security fingerprint-unblock": {effectChanges, ""},
 	"security lists":               {effectReads, ""},
 	"security refresh":             {effectChanges, "the node fetches the list from its host now"},
+	"security list-put":            {effectChanges, "the list's addresses are replaced by the file's: refused at once when the list and the policy block"},
 	"security policy get":          {effectReads, ""},
 	"security policy check":        {effectReads, ""},
 	"security policy apply":        {effectChanges, "on trial: janusctl confirms over a new connection, else the node reverts by itself"},

@@ -2,7 +2,7 @@ import { ChevronLeft, ExternalLink, FileText, History, KeyRound, Loader2, LockKe
 import { useCallback, useEffect, useState } from 'react'
 import { call, postJSON } from './call.js'
 import ClusterLetsEncrypt from './ClusterLetsEncrypt.jsx'
-import { DOMAINS, KEEP, SECRET_MASK, SECURITY_FILE, STAGES, TEMPLATES, behindLatest, credentialLists, imageChanges, imageRequest, sharedImage, clusterNameError, domainsOf, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, securityCredentials, temporaryAddressError, upgradeRows, varsText, versionChanges, when } from './clusters.js'
+import { DOMAINS, KEEP, SECRET_MASK, SECURITY_FILE, STAGES, TEMPLATES, behindLatest, credentialLists, imageChanges, imageRequest, sharedImage, clusterNameError, domainsOf, health, memberDefaults, memberNameError, parseAddressing, parseVars, pathError, releaseError, securityCredentials, temporaryAddressError, upgradeRows, varsText, versionChanges, when, PROXY_CREDENTIAL } from './clusters.js'
 import { useAct, useCan, useReadOnly } from './me.jsx'
 import { DiffView, Editor } from './shared/Editor.jsx'
 import { CPU_MITIGATIONS_DOCS, MITIGATIONS_OFF_NOTE, offersMitigations } from './shared/mitigations.js'
@@ -2124,7 +2124,10 @@ function SecurityCredentials({ cluster, asked, shown, reload }) {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.list}>
-                    <td className="mono">{r.list}</td>
+                    <td className="mono">
+                      {r.list}
+                      {r.list === PROXY_CREDENTIAL && <div className="muted small">the password of the lists’ proxy</div>}
+                    </td>
                     <td>{r.held ? <Badge tone="ok">held</Badge> : <Badge tone="danger">missing</Badge>}</td>
                     {/* Wide enough to read on a phone: the table scrolls rather than squeeze it. */}
                     <td className="small" style={{ minWidth: '11rem' }}>

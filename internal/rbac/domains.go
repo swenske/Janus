@@ -164,6 +164,7 @@ var Domain = map[string]string{
 	"SecurityService/SecurityExplain":           DomainObserve,
 	"SecurityService/SecurityReport":            DomainNetwork,
 	"SecurityService/SecurityListRefresh":       DomainNetwork,
+	"SecurityService/SecurityListPut":           DomainNetwork,
 	"SecurityService/SecurityFingerprints":      DomainObserve,
 	"SecurityService/SecurityFingerprintDecide": DomainNetwork,
 	"NetworkService/NetworkConfigGet":           DomainNetwork,

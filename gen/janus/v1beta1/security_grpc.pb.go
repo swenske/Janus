@@ -30,6 +30,7 @@ const (
 	SecurityService_SecurityExplain_FullMethodName           = "/janus.v1beta1.SecurityService/SecurityExplain"
 	SecurityService_SecurityReport_FullMethodName            = "/janus.v1beta1.SecurityService/SecurityReport"
 	SecurityService_SecurityListRefresh_FullMethodName       = "/janus.v1beta1.SecurityService/SecurityListRefresh"
+	SecurityService_SecurityListPut_FullMethodName           = "/janus.v1beta1.SecurityService/SecurityListPut"
 	SecurityService_SecurityFingerprints_FullMethodName      = "/janus.v1beta1.SecurityService/SecurityFingerprints"
 	SecurityService_SecurityFingerprintDecide_FullMethodName = "/janus.v1beta1.SecurityService/SecurityFingerprintDecide"
 )
@@ -77,6 +78,11 @@ type SecurityServiceClient interface {
 	SecurityReport(ctx context.Context, in *SecurityReportRequest, opts ...grpc.CallOption) (*SecurityReportResponse, error)
 	// SecurityListRefresh fetches a list now rather than at its next turn.
 	SecurityListRefresh(ctx context.Context, in *SecurityListRefreshRequest, opts ...grpc.CallOption) (*SecurityListRefreshResponse, error)
+	// SecurityListPut gives the node a list its policy has pushed rather
+	// than fetched (a node without Internet): the list's text as its host
+	// serves it, in chunks, which the node reads and checks as if it had
+	// fetched it - or why it couldn't be had.
+	SecurityListPut(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[SecurityListPutRequest, SecurityListPutResponse], error)
 	// SecurityFingerprints lists the TLS fingerprints HAProxy counted - how
 	// a client's software greets a server, whatever address it comes from -
 	// for the frontends that track them: the busiest first, and those
@@ -195,6 +201,19 @@ func (c *securityServiceClient) SecurityListRefresh(ctx context.Context, in *Sec
 	return out, nil
 }
 
+func (c *securityServiceClient) SecurityListPut(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[SecurityListPutRequest, SecurityListPutResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &SecurityService_ServiceDesc.Streams[0], SecurityService_SecurityListPut_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SecurityListPutRequest, SecurityListPutResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type SecurityService_SecurityListPutClient = grpc.ClientStreamingClient[SecurityListPutRequest, SecurityListPutResponse]
+
 func (c *securityServiceClient) SecurityFingerprints(ctx context.Context, in *SecurityFingerprintsRequest, opts ...grpc.CallOption) (*SecurityFingerprintsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SecurityFingerprintsResponse)
@@ -258,6 +277,11 @@ type SecurityServiceServer interface {
 	SecurityReport(context.Context, *SecurityReportRequest) (*SecurityReportResponse, error)
 	// SecurityListRefresh fetches a list now rather than at its next turn.
 	SecurityListRefresh(context.Context, *SecurityListRefreshRequest) (*SecurityListRefreshResponse, error)
+	// SecurityListPut gives the node a list its policy has pushed rather
+	// than fetched (a node without Internet): the list's text as its host
+	// serves it, in chunks, which the node reads and checks as if it had
+	// fetched it - or why it couldn't be had.
+	SecurityListPut(grpc.ClientStreamingServer[SecurityListPutRequest, SecurityListPutResponse]) error
 	// SecurityFingerprints lists the TLS fingerprints HAProxy counted - how
 	// a client's software greets a server, whatever address it comes from -
 	// for the frontends that track them: the busiest first, and those
@@ -305,6 +329,9 @@ func (UnimplementedSecurityServiceServer) SecurityReport(context.Context, *Secur
 }
 func (UnimplementedSecurityServiceServer) SecurityListRefresh(context.Context, *SecurityListRefreshRequest) (*SecurityListRefreshResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SecurityListRefresh not implemented")
+}
+func (UnimplementedSecurityServiceServer) SecurityListPut(grpc.ClientStreamingServer[SecurityListPutRequest, SecurityListPutResponse]) error {
+	return status.Error(codes.Unimplemented, "method SecurityListPut not implemented")
 }
 func (UnimplementedSecurityServiceServer) SecurityFingerprints(context.Context, *SecurityFingerprintsRequest) (*SecurityFingerprintsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SecurityFingerprints not implemented")
@@ -513,6 +540,13 @@ func _SecurityService_SecurityListRefresh_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SecurityService_SecurityListPut_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(SecurityServiceServer).SecurityListPut(&grpc.GenericServerStream[SecurityListPutRequest, SecurityListPutResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type SecurityService_SecurityListPutServer = grpc.ClientStreamingServer[SecurityListPutRequest, SecurityListPutResponse]
+
 func _SecurityService_SecurityFingerprints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SecurityFingerprintsRequest)
 	if err := dec(in); err != nil {
@@ -605,6 +639,12 @@ var SecurityService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _SecurityService_SecurityFingerprintDecide_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "SecurityListPut",
+			Handler:       _SecurityService_SecurityListPut_Handler,
+			ClientStreams: true,
+		},
+	},
 	Metadata: "janus/v1beta1/security.proto",
 }

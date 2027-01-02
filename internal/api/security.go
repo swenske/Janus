@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"time"
@@ -138,7 +139,7 @@ func (s *Security) SecurityStatus(_ context.Context, _ *emptypb.Empty) (*janusv1
 			Name: l.List.Name, Action: securityActions[l.List.ActionOr()], Cause: l.List.Cause, Enabled: l.List.On(),
 			Entries: uint32(l.Guard.Entries), Skipped: uint32(l.Guard.Skipped),
 			FetchedAtUnix: unixOrZero(l.Guard.FetchedAt), NextFetchUnix: unixOrZero(l.Guard.NextFetch),
-			Error: l.Guard.Error, Hits: l.Hits, Source: l.List.Source(),
+			Error: l.Guard.Error, Hits: l.Hits, Source: l.List.Source(), Via: l.Guard.Via, Wanted: l.Guard.Wanted,
 		})
 	}
 	if sl := st.Syslog; sl != nil {
@@ -356,4 +357,42 @@ func (s *Security) SecurityListRefresh(_ context.Context, req *janusv1beta1.Secu
 		return nil, securityError(err)
 	}
 	return &janusv1beta1.SecurityListRefreshResponse{}, nil
+}
+
+// SecurityListPut pipes the list to the daemon as it comes: janusd holds
+// none of it, and reads none of it.
+func (s *Security) SecurityListPut(stream janusv1beta1.SecurityService_SecurityListPutServer) error {
+	m, err := s.manager()
+	if err != nil {
+		return err
+	}
+	first, err := stream.Recv()
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			return status.Error(codes.InvalidArgument, "no list named")
+		}
+		return err
+	}
+	if len(first.GetError()) > 1000 {
+		return status.Error(codes.InvalidArgument, "error: 1000 bytes at most")
+	}
+	r, w := io.Pipe()
+	go func() {
+		msg, err := first, error(nil)
+		for err == nil {
+			if _, err = w.Write(msg.GetData()); err == nil {
+				msg, err = stream.Recv()
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			err = nil // the whole list came
+		}
+		_ = w.CloseWithError(err)
+	}()
+	l, err := m.PutList(first.GetName(), first.GetUrl(), first.GetError(), r)
+	_ = r.Close() // whoever still writes stops
+	if err != nil {
+		return securityError(err)
+	}
+	return stream.SendAndClose(&janusv1beta1.SecurityListPutResponse{Entries: uint32(l.Entries), Skipped: uint32(l.Skipped)})
 }

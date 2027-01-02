@@ -42,6 +42,9 @@ func securityPolicy(data []byte) (*security.Policy, error) {
 			return nil, fmt.Errorf("%s holds a credential (list %s's %s header): a version never does - write %q there and give the cluster the credential (janusctl cluster security-secret, or the cluster's page)", SecurityFile, l.Name, l.Header.Name, security.Secret)
 		}
 	}
+	if p.HasProxyPassword() && p.Fetch.Proxy.Password != security.Secret {
+		return nil, fmt.Errorf("%s holds the password of the lists' proxy: a version never does - write %q there and give the cluster the password under the name %s (janusctl cluster security-secret, or the cluster's page)", SecurityFile, security.Secret, security.ProxySecret)
+	}
 	return p, nil
 }
 
@@ -76,6 +79,13 @@ func (e *Engine) securityWithSecrets(id string, masked []byte) ([]byte, error) {
 			continue
 		}
 		l.Header = &security.Header{Name: l.Header.Name, Value: v}
+	}
+	if p.HasProxyPassword() {
+		if v, ok := secrets[security.ProxySecret]; ok {
+			p.SetProxyPassword(v)
+		} else {
+			missing = append(missing, security.ProxySecret)
+		}
 	}
 	if len(missing) > 0 {
 		return nil, &MissingCredentialsError{Lists: missing}
@@ -185,7 +195,7 @@ func (s *Store) setSecuritySecrets(id string, secrets map[string]string) error {
 // kept even when a member couldn't be given it: the error says which,
 // and the next apply sends it.
 func (e *Engine) SetSecuritySecret(ctx context.Context, id, list, value, actor string) error {
-	if !securityListName.MatchString(list) {
+	if list != security.ProxySecret && !securityListName.MatchString(list) {
 		return fmt.Errorf("%q isn't a list's name: lowercase letters, digits and dashes, 32 at most", list)
 	}
 	if len(value) > maxSecuritySecret || strings.ContainsAny(value, "\r\n") {
@@ -313,6 +323,9 @@ func securitySecretsNeeded(v *Version) []string {
 		if l.Header != nil && !slices.Contains(out, l.Name) {
 			out = append(out, l.Name)
 		}
+	}
+	if p.HasProxyPassword() {
+		out = append(out, security.ProxySecret)
 	}
 	return out
 }

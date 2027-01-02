@@ -74,6 +74,7 @@ test('the lists of a security policy that take a credential', () => {
     ],
   }
   assert.deepEqual(credentialLists(JSON.stringify(policy)), ['private', 'partner'])
+  assert.deepEqual(credentialLists('{"fetch": {"proxy": {"url": "http://p:3128", "username": "u", "password": "********"}}}'), ['fetch.proxy'])
   assert.deepEqual(credentialLists('{"mode": "observe"}'), [])
   assert.deepEqual(credentialLists('{"lists": "none"}'), [])
   assert.deepEqual(credentialLists('{"lists": [null, 3, {"header": {}}]}'), [])

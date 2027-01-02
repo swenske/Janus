@@ -72,6 +72,9 @@ type securityListJSON struct {
 	Error         string `json:"error"`
 	Hits          uint64 `json:"hits"`
 	Source        string `json:"source"`
+	// Via is how it reaches the node; Wanted: it waits to be given it.
+	Via    string `json:"via"`
+	Wanted bool   `json:"wanted"`
 }
 
 type securityStatusJSON struct {
@@ -194,7 +197,7 @@ func securityStatusOf(resp *janusv1beta1.SecurityStatusResponse) securityStatusJ
 		out.Lists = append(out.Lists, securityListJSON{
 			Name: l.GetName(), Action: securityActionWord(l.GetAction()), Cause: l.GetCause(), Enabled: l.GetEnabled(),
 			Entries: l.GetEntries(), Skipped: l.GetSkipped(), FetchedAtUnix: l.GetFetchedAtUnix(), NextFetchUnix: l.GetNextFetchUnix(),
-			Error: l.GetError(), Hits: l.GetHits(), Source: l.GetSource(),
+			Error: l.GetError(), Hits: l.GetHits(), Source: l.GetSource(), Via: l.GetVia(), Wanted: l.GetWanted(),
 		})
 	}
 	if sl := resp.GetSyslog(); sl != nil {

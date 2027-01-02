@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/netip"
 	"os"
@@ -1062,6 +1063,48 @@ func (m *Manager) RefreshList(name string) error {
 		return fmt.Errorf("%w: the policy has no list %q", ErrInvalid, name)
 	}
 	return m.Guard.Refresh(name)
+}
+
+// PutList gives the daemon a pushed list: its content as its host serves
+// it, or why it couldn't be fetched (failure). from is the address it
+// comes from, "" when it isn't said.
+func (m *Manager) PutList(name, from, failure string, content io.Reader) (GuardList, error) {
+	if !Available() {
+		return GuardList{}, ErrNotAvailable
+	}
+	if m.Guard == nil {
+		return GuardList{}, errors.New("the security daemon isn't managed by this janusd")
+	}
+	m.mu.Lock()
+	var list *List
+	if m.active != nil {
+		for i := range m.active.Lists {
+			if m.active.Lists[i].Name == name {
+				list = &m.active.Lists[i]
+			}
+		}
+	}
+	why := ""
+	switch {
+	case list == nil:
+		why = fmt.Sprintf("the policy has no list %q", name)
+	case !list.On():
+		why = fmt.Sprintf("list %q is off", name)
+	case m.active.ModeOr() == ModeOff:
+		why = "the module is off"
+	case m.active.ViaOf(*list) != ViaPushed:
+		why = fmt.Sprintf("list %q isn't a pushed one: the node fetches it (via %s)", name, m.active.ViaOf(*list))
+	case from != "" && from != list.URL:
+		why = fmt.Sprintf("list %q comes from another address now: the policy changed", name)
+	}
+	m.mu.Unlock()
+	if why != "" {
+		return GuardList{}, fmt.Errorf("%w: %s", ErrInvalid, why)
+	}
+	if failure != "" {
+		return GuardList{}, m.Guard.PutFailure(name, from, failure)
+	}
+	return m.Guard.Put(name, from, content)
 }
 
 // Status is the module as a status call shows it.

@@ -208,6 +208,7 @@ addresses.
 | `ca_cert` | The certificate authority (PEM) of a source of your own: with it, that authority alone is trusted for this list. |
 | `allow_private` | Keeps the list's private and reserved ranges. |
 | `max_entries` | The most entries it may hold (100 000; a million at most): a longer list is refused whole - see [what a list costs](#what-a-list-costs). |
+| `via` | How this list reaches the node, when it isn't as the policy's `fetch` says: `direct`, `proxy` or `pushed` - see [a node without Internet](#a-node-without-internet). |
 | `enabled` | `false` keeps the list in the policy, unused. |
 
 What the formats read:
@@ -257,8 +258,77 @@ janusctl security refresh ours  # or one
 ```
 
 The node fetches the lists itself, with its own resolver and its system
-certificate store. The lists are not kept across a reboot: they are
+certificate store, unless the policy says [another
+way](#a-node-without-internet). The lists are not kept across a reboot: they are
 fetched again when the node starts, and block nothing until then.
+
+### A node without Internet
+
+A node that can't reach the lists' hosts gets them another way, which
+the policy's `fetch` names - for every list, or for one with the list's
+own `via`:
+
+| `via` | How |
+|---|---|
+| `direct` | The node fetches the list itself (the default). |
+| `proxy` | The node fetches it through an HTTP proxy. |
+| `pushed` | The node asks nobody: it waits to be given the list, by the Controller or by `janusctl`. |
+
+**Through a proxy:**
+
+```json
+{
+  "fetch": {
+    "via": "proxy",
+    "proxy": { "url": "http://proxy.example.net:3128", "username": "janus", "password": "…" }
+  }
+}
+```
+
+`username` and `password` only if the proxy asks for them; the password
+reads back as `********`, and applying that back keeps it, for the same
+proxy and the same username. An `https://` proxy under an authority of
+your own takes its `ca_cert` (PEM). The proxy resolves the lists' names,
+the node doesn't have to.
+
+**From the Controller:**
+
+```json
+{ "fetch": { "via": "pushed" } }
+```
+
+Then an admin turns on **Settings › Lists for the nodes without
+Internet** on the Controller, off at first. Every half minute the
+Controller asks the nodes which lists they wait for, downloads each one
+once for all of them, and hands it over; the node reads and checks it as
+if it had fetched it.
+
+- **The node does the refusing.** Without the Controller it keeps the
+  lists it has - until it reboots: as after a fetch of its own, nothing
+  is kept across a reboot, and it waits for the next ones.
+- **A copy serves for half the list's `refresh`**, so that the nodes that
+  want it in turn don't each have it downloaded again. **Fetch now** on a
+  node may give it that copy.
+- **From public addresses only.** What to download comes from the nodes'
+  policies, which a node's admin writes: the Controller refuses to be
+  led into its own network, unless an admin lists the address on that
+  card (`10.1.2.3`, `10.1.2.3:8080`, `10.1.2.0/24`). It goes through no
+  proxy, and takes a list of 32 MiB at most.
+- **Not a list with a credential.** Its `header` stays on the node, and
+  the Controller never has it: the policy is refused until that list has
+  its own `via`, `direct` or `proxy`.
+
+**With `janusctl`**, from a machine that has the file - no Controller
+needed, an operator's role:
+
+```sh
+curl -o drop.txt https://www.spamhaus.org/drop/drop.txt
+janusctl security list-put spamhaus-drop drop.txt   # - reads the standard input
+```
+
+A list that is due and that nobody gives for ten minutes says so
+(`janusctl security lists`, the node's page), and so does
+`janus_security_list_error`. What the node already holds stays in use.
 
 ### What a list costs
 
@@ -810,7 +880,8 @@ A [cluster](clusters.md#the-security-policy) can manage the policy:
 every member runs the same one, locked there, and a member that joins
 gets it with the rest of the cluster's configuration. A list's
 credential isn't in the cluster's version - it reads `********` there -:
-the cluster keeps it apart and sends it with the policy.
+the cluster keeps it apart and sends it with the policy, as it does the
+password of the lists' proxy.
 
 On a member of such a cluster, applying a policy is refused with the
 cluster's name; checking one, blocking and unblocking addresses,
@@ -964,5 +1035,5 @@ curl -H "Authorization: Bearer $JANUS_TOKEN" \
 
 `SecurityService`, in the node's [API](../private-cloud/api-reference.md):
 reading the status, the decisions and the policy is a reader's; blocking,
-unblocking, reporting and refreshing a list an operator's; the policy an
+unblocking, reporting, refreshing and giving a list an operator's; the policy an
 admin's.

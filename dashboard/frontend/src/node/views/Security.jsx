@@ -698,6 +698,9 @@ function Explain({ address, changes }) {
   )
 }
 
+// VIA says how a list reaches the node when it doesn't fetch it itself.
+const VIA = { proxy: 'through the proxy', pushed: 'given to the node' }
+
 function Lists({ lists, onRefreshed }) {
   const [busy, run] = useAction()
   const canRefresh = useMay()('SecurityService/SecurityListRefresh')
@@ -725,7 +728,8 @@ function Lists({ lists, onRefreshed }) {
     >
       <p className="small muted" style={{ marginTop: 0 }}>
         The addresses the node fetches from elsewhere, at each list&apos;s own pace - named in the policy&apos;s <span className="mono">lists</span>. A fetch that fails leaves a list as it was
-        last fetched. They are fetched again after a reboot, and block nothing until then.
+        last fetched. They are fetched again after a reboot, and block nothing until then.{' '}
+        {lists.some((l) => l.via === 'pushed') && 'This node waits to be given some of them: by its Controller, or with janusctl.'}
       </p>
       {lists.length === 0 ? (
         <div className="empty">
@@ -752,6 +756,7 @@ function Lists({ lists, onRefreshed }) {
                   <div className="muted small mono" style={{ overflowWrap: 'anywhere' }}>
                     {l.source}
                   </div>
+                  {VIA[l.via] && <div className="muted small">{VIA[l.via]}</div>}
                 </>
               ),
             },

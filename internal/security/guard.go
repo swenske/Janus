@@ -95,6 +95,10 @@ type GuardList struct {
 	FetchedAt time.Time `json:"fetched_at,omitzero"`
 	NextFetch time.Time `json:"next_fetch,omitzero"`
 	Error     string    `json:"error,omitempty"`
+	// Via is how it comes (ViaDirect, ViaProxy, ViaPushed). Wanted: it is
+	// a pushed one, and due - the daemon waits for it.
+	Via    string `json:"via,omitempty"`
+	Wanted bool   `json:"wanted,omitempty"`
 }
 
 // GuardPrefixes is a list's content (GET /v1/lists/NAME).
@@ -135,11 +139,15 @@ func NewGuard(socket string) *Guard {
 const maxAnswer = 256 << 20
 
 func (g *Guard) call(method, path string, out any) error {
-	req, err := http.NewRequest(method, "http://guard"+path, nil)
+	return g.send(g.client, method, path, nil, out)
+}
+
+func (g *Guard) send(client *http.Client, method, path string, content io.Reader, out any) error {
+	req, err := http.NewRequest(method, "http://guard"+path, content)
 	if err != nil {
 		return err
 	}
-	resp, err := g.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		// "Get http://guard/v1/status: dial unix ...: connect: no such
 		// file": the daemon isn't up - said in its own words.
@@ -152,6 +160,10 @@ func (g *Guard) call(method, path string, out any) error {
 	body := io.LimitReader(resp.Body, maxAnswer)
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(body, 4<<10))
+		if resp.StatusCode == http.StatusUnprocessableEntity {
+			// What was given isn't a list: the giver's to put right.
+			return fmt.Errorf("%w: %s", ErrInvalid, strings.TrimSpace(string(msg)))
+		}
 		return fmt.Errorf("the security daemon: %s", strings.TrimSpace(string(msg)))
 	}
 	if out == nil {
@@ -171,6 +183,25 @@ func (g *Guard) Status() (GuardStatus, error) {
 func (g *Guard) List(name string) (GuardPrefixes, error) {
 	var p GuardPrefixes
 	return p, g.call(http.MethodGet, "/v1/lists/"+url.PathEscape(name), &p)
+}
+
+// putTimeout bounds the giving of a list, which comes at its sender's
+// pace.
+const putTimeout = 5 * time.Minute
+
+// Put gives the daemon the content of a pushed list, as its host serves
+// it: the daemon reads it. from is the address it was fetched from, ""
+// when who gives it doesn't say.
+func (g *Guard) Put(name, from string, content io.Reader) (GuardList, error) {
+	client := *g.client
+	client.Timeout = putTimeout
+	var l GuardList
+	return l, g.send(&client, http.MethodPut, "/v1/lists/"+url.PathEscape(name)+"?from="+url.QueryEscape(from), content, &l)
+}
+
+// PutFailure tells the daemon why a pushed list couldn't be fetched.
+func (g *Guard) PutFailure(name, from, why string) error {
+	return g.send(g.client, http.MethodPost, "/v1/lists/"+url.PathEscape(name)+"/failure?from="+url.QueryEscape(from), strings.NewReader(why), nil)
 }
 
 // Contains asks which lists hold addr.
