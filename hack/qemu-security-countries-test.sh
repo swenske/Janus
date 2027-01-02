@@ -133,8 +133,8 @@ wait_for 20 "the countries' addresses" data country.aq.4 1
 wait_for 20 "the countries' addresses" data country.fr.6 1
 files 200 200 || fail "a rule that observes refuses"
 wait_for 10 "the node's rule to count" rule everywhere "aq +observe +[1-9]"
-# A new HAProxy is given the addresses within 2 s, and judges nobody by
-# them until then: a request each time.
+# The addresses come to a running HAProxy, which judges nobody by them
+# until then: a request each time.
 counted() { files 200 200 && rule files "web, passthrough +only fr +observe +[1-9]"; }
 wait_for 10 "the service's rule to count" counted
 out="$(ctl security explain "$CLIENT")"
@@ -166,6 +166,41 @@ web 200 || fail "the other host name is refused too"
 is="$(started)"
 [ $((is - was)) -le 2 ] || fail "HAProxy was reloaded for a country's addresses: started $((is - was))s later"
 wait_for 10 "the service's refusals" rule files "block +[1-9]"
+
+# A HAProxy that starts has the rules from its first connection to its
+# last, a large country's addresses (a second to load) included.
+{ echo 8.8.8.0/24; for a in $(seq 0 199); do for b in $(seq 0 199); do echo "11.$a.$b.0/25"; done; done; } > "$WORKDIR/lists/fr-4.txt"
+ctl security refresh country.fr.4 >/dev/null || fail "refresh with a large country"
+wait_for 30 "the large country's addresses" data country.fr.4 40001
+files 403 000 || fail "refused no more with a large country"
+python3 - "$P_HTTP" > "$WORKDIR/hammer" <<'PY' &
+import collections, http.client, sys, threading, time
+seen, end = collections.Counter(), time.time() + 12
+def ask():
+    while time.time() < end:
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=2)
+            c.request("GET", "/", headers={"Host": "files.example.net"})
+            seen[c.getresponse().status] += 1
+            c.close()
+        except OSError:
+            seen["none"] += 1
+        except http.client.HTTPException:
+            seen["none"] += 1
+ts = [threading.Thread(target=ask) for _ in range(4)]
+[t.start() for t in ts]; [t.join() for t in ts]
+print(" ".join(f"{k}={v}" for k, v in sorted(seen.items(), key=str)))
+PY
+hammer=$!
+sleep 1; ctl haproxy reload >/dev/null || fail "reload"
+sleep 5; ctl haproxy reload >/dev/null || fail "reload again"
+wait "$hammer"
+has "the refused client asked all along" '403=[0-9]{3}' "$(cat "$WORKDIR/hammer")"
+if grep -q '200=' "$WORKDIR/hammer"; then fail "a refused client got in while HAProxy reloaded: $(cat "$WORKDIR/hammer")"; fi
+echo "  ok: two reloads of HAProxy never let a refused client in ($(cat "$WORKDIR/hammer"))"
+country fr 8.8.8.0/24 2a00:ffff::/32
+ctl security refresh country.fr.4 >/dev/null || fail "refresh back"
+wait_for 20 "the small country again" data country.fr.4 1
 metrics="$(curl -s -m 5 "http://127.0.0.1:$P_METRICS/metrics")"
 has "the rule's metric" 'janus_security_country_matches_total\{rule="files",scope="frontend"\} [1-9]' "$metrics"
 has "the country's metric" 'janus_security_country_entries\{country="fr",family="4"\} 1' "$metrics"

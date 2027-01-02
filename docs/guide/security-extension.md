@@ -468,14 +468,17 @@ client's address ever leaves the node.
 | `ca_cert` | The certificate authority (PEM) of a source of your own. |
 
 Unlike the other lists, a country's addresses are kept on the node: its
-rules hold from the start after a reboot, with the source out of reach.
+rules hold from the start after a reboot, with the source out of reach,
+and while HAProxy reloads.
 Two weeks without news are an error (`janusctl security countries`,
 `janus_security_country_error`), and the rules go on with what they have.
 
 **What isn't known is let in by `refuse`, and refused by `only`**: an
 address no country of the rule has. A rule that lets only some countries
 in waits until it has the addresses of all of them, in IPv4 and in IPv6
-apart, and refuses nobody until then.
+apart, and refuses nobody until then. A country added to a rule that
+already judges doesn't open it: its clients stay refused until its
+addresses come.
 
 What they cost, measured once on a build machine: two large countries,
 18 400 prefixes, take 0.1 s and 13 MiB to load in the kernel, and about

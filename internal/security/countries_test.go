@@ -106,7 +106,7 @@ func TestCountryMaps(t *testing.T) {
 		"country.be.4": {V4: prefixes("5.0.0.0/16")}, "country.be.6": {V6: prefixes("2a02:a000::/24")},
 		"country.aq.4": {V4: prefixes("9.0.0.0/16")},
 	}
-	m := countryMapsOf(p, data, prefixes("90.0.0.0/8", "5.0.1.7/32"), true)
+	m := countryMapsOf(p, data, judgingOf(p, data, nil), prefixes("90.0.0.0/8", "5.0.1.7/32"), true)
 	for _, want := range []string{"\n2.0.0.0/8 fr\n", "\n5.0.0.0/16 be\n", "\n5.0.1.7/32 zz\n", "\n90.0.0.0/8 zz\n", "\n10.0.0.0/8 zz\n", "\n2a02:a000::/24 be\n", "\n0.0.0.0/1 -4\n", "\n2000::/3 -6\n"} {
 		if !strings.Contains(m.countries, want) {
 			t.Errorf("countries.map lacks %q", want)
@@ -122,11 +122,11 @@ func TestCountryMaps(t *testing.T) {
 	if m.rules != want {
 		t.Errorf("country-rules.map =\n%swant\n%s", m.rules, want)
 	}
-	if m := countryMapsOf(p, data, nil, false); strings.Contains(m.rules, "refuse") {
+	if m := countryMapsOf(p, data, judgingOf(p, data, nil), nil, false); strings.Contains(m.rules, "refuse") {
 		t.Errorf("a module that only observes refuses:\n%s", m.rules)
 	}
 	p.Mode = ModeOff
-	if m := countryMapsOf(p, data, nil, false); m.rules != mapHeader || m.countries != mapHeader {
+	if m := countryMapsOf(p, data, judgingOf(p, data, nil), nil, false); m.rules != mapHeader || m.countries != mapHeader {
 		t.Error("a module that is off has maps")
 	}
 }
@@ -266,6 +266,115 @@ func TestManagerCountries(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(filepath.Join(Dir, countriesDir)); len(left) != 0 {
 		t.Errorf("left on STATE: %v", left)
+	}
+}
+
+// countryVerdict is what HAProxy's lookups say of addr for rule: the longest
+// prefix in countries.map, then the longest key in country-rules.map.
+func (f *fakeHAProxy) countryVerdict(rule string, addr netip.Addr) string {
+	code, bits := "--", -1
+	for _, l := range f.maps[CountriesMap] {
+		if k, v, ok := strings.Cut(l, " "); ok && !strings.HasPrefix(l, "#") {
+			if p := netip.MustParsePrefix(k); p.Contains(addr) && p.Bits() > bits {
+				code, bits = v, p.Bits()
+			}
+		}
+	}
+	out, n := countryPass, -1
+	for _, l := range f.maps[CountryRulesMap] {
+		if k, v, ok := strings.Cut(l, " "); ok && strings.HasPrefix(rule+":"+code, k) && len(k) > n {
+			out, n = v, len(k)
+		}
+	}
+	return out
+}
+
+// A change, or a HAProxy that started, never lets in who was refused and
+// still is, nor refuses who was let in and still is - not even between
+// the two maps.
+func TestCountryMapsNeverOpen(t *testing.T) {
+	const policy = `{"mode": "block", "countries": {%s"rules": [{"name": "shop", "scope": "frontend", "only": [%s], "action": "block"}%s]}}`
+	tm := newModule(t, fmt.Sprintf(policy, "", `"fr"`, ""))
+	tm.HAProxyDir, tm.HAProxyConfig = t.TempDir(), func() string {
+		return "frontend web\n  http-request set-var-fmt(txn.c) \"shop:%[src,map_ip(/etc/haproxy/janus-security/countries.map,--)]\"\n"
+	}
+	content := map[string]GuardPrefixes{}
+	for i, code := range []string{"fr", "be", "ru"} {
+		content["country."+code+".4"] = GuardPrefixes{Content: code + "4", V4: prefixes(fmt.Sprintf("%d.0.0.0/8", 20+i))}
+		content["country."+code+".6"] = GuardPrefixes{Content: code + "6", V6: prefixes(fmt.Sprintf("2a0%d::/20", i+1))}
+	}
+	tm.Guard = fakeGuard(t, content)
+	clients := map[string]netip.Addr{}
+	for _, a := range []string{"20.1.1.1", "21.1.1.1", "22.1.1.1", "8.8.8.8", "192.168.1.1", "2a01::1", "2a02::1", "2a03::1", "2600::1"} {
+		clients[a] = netip.MustParseAddr(a)
+	}
+	verdicts := func() map[string]string {
+		out := map[string]string{}
+		for name, a := range clients {
+			out[name] = tm.hap.countryVerdict("shop", a)
+		}
+		return out
+	}
+	apply := func(doc string) {
+		t.Helper()
+		if _, _, _, err := tm.ApplyTrial([]byte(doc), 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := tm.Confirm(tm.now.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		tm.syncLists()
+	}
+	tm.syncLists()
+	tm.pushCountryMaps()
+	if v := verdicts(); v["20.1.1.1"] != countryPass || v["22.1.1.1"] != countryRefuse || v["8.8.8.8"] != countryRefuse || v["192.168.1.1"] != countryPass || v["2a03::1"] != countryRefuse {
+		t.Fatalf("to start with: %v", v)
+	}
+	for _, step := range []struct {
+		name string
+		do   func()
+	}{
+		{"HAProxy started again", func() { tm.pushMu.Lock(); tm.pushed = countryMaps{}; tm.pushMu.Unlock() }},
+		{"a country more", func() { apply(fmt.Sprintf(policy, "", `"fr", "be"`, "")) }},
+		{"another rule", func() {
+			apply(fmt.Sprintf(policy, "", `"fr", "be"`, `, {"name": "blog", "scope": "frontend", "refuse": ["ru"], "action": "block"}`))
+		}},
+		{"a country less", func() { apply(fmt.Sprintf(policy, "", `"fr"`, "")) }},
+		{"other addresses", func() {
+			content["country.fr.4"] = GuardPrefixes{Content: "fr4b", V4: prefixes("20.0.0.0/8", "30.0.0.0/8")}
+			tm.syncLists()
+		}},
+		{"the addresses gone", func() {
+			tm.Guard = fakeGuard(t, map[string]GuardPrefixes{})
+			apply(fmt.Sprintf(policy, `"source": "https://other.example/{country}-{family}", `, `"fr"`, ""))
+		}},
+	} {
+		// The module pushes in the background as well: watched from
+		// before the change, judged against the end.
+		var seen []map[string]string
+		tm.hap.mu.Lock()
+		before := verdicts()
+		tm.hap.replaced = func() { seen = append(seen, verdicts()) }
+		tm.hap.mu.Unlock()
+		step.do()
+		tm.pushCountryMaps()
+		tm.hap.mu.Lock()
+		tm.hap.replaced = nil
+		after := verdicts()
+		tm.hap.mu.Unlock()
+		if len(seen) == 0 {
+			t.Errorf("%s: nothing was given to HAProxy", step.name)
+		}
+		for _, v := range seen {
+			for name := range clients {
+				if v[name] != before[name] && v[name] != after[name] {
+					t.Errorf("%s: %s is %q for a while, %q before and %q after", step.name, name, v[name], before[name], after[name])
+				}
+			}
+		}
+	}
+	if v := verdicts(); v["20.1.1.1"] != countryPass || v["22.1.1.1"] != countryPass {
+		t.Errorf("a rule that waits for its addresses: %v", v)
 	}
 }
 
