@@ -37,7 +37,7 @@ func TestSyncFallsThroughServersAndAdjusts(t *testing.T) {
 		Manage:  true,
 		Servers: func() ([]string, string) { return []string{"a.example:123", "b.example:123"}, "configured" },
 		query:   f.query,
-		adjust:  func(off, _ time.Duration) error { adjusted = append(adjusted, off); return nil },
+		adjust:  func(off, _ time.Duration, _ float64) error { adjusted = append(adjusted, off); return nil },
 	})
 	if err := s.syncOnce(); err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestSyncReportsFailuresAndDoesntAdjustUnmanaged(t *testing.T) {
 	s := New(Options{
 		Servers: func() ([]string, string) { return []string{"a.example"}, "default" },
 		query:   (&fake{}).query,
-		adjust:  func(time.Duration, time.Duration) error { adjusted++; return nil },
+		adjust:  func(time.Duration, time.Duration, float64) error { adjusted++; return nil },
 	})
 	if err := s.syncOnce(); err == nil {
 		t.Fatal("no server answered, yet no error")
@@ -117,7 +117,7 @@ func TestRunResyncsWhenTheKernelDropsTheStatus(t *testing.T) {
 			queries <- addr
 			return (&fake{answers: map[string]time.Duration{addr: time.Millisecond}}).query(addr)
 		},
-		adjust:       func(time.Duration, time.Duration) error { kernelOK.Store(true); return nil },
+		adjust:       func(time.Duration, time.Duration, float64) error { kernelOK.Store(true); return nil },
 		kernelSynced: kernelOK.Load,
 		recheck:      20 * time.Millisecond,
 	})

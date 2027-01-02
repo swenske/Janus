@@ -57,7 +57,9 @@ type Options struct {
 
 	// For tests.
 	query  func(addr string) (*ntp.Response, error)
-	adjust func(offset, rtt time.Duration) error
+	adjust func(offset, rtt time.Duration, freq float64) error
+	// kernelFreq reads the frequency correction the kernel has, in ppm.
+	kernelFreq func() float64
 	// kernelSynced reads whether the kernel holds the clock synchronized
 	// (adjtimex); recheck is recheckEvery. Both for tests.
 	kernelSynced func() bool
@@ -77,6 +79,8 @@ type Service struct {
 	offset     time.Duration
 	stratum    uint8
 	lastErr    string
+
+	clock discipline // syncOnce's only
 }
 
 func New(opts Options) *Service {
@@ -87,6 +91,9 @@ func New(opts Options) *Service {
 	}
 	if opts.adjust == nil {
 		opts.adjust = adjustClock
+		if opts.kernelFreq == nil {
+			opts.kernelFreq = kernelFreq
+		}
 	}
 	if opts.kernelSynced == nil {
 		opts.kernelSynced = kernelSynced
@@ -94,7 +101,11 @@ func New(opts Options) *Service {
 	if opts.recheck == 0 {
 		opts.recheck = recheckEvery
 	}
-	return &Service{opts: opts, kick: make(chan struct{}, 1), synced: make(chan struct{})}
+	s := &Service{opts: opts, kick: make(chan struct{}, 1), synced: make(chan struct{})}
+	if opts.Manage && opts.kernelFreq != nil {
+		s.clock.freq = opts.kernelFreq() // a restarted janusd goes on with it
+	}
+	return s
 }
 
 // Kick makes the Service query again soon - the servers changed.
@@ -126,7 +137,7 @@ func (s *Service) WaitSynced(timeout time.Duration) bool {
 func (s *Service) Run(ctx context.Context) {
 	poll := minPoll
 	for {
-		wait := poll
+		var wait time.Duration
 		if err := s.syncOnce(); err != nil {
 			s.mu.Lock()
 			wait = syncedRetry
@@ -136,7 +147,9 @@ func (s *Service) Run(ctx context.Context) {
 			s.mu.Unlock()
 			poll = minPoll
 		} else {
-			poll = min(poll*2, maxPoll)
+			s.mu.Lock()
+			wait, poll = nextPoll(poll, s.offset)
+			s.mu.Unlock()
 		}
 		early, ok := s.wait(ctx, wait)
 		if !ok {
@@ -200,9 +213,13 @@ func (s *Service) syncOnce() error {
 			continue
 		}
 		if s.opts.Manage {
-			if err := s.opts.adjust(resp.ClockOffset, resp.RTT); err != nil {
+			learnt := s.clock.sample(time.Now(), resp.ClockOffset, resp.RTT)
+			if err := s.opts.adjust(resp.ClockOffset, resp.RTT, s.clock.freq); err != nil {
 				errs = append(errs, fmt.Errorf("adjust the clock: %w", err))
 				break
+			}
+			if learnt {
+				log.Printf("timesync: clock frequency corrected by %+.1f ppm", s.clock.freq)
 			}
 		}
 		s.mu.Lock()
@@ -243,13 +260,22 @@ func (s *Service) Status() *janusv1beta1.TimeStatus {
 	return st
 }
 
+// kernelFreq is the frequency correction the kernel applies, in ppm.
+func kernelFreq() float64 {
+	var tx unix.Timex
+	if _, err := unix.Adjtimex(&tx); err != nil {
+		return 0
+	}
+	return float64(tx.Freq) / (1 << 16)
+}
+
 // adjustClock corrects the kernel clock by offset (server minus local):
 // a step if it's large, otherwise the kernel's PLL slews it. Either way
-// the clock is then marked synchronized, with the round trip as its
-// error bound.
-func adjustClock(offset, rtt time.Duration) error {
+// the clock then runs with freq (ppm) and is marked synchronized, with
+// the round trip as its error bound.
+func adjustClock(offset, rtt time.Duration, freq float64) error {
 	slew := offset
-	if offset >= stepThreshold || offset <= -stepThreshold {
+	if stepped(offset) {
 		tx := unix.Timex{Modes: unix.ADJ_SETOFFSET | unix.ADJ_NANO}
 		sec := int64(offset / time.Second)
 		nsec := int64(offset % time.Second)
@@ -264,16 +290,26 @@ func adjustClock(offset, rtt time.Duration) error {
 		log.Printf("timesync: clock stepped by %s", offset)
 		slew = 0
 	}
-	errUS := max(rtt/2, time.Millisecond).Microseconds()
-	tx := unix.Timex{
-		Modes:    unix.ADJ_OFFSET | unix.ADJ_STATUS | unix.ADJ_NANO | unix.ADJ_MAXERROR | unix.ADJ_ESTERROR,
-		Offset:   int64(slew),
-		Status:   unix.STA_PLL | unix.STA_NANO, // STA_UNSYNC cleared
-		Maxerror: errUS,
-		Esterror: errUS,
-	}
+	tx := slewTimex(slew, rtt, freq)
 	if _, err := unix.Adjtimex(&tx); err != nil {
 		return fmt.Errorf("discipline: %w", err)
 	}
 	return nil
+}
+
+// slewTimex asks the kernel to slew the clock by slew - 98 % of it done
+// within minPoll - and to run it at freq. STA_FREQHOLD keeps the PLL from
+// moving the frequency itself (see discipline).
+func slewTimex(slew, rtt time.Duration, freq float64) unix.Timex {
+	errUS := max(rtt/2, time.Millisecond).Microseconds()
+	return unix.Timex{
+		Modes: unix.ADJ_OFFSET | unix.ADJ_FREQUENCY | unix.ADJ_TIMECONST | unix.ADJ_STATUS | unix.ADJ_NANO |
+			unix.ADJ_MAXERROR | unix.ADJ_ESTERROR,
+		Offset:   int64(slew),
+		Freq:     int64(freq * (1 << 16)),
+		Constant: 2,                                                // the kernel's default: 16 s
+		Status:   unix.STA_PLL | unix.STA_FREQHOLD | unix.STA_NANO, // STA_UNSYNC cleared
+		Maxerror: errUS,
+		Esterror: errUS,
+	}
 }
