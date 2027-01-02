@@ -22,6 +22,7 @@ type fakeSystem struct {
 	janusv1beta1.UnimplementedSystemServiceServer
 	mu              sync.Mutex
 	versions, boots int
+	offs            int
 }
 
 func (f *fakeSystem) Version(context.Context, *emptypb.Empty) (*janusv1beta1.VersionResponse, error) {
@@ -38,6 +39,13 @@ func (f *fakeSystem) Reboot(context.Context, *janusv1beta1.RebootRequest) (*janu
 	return &janusv1beta1.RebootResponse{}, nil
 }
 
+func (f *fakeSystem) Shutdown(context.Context, *emptypb.Empty) (*janusv1beta1.ShutdownResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.offs++
+	return &janusv1beta1.ShutdownResponse{}, nil
+}
+
 func (f *fakeSystem) counts() (int, int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -48,6 +56,12 @@ func (f *fakeSystem) counts() (int, int) {
 // the client's connection dead until its next bytes come back as a reset
 // - and a client calling it with opts.
 func poweredNode(t *testing.T, opts ...grpc.DialOption) (*fakeSystem, *rebootingProxy, janusv1beta1.SystemServiceClient) {
+	t.Helper()
+	fake, proxy, conn := poweredConn(t, opts...)
+	return fake, proxy, janusv1beta1.NewSystemServiceClient(conn)
+}
+
+func poweredConn(t *testing.T, opts ...grpc.DialOption) (*fakeSystem, *rebootingProxy, *grpc.ClientConn) {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -64,7 +78,45 @@ func poweredNode(t *testing.T, opts ...grpc.DialOption) (*fakeSystem, *rebooting
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return fake, proxy, janusv1beta1.NewSystemServiceClient(conn)
+	return fake, proxy, conn
+}
+
+// TestShutdownAfterAPowerCycle: a node that just started again takes its
+// clean shutdown, though the shared connection to it broke: its callers cut
+// its power otherwise. One that is down for good is given up on.
+func TestShutdownAfterAPowerCycle(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	fake, proxy, conn := poweredConn(t, grpc.WithChainUnaryInterceptor(unaryToNode))
+	if err := shutdown(ctx, conn); err != nil {
+		t.Fatalf("before the power cycle: %v", err)
+	}
+	for i := range 5 {
+		proxy.reboot()
+		if err := shutdown(ctx, conn); err != nil {
+			t.Fatalf("power cycle %d: %v", i+1, err)
+		}
+	}
+	if fake.offs != 6 {
+		t.Errorf("the node was asked %d times, want 6", fake.offs)
+	}
+
+	defer func(d time.Duration) { shutdownWait = d }(shutdownWait)
+	shutdownWait = 300 * time.Millisecond
+	down, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = down.Close()
+	gone, err := grpc.NewClient(down.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gone.Close()
+	start := time.Now()
+	if err := shutdown(ctx, gone); status.Code(err) != codes.Unavailable || time.Since(start) > 3*time.Second {
+		t.Errorf("a node that is gone: %v after %v, want Unavailable at once", err, time.Since(start))
+	}
 }
 
 // TestReadAfterAPowerCycle: the first read on the shared connection to a
