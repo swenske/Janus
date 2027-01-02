@@ -236,6 +236,14 @@ print(json.dumps({"name": "lb-1", "address": f"127.0.0.1:{port}", "ca_cert_pem":
 PY
 )"
 api POST /api/nodes "$body" >/dev/null || fail "add the node"
+# In its fleet: the node then knows the Controller's lists by their name,
+# with an operator's role and no more.
+fleet="$(api POST /api/fleet/setup)" || fail "fleet setup"
+kit="$(api GET /api/fleet/recovery-kit)" || fail "recovery kit"
+pass="$(jq_ 'd["passphrase"]' <<<"$fleet")"
+api POST /api/fleet/confirm "$(python3 -c 'import json,sys; print(json.dumps({"kit": sys.argv[1], "passphrase": sys.argv[2]}))' "$kit" "$pass")" >/dev/null || fail "fleet confirm"
+trusted() { [ "$(api GET /api/fleet | jq_ '[n.get("state") for n in d.get("nodes",{}).values()]')" = "['trusted']" ]; }
+wait_for 60 "the node to trust the fleet" trusted
 [ "$(api GET /api/security-lists | jq_ 'd["enabled"]')" = False ] || fail "the lists are on before anyone turned them on"
 gets() { grep -c "^lists janus-controller" "$WORKDIR/lists.log" || true; }
 ctl security refresh bad >/dev/null || fail "refresh"
@@ -257,7 +265,7 @@ wait_for 150 "the Controller to give the node its list" loaded bad 2
 wait_for 10 "HAProxy's port to be refused by the Controller's list" refused
 view="$(api GET /api/security-lists)"
 [ "$(jq_ 'd["sources"][0]["nodes"]["lb-1"]["entries"]' <<<"$view")" = 2 ] || fail "what the Controller says it gave: $view"
-has "the node's audit names the Controller" "security-lists" "$(timeout 5 "$CTL_BIN" -endpoint "127.0.0.1:$P_GRPC" -ca "$WORKDIR/n-ca.crt" -cert "$WORKDIR/n-admin.crt" -key "$WORKDIR/n-admin.key" system audit 2>&1 || true)"
+has "the node's audit names the Controller's lists, an operator" "SecurityListPut.security-lists \(os:operator" "$(timeout 5 "$CTL_BIN" -endpoint "127.0.0.1:$P_GRPC" -ca "$WORKDIR/n-ca.crt" -cert "$WORKDIR/n-admin.crt" -key "$WORKDIR/n-admin.key" system audit 2>&1 || true)"
 kill "${PID[dash]}"
 wait "${PID[dash]}" 2>/dev/null || true
 unset 'PID[dash]'
