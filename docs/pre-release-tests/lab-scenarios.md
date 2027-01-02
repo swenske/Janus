@@ -2164,6 +2164,31 @@ the end - the policies and the lines in `haproxy.cfg` removed first.
 - **The pages**, in the pinned browser, both themes. On every node with
   the extensions, the SELinux denials.
 
+### Rules by country, and lists without Internet
+
+On a node with the `security` extension, since v2027.01.02-2
+(`docs/guide/security-extension.md`, "By country" and "A node without
+Internet"). The lab's addresses are private, which no rule refuses: the
+countries come from a `source` of the lab's own, whose files name public
+prefixes routed to the load clients, or the clients come through a
+frontend that reads the PROXY protocol.
+
+- **Each scope, `observe` then `block`**: the kernel's rule (no answer,
+  the API on 9505 still answering), HAProxy's (403, a closed TCP
+  connection); each count against what the clients sent.
+- **Large countries under load**: the four of the guide in a rule of each
+  scope, the node's memory, the requests per second and p99 with and
+  without them, and during a fetch and an apply.
+- **A reboot with the source out of reach**: the rules hold from the first
+  connection. **A rollback** to a release that doesn't know them is
+  refused.
+- **No way out**: `fetch.via` `proxy`, then `pushed` by the Controller and
+  by `janusctl security list-put`, the node's own way to the Internet cut.
+- **Reading the metrics with big lists** (JANUS-2027-001): 50 000
+  addresses or more on a node of 512 MiB, scrapes in parallel and the
+  Firewall page open - no process killed, the memory level.
+- **In a cluster**, with the frontend's lines in the same version.
+
 ### A cluster whose members are off
 
 Since v2026.12.31 (#977): two throwaway clusters, the first one's
