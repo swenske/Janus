@@ -685,6 +685,7 @@ grep -q "table inet janus_security" "$WORKDIR/live.1" || fail "the live ruleset 
 answers || fail "HAProxy doesn't answer with the big list loaded"
 if grep -aq "Out of memory" "$LOG"; then fail "the kernel killed a process for lack of memory"; fi
 echo "  ok: fifty thousand addresses in a list, the metrics and the firewall read by many at once - nothing killed for lack of memory"
+out="$(ctl security policy apply "$WORKDIR/block.json" 2>&1)" || fail "apply the blocking policy again: $out"
 
 # The policy removed: the module off, nothing refused.
 ctl security block -force "$CLIENT" >/dev/null || fail "block"
