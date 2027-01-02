@@ -10,7 +10,11 @@ The ruleset is the node's **whole** nftables ruleset, in
 [nft's own syntax](https://wiki.nftables.org/wiki-nftables/index.php/Main_Page):
 applying one replaces everything (janusd flushes the previous ruleset
 first), and an empty one removes the firewall. A node starts with none -
-it filters nothing until you apply one.
+it closes no port until you apply one. The [security
+extension](guide/security-extension.md)'s own rules are loaded beside
+yours, and aren't a ruleset of yours: without one, the Controller's page
+says `Security only`, and `janusctl network firewall status` has a
+`Security:` line.
 
 A starting point, also the Controller's:
 

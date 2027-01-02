@@ -16,6 +16,21 @@ import (
 	janusv1beta1 "github.com/swenske/Janus/gen/janus/v1beta1"
 )
 
+// firewallSecurityLine says what the security extension's own table does
+// beside the operator's ruleset; "" when the live ruleset doesn't have it.
+func firewallSecurityLine(ruleset []byte, mode janusv1beta1.SecurityMode) string {
+	if !strings.Contains("\n"+string(ruleset), "\ntable inet janus_security ") {
+		return ""
+	}
+	switch mode {
+	case janusv1beta1.SecurityMode_SECURITY_MODE_OBSERVE:
+		return "its own rules are loaded, observing: they refuse nothing"
+	case janusv1beta1.SecurityMode_SECURITY_MODE_BLOCK:
+		return "its own rules are loaded, blocking: they refuse the addresses it blocks"
+	}
+	return ""
+}
+
 func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args []string) {
 	if len(args) == 0 {
 		usage()
@@ -32,7 +47,14 @@ func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		if resp.GetState() == janusv1beta1.ModuleState_MODULE_STATE_NOT_ENABLED {
 			return
 		}
-		fmt.Println("Saved:     ", map[bool]string{true: "yes", false: "no - the node has no firewall"}[resp.GetConfigured()])
+		fmt.Println("Saved:     ", map[bool]string{true: "yes", false: "no - the node closes no port"}[resp.GetConfigured()])
+		// The security extension's rules are in nftables too, below. A node
+		// that doesn't answer - an older one - has none to speak of.
+		if sec, err := janusv1beta1.NewSecurityServiceClient(conn).SecurityStatus(c, &emptypb.Empty{}); err == nil {
+			if line := firewallSecurityLine(resp.GetRuleset(), sec.GetMode()); line != "" {
+				fmt.Println("Security:  ", line)
+			}
+		}
 		if resp.GetTrialPending() {
 			fmt.Printf("On trial:   reverts at %s unless confirmed\n", time.Unix(resp.GetTrialRevertAtUnix(), 0).Format(time.RFC3339))
 		}
@@ -44,7 +66,7 @@ func runFirewall(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		resp, err := client.FirewallGetRuleset(c, &emptypb.Empty{})
 		check("FirewallGetRuleset", err)
 		if resp.GetIsDefault() {
-			fmt.Fprintln(os.Stderr, "# no ruleset saved - the node has no firewall")
+			fmt.Fprintln(os.Stderr, "# no ruleset saved - the node closes no port")
 		}
 		os.Stdout.Write(resp.GetRuleset())
 	case "check":

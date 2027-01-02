@@ -5,6 +5,7 @@ import { Badge, Card, ErrorBox, Loading, PageHeader, Tabs, useAction, useConfirm
 import { DiffView, Editor } from '../../shared/Editor.jsx'
 import { hunks, lineDiff } from '../../shared/diff.js'
 import { useCountdown, usePoll } from '../hooks.jsx'
+import { firewallState } from '../firewall.js'
 import { useMay } from '../may.js'
 import Module from './Module.jsx'
 import { fmtTime } from '../../shared/units.js'
@@ -42,6 +43,9 @@ table inet filter {
 
 export default function Firewall() {
   const status = usePoll('/api/network/firewall', { every: 5000 })
+  // The security extension's rules are in nftables too: said beside the
+  // ruleset's state. A node without it answers not_enabled.
+  const security = usePoll('/api/security/status', { every: 5000 })
   const [tab, setTab] = useState('ruleset')
   const st = status.data
   // A ruleset on trial: the page stays in edit mode until it's settled.
@@ -53,10 +57,10 @@ export default function Firewall() {
 
   if (st?.state === 'not_enabled' || (status.error && /isn't in this node's image/.test(String(status.error.message)))) return <Module module="firewall" />
 
+  const state = st && (security.data || security.error) ? firewallState(st, security.data) : null
   let badge = <Badge>…</Badge>
   if (st?.trial_pending) badge = <Badge tone="warn" dot>On trial - reverts in {left}s</Badge>
-  else if (st?.configured) badge = <Badge tone="ok" dot>Active</Badge>
-  else if (st) badge = <Badge>No firewall</Badge>
+  else if (state) badge = <Badge tone={state.tone} dot={state.dot}>{state.label}</Badge>
 
   return (
     <>
@@ -90,10 +94,18 @@ export default function Firewall() {
               </button>
             )}
           </div>
-        ) : st?.configured ? (
-          <span className="small">The saved ruleset is applied - at every boot too.</span>
+        ) : state ? (
+          <span className="small">
+            {state.text}
+            {state.security && (
+              <>
+                {' '}
+                {state.security} <a href="#/apps/security">Apps › Security</a>
+              </>
+            )}
+          </span>
         ) : (
-          <span className="small muted">No ruleset is saved: the node doesn't filter anything. Write one in the editor below.</span>
+          !status.error && <Loading />
         )}
       </Card>
       <div style={{ marginTop: '1rem' }}>
@@ -168,7 +180,7 @@ function RulesetEditor({ onApplied }) {
             The node checks the ruleset, then applies it <strong>on trial</strong>. The Controller confirms it over a new connection; if it can't reach the node any more, the node puts
             the previous ruleset back by itself after {Number(timeout) || 30} seconds.
           </p>
-          {ruleset ? <DiffView diff={hunks(lineDiff(original, ruleset))} /> : <p>The node will no longer filter anything.</p>}
+          {ruleset ? <DiffView diff={hunks(lineDiff(original, ruleset))} /> : <p>No port will be closed at the node any more.</p>}
         </>
       ),
       action: ruleset ? 'Apply on trial' : 'Remove the firewall',

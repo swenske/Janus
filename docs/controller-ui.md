@@ -727,7 +727,10 @@ has its drawer. Its groups:
   managed layer every 15 s. An app the node doesn't have
   isn't listed - "Add or remove apps…", last, opens the Update page's
   image panel.
-  Firewall: ruleset editor (check, diff, apply on trial - the Controller
+  Firewall: its state (`src/node/firewall.js`, `npm test`: the saved
+  ruleset's - `Active`, `No ruleset` - told from the security
+  extension's own rules, which close no port: `Security only ·
+  observing`), ruleset editor (check, diff, apply on trial - the Controller
   confirms over a *fresh* connection, never the shared one, which
   conntrack keeps open whatever the ruleset), live sets, live ruleset.
   VRRP (and BGP): instances/sessions, then the daemon's configuration in
