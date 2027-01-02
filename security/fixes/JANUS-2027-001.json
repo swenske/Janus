@@ -1,0 +1,11 @@
+{
+  "id": "JANUS-2027-001",
+  "title": "Reading the metrics of a node with big security lists could take all its memory",
+  "severity": "medium",
+  "cvss": "CVSS:3.1/AV:A/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H",
+  "cwe": [
+    "CWE-770"
+  ],
+  "target": "node",
+  "description": "Each reading of the Prometheus metrics, and each refresh of an open Firewall page, had `nft` list every element of every set in the kernel - the lists of the `security` extension too: 67 MiB of memory and about half a second per reading for 50 000 addresses. Nothing kept readings from running side by side. On a node with little memory, a few at once took all of it: the kernel killed processes, HAProxy stopped answering and the node's API with it, until a power cycle. The metrics are plain HTTP without a sign-in, so anyone who reaches them could do it on purpose.\n\n**Affected**: nodes with the `security` extension (since v2026.12.31) and big lists in its policy, in any mode. A node with 512 MiB and some 50 000 addresses went down in ordinary use. Nodes without the extension are concerned only if their own firewall ruleset holds sets that big.\n\n**Fix**: what reads the ruleset goes table by table and leaves out what the tables Janus keeps itself hold, and one reading runs at a time, shared by those who asked meanwhile.\n\n**Without updating**: turn the big lists off (`\"enabled\": false` in the policy), or give the node more memory, and let only the monitoring server reach port 10056."
+}

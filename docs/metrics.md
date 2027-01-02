@@ -142,7 +142,7 @@ authentication: restrict who reaches the port.
 | `janus_network_trial_revert_timestamp_seconds` | gauge | | When it reverts, while on trial |
 | `janus_firewall_configured` | gauge | | 1 if a firewall ruleset is saved ([firewall](firewall.md), the nftables extension) |
 | `janus_firewall_trial_pending` | gauge | | 1 while a firewall ruleset is on trial: it reverts unless confirmed |
-| `janus_firewall_set_elements` | gauge | `family`, `table`, `set` | Elements in each named set of the live ruleset |
+| `janus_firewall_set_elements` | gauge | `family`, `table`, `set` | Elements in each named set of the live ruleset (not of the tables Janus keeps itself) |
 | `janus_security_mode` | gauge | | The [security extension](guide/security-extension.md)'s mode: 0 off, 1 observe, 2 block |
 | `janus_security_trial_pending` | gauge | | 1 while a security policy is on trial: it reverts unless confirmed |
 | `janus_security_decisions` | gauge | | Decisions in force: addresses and prefixes blocked, allowed, or that the node would block |
