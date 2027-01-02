@@ -120,7 +120,7 @@ func (r *Runner) SetPolicy(doc []byte, p *security.Policy) {
 	next := map[string]*entry{}
 	r.order = r.order[:0]
 	if p != nil && p.ModeOr() != security.ModeOff {
-		for _, l := range p.Lists {
+		for _, l := range p.AllLists() {
 			if !l.On() {
 				continue
 			}

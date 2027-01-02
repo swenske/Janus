@@ -360,8 +360,8 @@ func (m *metricsSources) guardMetrics() []exporter.Family {
 		gauge("janus_security_mode", "The security extension's mode: 0 off, 1 observe (counts, refuses nothing), 2 block.", sample(mode)),
 		gauge("janus_security_trial_pending", "1 while a security policy is on trial: it reverts unless confirmed.", sample(exporter.Bool(st.TrialPending))),
 		gauge("janus_security_decisions", "Decisions in force: addresses and prefixes blocked, allowed, or that the node would block.", sample(float64(st.Decisions))),
-		counter("janus_security_refused_total", "Connections refused since the rules were loaded, by what refused them: a decision, or a list.",
-			sample(float64(st.RefusedByDecisions), "by", "decisions"), sample(float64(st.RefusedByLists), "by", "lists")),
+		counter("janus_security_refused_total", "Connections refused since the rules were loaded, by what refused them: a decision, a list, or a rule by country.",
+			sample(float64(st.RefusedByDecisions), "by", "decisions"), sample(float64(st.RefusedByLists), "by", "lists"), sample(float64(st.RefusedByCountries), "by", "countries")),
 		counter("janus_security_observed_total", "Connections that matched without being refused since the rules were loaded: the module, or the list, only observes.", sample(float64(st.Counters.Observed))),
 	}
 	if len(entries) > 0 {
@@ -372,6 +372,26 @@ func (m *metricsSources) guardMetrics() []exporter.Family {
 	}
 	if len(fetched) > 0 {
 		fams = append(fams, gauge("janus_security_list_fetched_timestamp_seconds", "When each list was last fetched.", fetched...))
+	}
+	if len(st.Countries) > 0 {
+		var matched, prefixes, failed, dated []exporter.Sample
+		for _, c := range st.Countries {
+			matched = append(matched, sample(float64(c.Matches), "rule", c.Rule.Name, "scope", c.Rule.Scope))
+		}
+		for _, d := range st.CountryData {
+			prefixes = append(prefixes, sample(float64(d.Entries), "country", d.Country, "family", d.Family))
+			failed = append(failed, sample(exporter.Bool(d.Error != ""), "country", d.Country, "family", d.Family))
+			if !d.FetchedAt.IsZero() {
+				dated = append(dated, sample(float64(d.FetchedAt.Unix()), "country", d.Country, "family", d.Family))
+			}
+		}
+		fams = append(fams,
+			counter("janus_security_country_matches_total", "Connections - requests, on an HTTP frontend - each rule by country matched since the rules were loaded.", matched...),
+			gauge("janus_security_country_entries", "Prefixes the node has of each country its rules name; 0 until they come.", prefixes...),
+			gauge("janus_security_country_error", "1 when a country's last fetch failed, nobody gave it, or what the node has is over two weeks old.", failed...))
+		if len(dated) > 0 {
+			fams = append(fams, gauge("janus_security_country_fetched_timestamp_seconds", "When each country's prefixes were last fetched.", dated...))
+		}
 	}
 	if sl := st.Syslog; sl != nil {
 		var held []exporter.Sample

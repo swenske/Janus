@@ -39,8 +39,8 @@ to `block`. A policy that names no mode observes.
 ## The policy
 
 The policy is one JSON document: the mode, the addresses never refused,
-the lists, what the node detects by itself, and the applications whose
-logs it hears.
+the lists, the [rules by country](#by-country), what the node detects by
+itself, and the applications whose logs it hears.
 
 ```json title="examples/security/policy.json"
 {
@@ -366,6 +366,184 @@ it no more often than they ask.
 | [blocklist.de](https://www.blocklist.de/en/export.html) | Addresses that attacked its contributors in the last 48 hours | Short-lived by nature: fetch it often, observe it first. |
 | [Team Cymru fullbogons](https://www.team-cymru.com/bogon-reference-http) | Address space nobody was given | Only for traffic from the Internet - and never more often than every 4 hours. |
 | The crawlers' own ranges | [Google](https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests), Bing, Apple, OpenAI and others publish theirs as JSON | As `allow` lists, so a crawler you want is never caught by the detection. |
+
+## By country
+
+A policy can refuse countries, or keep a service for some. A rule has one
+of two scopes:
+
+| `scope` | Who refuses | What it reaches |
+|---|---|---|
+| `node` | The kernel, before HAProxy: the client gets no answer. | **Every service of the node at once** - all the sites, TCP passed through, whatever listens - or the `ports` the rule names. Only the node's own API is left out. |
+| `frontend` | HAProxy, with the lines below: a 403, or the connection closed. | The frontends, or the host names, whose configuration asks the rule. |
+
+Refusing in the kernel costs about a tenth of what it costs HAProxy, and
+is all or nothing: on a port 443 that serves ten sites, a rule of the
+node refuses all ten.
+
+```json title="examples/security/policy-countries.json"
+{
+  "mode": "observe",
+  "countries": {
+    "rules": [
+      {
+        "name": "everywhere",
+        "scope": "node",
+        "refuse": [
+          "aq",
+          "bv"
+        ],
+        "action": "observe"
+      },
+      {
+        "name": "files",
+        "scope": "frontend",
+        "only": [
+          "be",
+          "fr"
+        ],
+        "action": "observe"
+      }
+    ]
+  }
+}
+```
+
+Here two countries are refused on the whole node, and the service `files`
+is for two others. Both rules only observe: each counts what it would
+refuse, and starts to refuse once its `action` is `block` in a policy
+whose `mode` is `block`.
+
+| Key of a rule | What it says |
+|---|---|
+| `name` | Lowercase letters, digits and dashes. |
+| `scope` | `node` or `frontend`. |
+| `refuse`, or `only` | The countries refused, or the only ones let in: [ISO 3166-1](https://www.iso.org/iso-3166-country-codes.html) codes of two letters. |
+| `ports` | Scope `node`: the TCP ports it applies to, rather than every one. |
+| `every_port` | Scope `node` with `only`: says that the whole node is meant. |
+| `action` | `observe` (the default) or `block`. |
+
+- **Allowed first.** An address of `allow`, of an allow decision or of an
+  allow list is let in whatever its country, and so are the private
+  ranges.
+- **The whole node comes before a service.** A country a rule of the node
+  refuses can't be let in by another: the policy is refused when two
+  rules contradict each other.
+- **Only these countries, on the whole node,** would refuse the checks a
+  certificate authority makes from several countries - Let's Encrypt's
+  HTTP-01 - and certificates would stop renewing: such a rule needs
+  `every_port`, or `ports`.
+- **Behind another load balancer** the kernel sees that one's address
+  only: use the scope `frontend`, which reads the client's from the PROXY
+  protocol.
+
+> [!WARNING]
+> A country is where an address is thought to be used, not who uses it. A
+> VPN, a mobile operator or a traveller gives the wrong one, both ways:
+> this cuts noise, it doesn't authenticate anyone. Observe a rule before
+> it blocks.
+
+### Where the addresses come from
+
+The node downloads the prefixes of the countries its rules name, and of
+no other, from [ipverse's
+geo-ip-blocks](https://github.com/ipverse/geo-ip-blocks) (public domain),
+once a day. They follow the policy's `fetch`, for [a node without
+Internet](#a-node-without-internet): through a proxy, given by the
+Controller, or by `janusctl security list-put country.fr.4 FILE`. No
+client's address ever leaves the node.
+
+| Key of `countries` | What it says |
+|---|---|
+| `source` | Another URL, with `{country}` (the code, in lowercase) and `{family}` (4 or 6) in it: a mirror of your own. |
+| `refresh` | How often (`"24h"`). |
+| `via` | `direct`, `proxy` or `pushed`, when it isn't as `fetch` says. |
+| `ca_cert` | The certificate authority (PEM) of a source of your own. |
+
+Unlike the other lists, a country's addresses are kept on the node: its
+rules hold from the start after a reboot, with the source out of reach.
+Two weeks without news are an error (`janusctl security countries`,
+`janus_security_country_error`), and the rules go on with what they have.
+
+**What isn't known is let in by `refuse`, and refused by `only`**: an
+address no country of the rule has. A rule that lets only some countries
+in waits until it has the addresses of all of them, in IPv4 and in IPv6
+apart, and refuses nobody until then.
+
+What they cost, measured once on a build machine: two large countries,
+18 400 prefixes, take 0.1 s and 13 MiB to load in the kernel, and about
+5 MiB in HAProxy; four of the largest, 65 000 prefixes, 0.35 s and 34 MiB,
+and 18 MiB in HAProxy. janusd itself keeps about 16 MiB for the United
+States, China, Russia and Brazil in a rule of each scope, 164 000
+prefixes.
+
+### A service for some countries
+
+The frontend asks the rule by its name, in front of the client's address:
+
+```haproxy title="examples/security/haproxy-countries.cfg"
+# A service kept for a few countries (docs/guide/security-extension.md "By
+# country"): the lines marked "security" ask the node's country rule
+# "files" what to do with a client. The two maps are the node's own: it
+# writes them, and changes them in the running HAProxy. Applied to a real
+# node by make qemu-security-countries-test.
+global
+    log stdout format raw local0
+    stats socket /run/janus/haproxy-admin.sock mode 660 level admin
+    chroot /var/empty
+    uid 1000
+    gid 1000
+
+defaults
+    mode http
+    log global
+    timeout connect 5s
+    timeout client 30s
+    timeout server 30s
+
+# One host name of a frontend: the condition of the first line. Without
+# it, the whole frontend.
+frontend web
+    bind :8080
+    # security: the client's country, and what the rule "files" says of it.
+    http-request set-var-fmt(txn.janus_country) "files:%[src,map_ip(/etc/haproxy/janus-security/countries.map,--)]" if { req.hdr(host),field(1,:) -i files.example.net }
+    http-request set-var(txn.janus_country) var(txn.janus_country),map_beg(/etc/haproxy/janus-security/country-rules.map,pass)
+    # security: counted, then refused when the rule blocks.
+    http-request set-var(proc.janus_country_files) var(proc.janus_country_files,0),add(1) if { var(txn.janus_country) -m str observe refuse }
+    http-request deny deny_status 403 if { var(txn.janus_country) -m str refuse }
+    http-request return status 200 content-type text/plain string "ok\n"
+
+# TCP passed as it is: the connection's country, before anything else.
+# Behind the PROXY protocol, the same lines as "tcp-request session" rules
+# - read once the header has given the client's address.
+frontend passthrough
+    mode tcp
+    bind :6690
+    # security
+    tcp-request connection set-var-fmt(sess.janus_country) "files:%[src,map_ip(/etc/haproxy/janus-security/countries.map,--)]"
+    tcp-request connection set-var(sess.janus_country) var(sess.janus_country),map_beg(/etc/haproxy/janus-security/country-rules.map,pass)
+    tcp-request connection set-var(proc.janus_country_files) var(proc.janus_country_files,0),add(1) if { var(sess.janus_country) -m str observe refuse }
+    tcp-request connection reject if { var(sess.janus_country) -m str refuse }
+    default_backend files
+
+backend files
+    mode tcp
+    server web 127.0.0.1:8080
+```
+
+- Both maps are always there, and the node keeps them: a rule taken out of
+  the policy lets everyone in, and the configuration stays valid. New
+  addresses reach the running HAProxy without a reload.
+- A `-` in the rule's name is a `_` in the variable that counts:
+  `proc.janus_country_my_rule` for the rule `my-rule`.
+- Two rules in one frontend: two variables, `txn.janus_country_a` and
+  `txn.janus_country_b`, and the lines twice.
+
+```sh
+janusctl security countries             # the rules, what they matched, each country's addresses
+janusctl security explain 198.51.100.7  # its country, and what the rules make of it
+janusctl security refresh country.fr.4  # fetch one now
+```
 
 ## In HAProxy
 
@@ -911,8 +1089,8 @@ boot: they are loaded when the rescue window closes.
 ## Metrics, events and logs
 
 The node's [exporter](../metrics.md) reports the mode, the decisions in
-force, what was refused - by decisions, by lists -, each list's size,
-matches and last fetch, and the refused sign-ins the applications logged
+force, what was refused - by decisions, by lists, by country -, each
+list's size, matches and last fetch, each rule by country's matches, and the refused sign-ins the applications logged
 (`janus_security_*`).
 
 Every decision made, revoked or ended is an event of the node

@@ -87,6 +87,8 @@ type Policy struct {
 	Lists []List `json:"lists,omitempty"`
 	// Fetch is how they reach the node; nil: it fetches them itself.
 	Fetch *Fetch `json:"fetch,omitempty"`
+	// Countries are the rules by country.
+	Countries *Countries `json:"countries,omitempty"`
 	// Table is HAProxy's stick table, janus_security.
 	Table *Table `json:"table,omitempty"`
 	// Detection is what the node finds hostile by itself.
@@ -387,6 +389,7 @@ func (p *Policy) Check() []string {
 		bad("max_decisions %d: %d at most", p.MaxDecisions, MaxDecisions)
 	}
 	errs = append(errs, p.checkFetch()...)
+	errs = append(errs, p.Countries.check(p)...)
 	errs = append(errs, p.Detection.check()...)
 	errs = append(errs, p.Syslog.check()...)
 	return errs

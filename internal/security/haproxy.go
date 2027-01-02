@@ -128,7 +128,8 @@ func (m *Manager) HAProxyFiles() string {
 		crawlers = &crawlerMaps{names: CrawlerMaps(nil, nil)}
 		crawlers.ranges = crawlers.names
 	}
-	for name, content := range map[string]string{PathsMap: paths, AgentsMap: agents, AIBotsMap: ai, CrawlersMap: crawlers.names, CrawlerRangesMap: crawlers.ranges} {
+	countries := m.loadedCountryMaps()
+	for name, content := range map[string]string{PathsMap: paths, AgentsMap: agents, AIBotsMap: ai, CrawlersMap: crawlers.names, CrawlerRangesMap: crawlers.ranges, CountriesMap: countries.countries, CountryRulesMap: countries.rules} {
 		if err := writeIfChanged(filepath.Join(dir, name), []byte(content)); err != nil {
 			log.Printf("security: %v", err)
 		}

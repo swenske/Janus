@@ -28,7 +28,8 @@ const LogPrefix = "janus-security "
 //   - The node's own API ports are never judged: their callers prove who
 //     they are, and a wrong list must not cut the node from its
 //     operators.
-//   - Allowed addresses leave first; then the decisions; then each list.
+//   - Allowed addresses leave first; then the decisions; then each list;
+//     then the rules by country.
 //   - In the raw priority's neighbourhood, before anything else looks at
 //     the packet.
 const (
@@ -58,6 +59,8 @@ type Ruleset struct {
 	Decisions []Decision
 	Now       time.Time
 	Lists     []ListSet
+	// Countries are the rules by country the kernel judges.
+	Countries []CountrySet
 }
 
 // Document is the nft document that replaces the module's table with
@@ -99,6 +102,7 @@ func (r Ruleset) Document() string {
 	for _, l := range r.blockLists() {
 		writeVerdict(&b, ident(l.Name), "list "+l.Name, ident(l.Name), r.Mode == ModeBlock && l.Action == ActionBlock)
 	}
+	writeCountries(&b, r.Countries)
 	fmt.Fprintf(&b, "\tchain prerouting {\n\t\ttype filter hook prerouting priority %d; policy accept;\n", hookPriority)
 	b.WriteString("\t\tmeta l4proto != tcp accept\n")
 	b.WriteString("\t\ttcp flags & (fin | syn | rst | ack) != syn accept\n")
@@ -119,6 +123,7 @@ func (r Ruleset) Document() string {
 		fmt.Fprintf(&b, "\t\tip saddr @%s_h4 jump %s\n\t\tip saddr @%s_4 jump %s\n", id, id, id, id)
 		fmt.Fprintf(&b, "\t\tip6 saddr @%s_h6 jump %s\n\t\tip6 saddr @%s_6 jump %s\n", id, id, id, id)
 	}
+	b.WriteString("\t\tjump countries\n")
 	b.WriteString("\t}\n}\n")
 	return b.String()
 }
@@ -344,14 +349,15 @@ func ListDocument(l ListSet) string {
 type Counters struct {
 	Decisions, Observed uint64
 	Lists               map[string]uint64 // by list name
+	Countries           map[string]uint64 // by country rule
 	// Hosts are the connections each single blocked address tried.
 	Hosts map[netip.Addr]uint64
 }
 
 // ParseCounters reads `nft --json list table inet janus_security`; names
-// are the policy's list names.
-func ParseCounters(doc []byte, names []string) (Counters, error) {
-	c := Counters{Lists: map[string]uint64{}, Hosts: map[netip.Addr]uint64{}}
+// are the policy's list names, countries its country rules'.
+func ParseCounters(doc []byte, names, countries []string) (Counters, error) {
+	c := Counters{Lists: map[string]uint64{}, Countries: map[string]uint64{}, Hosts: map[netip.Addr]uint64{}}
 	if len(doc) == 0 {
 		return c, nil
 	}
@@ -374,6 +380,10 @@ func ParseCounters(doc []byte, names []string) (Counters, error) {
 	for _, n := range names {
 		byIdent[ident(n)] = n
 	}
+	byRule := map[string]string{}
+	for _, n := range countries {
+		byRule[countryIdent(n)] = n
+	}
 	for _, o := range top.Nftables {
 		switch {
 		case o.Counter != nil:
@@ -385,6 +395,8 @@ func ParseCounters(doc []byte, names []string) (Counters, error) {
 			default:
 				if list, ok := byIdent[name]; ok {
 					c.Lists[list] = o.Counter.Packets
+				} else if rule, ok := byRule[name]; ok {
+					c.Countries[rule] = o.Counter.Packets
 				}
 			}
 		case o.Set != nil && (o.Set.Name == "block4" || o.Set.Name == "block6"):
@@ -414,7 +426,7 @@ type Hit struct {
 	At      time.Time
 	Addr    netip.Addr
 	Port    int
-	By      string // "decision" or a list's name
+	By      string // "decision", a list's name, or "country:RULE"
 	Refused bool
 }
 
@@ -433,6 +445,8 @@ func ParseHit(msg string) (h Hit, ok bool) {
 	what = strings.TrimSpace(what)
 	if list, isList := strings.CutPrefix(what, "list "); isList {
 		h.By = list
+	} else if rule, isRule := strings.CutPrefix(what, "country "); isRule {
+		h.By = CountryHit + rule
 	} else if what == "decision" {
 		h.By = "decision"
 	} else {

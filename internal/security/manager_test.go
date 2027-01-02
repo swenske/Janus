@@ -28,6 +28,8 @@ type fakeHAProxy struct {
 	// answers.
 	sessions []haproxy.Session
 	stat     string
+	maps     map[string][]string // as MapReplace left them
+	vars     map[string]int64
 	// cleared are the entries TableClear removed, as "table key"; made,
 	// the fingerprints a verdict was ever written for: HAProxy keeps
 	// such an entry once its verdict is taken back.
@@ -48,6 +50,26 @@ func (f *fakeHAProxy) ShowStat() ([]byte, error) {
 }
 
 func (f *fakeHAProxy) Running() bool { return true }
+
+func (f *fakeHAProxy) MapReplace(name string, lines []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.maps == nil {
+		f.maps = map[string][]string{}
+	}
+	f.maps[filepath.Base(name)] = lines
+	return nil
+}
+
+func (f *fakeHAProxy) ProcVar(name string) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v, ok := f.vars[name]
+	if !ok {
+		return 0, errors.New("not set")
+	}
+	return v, nil
+}
 
 // tableKey is a key of one of the two tables: the fingerprints' apart.
 func tableKey(table, key string) string {

@@ -229,14 +229,14 @@ func TestParseCountersAndHits(t *testing.T) {
 	            {"elem": {"val": "198.41.0.9", "counter": {"packets": 0, "bytes": 0}}}], "stmt": [{"counter": null}]}},
 	 {"set": {"family": "inet", "name": "allow4", "table": "janus_security", "type": "ipv4_addr", "handle": 7, "flags": ["interval"],
 	   "elem": [{"prefix": {"addr": "10.0.0.0", "len": 8}}]}}]}`
-	c, err := ParseCounters([]byte(doc), []string{"spamhaus-drop", "other"})
+	c, err := ParseCounters([]byte(doc), []string{"spamhaus-drop", "other"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.Decisions != 12 || c.Observed != 3 || c.Lists["spamhaus-drop"] != 40 || c.Hosts[netip.MustParseAddr("198.41.0.4")] != 7 || len(c.Hosts) != 1 {
 		t.Errorf("counters = %+v", c)
 	}
-	if c, err := ParseCounters(nil, nil); err != nil || c.Decisions != 0 {
+	if c, err := ParseCounters(nil, nil, nil); err != nil || c.Decisions != 0 {
 		t.Errorf("no table: %+v %v", c, err)
 	}
 

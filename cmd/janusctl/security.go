@@ -41,6 +41,12 @@ func runSecurity(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		resp, err := client.SecurityStatus(c, &emptypb.Empty{})
 		check("SecurityStatus", err)
 		printSecurityLists(resp.GetLists())
+	case "countries":
+		c, cancel := ctx()
+		defer cancel()
+		resp, err := client.SecurityStatus(c, &emptypb.Empty{})
+		check("SecurityStatus", err)
+		printSecurityCountries(resp.GetCountries())
 	case "refresh":
 		if len(args) > 2 {
 			fmt.Fprintln(os.Stderr, "usage: janusctl security refresh [LIST]")
@@ -366,7 +372,11 @@ func printSecurityStatus(st *janusv1beta1.SecurityStatusResponse) {
 		fmt.Println("Daemon:     janus-guard", v)
 	}
 	fmt.Printf("Decisions:  %d in force, %d prefix(es) allowed by the policy\n", st.GetDecisions(), st.GetAllowed())
-	fmt.Printf("Refused:    %d by decisions, %d by lists; %d observed without refusing\n", st.GetRefusedByDecisions(), st.GetRefusedByLists(), st.GetObserved())
+	byCountry := ""
+	if st.GetCountries() != nil {
+		byCountry = fmt.Sprintf(", %d by country", st.GetRefusedByCountries())
+	}
+	fmt.Printf("Refused:    %d by decisions, %d by lists%s; %d observed without refusing\n", st.GetRefusedByDecisions(), st.GetRefusedByLists(), byCountry, st.GetObserved())
 	if p := st.GetProtectedFrontends(); len(p) > 0 {
 		fmt.Println("Frontends:  tracked in HAProxy:", strings.Join(p, ", "))
 	}
@@ -376,6 +386,10 @@ func printSecurityStatus(st *janusv1beta1.SecurityStatusResponse) {
 	if len(st.GetLists()) > 0 {
 		fmt.Println("Lists:")
 		printSecurityLists(st.GetLists())
+	}
+	if c := st.GetCountries(); c != nil {
+		fmt.Println("Countries:")
+		printSecurityCountries(c)
 	}
 	if sl := st.GetSyslog(); sl != nil {
 		state := "listening on " + sl.GetListen() + ", UDP and TCP"
@@ -410,6 +424,53 @@ func printSecurityLists(lists []*janusv1beta1.SecurityList) {
 			state = "not fetched yet"
 		}
 		rows = append(rows, []string{l.GetName(), securityActionName(l.GetAction()), fmt.Sprint(l.GetEntries()), fmt.Sprint(l.GetSkipped()), fmt.Sprint(l.GetHits()), securityWhen(l.GetFetchedAtUnix()), securityWhen(l.GetNextFetchUnix()), state})
+	}
+	printColumns(rows)
+}
+
+// printSecurityCountries prints the rules by country, then what the node
+// has of each country they name.
+func printSecurityCountries(c *janusv1beta1.SecurityCountries) {
+	if len(c.GetRules()) == 0 {
+		fmt.Println("no rule by country")
+		return
+	}
+	rows := [][]string{{"RULE", "WHERE", "COUNTRIES", "ACTION", "MATCHES", "STATE"}}
+	for _, r := range c.GetRules() {
+		where, what, action, state := "every service of the node", "refuses ", "observe", "ok"
+		if ports := r.GetPorts(); len(ports) > 0 {
+			where = "ports " + strings.Trim(fmt.Sprint(ports), "[]")
+		}
+		if r.GetScope() == security.ScopeFrontend {
+			where = "frontends " + strings.Join(r.GetFrontends(), ", ")
+			if len(r.GetFrontends()) == 0 {
+				where, state = "frontends", "no frontend of haproxy.cfg asks it"
+			}
+		}
+		if r.GetOnly() {
+			what = "only "
+		}
+		if r.GetBlocks() {
+			action = "block"
+		}
+		if r.GetWaiting() {
+			state = "lets everyone in until the countries' addresses come"
+		}
+		rows = append(rows, []string{r.GetName(), where, what + strings.Join(r.GetCountries(), ", "), action, fmt.Sprint(r.GetMatches()), state})
+	}
+	printColumns(rows)
+	rows = [][]string{{"COUNTRY", "LIST", "PREFIXES", "FETCHED", "NEXT", "STATE"}}
+	for _, d := range c.GetData() {
+		state := "ok"
+		switch {
+		case d.GetError() != "":
+			state = d.GetError()
+		case d.GetWanted():
+			state = "waiting to be given it"
+		case d.GetEntries() == 0:
+			state = "not fetched yet"
+		}
+		rows = append(rows, []string{d.GetCountry(), d.GetList(), fmt.Sprint(d.GetEntries()), securityWhen(d.GetFetchedAtUnix()), securityWhen(d.GetNextFetchUnix()), state})
 	}
 	printColumns(rows)
 }
@@ -460,6 +521,9 @@ func printSecurityExplain(e *janusv1beta1.SecurityExplainResponse) {
 	fmt.Println("Why:      ", e.GetReason())
 	if len(e.GetLists()) > 0 {
 		fmt.Println("Lists:    ", strings.Join(e.GetLists(), ", "))
+	}
+	if len(e.GetCountries()) > 0 {
+		fmt.Println("Country:  ", strings.Join(e.GetCountries(), ", "))
 	}
 	if len(e.GetScore()) > 0 {
 		var parts []string

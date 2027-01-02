@@ -1016,6 +1016,11 @@ jobs:
       - name: Security - lists on a node without Internet
         run: make qemu-security-lists-test
 
+      # Its rules by country: refused on the whole node, a service kept for
+      # some, across a reboot. See hack/qemu-security-countries-test.sh.
+      - name: Security - rules by country
+        run: make qemu-security-countries-test
+
       # Its policy as a cluster's domain: three nodes in a cluster without
       # a Controller, a list's credential kept by the cluster. See
       # hack/qemu-security-cluster-test.sh.

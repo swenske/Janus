@@ -116,6 +116,7 @@ func (s *Security) SecurityStatus(_ context.Context, _ *emptypb.Empty) (*janusv1
 		TrialPending:         st.TrialPending,
 		RefusedByDecisions:   st.RefusedByDecisions,
 		RefusedByLists:       st.RefusedByLists,
+		RefusedByCountries:   st.RefusedByCountries,
 		Observed:             st.Counters.Observed,
 		Decisions:            uint32(st.Decisions),
 		EngineVersion:        st.EngineVersion,
@@ -140,6 +141,29 @@ func (s *Security) SecurityStatus(_ context.Context, _ *emptypb.Empty) (*janusv1
 			Entries: uint32(l.Guard.Entries), Skipped: uint32(l.Guard.Skipped),
 			FetchedAtUnix: unixOrZero(l.Guard.FetchedAt), NextFetchUnix: unixOrZero(l.Guard.NextFetch),
 			Error: l.Guard.Error, Hits: l.Hits, Source: l.List.Source(), Via: l.Guard.Via, Wanted: l.Guard.Wanted,
+		})
+	}
+	if len(st.Countries) > 0 {
+		resp.Countries = &janusv1beta1.SecurityCountries{Source: st.CountrySource}
+	}
+	for _, c := range st.Countries {
+		r := &janusv1beta1.SecurityCountryRule{
+			Name: c.Rule.Name, Scope: c.Rule.Scope, Only: len(c.Rule.Only) > 0, Countries: c.Rule.Codes(),
+			Blocks: c.Refuses, Matches: c.Matches, Waiting: c.Waiting, Frontends: c.Frontends,
+		}
+		for _, p := range c.Rule.Ports {
+			r.Ports = append(r.Ports, uint32(p))
+		}
+		resp.Countries.Rules = append(resp.Countries.Rules, r)
+	}
+	for _, d := range st.CountryData {
+		family := uint32(6)
+		if d.Family == "4" {
+			family = 4
+		}
+		resp.Countries.Data = append(resp.Countries.Data, &janusv1beta1.SecurityCountryData{
+			List: d.List, Country: d.Country, Family: family, Entries: uint32(d.Entries),
+			FetchedAtUnix: unixOrZero(d.FetchedAt), NextFetchUnix: unixOrZero(d.NextFetch), Error: d.Error, Via: d.Via, Wanted: d.Wanted,
 		})
 	}
 	if sl := st.Syslog; sl != nil {
@@ -292,7 +316,7 @@ func (s *Security) SecurityExplain(_ context.Context, req *janusv1beta1.Security
 	}
 	resp := &janusv1beta1.SecurityExplainResponse{
 		Address: e.Addr.String(), Verdict: securityActions[e.Verdict], Reason: e.Reason,
-		Lists: e.Lists, Score: e.Score, Recent: securityHits(e.Recent),
+		Lists: e.Lists, Countries: e.Countries, Score: e.Score, Recent: securityHits(e.Recent),
 	}
 	for _, d := range e.Decisions {
 		resp.Decisions = append(resp.Decisions, securityDecision(d, 0))

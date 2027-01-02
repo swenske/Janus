@@ -74,6 +74,10 @@ type HAProxy interface {
 	// what an application's line is held against (hearing.go).
 	SessionList(f haproxy.SessionFilter, limit int) ([]haproxy.Session, bool, error)
 	ShowStat() ([]byte, error)
+	// MapReplace replaces a map of the running HAProxy, and ProcVar reads
+	// what its configuration counts: the rules by country.
+	MapReplace(name string, lines []string) error
+	ProcVar(name string) (int64, error)
 }
 
 // Manager is the module on a node. One per janusd.
@@ -136,6 +140,20 @@ type Manager struct {
 	tablePolicy atomic.Pointer[tablePolicy]
 	// crawlerMaps likewise: the crawlers' maps as last made.
 	crawlerMaps atomic.Pointer[crawlerMaps]
+	// countries are the prefixes of the countries the policy in force
+	// names, by list, and countrySets the node's rules made from them.
+	countries   map[string]*CountryData
+	countrySets []CountrySet
+	// countriesRefused: the kernel didn't take them, they are due again.
+	countriesRefused bool
+	// countryMaps are HAProxy's two maps of them, as last made; pushMu
+	// serializes giving them to it, pushed are those it was given.
+	countryMaps atomic.Pointer[countryMaps]
+	pushMu      sync.Mutex
+	pushed      countryMaps
+	// tally is what HAProxy counted for the frontends' country rules.
+	tallyMu sync.Mutex
+	tally   countryTally
 	// snapshot is what the table is made from, as last changed: what
 	// Reserved renders without the lock - the firewall asks for it while
 	// it holds its own, which every apply of this manager waits for.
@@ -199,6 +217,8 @@ func (m *Manager) Boot() error {
 	}
 	tp := tableOf(m.active, m.Skip != "")
 	m.tablePolicy.Store(&tp)
+	m.useCountries()
+	m.makeCountryMaps() // HAProxy reads their files when it starts (HAProxyFiles)
 	if err := m.writeGuardPolicy(); err != nil {
 		return err
 	}
@@ -228,6 +248,7 @@ func (m *Manager) Unskip() error {
 	// HAProxy's files follow: the AI crawlers' map stayed empty while
 	// nothing was refused.
 	m.followTable(tableOf(m.active, true), tableOf(m.active, false))
+	m.syncCountryMaps()
 	return err
 }
 
@@ -251,7 +272,7 @@ func (m *Manager) writeGuardPolicy() error {
 // rules is everything the table is made from, now.
 func (m *Manager) rules() Ruleset {
 	p := m.active
-	r := Ruleset{Mode: p.ModeOr(), Ports: m.Ports, Now: m.now()}
+	r := Ruleset{Mode: p.ModeOr(), Ports: m.Ports, Now: m.now(), Countries: m.countrySets}
 	if m.Skip != "" {
 		r.Mode = ModeOff
 	}
@@ -306,8 +327,12 @@ func (m *Manager) applyAll() error {
 		return err
 	}
 	m.loaded, m.lastErr = r.Mode != ModeOff, ""
+	m.countriesRefused = false
 	m.tableGen++
 	clear(m.applied)
+	m.tallyMu.Lock()
+	m.tally.total = nil // the kernel's counters start over too
+	m.tallyMu.Unlock()
 	return nil
 }
 
@@ -356,9 +381,17 @@ func (m *Manager) Run(ctx context.Context) {
 		n++
 		m.expire()
 		if n%2 == 0 && m.HAProxyPid != nil {
-			if now := m.HAProxyPid(); now != 0 && now != pid {
+			now := m.HAProxyPid()
+			m.countCountries(now)
+			if now != 0 && now != pid {
 				pid = now
 				m.syncTables()
+				// It read the maps when it started: a change made
+				// meanwhile reaches it here.
+				m.pushMu.Lock()
+				m.pushed = countryMaps{}
+				m.pushMu.Unlock()
+				m.pushCountryMaps()
 			}
 		}
 		if n%3 == 0 {
@@ -371,6 +404,7 @@ func (m *Manager) Run(ctx context.Context) {
 			m.Save()
 		}
 		if n%30 == 0 {
+			m.pushCountryMaps() // nothing when HAProxy has them
 			m.syncTables()
 		}
 		if n%3600 == 0 {
@@ -456,6 +490,9 @@ func (m *Manager) apply(ds []Decision) error {
 		m.mark(d, true)
 	}
 	m.remember()
+	if allow {
+		m.syncCountryMaps()
+	}
 	return nil
 }
 
@@ -491,6 +528,9 @@ func (m *Manager) unapply(ds []Decision) {
 		m.mark(d, false)
 	}
 	m.remember()
+	if allow {
+		m.syncCountryMaps()
+	}
 }
 
 // wholeSets rewrites the sets that are replaced whole: the blocked
@@ -573,7 +613,7 @@ func (m *Manager) warnings(p *Policy) []string {
 	// Detection detects nothing -, no list that judges. Easy to write
 	// ({"mode": "observe"} alone), and it looks like it works.
 	judges := func(l List) bool { return l.On() && l.ActionOr() != ActionAllow }
-	if p.ModeOr() != ModeOff && p.Detection.Thresholds() == (Thresholds{}) && !slices.ContainsFunc(p.Lists, judges) {
+	if p.ModeOr() != ModeOff && p.Detection.Thresholds() == (Thresholds{}) && !slices.ContainsFunc(p.Lists, judges) && len(p.Countries.codes()) == 0 {
 		w = append(w, NothingDetected)
 	}
 	if p.Detection != nil && m.HAProxyVersion != nil && !scoresReadable(m.HAProxyVersion()) {
@@ -584,7 +624,7 @@ func (m *Manager) warnings(p *Policy) []string {
 			w = append(w, "these frontends don't track the security table, nothing they see is detected: "+strings.Join(unprotected, ", "))
 		}
 	}
-	return w
+	return append(w, m.countryWarnings(p)...)
 }
 
 // ApplyTrial validates a policy and applies it on trial: unless Confirm
@@ -635,6 +675,7 @@ func (m *Manager) switchTo(p *Policy) error {
 		m.active = before
 		return err
 	}
+	m.useCountries()
 	if m.Guard != nil {
 		if err := m.Guard.Reload(); err != nil {
 			// The daemon reads its file when it starts, too: a daemon
@@ -645,9 +686,11 @@ func (m *Manager) switchTo(p *Policy) error {
 	if m.Skip == "" {
 		if err := m.applyAll(); err != nil {
 			m.active = before
+			m.useCountries()
 			return err
 		}
 	}
+	m.syncCountryMaps()
 	m.syncHAProxyFiles(before, p)
 	m.keepHeard(p)
 	// The verdicts HAProxy holds follow the mode: not under the lock,
@@ -702,6 +745,7 @@ func (m *Manager) Confirm(connOpened time.Time) error {
 	t.timer.Stop()
 	m.trial = nil
 	m.saved = m.active
+	m.forgetCountries()
 	log.Printf("security: policy confirmed (mode %s)", m.saved.ModeOr())
 	events.Publish("security.confirmed", map[string]any{"mode": m.saved.ModeOr(), "sha256": PolicyHash(m.saved)})
 	return nil
@@ -912,6 +956,9 @@ func (m *Manager) AddHit(h Hit) {
 				h.Refused = l.ActionOr() == ActionBlock
 			}
 		}
+		if rule, ok := strings.CutPrefix(h.By, CountryHit); ok {
+			h.Refused = slices.ContainsFunc(m.countrySets, func(s CountrySet) bool { return s.Name == rule && s.Refuse })
+		}
 	}
 	m.mu.Unlock()
 	m.hitMu.Lock()
@@ -951,6 +998,9 @@ func (m *Manager) syncLists() {
 		return
 	}
 	m.guard, m.guardEr = st, ""
+	m.mu.Unlock()
+	m.syncCountries(st)
+	m.mu.Lock()
 	if !m.loaded || m.active == nil {
 		m.mu.Unlock()
 		return
@@ -1040,6 +1090,7 @@ func (m *Manager) syncLists() {
 		}
 		m.remember()
 		m.syncCrawlerMaps()
+		m.syncCountryMaps()
 	}
 }
 
@@ -1054,7 +1105,7 @@ func (m *Manager) RefreshList(name string) error {
 	m.mu.Lock()
 	found := name == ""
 	if m.active != nil {
-		for _, l := range m.active.Lists {
+		for _, l := range m.active.AllLists() {
 			found = found || l.Name == name
 		}
 	}
@@ -1078,9 +1129,9 @@ func (m *Manager) PutList(name, from, failure string, content io.Reader) (GuardL
 	m.mu.Lock()
 	var list *List
 	if m.active != nil {
-		for i := range m.active.Lists {
-			if m.active.Lists[i].Name == name {
-				list = &m.active.Lists[i]
+		for _, l := range m.active.AllLists() {
+			if l.Name == name {
+				list = &l
 			}
 		}
 	}
@@ -1117,13 +1168,18 @@ type Status struct {
 	// RefusedByDecisions and RefusedByLists: the connections refused
 	// since the rules were loaded. Counters also has what was only
 	// observed - counted in the kernel where a refusal would have been.
-	RefusedByDecisions, RefusedByLists uint64
-	Decisions, Allowed                 int
-	Lists                              []ListStatus
-	EngineVersion                      string
-	Error                              string
-	Protected, Unprotected             []string
-	Recent                             []Hit
+	RefusedByDecisions, RefusedByLists, RefusedByCountries uint64
+	// Countries are the rules by country, CountryData what the node has
+	// of each country, CountrySource where it comes from.
+	Countries              []CountryRuleStatus
+	CountryData            []CountryDataStatus
+	CountrySource          string
+	Decisions, Allowed     int
+	Lists                  []ListStatus
+	EngineVersion          string
+	Error                  string
+	Protected, Unprotected []string
+	Recent                 []Hit
 	// Syslog is nil when the policy has the node hear no application.
 	Syslog *SyslogStatus
 }
@@ -1149,10 +1205,11 @@ func (m *Manager) Status() Status {
 	if m.store != nil {
 		st.Decisions = m.store.Len()
 	}
-	if st.Error == "" && m.guardEr != "" && m.active != nil && (len(m.active.Lists) > 0 || m.active.Syslog.On()) {
+	if st.Error == "" && m.guardEr != "" && m.active != nil && (len(m.active.AllLists()) > 0 || m.active.Syslog.On()) {
 		st.Error = m.guardEr
 	}
 	st.Syslog = m.syslogStatus()
+	m.countryStatus(&st)
 	byName := map[string]GuardList{}
 	for _, gl := range m.guard.Lists {
 		byName[gl.Name] = gl
@@ -1186,6 +1243,7 @@ func (m *Manager) Status() Status {
 			st.RefusedByLists += hits
 		}
 	}
+	m.countryCounts(&st)
 	st.Protected, st.Unprotected = m.frontends()
 	st.Recent = m.Hits(netip.Addr{}, 20)
 	return st
@@ -1211,20 +1269,23 @@ func (m *Manager) Counters() (Counters, error) {
 		return Counters{}, nil
 	}
 	m.mu.Lock()
-	var names []string
+	var names, rules []string
+	for _, s := range m.countrySets {
+		rules = append(rules, s.Name)
+	}
 	if m.active != nil {
 		for _, l := range m.active.Lists {
 			names = append(names, l.Name)
 		}
 	}
 	m.mu.Unlock()
-	total := Counters{Lists: map[string]uint64{}, Hosts: map[netip.Addr]uint64{}}
+	total := Counters{Lists: map[string]uint64{}, Countries: map[string]uint64{}, Hosts: map[netip.Addr]uint64{}}
 	for _, what := range [][]string{{"counters", "table", "inet", NFTTable}, {"set", "inet", NFTTable, "block4"}, {"set", "inet", NFTTable, "block6"}} {
 		doc, err := m.ListNFT(what...)
 		if err != nil {
 			return m.counters, err
 		}
-		c, err := ParseCounters(doc, names)
+		c, err := ParseCounters(doc, names, rules)
 		if err != nil {
 			return m.counters, err
 		}
@@ -1232,6 +1293,9 @@ func (m *Manager) Counters() (Counters, error) {
 		total.Observed += c.Observed
 		for k, v := range c.Lists {
 			total.Lists[k] = v
+		}
+		for k, v := range c.Countries {
+			total.Countries[k] = v
 		}
 		for k, v := range c.Hosts {
 			total.Hosts[k] = v
@@ -1248,6 +1312,7 @@ type Explanation struct {
 	Reason    string
 	Decisions []Decision
 	Lists     []string
+	Countries []string // the countries of the policy that have it
 	Score     map[string]uint32
 	Recent    []Hit
 }
@@ -1307,6 +1372,9 @@ func (m *Manager) Explain(addr netip.Addr) (Explanation, error) {
 			observedBy = cmp.Or(observedBy, "list "+n+" holds it, and only observes")
 		}
 	}
+	codes, byCountry, seenByCountry, frontends := m.explainCountries(addr)
+	e.Countries = codes
+	blockedBy, observedBy = cmp.Or(blockedBy, byCountry), cmp.Or(observedBy, seenByCountry)
 	switch {
 	case mode == ModeOff:
 		e.Reason = "the module is off: nothing is refused"
@@ -1320,6 +1388,9 @@ func (m *Manager) Explain(addr netip.Addr) (Explanation, error) {
 		e.Verdict, e.Reason = ActionObserve, observedBy
 	default:
 		e.Reason = "nothing is held against it"
+	}
+	if mode != ModeOff && allowedBy == "" && len(frontends) > 0 {
+		e.Reason += "; " + strings.Join(frontends, "; ")
 	}
 	if listErr != nil {
 		e.Reason += " (the lists could not be asked: " + listErr.Error() + ")"

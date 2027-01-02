@@ -92,7 +92,11 @@ func Parse(r io.Reader, l security.List) (*Set, error) {
 		defer gz.Close()
 		br = bufio.NewReaderSize(io.LimitReader(gz, MaxBody+1), 64<<10)
 	}
-	c := &collector{max: l.MaxEntriesOr(), private: l.AllowPrivate || l.ActionOr() == security.ActionAllow}
+	c := &collector{max: l.MaxEntriesOr(), private: l.AllowPrivate || l.ActionOr() == security.ActionAllow, widest4: widest4, widest6: widest6}
+	if l.IsCountry() {
+		// A country may have a whole /7: that is its size, no mistake.
+		c.widest4, c.widest6 = 4, 8
+	}
 	format := l.Format
 	if format == "" {
 		format = "text"
@@ -144,9 +148,11 @@ func firstByte(br *bufio.Reader) byte {
 type collector struct {
 	max     int
 	private bool // private and reserved ranges are kept
-	v4, v6  []netip.Prefix
-	skipped int
-	read    int64
+	// the widest prefixes kept
+	widest4, widest6 int
+	v4, v6           []netip.Prefix
+	skipped          int
+	read             int64
 }
 
 // reserved are the ranges a block list must not hold: the node's own
@@ -176,9 +182,9 @@ func (c *collector) add(s string) bool {
 
 func (c *collector) addPrefix(pfx netip.Prefix) bool {
 	a := pfx.Addr()
-	widest := widest6
+	widest := c.widest6
 	if a.Is4() {
-		widest = widest4
+		widest = c.widest4
 	}
 	if pfx.Bits() < widest || a.IsUnspecified() {
 		c.skipped++
