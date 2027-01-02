@@ -66,6 +66,7 @@ Search them with docs_search; read a section with docs_read.
 - Janus Controller - https://janus.sw-servers.net/docs/dashboard/README.md
 - Single sign-on - https://janus.sw-servers.net/docs/guide/sso.md
 - Hypervisors: nodes the Controller creates itself - https://janus.sw-servers.net/docs/hypervisors.md
+- External hypervisors: your own platform makes the nodes - https://janus.sw-servers.net/docs/guide/external-hypervisor.md
 - Auto-scaling - https://janus.sw-servers.net/docs/guide/auto-scaling.md
 - Clusters - https://janus.sw-servers.net/docs/guide/clusters.md
 - The AI assistant - https://janus.sw-servers.net/docs/guide/ai-assistant.md

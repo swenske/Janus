@@ -1994,7 +1994,7 @@ export default function HypervisorsPage({ hypervisors, machines, hvStatus, onCha
               <button className="small" onClick={() => setForm('add')}>
                 Add one
               </button>{' '}
-              - a libvirt/KVM host or a Proxmox VE node the Controller creates its nodes on.
+              - a libvirt/KVM host, a Proxmox VE node or a platform of your own the Controller creates its nodes on.
             </>
           ) : (
             'No hypervisor yet: the libvirt/KVM hosts and Proxmox VE nodes the Controller creates its nodes on appear here.'
