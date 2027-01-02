@@ -133,7 +133,10 @@ wait_for 20 "the countries' addresses" data country.aq.4 1
 wait_for 20 "the countries' addresses" data country.fr.6 1
 files 200 200 || fail "a rule that observes refuses"
 wait_for 10 "the node's rule to count" rule everywhere "aq +observe +[1-9]"
-wait_for 10 "the service's rule to count" rule files "web, passthrough +only fr +observe +[1-9]"
+# A new HAProxy is given the addresses within 2 s, and judges nobody by
+# them until then: a request each time.
+counted() { files 200 200 && rule files "web, passthrough +only fr +observe +[1-9]"; }
+wait_for 10 "the service's rule to count" counted
 out="$(ctl security explain "$CLIENT")"
 has "why, for this machine" "country rule everywhere: in aq, and it only observes; country rule files: not in fr" "$out"
 echo "  ok: both rules observe: counted, explained, nobody refused"

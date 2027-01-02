@@ -383,3 +383,35 @@ func mapValues(m map[string]string) (out []string) {
 	}
 	return out
 }
+
+// A first policy's matches count from the first one, seen before HAProxy
+// was next looked at or not; those of before janusd never do.
+func TestCountryCountsStart(t *testing.T) {
+	for name, c := range map[string]struct {
+		before map[string]int64
+		pid    int
+		want   uint64
+	}{
+		"no HAProxy yet":           {nil, 0, 7},
+		"nothing counted yet":      {nil, 1, 7},
+		"counted before the start": {map[string]int64{countryVar("shop"): 5}, 1, 2},
+	} {
+		tm := newModule(t, `{"mode": "observe", "countries": {"rules": [{"name": "shop", "scope": "frontend", "only": ["fr"]}]}}`)
+		tm.hap.vars = c.before
+		tm.startCountries(c.pid)
+		tm.hap.vars = map[string]int64{countryVar("shop"): 7}
+		tm.countCountries(1)
+		if got := tm.Status().Countries[0].Matches; got != c.want {
+			t.Errorf("%s: %d matches, want %d", name, got, c.want)
+		}
+	}
+	// No rule when janusd starts, one applied since.
+	tm := newModule(t, `{"mode": "observe"}`)
+	tm.startCountries(1)
+	tm.tallyMu.Lock()
+	started := tm.tally.last != nil
+	tm.tallyMu.Unlock()
+	if !started {
+		t.Error("a first rule's matches would be left out")
+	}
+}

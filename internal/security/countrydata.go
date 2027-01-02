@@ -347,6 +347,18 @@ type countryTally struct {
 	total map[string]uint64
 }
 
+// startCountries takes what a HAProxy older than this janusd had counted
+// as the point to count from. Once, at the start and not at the first
+// look: a first policy's matches before that look would be left out.
+func (m *Manager) startCountries(pid int) {
+	m.countCountries(pid)
+	m.tallyMu.Lock()
+	defer m.tallyMu.Unlock()
+	if m.tally.last == nil {
+		m.tally.last = map[string]int64{}
+	}
+}
+
 // countCountries reads what the frontends' rules matched in HAProxy.
 func (m *Manager) countCountries(pid int) {
 	m.mu.Lock()

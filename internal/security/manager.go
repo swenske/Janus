@@ -368,6 +368,9 @@ func (m *Manager) Run(ctx context.Context) {
 		return
 	}
 	go m.hear(ctx)
+	if m.HAProxyPid != nil {
+		m.startCountries(m.HAProxyPid())
+	}
 	second := time.NewTicker(time.Second)
 	defer second.Stop()
 	var n, pid int
