@@ -71,7 +71,8 @@ has() { # has DESCRIPTION PATTERN TEXT
 # the names lists.test and secure.test.
 mkdir "$WORKDIR/lists"
 printf '%s\n198.51.100.0/24\n' "$CLIENT" > "$WORKDIR/lists/bad.txt"
-printf '203.0.113.0/24\n198.51.100.0/24\n192.0.2.0/24\n' > "$WORKDIR/lists/other.txt"
+# Public ranges: a list leaves the reserved ones out, documentation's too.
+printf '1.1.1.0/24\n8.8.8.0/24\n9.9.9.0/24\n' > "$WORKDIR/lists/other.txt"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=secure.test" -days 2 \
   -addext "subjectAltName=DNS:secure.test" -keyout "$WORKDIR/list.key" -out "$WORKDIR/list.crt" 2>/dev/null
 python3 - "$WORKDIR" "$P_LIST" "$P_TLS" "$P_PROXY" > "$WORKDIR/lists.log" 2>&1 <<'PY' &
