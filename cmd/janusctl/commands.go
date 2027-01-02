@@ -414,6 +414,7 @@ var commands = &command{name: "janusctl", subs: []*command{
 		{name: "fingerprint-block", args: "FINGERPRINT", help: "refuse a TLS fingerprint, whatever address it comes from", flags: securityFingerprintFlags, pos: []argKind{argNone}, required: 1},
 		{name: "fingerprint-unblock", args: "FINGERPRINT", help: "let a fingerprint in again", flags: securityFingerprintFlags, pos: []argKind{argNone}, required: 1},
 		{name: "lists", help: "the policy's lists: entries, matches, last fetch"},
+		{name: "countries", help: "the rules by country: who they match, and what the node has of each country"},
 		{name: "refresh", args: "[LIST]", help: "fetch a list now, or every one", pos: []argKind{argNone}},
 		{name: "list-put", args: "LIST FILE", help: "give a node without Internet a list its policy has pushed (FILE \"-\": the standard input)", pos: []argKind{argNone, argFile}, required: 2},
 		{name: "policy", help: "what the node finds hostile by itself, and from which lists", subs: []*command{

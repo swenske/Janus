@@ -146,12 +146,16 @@ authentication: restrict who reaches the port.
 | `janus_security_mode` | gauge | | The [security extension](guide/security-extension.md)'s mode: 0 off, 1 observe, 2 block |
 | `janus_security_trial_pending` | gauge | | 1 while a security policy is on trial: it reverts unless confirmed |
 | `janus_security_decisions` | gauge | | Decisions in force: addresses and prefixes blocked, allowed, or that the node would block |
-| `janus_security_refused_total` | counter | `by` | Connections refused since the rules were loaded, by `decisions` or by `lists` |
+| `janus_security_refused_total` | counter | `by` | Connections refused since the rules were loaded, by `decisions`, by `lists` or by `countries` |
 | `janus_security_observed_total` | counter | | Connections that matched without being refused: the module, or the list, only observes |
 | `janus_security_list_entries` | gauge | `list` | Prefixes each list of the policy holds |
 | `janus_security_list_matches_total` | counter | `list` | Connections each list matched since the rules were loaded |
 | `janus_security_list_error` | gauge | `list` | 1 when a list's last fetch failed: what was fetched before is kept |
 | `janus_security_list_fetched_timestamp_seconds` | gauge | `list` | When each list was last fetched |
+| `janus_security_country_matches_total` | counter | `rule`, `scope` | Connections - requests, on an HTTP frontend - each [rule by country](guide/security-extension.md#by-country) matched since the rules were loaded |
+| `janus_security_country_entries` | gauge | `country`, `family` | Prefixes the node has of each country its rules name; 0 until they come |
+| `janus_security_country_error` | gauge | `country`, `family` | 1 when a country's last fetch failed, nobody gave it, or what the node has is over two weeks old |
+| `janus_security_country_fetched_timestamp_seconds` | gauge | `country`, `family` | When each country's prefixes were last fetched |
 | `janus_security_syslog_listening` | gauge | | 1 while the node listens for the applications' syslog, 0 when it couldn't open its port |
 | `janus_security_syslog_matched_total` | counter | `source`, `result` | Refused sign-ins the applications logged, by what became of each: `attributed` (held against one client), `ambiguous` (several clients could have been it), `unattributed` (no client found) |
 | `janus_waf_mode` | gauge | | The [waf extension](guide/waf-extension.md)'s mode: 0 off (or no policy), 1 detect, 2 block |

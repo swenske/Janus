@@ -160,6 +160,7 @@ var effects = map[string]effectOf{
 	"security fingerprint-block":   {effectChanges, "the frontends that track fingerprints refuse every client with that one"},
 	"security fingerprint-unblock": {effectChanges, ""},
 	"security lists":               {effectReads, ""},
+	"security countries":           {effectReads, ""},
 	"security refresh":             {effectChanges, "the node fetches the list from its host now"},
 	"security list-put":            {effectChanges, "the list's addresses are replaced by the file's: refused at once when the list and the policy block"},
 	"security policy get":          {effectReads, ""},

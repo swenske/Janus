@@ -107,6 +107,60 @@ func (m *Manager) MapUpdate(mapName, key, value string, del bool) error {
 	return mustEmpty(m.statsCommand(fmt.Sprintf("add map %s %s %s", name, k, v)))
 }
 
+// mapChunk bounds the entries of one "add map" command: HAProxy reads a
+// command, its payload included, into one buffer (tune.bufsize, 16 KiB).
+const mapChunk = 8 << 10
+
+var mapVersion = regexp.MustCompile(`New version created: (\d+)`)
+
+// MapReplace gives a map other entries ("key value" lines), all at once:
+// a request sees the old map or the new one. ErrNotFound: no map of that
+// name is loaded - the configuration doesn't use it.
+func (m *Manager) MapReplace(mapName string, lines []string) error {
+	name, err := cliToken("map", mapName)
+	if err != nil {
+		return err
+	}
+	out, err := m.statsCommand("prepare map " + name)
+	if err != nil {
+		return err
+	}
+	g := mapVersion.FindSubmatch(out)
+	if g == nil {
+		msg := strings.TrimSpace(string(out))
+		if strings.HasPrefix(msg, "Unknown map") {
+			return fmt.Errorf("%w: %s", ErrNotFound, msg)
+		}
+		return fmt.Errorf("prepare map: %s", msg)
+	}
+	version := string(g[1])
+	defer m.notifyUpdated()
+	var chunk strings.Builder
+	flush := func() error {
+		if chunk.Len() == 0 {
+			return nil
+		}
+		err := mustEmpty(m.statsCommand("add map @" + version + " " + name + " <<\n" + chunk.String()))
+		chunk.Reset()
+		return err
+	}
+	for _, l := range lines {
+		if l = strings.TrimSpace(l); l == "" {
+			continue // an empty line would end the payload
+		}
+		if chunk.Len()+len(l) >= mapChunk {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		chunk.WriteString(l + "\n")
+	}
+	if err := flush(); err != nil {
+		return err
+	}
+	return mustEmpty(m.statsCommand("commit map @" + version + " " + name))
+}
+
 // ACLUpdate deletes or upserts a single ACL pattern value. Same
 // delete-then-add upsert reasoning as MapUpdate - ACL entries are a flat
 // value list (no key), and "add acl" would otherwise create a duplicate

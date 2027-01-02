@@ -1510,6 +1510,14 @@ The policy's lists: entries, matches, last fetch.
 janusctl security lists
 ```
 
+#### janusctl security countries
+
+The rules by country: who they match, and what the node has of each country.
+
+```text
+janusctl security countries
+```
+
 #### janusctl security refresh
 
 Fetch a list now, or every one.

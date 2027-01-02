@@ -1,0 +1,25 @@
+{
+  "mode": "observe",
+  "countries": {
+    "rules": [
+      {
+        "name": "everywhere",
+        "scope": "node",
+        "refuse": [
+          "aq",
+          "bv"
+        ],
+        "action": "observe"
+      },
+      {
+        "name": "files",
+        "scope": "frontend",
+        "only": [
+          "be",
+          "fr"
+        ],
+        "action": "observe"
+      }
+    ]
+  }
+}

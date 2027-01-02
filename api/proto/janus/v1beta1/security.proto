@@ -100,6 +100,46 @@ message SecurityStatusResponse {
   // syslog is what the node hears from the applications behind it; unset
   // when the policy names none.
   SecuritySyslog syslog = 17;
+  // countries are the policy's rules by country; unset when it has none.
+  SecurityCountries countries = 18;
+  uint64 refused_by_countries = 19; // by the rules by country, in the kernel and in HAProxy
+}
+
+// SecurityCountries is the node's rules by country, and the addresses of
+// the countries they name.
+message SecurityCountries {
+  repeated SecurityCountryRule rules = 1;
+  repeated SecurityCountryData data = 2;
+  string source = 3; // the URL they come from, {country} and {family} in it
+}
+
+// SecurityCountryRule is one rule: some countries refused, or the only
+// ones let in.
+message SecurityCountryRule {
+  string name = 1;
+  string scope = 2; // "node" - the kernel, every service or the ports named - or "frontend"
+  bool only = 3; // the countries are the only ones let in; false: those refused
+  repeated string countries = 4; // ISO 3166-1 codes, in lowercase
+  repeated uint32 ports = 5; // scope node: these alone; empty: every one
+  bool blocks = 6; // what it matches is refused; false: counted
+  uint64 matches = 7; // connections (requests, on an HTTP frontend) since the rules were loaded
+  // waiting: it lets only some countries in and hasn't all their addresses
+  // yet; until then it lets everyone in.
+  bool waiting = 8;
+  repeated string frontends = 9; // scope frontend: those of haproxy.cfg that ask it
+}
+
+// SecurityCountryData is one country's addresses of one family.
+message SecurityCountryData {
+  string list = 1; // what SecurityListPut and SecurityListRefresh name it: "country.fr.4"
+  string country = 2;
+  uint32 family = 3; // 4 or 6
+  uint32 entries = 4; // prefixes
+  int64 fetched_at_unix = 5; // kept across a reboot
+  int64 next_fetch_unix = 6;
+  string error = 7;
+  string via = 8; // "direct", "proxy" or "pushed"
+  bool wanted = 9; // due, and the node waits to be given it
 }
 
 // SecuritySyslog is the node's hearing: the refused sign-ins the
@@ -147,7 +187,7 @@ message SecurityHit {
   int64 at_unix = 1;
   string address = 2;
   uint32 port = 3; // the port it asked for
-  string by = 4; // "decision" or the list's name
+  string by = 4; // "decision", the list's name, or "country:" and the rule's
   bool refused = 5; // false: observed only
 }
 
@@ -238,6 +278,7 @@ message SecurityExplainResponse {
   // score is what the engine holds against it now, by cause.
   map<string, uint32> score = 6;
   repeated SecurityHit recent = 7;
+  repeated string countries = 8; // those of the policy's rules by country that have it
 }
 
 message SecurityReportRequest {

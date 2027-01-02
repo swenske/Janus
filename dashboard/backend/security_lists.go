@@ -115,6 +115,11 @@ func (l listNodes) Wanted(ctx context.Context, n seclists.Node) ([]seclists.Want
 			wanted[sl.GetName()] = true
 		}
 	}
+	for _, d := range st.GetCountries().GetData() {
+		if d.GetWanted() {
+			wanted[d.GetList()] = true
+		}
+	}
 	if len(wanted) == 0 {
 		return nil, seclists.ErrNothing
 	}
@@ -128,7 +133,7 @@ func (l listNodes) Wanted(ctx context.Context, n seclists.Node) ([]seclists.Want
 		return nil, err
 	}
 	var out []seclists.Want
-	for _, list := range p.Lists {
+	for _, list := range p.AllLists() {
 		if wanted[list.Name] {
 			out = append(out, seclists.Want{Name: list.Name, URL: list.URL, CACert: list.CACert, Source: list.Source(), Refresh: list.RefreshOr()})
 		}
