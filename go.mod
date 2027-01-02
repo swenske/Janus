@@ -19,6 +19,7 @@ require (
 	github.com/insomniacslk/dhcp v0.0.0-20261014062924-c6bb46ad3f3a
 	github.com/mdlayher/packet v1.2.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/oschwald/maxminddb-golang/v2 v2.10.1
 	github.com/vishvananda/netlink v1.3.1
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0

@@ -4,6 +4,7 @@ import { call, postJSON } from './call.js'
 import { changesAnything, useAct, useCan, useMe } from './me.jsx'
 import { usePreferences } from './preferences.js'
 import HTTPSCertificate from './HTTPSCert.jsx'
+import Geolocation from './Geolocation.jsx'
 import Telemetry from './Telemetry.jsx'
 import HighAvailability from './HighAvailability.jsx'
 import { fmtRate, fmtTime } from './shared/units.js'
@@ -107,6 +108,7 @@ export default function SettingsPage() {
           <RefreshFloors editable={act('admin')} />
           <HTTPSCertificate />
           <HighAvailability />
+          <Geolocation />
           <Telemetry />
         </>
       )}

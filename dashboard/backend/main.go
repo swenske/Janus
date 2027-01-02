@@ -56,6 +56,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/backup"
 	"github.com/swenske/Janus/dashboard/backend/internal/enroll"
 	"github.com/swenske/Janus/dashboard/backend/internal/fleet"
+	"github.com/swenske/Janus/dashboard/backend/internal/geo"
 	"github.com/swenske/Janus/dashboard/backend/internal/ha"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
 	"github.com/swenske/Janus/dashboard/backend/internal/identity"
@@ -253,6 +254,10 @@ func main() {
 	if *telemetryMode != "" && *telemetryMode != "off" {
 		log.Fatalf("-telemetry: %q is neither \"off\" nor empty", *telemetryMode)
 	}
+	geoStore, err := geo.Open(*dataDir)
+	if err != nil {
+		log.Fatalf("open the geolocation settings: %v", err)
+	}
 	telemetryStore, err := telemetry.Open(*dataDir, *telemetryMode == "off")
 	if err != nil {
 		log.Fatalf("open the telemetry settings: %v", err)
@@ -289,6 +294,7 @@ func main() {
 		sso:                   newSingleSignOn(ssoStore),
 		telemetry:             telemetryStore,
 		telemetryURL:          *telemetryURL,
+		geo:                   geoStore,
 		ha:                    haStore,
 		haKey:                 masterKey,
 		haPairLimiter:         ratelimit.New(5, time.Minute),
@@ -325,6 +331,7 @@ func main() {
 	if err := app.startConsul(masterKey); err != nil {
 		log.Fatalf("consul: %v", err)
 	}
+	go app.geo.Run(context.Background())
 	if err := app.startSecuritySharing(); err != nil {
 		log.Fatalf("security sharing: %v", err)
 	}
@@ -442,6 +449,7 @@ func (a *app) routes(spa http.Handler) *http.ServeMux {
 	a.registerACMEOrderingRoutes(mux)
 	a.registerConsulRoutes(mux)
 	a.registerSecuritySharingRoutes(mux)
+	a.registerGeoRoutes(mux)
 	a.registerAIRoutes(mux)
 	a.registerRestoreRoutes(mux)
 	a.registerHypervisorRoutes(mux)
@@ -560,6 +568,8 @@ type app struct {
 	// telemetryURL; nil in tests that don't use it.
 	telemetry    *telemetry.Store
 	telemetryURL string
+	// geo says where an address comes from (geo.go).
+	geo *geo.Store
 	// secureBoot is the variable store its machines get with Secure
 	// Boot on (machines_secureboot.go); nil: the release certificate's
 	// alone.

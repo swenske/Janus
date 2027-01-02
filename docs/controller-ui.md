@@ -457,7 +457,11 @@ the witness (where it is - Consul or the S3 bucket -, the epoch it holds
 and whose, or why it can't be read; "none" with what to set up), then
 **Switch over** (`POST /api/ha/switchover`, a session's, its name
 typed: the page then says the standby is taking over) and **Remove the
-standby** (`DELETE /api/ha/standby`); and the **Usage report** (`Telemetry.jsx`,
+standby** (`DELETE /api/ha/standby`); **Country and operator of
+addresses** (`Geolocation.jsx`, `/api/geo`): on or off, the two
+databases - what each says it is, when it was made and fetched, the last
+failure -, **Fetch now**, and where they come from (folded); and the
+**Usage report** (`Telemetry.jsx`,
 `/api/telemetry`, sessions only, docs/guide/telemetry.md): on or off -
 locked off by `JANUS_CONTROLLER_TELEMETRY=off` -, its ID with **New
 ID**, when it was last sent and goes next, **Exactly what is sent**
@@ -751,7 +755,12 @@ has its drawer. Its groups:
   back as a 409 with its sentence, and the dialog offers **Block
   anyway**; **Unblock…** asks first; **Why?** and **Explain an address**
   show SecurityExplain, the address in the route:
-  `#/apps/security?explain=198.51.100.7`), **Lists** (**Fetch now**, **Fetch
+  `#/apps/security?explain=198.51.100.7`; while the Controller's
+  geolocation is on, a country and an operator beside each address here
+  and in **Last matches**, which then starts with a summary by both -
+  `src/node/usePlaces.js` asks the Controller's own `/api/geo/lookup`, never
+  the node, and DB-IP's credit link must stay on every view that shows
+  them), **Lists** (**Fetch now**, **Fetch
   all now**), **Frontends** (which track the table, and the lines to add
   with **Copy** - `HTTP_LINES`/`TCP_LINES`, held to
   `examples/security/haproxy.cfg` by `security.test.js`), **Last
