@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
@@ -19,14 +20,31 @@ import (
 	"github.com/swenske/Janus/internal/settingscompat"
 )
 
-// Shutdown asks node to power off cleanly (it stops HAProxy first) -
-// before the Controller destroys the virtual machine it runs in.
+// Shutdown has the node soft-stop HAProxy and power off - the clean half of
+// destroying its machine, or of changing its hardware. It is asked again for
+// a few seconds while the connection is down: right after the node started
+// again, the shared connection is the one that broke, and the first try fails
+// though the node answers - the callers then cut its power. Asked twice, a
+// node powers off all the same, so this change can be sent again.
 func Shutdown(ctx context.Context, node *store.Node) error {
 	conn, err := dialNode(node)
 	if err != nil {
 		return err
 	}
-	_, err = janusv1beta1.NewSystemServiceClient(conn).Shutdown(ctx, &emptypb.Empty{})
+	return shutdown(ctx, conn)
+}
+
+// shutdownWait bounds shutdown's tries: a node that is down for good
+// mustn't hold its machine's destruction.
+var shutdownWait = 5 * time.Second
+
+func shutdown(ctx context.Context, conn *grpc.ClientConn) error {
+	conn.ResetConnectBackoff() // a try now, not after the backoff
+	ctx, cancel := context.WithTimeout(ctx, shutdownWait)
+	defer cancel()
+	_, err := onceMore(ctx, func(opts ...grpc.CallOption) (*janusv1beta1.ShutdownResponse, error) {
+		return janusv1beta1.NewSystemServiceClient(conn).Shutdown(ctx, &emptypb.Empty{}, opts...)
+	})
 	return err
 }
 
