@@ -36,7 +36,7 @@ export default function Geolocation() {
     <Card title="Country and operator of addresses" icon={Globe} actions={view?.enabled ? <Badge tone="ok">on</Badge> : <Badge>off</Badge>}>
       <p className="muted small" style={{ marginTop: 0 }}>
         The nodes&apos; Security pages can say which country and which network operator an address belongs to. The Controller downloads two databases, once a month, and looks
-        addresses up itself: none is sent anywhere. Nothing is refused for its country.{' '}
+        addresses up itself: none is sent anywhere. It only shows: refusing a country is a node&apos;s Security policy.{' '}
         <a href="https://janus.sw-servers.net/docs/guide/security-extension/">Security guide</a>.
       </p>
       {error && <ErrorBox error={error} />}

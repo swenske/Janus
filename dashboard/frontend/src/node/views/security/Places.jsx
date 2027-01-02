@@ -64,7 +64,7 @@ export function WhereFrom({ hits, places }) {
   return (
     <Card title="Where they come from" icon={Globe}>
       <p className="small muted" style={{ marginTop: 0 }}>
-        The matches listed below, by the country and the operator of their addresses. Nothing is refused for its country.
+        The matches listed below, by the country and the operator of their addresses.
       </p>
       <div className="row" style={{ alignItems: 'flex-start', gap: '1.2rem', flexWrap: 'wrap' }}>
         <Top label="Country" rows={s.countries} />

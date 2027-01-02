@@ -68,6 +68,12 @@ func (f *fakeSecurity) SecurityStatus(context.Context, *emptypb.Empty) (*janusv1
 			Name: "drop", Action: janusv1beta1.SecurityAction_SECURITY_ACTION_BLOCK, Cause: "reputation", Enabled: true,
 			Entries: 1500, Skipped: 2, FetchedAtUnix: 1700000000, NextFetchUnix: 1700086400, Hits: 12, Source: "https://lists.example.net/drop.txt",
 		}},
+		RefusedByCountries: 4,
+		Countries: &janusv1beta1.SecurityCountries{
+			Source: "https://lists.example.net/{country}-{family}.txt",
+			Rules:  []*janusv1beta1.SecurityCountryRule{{Name: "nas", Scope: "node", Only: true, Countries: []string{"fr"}, Ports: []uint32{6690}, Blocks: true, Matches: 4}},
+			Data:   []*janusv1beta1.SecurityCountryData{{List: "country.fr.6", Country: "fr", Family: 6, Via: "pushed", Wanted: true}},
+		},
 		Recent: []*janusv1beta1.SecurityHit{{AtUnix: 1700000100, Address: "198.51.100.7", Port: 443, By: "decision", Refused: true}},
 	}, nil
 }
@@ -149,7 +155,8 @@ func (f *fakeSecurity) SecurityExplain(_ context.Context, req *janusv1beta1.Secu
 	}
 	return &janusv1beta1.SecurityExplainResponse{
 		Address: req.GetAddress(), Verdict: janusv1beta1.SecurityAction_SECURITY_ACTION_BLOCK, Reason: "a decision blocks 198.51.100.7 (manual, by rita)",
-		Lists: []string{"drop"}, Score: map[string]uint32{"probe": 15},
+		Countries: []string{"aq"},
+		Lists:     []string{"drop"}, Score: map[string]uint32{"probe": 15},
 		Decisions: []*janusv1beta1.SecurityDecision{{Target: "198.51.100.7", Action: janusv1beta1.SecurityAction_SECURITY_ACTION_BLOCK, Cause: "manual"}},
 	}, nil
 }
@@ -263,6 +270,15 @@ func TestSecurityReads(t *testing.T) {
 		t.Errorf("the status' frontends: %s", body)
 	}
 
+	countries := st["countries"].(map[string]any)
+	rule := countries["rules"].([]any)[0].(map[string]any)
+	if rule["name"] != "nas" || rule["scope"] != "node" || rule["only"] != true || rule["ports"].([]any)[0] != float64(6690) || rule["matches"] != float64(4) || len(rule["frontends"].([]any)) != 0 || st["refused_by_countries"] != float64(4) {
+		t.Errorf("the status' rule by country: %v", rule)
+	}
+	if d := countries["data"].([]any)[0].(map[string]any); d["list"] != "country.fr.6" || d["family"] != float64(6) || d["wanted"] != true {
+		t.Errorf("the status' country: %v", d)
+	}
+
 	if code, body, p := call("GET", "/api/security/policy", ""); code != http.StatusOK || p["policy"] != `{"mode": "observe"}` || p["is_default"] != false {
 		t.Errorf("policy: %d %s", code, body)
 	}
@@ -292,7 +308,7 @@ func TestSecurityReads(t *testing.T) {
 	if code != http.StatusOK || e["verdict"] != "block" || e["reason"] != "a decision blocks 198.51.100.7 (manual, by rita)" {
 		t.Fatalf("explain: %d %s", code, body)
 	}
-	if e["score"].(map[string]any)["probe"] != float64(15) || e["lists"].([]any)[0] != "drop" || !strings.Contains(body, `"recent":[]`) {
+	if e["score"].(map[string]any)["probe"] != float64(15) || e["lists"].([]any)[0] != "drop" || e["countries"].([]any)[0] != "aq" || !strings.Contains(body, `"recent":[]`) {
 		t.Errorf("explain: %s", body)
 	}
 	if code, body, _ := call("GET", "/api/security/explain?address=example.org", ""); code != http.StatusBadRequest || !strings.Contains(body, "isn't an address") {

@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FileCode2,
   Fingerprint,
+  Globe,
   HelpCircle,
   History,
   List,
@@ -25,6 +26,7 @@ import { lockedDomain } from '../cluster.js'
 import { useCluster } from '../clusterContext.js'
 import { ClusterLockNotice } from '../components/ClusterLock.jsx'
 import DataTable from '../components/DataTable.jsx'
+import { named } from '../countries.js'
 import { dateTime, duration, num } from '../format.js'
 import { navigate, useCountdown, usePoll } from '../hooks.jsx'
 import { useMay } from '../may.js'
@@ -57,6 +59,7 @@ import { useHold } from '../../shared/holds.js'
 import { Badge, Card, ErrorBox, Loading, PageHeader, Stat, Tabs, useAction, useConfirm, useToast } from '../../shared/ui.jsx'
 import Module from './Module.jsx'
 import CopyBlock from './security/CopyBlock.jsx'
+import Countries from './security/Countries.jsx'
 import Fingerprints from './security/Fingerprints.jsx'
 import { Country, Credit, Operator, WhereFrom } from './security/Places.jsx'
 
@@ -76,6 +79,7 @@ const BASE = '/apps/security'
 const TABS = [
   { id: 'decisions', label: 'Decisions', icon: OctagonAlert },
   { id: 'lists', label: 'Lists', icon: List },
+  { id: 'countries', label: 'Countries', icon: Globe },
   { id: 'frontends', label: 'Frontends', icon: Shuffle },
   { id: 'matches', label: 'Last matches', icon: History },
   { id: 'fingerprints', label: 'Fingerprints', icon: Fingerprint },
@@ -105,6 +109,12 @@ export default function Security({ route }) {
   }
   // The policy's draft outlives a look at another tab.
   const [draft, setDraft] = useState(null)
+  // A rule written under Countries changed the saved policy: a draft
+  // begun before would take it back.
+  const policyChanged = () => {
+    setDraft(null)
+    status.reload()
+  }
 
   // Opened by hand on a node without the extension - its entry isn't
   // listed there.
@@ -196,6 +206,7 @@ export default function Security({ route }) {
           <Stat label="Decisions in force" value={st ? num(st.decisions) : '–'} sub="addresses and prefixes, blocked or allowed" />
           <Stat label="Refused by decisions" value={st ? num(st.refused_by_decisions) : '–'} sub="connections, since the rules were loaded" />
           <Stat label="Refused by lists" value={st ? num(st.refused_by_lists) : '–'} sub={st ? `${st.lists.length === 1 ? '1 list' : `${st.lists.length} lists`} in the policy` : ''} />
+          {st?.countries && <Stat label="Refused by country" value={num(st.refused_by_countries)} sub={st.countries.rules.length === 1 ? '1 rule' : `${st.countries.rules.length} rules`} />}
           <Stat label="Observed without refusing" value={st ? num(st.observed) : '–'} sub="matches counted only" />
         </div>
         <div>
@@ -204,6 +215,8 @@ export default function Security({ route }) {
             <Decisions mode={st.mode} explain={explain} asked={asked} why={why} onChanged={status.reload} />
           ) : tab.id === 'lists' ? (
             <Lists lists={st.lists} onRefreshed={status.reload} />
+          ) : tab.id === 'countries' ? (
+            <Countries status={st} frontends={[...st.protected_frontends, ...st.unprotected_frontends]} onChanged={policyChanged} />
           ) : tab.id === 'frontends' ? (
             <Frontends tracked={st.protected_frontends} untracked={st.unprotected_frontends} />
           ) : tab.id === 'matches' ? (
@@ -542,7 +555,17 @@ function HitsTable({ hits, why, places }) {
                 </td>
               )}
               <td className="num mono">{h.port}</td>
-              <td>{h.by === 'decision' ? 'a decision' : <span className="mono">{h.by}</span>}</td>
+              <td>
+                {h.by === 'decision' ? (
+                  'a decision'
+                ) : h.by.startsWith('country:') ? (
+                  <>
+                    country rule <span className="mono">{h.by.slice('country:'.length)}</span>
+                  </>
+                ) : (
+                  <span className="mono">{h.by}</span>
+                )}
+              </td>
               <td>{h.refused ? <Badge tone="danger">refused</Badge> : <Badge tone="warn">observed</Badge>}</td>
               {why && (
                 <td style={{ textAlign: 'right' }}>
@@ -646,6 +669,12 @@ function Explain({ address, changes }) {
               <dd>{e.reason}</dd>
               <dt>Lists</dt>
               <dd>{e.lists.length ? <span className="mono">{e.lists.join(', ')}</span> : <span className="muted">in none</span>}</dd>
+              {e.countries?.length > 0 && (
+                <>
+                  <dt>In the rules&apos; countries</dt>
+                  <dd>{named(e.countries)}</dd>
+                </>
+              )}
               <dt>Counted</dt>
               <dd>{counted ? <span className="mono">{counted}</span> : <span className="muted">nothing held against it by HAProxy&apos;s counters</span>}</dd>
             </dl>
