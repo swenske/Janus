@@ -18,9 +18,7 @@ import (
 // An external hypervisor, from its addition to a machine destroyed on it.
 func TestExternalHypervisor(t *testing.T) {
 	a, _ := newTestApp(t)
-	before := newDriver
-	newDriver = func(h *hypervisor.Hypervisor, id string) (hypervisor.Driver, error) { return external.New(h, id) }
-	t.Cleanup(func() { newDriver = before })
+	useDriver(t, a, func(h *hypervisor.Hypervisor, id string) (hypervisor.Driver, error) { return external.New(h, id) })
 	p := &externaltest.Platform{Token: "s3cr3t"}
 	srv := httptest.NewTLSServer(p.Handler())
 	defer srv.Close()
