@@ -94,9 +94,45 @@ type securityStatusJSON struct {
 	UnprotectedFrontends []string           `json:"unprotected_frontends"`
 	Lists                []securityListJSON `json:"lists"`
 	Recent               []securityHitJSON  `json:"recent"`
+	// Countries are the policy's rules by country; absent when it has
+	// none.
+	Countries          *securityCountriesJSON `json:"countries,omitempty"`
+	RefusedByCountries uint64                 `json:"refused_by_countries"`
 	// Syslog is what the node hears from the applications behind it;
 	// absent when its policy names none.
 	Syslog *securitySyslogJSON `json:"syslog,omitempty"`
+}
+
+// securityCountriesJSON is the rules by country, and what the node has of
+// each country they name, a family each.
+type securityCountriesJSON struct {
+	Source string                    `json:"source"`
+	Rules  []securityCountryRuleJSON `json:"rules"`
+	Data   []securityCountryDataJSON `json:"data"`
+}
+
+type securityCountryRuleJSON struct {
+	Name      string   `json:"name"`
+	Scope     string   `json:"scope"` // "node" or "frontend"
+	Only      bool     `json:"only"`  // its countries are the only ones let in
+	Countries []string `json:"countries"`
+	Ports     []uint32 `json:"ports"` // none: every one
+	Blocks    bool     `json:"blocks"`
+	Matches   uint64   `json:"matches"`
+	Waiting   bool     `json:"waiting"`
+	Frontends []string `json:"frontends"`
+}
+
+type securityCountryDataJSON struct {
+	List          string `json:"list"`
+	Country       string `json:"country"`
+	Family        uint32 `json:"family"`
+	Entries       uint32 `json:"entries"`
+	FetchedAtUnix int64  `json:"fetched_at_unix"`
+	NextFetchUnix int64  `json:"next_fetch_unix"`
+	Error         string `json:"error"`
+	Via           string `json:"via"`
+	Wanted        bool   `json:"wanted"`
 }
 
 // securitySyslogJSON is the node's hearing: where it listens, and each
@@ -199,6 +235,23 @@ func securityStatusOf(resp *janusv1beta1.SecurityStatusResponse) securityStatusJ
 			Entries: l.GetEntries(), Skipped: l.GetSkipped(), FetchedAtUnix: l.GetFetchedAtUnix(), NextFetchUnix: l.GetNextFetchUnix(),
 			Error: l.GetError(), Hits: l.GetHits(), Source: l.GetSource(), Via: l.GetVia(), Wanted: l.GetWanted(),
 		})
+	}
+	out.RefusedByCountries = resp.GetRefusedByCountries()
+	if c := resp.GetCountries(); c != nil {
+		out.Countries = &securityCountriesJSON{Source: c.GetSource(), Rules: make([]securityCountryRuleJSON, 0, len(c.GetRules())), Data: make([]securityCountryDataJSON, 0, len(c.GetData()))}
+		for _, r := range c.GetRules() {
+			out.Countries.Rules = append(out.Countries.Rules, securityCountryRuleJSON{
+				Name: r.GetName(), Scope: r.GetScope(), Only: r.GetOnly(), Countries: nonNilStrings(r.GetCountries()),
+				Ports: append([]uint32{}, r.GetPorts()...), Blocks: r.GetBlocks(), Matches: r.GetMatches(),
+				Waiting: r.GetWaiting(), Frontends: nonNilStrings(r.GetFrontends()),
+			})
+		}
+		for _, d := range c.GetData() {
+			out.Countries.Data = append(out.Countries.Data, securityCountryDataJSON{
+				List: d.GetList(), Country: d.GetCountry(), Family: d.GetFamily(), Entries: d.GetEntries(),
+				FetchedAtUnix: d.GetFetchedAtUnix(), NextFetchUnix: d.GetNextFetchUnix(), Error: d.GetError(), Via: d.GetVia(), Wanted: d.GetWanted(),
+			})
+		}
 	}
 	if sl := resp.GetSyslog(); sl != nil {
 		out.Syslog = &securitySyslogJSON{Listen: sl.GetListen(), Error: sl.GetError(), Strangers: sl.GetStrangers(), Sources: make([]securitySyslogSourceJSON, 0, len(sl.GetSources()))}
@@ -396,7 +449,8 @@ func registerSecurityRoutes(mux *http.ServeMux, node *store.Node) {
 			return map[string]any{
 				"address": resp.GetAddress(), "verdict": securityActionWord(resp.GetVerdict()), "reason": resp.GetReason(),
 				"decisions": securityDecisionsJSON(resp.GetDecisions()), "lists": nonNilStrings(resp.GetLists()),
-				"score": score, "recent": securityHitsJSON(resp.GetRecent()),
+				"countries": nonNilStrings(resp.GetCountries()),
+				"score":     score, "recent": securityHitsJSON(resp.GetRecent()),
 			}, nil
 		})(w, r)
 	})

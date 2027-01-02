@@ -92,8 +92,9 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         sent = self.headers.get("X-List-Key", "")
         path = os.path.join(root, os.path.basename(self.path.split("?")[0]))
-        ok = sent == open(keyfile).read()
-        print("%s %s" % ("served" if ok else "refused", "with a key" if sent else "without a key"), flush=True)
+        country = os.path.basename(path).startswith("country-")
+        ok = country or sent == open(keyfile).read()
+        if not country: print("%s %s" % ("served" if ok else "refused", "with a key" if sent else "without a key"), flush=True)
         if not ok:
             self.send_error(403, "no key")
             return
@@ -256,6 +257,40 @@ check "lb-2 locked again" "the security policy is managed by cluster edge" "$out
 clean() { alice cluster check edge >/dev/null 2>&1; }
 wait_for 30 "check clean after the apply" clean
 echo "  ok: a member released by hand drifts (check exits 1); the next apply puts the policy back, and the lock"
+
+# Rules by country in the cluster's policy: the same on every member, each
+# with the countries' addresses, and the lines of HAProxy's configuration
+# in the same version.
+printf '9.9.9.0/24\n' > "$WORKDIR/lists/country-aq-4.txt"
+printf '2a00:aaaa::/32\n' > "$WORKDIR/lists/country-aq-6.txt"
+python3 - "$DIR/security.json" "http://$HOST:$P_LIST/country-{country}-{family}.txt" <<'PY'
+import json, sys
+path, source = sys.argv[1:]
+p = json.load(open(path))
+p["countries"] = {"source": source, "rules": [
+    {"name": "everywhere", "scope": "node", "refuse": ["aq"], "action": "block"},
+    {"name": "site", "scope": "frontend", "refuse": ["aq"], "action": "block"}]}
+json.dump(p, open(path, "w"))
+PY
+sed -i '/^    bind :8080/a\
+    http-request set-var-fmt(txn.janus_country) "site:%[src,map_ip(/etc/haproxy/janus-security/countries.map,--)]"\
+    http-request set-var(txn.janus_country) var(txn.janus_country),map_beg(/etc/haproxy/janus-security/country-rules.map,pass)\
+    http-request set-var(proc.janus_country_site) var(proc.janus_country_site,0),add(1) if { var(txn.janus_country) -m str observe refuse }\
+    http-request deny deny_status 403 if { var(txn.janus_country) -m str refuse }' "$DIR/haproxy.cfg"
+grep -q "country-rules.map" "$DIR/haproxy.cfg" || fail "the frontend's lines weren't added to haproxy.cfg"
+out="$(alice cluster apply edge "$DIR" -m "rules by country" 2>&1)" || fail "apply the rules by country: $out"
+countries_on() { # countries_on INDEX - its rules, and the addresses of both families
+  local out
+  out="$(alice -n "lb-$1" security countries 2>/dev/null)" || return 1
+  grep -Eq "^everywhere .*aq +block" <<<"$out" && grep -Eq "^site +.*fe .*aq +block" <<<"$out" &&
+    [ "$(awk '$2 ~ /^country\.aq\.[46]$/ && $3 == 1' <<<"$out" | wc -l)" = 2 ]
+}
+for i in 1 2; do
+  wait_for 40 "lb-$i to have the cluster's rules by country and their addresses" countries_on "$i"
+  check "lb-$i explains a refused country" "country rule everywhere: in aq" "$(alice -n "lb-$i" security explain 9.9.9.9)"
+done
+wait_for 30 "check clean with rules by country" clean
+echo "  ok: rules by country in the cluster's policy: on every member, each with the addresses, and no drift"
 
 # The WAF policy as a domain too (docs/guide/clusters.md "The WAF
 # policy"), where the image has the waf extension.

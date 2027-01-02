@@ -443,6 +443,13 @@ whose `mode` is `block`.
 > this cuts noise, it doesn't authenticate anyone. Observe a rule before
 > it blocks.
 
+On the Controller, the node's page has the rules under **Apps › Security ›
+Countries**: a form writes them into the policy, the node checks it, and
+the page shows what changes before it is applied on trial. In a cluster
+they are part of its `security.json` ([In a
+cluster](#in-a-cluster)), and a service's lines part of its `haproxy.cfg`:
+one version holds both, and each member fetches the addresses itself.
+
 ### Where the addresses come from
 
 The node downloads the prefixes of the countries its rules name, and of

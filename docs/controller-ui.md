@@ -751,7 +751,8 @@ has its drawer. Its groups:
   asked): the mode as a pill, a policy on trial as a banner with
   **Confirm now**, the module's error, the daemon's version; four tiles
   (decisions in force,
-  refused by decisions, by lists, observed); then tabs that are routes
+  refused by decisions, by lists, observed - a fifth, by country, while
+  the policy has such rules); then tabs that are routes
   (`#/apps/security/lists`, as HAProxy's) - **Decisions** (`DataTable`;
   chips ask the node for one action; **Block an address…** and **Allow
   an address…** in a dialog: targets, an hour / twelve / seven days /
@@ -765,7 +766,20 @@ has its drawer. Its groups:
   `src/node/usePlaces.js` asks the Controller's own `/api/geo/lookup`, never
   the node, and DB-IP's credit link must stay on every view that shows
   them), **Lists** (**Fetch now**, **Fetch
-  all now**), **Frontends** (which track the table, and the lines to add
+  all now**), **Countries** (`views/security/Countries.jsx`, its words,
+  the policy a form makes and the lines it offers in
+  `src/node/countries.js` - `npm test`, held to
+  `examples/security/haproxy-countries.cfg`: the rules by country, what
+  each matched and the frontends that ask it; **Add a rule…**, **Edit…**,
+  **Remove…** in a dialog of two steps - the form, then the node's check
+  of the policy it makes with its diff and warnings - applied on trial as
+  **Policy** does, from the policy *saved*, so a draft left there is
+  dropped; a rule of the whole node names the frontends it reaches, and
+  "only these countries" on every port has to be ticked; the addresses
+  the node has of each country; the lines a frontend takes. While the
+  module observes, a rule shows as observing whatever its action: the
+  status says what is done, the form what is written), **Frontends**
+  (which track the table, and the lines to add
   with **Copy** - `HTTP_LINES`/`TCP_LINES`, held to
   `examples/security/haproxy.cfg` by `security.test.js`), **Last
   matches**, **Fingerprints** (`views/security/Fingerprints.jsx`: the TLS
