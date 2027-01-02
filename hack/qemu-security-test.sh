@@ -26,7 +26,9 @@
 # against the one client that had just connected to it, which the node
 # blocks. The decisions and
 # the mode survive a reboot; an operator's firewall ruleset leaves the
-# module's table in place and may not use its name. No AVC denial.
+# module's table in place and may not use its name. A list of fifty
+# thousand addresses, the metrics scraped and the firewall read many times
+# at once: the kernel kills nothing for lack of memory. No AVC denial.
 #
 # Usage: hack/qemu-security-test.sh <disk.img> <janusctl-bin>
 set -euo pipefail
@@ -49,6 +51,7 @@ P_DRIVE="${QEMU_SECURITY_DRIVE_PORT:-$((18478 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_SYSLOG="${QEMU_SECURITY_SYSLOG_PORT:-$((18479 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_SHARED="${QEMU_SECURITY_SHARED_PORT:-$((18480 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 P_PROXY="${QEMU_SECURITY_PROXY_PORT:-$((18483 + ${JANUS_TEST_PORT_OFFSET:-0}))}" # 18481-18482: qemu-powerbutton-test
+P_METRICS="${QEMU_SECURITY_METRICS_PORT:-$((18484 + ${JANUS_TEST_PORT_OFFSET:-0}))}"
 CLIENT=10.0.2.2 # what the node sees every connection of this test come from
 NODE=10.0.2.15  # the node's own address, as an application behind it sees its clients
 
@@ -165,7 +168,7 @@ boot() {
     -drive if=pflash,format=raw,file="$WORKDIR/OVMF_VARS.fd" \
     -drive file="$DISK",format=raw,if=virtio \
     -nographic -display none -m 512M \
-    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_HTTPS}-:8443,hostfwd=tcp::${P_PASS}-:6690,hostfwd=tcp::${P_DRIVE}-:6691,hostfwd=udp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SHARED}-:443,hostfwd=tcp::${P_PROXY}-:8444" \
+    -netdev "user,id=net0,hostfwd=tcp::${P_HTTP}-:8080,hostfwd=tcp::${P_GRPC}-:9505,hostfwd=tcp::${P_HTTPS}-:8443,hostfwd=tcp::${P_PASS}-:6690,hostfwd=tcp::${P_DRIVE}-:6691,hostfwd=udp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SYSLOG}-:5514,hostfwd=tcp::${P_SHARED}-:443,hostfwd=tcp::${P_PROXY}-:8444,hostfwd=tcp::${P_METRICS}-:10056" \
     -device virtio-net-pci,netdev=net0 \
     -serial file:"$LOG" </dev/null &
   QEMU_PID=$!
@@ -653,6 +656,37 @@ ctl security unblock "$CLIENT" >/dev/null
 wait_for 20 "HAProxy's port to answer once unblocked" answers
 echo "  ok: after a reboot, the mode and the decisions are back"
 
+# A big list on a small node, the metrics scraped and the firewall read by
+# many at once: each used to read every element of the module's sets, tens
+# of megabytes a reading, and a node of 512 MiB went down (2027-01-02).
+python3 -c 'for i in range(50000): print("%d.%d.%d.%d" % (11 + i % 89, i // 251 % 251, i % 251, 1 + i % 199))' > "$WORKDIR/lists/big.txt"
+cat > "$WORKDIR/big.json" <<JSON
+{"mode": "observe", "lists": [{"name": "big", "url": "http://$CLIENT:$P_LIST/big.txt", "allow_private": true}]}
+JSON
+out="$(ctl security policy apply "$WORKDIR/big.json" 2>&1)" || fail "apply the big list: $out"
+big_loaded() { ctl security lists | awk '$1 == "big" && $3 > 40000 {found = 1} END {exit !found}'; }
+wait_for 60 "the big list" big_loaded
+scrape() { curl -s -m 20 "http://127.0.0.1:${P_METRICS}/metrics"; }
+began=$SECONDS
+pids=()
+for i in $(seq 1 16); do
+  scrape > "$WORKDIR/scrape.$i" &
+  pids+=($!)
+  ctl network firewall status > "$WORKDIR/live.$i" 2>&1 &
+  pids+=($!)
+done
+for pid in "${pids[@]}"; do wait "$pid" || fail "a scrape or a reading of the firewall failed with the big list loaded"; done
+echo "  16 scrapes and 16 readings of the firewall at once: $((SECONDS - began)) s"
+m="$(scrape)"
+has "no process killed for lack of memory" '^janus_kernel_oom_kills_total 0$' "$m"
+if grep -q 'janus_firewall_set_elements{.*table="janus_security"' <<<"$m"; then fail "the metrics read the module's own sets"; fi
+grep -q "table inet janus_security" "$WORKDIR/live.1" || fail "the live ruleset doesn't show the module's table: $(head -5 "$WORKDIR/live.1")"
+[ "$(wc -c < "$WORKDIR/live.1")" -lt 100000 ] || fail "the live ruleset reads the module's own sets"
+answers || fail "HAProxy doesn't answer with the big list loaded"
+if grep -aq "Out of memory" "$LOG"; then fail "the kernel killed a process for lack of memory"; fi
+echo "  ok: fifty thousand addresses in a list, the metrics and the firewall read by many at once - nothing killed for lack of memory"
+out="$(ctl security policy apply "$WORKDIR/block.json" 2>&1)" || fail "apply the blocking policy again: $out"
+
 # The policy removed: the module off, nothing refused.
 ctl security block -force "$CLIENT" >/dev/null || fail "block"
 wait_for 10 "HAProxy's port to be refused" refused
@@ -667,4 +701,4 @@ if grep -aq "avc:.*denied" "$LOG"; then
   grep -a "avc:.*denied" "$LOG" | sort | uniq -c >&2
   fail "AVC denials under enforcing"
 fi
-echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, a fake crawler blocked, TLS fingerprints counted and refused, an application's refused sign-ins held against its client, a client behind the PROXY protocol counted and refused by HAProxy, the firewall's ruleset beside it, everything back after a reboot, zero AVC denials"
+echo "Security test OK: a policy on trial and confirmed, an address blocked in the kernel with the API left open, expiry, observe mode, lists fetched and refreshed with their credentials kept on the node, an unconfirmed policy reverted, probes detected and blocked by the node itself with a growing block, an AI crawler denied, a fake crawler blocked, TLS fingerprints counted and refused, an application's refused sign-ins held against its client, a client behind the PROXY protocol counted and refused by HAProxy, the firewall's ruleset beside it, everything back after a reboot, a list of fifty thousand addresses read around, zero AVC denials"
