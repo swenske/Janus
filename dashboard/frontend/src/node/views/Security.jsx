@@ -28,6 +28,7 @@ import DataTable from '../components/DataTable.jsx'
 import { dateTime, duration, num } from '../format.js'
 import { navigate, useCountdown, usePoll } from '../hooks.jsx'
 import { useMay } from '../may.js'
+import { countryName, operatorName } from '../places.js'
 import {
   DURATIONS,
   HTTP_LINES,
@@ -49,6 +50,7 @@ import {
   untilText,
   verdictLabel,
 } from '../security.js'
+import { usePlaces } from '../usePlaces.js'
 import { DiffView, Editor } from '../../shared/Editor.jsx'
 import { hunks, lineDiff } from '../../shared/diff.js'
 import { useHold } from '../../shared/holds.js'
@@ -56,6 +58,7 @@ import { Badge, Card, ErrorBox, Loading, PageHeader, Stat, Tabs, useAction, useC
 import Module from './Module.jsx'
 import CopyBlock from './security/CopyBlock.jsx'
 import Fingerprints from './security/Fingerprints.jsx'
+import { Country, Credit, Operator, WhereFrom } from './security/Places.jsx'
 
 // Apps › Security: the security extension (docs/guide/security-
 // extension.md) - whom the node refuses before HAProxy takes the
@@ -241,6 +244,7 @@ function Decisions({ mode, explain, asked, why, onChanged }) {
   const toast = useToast()
   const decisions = list.data?.decisions || []
   const total = list.data?.total || 0
+  const places = usePlaces(decisions.map((d) => d.target))
   // When the answer came: what is left of a decision is counted from it.
   const now = (list.at || 0) / 1000
   // A change made here: the list, the tiles, and the explanation shown,
@@ -325,6 +329,12 @@ function Decisions({ mode, explain, asked, why, onChanged }) {
             }
             columns={[
               { key: 'target', label: 'Target', render: (d) => <span className="mono">{d.target}</span> },
+              ...(places.on
+                ? [
+                    { key: 'country', label: 'Country', get: (d) => countryName(places.of(d.target)?.country), render: (d) => <Country place={places.of(d.target)} /> },
+                    { key: 'operator', label: 'Operator', get: (d) => operatorName(places.of(d.target)), render: (d) => <Operator place={places.of(d.target)} /> },
+                  ]
+                : []),
               { key: 'action', label: 'Action', render: (d) => <ActionBadge action={d.action} /> },
               { key: 'cause', label: 'Cause' },
               { key: 'by', label: 'By', get: byOf, className: 'nowrap' },
@@ -371,6 +381,7 @@ function Decisions({ mode, explain, asked, why, onChanged }) {
             ]}
           />
         )}
+        {decisions.length > 0 && <Credit places={places} />}
       </Card>
       {/* Asked again - a row's "Why?", another address: a new box, on its answer. */}
       <Explain key={`${explain} ${asked}`} address={explain} changes={changes} />
@@ -498,7 +509,8 @@ function DecideDialog({ action, mode, onClose, onDone }) {
   )
 }
 
-function HitsTable({ hits, why }) {
+// places: each address's country and operator (usePlaces), when asked for.
+function HitsTable({ hits, why, places }) {
   return (
     <div className="table-wrap">
       <table>
@@ -506,6 +518,8 @@ function HitsTable({ hits, why }) {
           <tr>
             <th>When</th>
             {why && <th>Address</th>}
+            {places?.on && <th>Country</th>}
+            {places?.on && <th>Operator</th>}
             <th className="num">Port</th>
             <th>By</th>
             <th />
@@ -517,6 +531,16 @@ function HitsTable({ hits, why }) {
             <tr key={`${h.at_unix} ${h.address} ${h.port} ${i}`}>
               <td className="nowrap">{dateTime(h.at_unix * 1000)}</td>
               {why && <td className="mono">{h.address}</td>}
+              {places?.on && (
+                <td>
+                  <Country place={places.of(h.address)} />
+                </td>
+              )}
+              {places?.on && (
+                <td>
+                  <Operator place={places.of(h.address)} />
+                </td>
+              )}
               <td className="num mono">{h.port}</td>
               <td>{h.by === 'decision' ? 'a decision' : <span className="mono">{h.by}</span>}</td>
               <td>{h.refused ? <Badge tone="danger">refused</Badge> : <Badge tone="warn">observed</Badge>}</td>
@@ -575,6 +599,7 @@ function Explain({ address, changes }) {
     setAgain((n) => n + 1)
   }
   const e = state.data
+  const places = usePlaces(e ? [e.address] : [])
   const counted = scoreText(e?.score)
   return (
     <div ref={box}>
@@ -601,6 +626,18 @@ function Explain({ address, changes }) {
             <dl className="kv">
               <dt>Address</dt>
               <dd className="mono">{e.address}</dd>
+              {places.on && (
+                <>
+                  <dt>Country</dt>
+                  <dd>
+                    <Country place={places.of(e.address)} />
+                  </dd>
+                  <dt>Operator</dt>
+                  <dd>
+                    <Operator place={places.of(e.address)} />
+                  </dd>
+                </>
+              )}
               <dt>Verdict</dt>
               <dd>
                 <Badge tone={actionTone(e.verdict)}>{verdictLabel(e.verdict)}</Badge>
@@ -653,6 +690,7 @@ function Explain({ address, changes }) {
               </div>
               {e.recent.length ? <HitsTable hits={e.recent} /> : <span className="small muted">None the node remembers.</span>}
             </div>
+            <Credit places={places} />
           </div>
         )}
       </Card>
@@ -824,13 +862,18 @@ function Frontends({ tracked, untracked }) {
 }
 
 function Matches({ hits, why }) {
+  const places = usePlaces(hits.map((h) => h.address))
   return (
-    <Card title="Last matches" icon={History}>
-      <p className="small muted" style={{ marginTop: 0 }}>
-        The last connections refused - or, while observing, that would have been: a sample the kernel logs, ten a second at most, newest first.
-      </p>
-      {hits.length ? <HitsTable hits={hits} why={why} /> : <div className="empty">No match since the node started.</div>}
-    </Card>
+    <div className="stack">
+      <WhereFrom hits={hits} places={places} />
+      <Card title="Last matches" icon={History}>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          The last connections refused - or, while observing, that would have been: a sample the kernel logs, ten a second at most, newest first.
+        </p>
+        {hits.length ? <HitsTable hits={hits} why={why} places={places} /> : <div className="empty">No match since the node started.</div>}
+        {hits.length > 0 && <Credit places={places} />}
+      </Card>
+    </div>
   )
 }
 

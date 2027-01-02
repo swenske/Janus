@@ -134,8 +134,7 @@ func TestHypervisorCPUModelChangeRestartsNothing(t *testing.T) {
 	// driver's does (cpuDrift, tested there), and its host may not run
 	// the setting's (missingCPUFlags, tested there).
 	have, hostLacks := "x86-64-v2-AES", ""
-	prev := newDriver
-	newDriver = func(h *hypervisor.Hypervisor, _ string) (hypervisor.Driver, error) {
+	useDriver(t, a, func(h *hypervisor.Hypervisor, _ string) (hypervisor.Driver, error) {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.drift = nil
@@ -143,8 +142,7 @@ func TestHypervisorCPUModelChangeRestartsNothing(t *testing.T) {
 			fake.drift = []hypervisor.Drift{{Setting: "cpu", Have: have, Want: want}}
 		}
 		return cpuHost{fake, hostLacks}, nil
-	}
-	t.Cleanup(func() { newDriver = prev })
+	})
 	sync := func() *machines.Machine {
 		t.Helper()
 		a.hvStatus.forget(h.ID)

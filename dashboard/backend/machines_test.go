@@ -297,6 +297,21 @@ func newTestApp(t *testing.T) (*app, *fakeDriver) {
 	return a, fake
 }
 
+// useDriver has a's machines driven by what d makes, until the test
+// ends: newTestApp's driver is put back once nothing uses this one - its
+// own cleanups, which wait for that, run after a test's.
+func useDriver(t *testing.T, a *app, d func(*hypervisor.Hypervisor, string) (hypervisor.Driver, error)) {
+	t.Helper()
+	prev := newDriver
+	newDriver = d
+	t.Cleanup(func() {
+		a.runner.stopWatching()
+		a.runner.waitJobs()
+		a.consoles.wait()
+		newDriver = prev
+	})
+}
+
 func addTrustedHypervisor(t *testing.T, a *app) *hypervisor.Hypervisor {
 	t.Helper()
 	h := &hypervisor.Hypervisor{Name: "kvm01", Kind: hypervisor.KindLibvirt, Libvirt: &hypervisor.LibvirtConfig{

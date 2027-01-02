@@ -51,10 +51,11 @@ const maxBackupFile = 64 << 20
 // the running Controller's lock, its warm standby's state (internal/ha:
 // each Controller's own), the AI assistant's conversations (what nodes
 // answered, its authors' only - ai/conversations) and packet captures
-// (ai/captures).
+// (ai/captures), and the geolocation databases (internal/geo), fetched
+// again.
 func backupSkipped(rel string, d fs.DirEntry) bool {
 	base := d.Name()
-	return rel == "images" || rel == dataLockFile || rel == ha.Dir || filepath.ToSlash(rel) == conversations.Dir || filepath.ToSlash(rel) == captures.Dir || strings.HasPrefix(base, "cidata-") || strings.HasSuffix(base, ".tmp") || strings.HasSuffix(base, ".download")
+	return rel == "images" || rel == dataLockFile || rel == ha.Dir || filepath.ToSlash(rel) == conversations.Dir || filepath.ToSlash(rel) == captures.Dir || strings.HasPrefix(base, "cidata-") || strings.HasSuffix(base, ".mmdb") || strings.HasSuffix(base, ".tmp") || strings.HasSuffix(base, ".download")
 }
 
 type archiveWriter struct {

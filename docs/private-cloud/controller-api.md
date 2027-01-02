@@ -126,6 +126,10 @@ The security extension's blocks, passed from one node to the others ([security e
 |---|---|
 | `GET /api/security-sharing` | Whether and how the nodes' blocks are shared, and for each node: its extension, the blocks it gives and those it holds from the others. |
 | `PUT /api/security-sharing` | Sets the sharing: on or off, its scope (the fleet, or each cluster), how long a shared block is lent, a node's hourly bound. |
+| `GET /api/geo` | Whether the Controller says which country and operator an address belongs to, and its two databases: where each comes from, when it was made and fetched, the last failure. |
+| `PUT /api/geo` | Turns it on or off (`enabled`) and sets where the databases come from (`country_url`, `asn_url`; empty: DB-IP's). |
+| `POST /api/geo/refresh` | Fetches both databases now. |
+| `GET /api/geo/lookup` | The country and operator of up to 200 addresses or prefixes (`?addresses=198.51.100.7,2001:db8::1`). |
 
 ## The Controller
 

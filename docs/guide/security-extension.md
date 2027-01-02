@@ -875,6 +875,8 @@ tabs:
 - **Frontends** - the frontends that track the table and those that
   don't, and the [lines to add](#in-haproxy), to copy.
 - **Last matches** - the sample of refusals the kernel logged.
+  [Where an address comes from](#where-an-address-comes-from) is shown
+  there and under Decisions once an admin turns it on.
 - **Fingerprints** - the [TLS fingerprints](#fingerprints) HAProxy
   counted, the busiest first, each to copy. **Refuse…** takes a duration
   and a note, **Let in again** ends a refusal, **Refuse a fingerprint…**
@@ -921,6 +923,42 @@ holds already, sent at once to the members that run the cluster's
 version -, or **Take away…** what it holds. An apply whose policy asks
 for a credential the cluster doesn't have stops before any member is
 touched, and the page says which list.
+
+### Where an address comes from
+
+An admin can have these pages say which **country** and which **network
+operator** an address belongs to: **Settings › Country and operator of
+addresses**, off at first. It shows, it refuses nothing.
+
+Decisions, Last matches and **Explain an address** then name both, and
+Last matches starts with a summary: the countries and the operators with
+the most matches.
+
+- **The Controller does it all.** It downloads two databases and looks
+  addresses up itself: no address is sent anywhere, and the nodes -
+  whatever their release - have nothing to fetch and nothing to hold.
+  `janusctl` asks the nodes, so it doesn't show them.
+- **The databases are [DB-IP](https://db-ip.com)'s Lite ones** (CC BY
+  4.0), made again each month; about 10 MB in all to download. The last
+  good ones stay in use when a download fails, and the card says why it
+  did. Backups leave them out: a restored Controller fetches them again.
+- **A Controller without Internet** reads them from a mirror of yours:
+  the card's **Where the databases come from** takes any http(s) address
+  of a MaxMind DB file, plain or gzip, `{month}` standing for the month
+  (`2027-01`).
+- **It is approximate.** A VPN, a mobile network or a cloud provider puts
+  an address in a country its user isn't in. A prefix is shown where its
+  first address belongs.
+
+The same over the API, with an admin's token for the settings:
+
+```sh
+curl -X PUT https://controller.example/api/geo \
+  -H "Authorization: Bearer $JANUS_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"enabled": true}'
+curl -H "Authorization: Bearer $JANUS_TOKEN" \
+  'https://controller.example/api/geo/lookup?addresses=198.51.100.7'
+```
 
 ## The API
 
