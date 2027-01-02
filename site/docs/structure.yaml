@@ -38,6 +38,7 @@ topics:
               - { file: dashboard/README.md, slug: controller, title: The Controller, label: The Controller }
               - { file: docs/guide/sso.md, label: Single sign-on }
               - { file: docs/hypervisors.md, label: Hypervisors }
+              - { file: docs/guide/external-hypervisor.md, label: External hypervisors }
               - { file: docs/guide/auto-scaling.md, label: Auto-scaling }
               - { file: docs/guide/clusters.md, label: Clusters }
               - { file: docs/guide/ai-assistant.md, label: AI assistant }

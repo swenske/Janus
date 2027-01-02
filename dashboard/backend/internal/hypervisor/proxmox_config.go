@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -256,6 +257,8 @@ func (h *Hypervisor) Prefix() string {
 		return h.Libvirt.Prefix()
 	case h.Proxmox != nil:
 		return h.Proxmox.Prefix()
+	case h.External != nil:
+		return h.External.Prefix()
 	}
 	return DefaultNamePrefix
 }
@@ -267,6 +270,8 @@ func (h *Hypervisor) Networks() []string {
 		return h.Libvirt.Networks
 	case h.Proxmox != nil:
 		return h.Proxmox.Networks
+	case h.External != nil:
+		return h.External.Networks
 	}
 	return nil
 }
@@ -278,18 +283,22 @@ func (h *Hypervisor) AllowsNetwork(network string) bool {
 		return h.Libvirt.AllowsNetwork(network)
 	case h.Proxmox != nil:
 		return h.Proxmox.AllowsNetwork(network)
+	case h.External != nil:
+		return slices.Contains(h.External.Networks, network)
 	}
 	return false
 }
 
 // Trusted reports whether the operator vouched for the host: a pinned
-// SSH host key (libvirt), a pinned certificate or a CA (Proxmox).
+// SSH host key (libvirt), a pinned certificate or a CA (Proxmox, external).
 func (h *Hypervisor) Trusted() bool {
 	switch {
 	case h.Libvirt != nil:
 		return h.Libvirt.HostKey != ""
 	case h.Proxmox != nil:
 		return h.Proxmox.Fingerprint != "" || h.Proxmox.CACert != ""
+	case h.External != nil:
+		return h.External.Fingerprint != "" || h.External.CACert != ""
 	}
 	return false
 }

@@ -75,7 +75,7 @@ type Clusters struct {
 }
 
 // Platforms: the machines the Controller created, by kind of hypervisor
-// ("libvirt", "proxmox"), and the nodes added to it otherwise.
+// ("libvirt", "proxmox", "external"), and the nodes added to it otherwise.
 type Platforms struct {
 	Machines map[string]int `json:"machines"`
 	Added    int            `json:"added"`

@@ -10,7 +10,6 @@ package proxmox
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -71,59 +70,16 @@ func tlsConfig(c *hypervisor.ProxmoxConfig) (*tls.Config, error) {
 	if u, err := url.Parse(c.URL); err == nil {
 		host = u.Hostname()
 	}
-	switch {
-	case c.CACert != "":
-		ca, err := hypervisor.ParseCACert(c.CACert)
-		if err != nil {
-			return nil, err
-		}
-		pool := x509.NewCertPool()
-		pool.AddCert(ca)
-		return &tls.Config{RootCAs: pool, ServerName: host, MinVersion: tls.VersionTLS12}, nil
-	case c.Fingerprint != "":
-		want := hypervisor.NormalizeFingerprint(c.Fingerprint)
-		return &tls.Config{
-			MinVersion: tls.VersionTLS12,
-			// The pinned certificate is the trust: no CA, no name.
-			InsecureSkipVerify: true, //nolint:gosec // checked below
-			VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error { //nolint:gosec // G123: no ClientSessionCache, so no resumption - every connection presents its chain
-				if len(raw) == 0 {
-					return errors.New("the API presented no certificate")
-				}
-				if got := Fingerprint(raw[0]); got != want {
-					return fmt.Errorf("the API presents the certificate %s, not the trusted %s", got, want)
-				}
-				return nil
-			},
-		}, nil
-	}
-	return nil, errors.New("the API's certificate isn't trusted yet")
+	return hypervisor.APITLS(host, c.Fingerprint, c.CACert)
 }
 
 // Fingerprint is a DER certificate's SHA-256, as Proxmox shows it.
-func Fingerprint(der []byte) string {
-	sum := sha256.Sum256(der)
-	parts := make([]string, len(sum))
-	for i, b := range sum {
-		parts[i] = fmt.Sprintf("%02X", b)
-	}
-	return strings.Join(parts, ":")
-}
+func Fingerprint(der []byte) string { return hypervisor.CertificateFingerprint(der) }
 
 // ProbeCertificate reads the certificate the API at c presents -
 // trusting nothing yet: what the operator compares with the node's own.
 func ProbeCertificate(ctx context.Context, c *hypervisor.ProxmoxConfig) (*x509.Certificate, error) {
-	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second}, Config: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // only read, never trusted
-	conn, err := d.DialContext(ctx, "tcp", c.Address())
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	certs := conn.(*tls.Conn).ConnectionState().PeerCertificates
-	if len(certs) == 0 {
-		return nil, errors.New("the API presented no certificate")
-	}
-	return certs[0], nil
+	return hypervisor.ProbeAPICertificate(ctx, c.Address())
 }
 
 // do calls the API: params form-encoded, the "data" of the answer into

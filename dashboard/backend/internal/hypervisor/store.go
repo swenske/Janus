@@ -33,10 +33,11 @@ type Hypervisor struct {
 	// ControllerAddress is where machines on this hypervisor reach the
 	// Controller's registration endpoint ("host:port"). Empty: the
 	// Controller's own guess (-advertise-address and -register-addr).
-	ControllerAddress string         `json:"controller_address,omitempty"`
-	Libvirt           *LibvirtConfig `json:"libvirt,omitempty"`
-	Proxmox           *ProxmoxConfig `json:"proxmox,omitempty"`
-	CreatedAt         time.Time      `json:"created_at"`
+	ControllerAddress string          `json:"controller_address,omitempty"`
+	Libvirt           *LibvirtConfig  `json:"libvirt,omitempty"`
+	Proxmox           *ProxmoxConfig  `json:"proxmox,omitempty"`
+	External          *ExternalConfig `json:"external,omitempty"`
+	CreatedAt         time.Time       `json:"created_at"`
 	// HostID and HostName are the physical host it reached last
 	// (HostInfo.HostID), kept by SetHost: a cluster's anti-affinity
 	// counts two records with the same HostID as one host.
@@ -48,7 +49,8 @@ type Hypervisor struct {
 	Labels map[string]string `json:"labels,omitempty"`
 
 	SSHKey ed25519.PrivateKey `json:"-"`
-	// TokenSecret is a Proxmox API token's secret - kept in its own
+	// TokenSecret is a Proxmox API token's secret, or an external
+	// hypervisor's bearer token - kept in its own
 	// file (token, 0600), never shown.
 	TokenSecret string `json:"-"`
 }
@@ -177,8 +179,15 @@ func (h *Hypervisor) Validate() error {
 		if err := h.Proxmox.validate(); err != nil {
 			return err
 		}
+	case KindExternal:
+		if h.External == nil {
+			return errors.New("the external hypervisor's settings are required")
+		}
+		if err := h.External.validate(); err != nil {
+			return err
+		}
 	default:
-		return fmt.Errorf("unknown kind %q (want %q or %q)", h.Kind, KindLibvirt, KindProxmox)
+		return fmt.Errorf("unknown kind %q (want %q, %q or %q)", h.Kind, KindLibvirt, KindProxmox, KindExternal)
 	}
 	return nil
 }
@@ -211,6 +220,9 @@ func (h *Hypervisor) clone() *Hypervisor {
 		p := *h.Proxmox
 		p.Networks = append([]string(nil), h.Proxmox.Networks...)
 		c.Proxmox = &p
+	}
+	if h.External != nil {
+		c.External = h.External.clone()
 	}
 	return &c
 }
@@ -349,6 +361,9 @@ func (s *Store) Add(h *Hypervisor) error {
 	}
 	if h.Kind == KindProxmox && strings.TrimSpace(h.TokenSecret) == "" {
 		return errors.New("the API token's secret is required")
+	}
+	if h.Kind == KindExternal && strings.TrimSpace(h.TokenSecret) == "" {
+		return errors.New("the API's token is required")
 	}
 	id, err := randomID()
 	if err != nil {

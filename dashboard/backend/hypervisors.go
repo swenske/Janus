@@ -17,6 +17,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/audit"
 	"github.com/swenske/Janus/dashboard/backend/internal/auth"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
+	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor/external"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor/libvirt"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor/proxmox"
 	"github.com/swenske/Janus/dashboard/backend/internal/machines"
@@ -49,6 +50,8 @@ var newDriver = func(h *hypervisor.Hypervisor, controllerID string) (hypervisor.
 		return libvirt.New(h, controllerID)
 	case hypervisor.KindProxmox:
 		return proxmox.New(h, controllerID)
+	case hypervisor.KindExternal:
+		return external.New(h, controllerID)
 	}
 	return nil, fmt.Errorf("unknown hypervisor kind %q", h.Kind)
 }
@@ -61,27 +64,31 @@ func checkHardware(h *hypervisor.Hypervisor, hw hypervisor.Hardware) error {
 		return libvirt.CheckHardware(hw)
 	case hypervisor.KindProxmox:
 		return proxmox.CheckHardware(hw)
+	case hypervisor.KindExternal:
+		return external.CheckHardware(hw)
 	}
 	return fmt.Errorf("unknown hypervisor kind %q", h.Kind)
 }
 
 type hypervisorView struct {
-	ID                string                    `json:"id"`
-	Name              string                    `json:"name"`
-	Kind              hypervisor.Kind           `json:"kind"`
-	ControllerAddress string                    `json:"controller_address,omitempty"`
-	Libvirt           *hypervisor.LibvirtConfig `json:"libvirt,omitempty"`
-	Proxmox           *hypervisor.ProxmoxConfig `json:"proxmox,omitempty"`
+	ID                string                     `json:"id"`
+	Name              string                     `json:"name"`
+	Kind              hypervisor.Kind            `json:"kind"`
+	ControllerAddress string                     `json:"controller_address,omitempty"`
+	Libvirt           *hypervisor.LibvirtConfig  `json:"libvirt,omitempty"`
+	Proxmox           *hypervisor.ProxmoxConfig  `json:"proxmox,omitempty"`
+	External          *hypervisor.ExternalConfig `json:"external,omitempty"`
 	// AuthorizedKey is the line to add to the hypervisor user's
 	// ~/.ssh/authorized_keys (libvirt).
 	AuthorizedKey string `json:"authorized_key,omitempty"`
 	Trusted       bool   `json:"trusted"`
 	// HostKeyFingerprint is the pinned SSH host key's (libvirt) or API
-	// certificate's (Proxmox) fingerprint; CASubject the CA trusted
-	// instead (Proxmox).
+	// certificate's (Proxmox, external) fingerprint; CASubject the CA
+	// trusted instead.
 	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
 	CASubject          string `json:"ca_subject,omitempty"`
-	// HasTokenSecret: a Proxmox token's secret is kept (never shown).
+	// HasTokenSecret: a Proxmox token's secret, or an external
+	// hypervisor's token, is kept (never shown).
 	HasTokenSecret bool `json:"has_token_secret,omitempty"`
 	// HostID and HostName: the physical host it reached last - two
 	// records with the same count as one host for anti-affinity.
@@ -95,7 +102,7 @@ type hypervisorView struct {
 
 func (a *app) hypervisorView(h *hypervisor.Hypervisor) hypervisorView {
 	v := hypervisorView{
-		ID: h.ID, Name: h.Name, Kind: h.Kind, ControllerAddress: h.ControllerAddress, Libvirt: h.Libvirt, Proxmox: h.Proxmox,
+		ID: h.ID, Name: h.Name, Kind: h.Kind, ControllerAddress: h.ControllerAddress, Libvirt: h.Libvirt, Proxmox: h.Proxmox, External: h.External,
 		CreatedAt: h.CreatedAt, Trusted: h.Trusted(), HostID: h.HostID, HostName: h.HostName, Labels: h.Labels,
 	}
 	if v.Labels == nil {
@@ -116,6 +123,12 @@ func (a *app) hypervisorView(h *hypervisor.Hypervisor) hypervisorView {
 		shown := *p
 		shown.CPUModel = p.CPU()
 		v.Proxmox = &shown
+	}
+	if x := h.External; x != nil {
+		v.HostKeyFingerprint, v.HasTokenSecret = x.Fingerprint, h.TokenSecret != ""
+		if ca, err := hypervisor.ParseCACert(x.CACert); err == nil {
+			v.CASubject = ca.Subject.String()
+		}
 	}
 	for _, m := range a.machines.List() {
 		if m.Spec.HypervisorID == h.ID {
@@ -141,12 +154,13 @@ func (a *app) handleHypervisorList(w http.ResponseWriter, r *http.Request) {
 // nor its host key or certificate (that's .../trust's job). A Proxmox
 // token's secret can only be written.
 type hypervisorRequest struct {
-	Name              string                    `json:"name"`
-	Kind              hypervisor.Kind           `json:"kind"`
-	ControllerAddress string                    `json:"controller_address"`
-	Libvirt           *hypervisor.LibvirtConfig `json:"libvirt"`
-	Proxmox           *hypervisor.ProxmoxConfig `json:"proxmox"`
-	TokenSecret       string                    `json:"token_secret,omitempty"`
+	Name              string                     `json:"name"`
+	Kind              hypervisor.Kind            `json:"kind"`
+	ControllerAddress string                     `json:"controller_address"`
+	Libvirt           *hypervisor.LibvirtConfig  `json:"libvirt"`
+	Proxmox           *hypervisor.ProxmoxConfig  `json:"proxmox"`
+	External          *hypervisor.ExternalConfig `json:"external"`
+	TokenSecret       string                     `json:"token_secret,omitempty"`
 	// Labels, given, replace its labels ({} clears them); left out, a
 	// change keeps them - a client from before labels changes the rest.
 	Labels map[string]string `json:"labels"`
@@ -160,6 +174,9 @@ func (req *hypervisorRequest) hypervisor() *hypervisor.Hypervisor {
 		if req.Proxmox != nil {
 			req.Kind = hypervisor.KindProxmox
 		}
+		if req.External != nil {
+			req.Kind = hypervisor.KindExternal
+		}
 	}
 	h := &hypervisor.Hypervisor{Name: strings.TrimSpace(req.Name), Kind: req.Kind, ControllerAddress: req.ControllerAddress, TokenSecret: req.TokenSecret, Labels: maps.Clone(req.Labels)}
 	if req.Libvirt != nil {
@@ -171,6 +188,11 @@ func (req *hypervisorRequest) hypervisor() *hypervisor.Hypervisor {
 		p := *req.Proxmox
 		p.Fingerprint = ""
 		h.Proxmox = &p
+	}
+	if req.External != nil {
+		x := *req.External
+		x.Fingerprint = ""
+		h.External = &x
 	}
 	return h
 }
@@ -256,6 +278,15 @@ func (a *app) handleHypervisorUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		next.Proxmox = &p
 	}
+	if req.External != nil && h.External != nil {
+		x := *req.External
+		// As for Proxmox: another address must be trusted again.
+		x.Fingerprint = h.External.Fingerprint
+		if x.Address() != h.External.Address() {
+			x.Fingerprint = ""
+		}
+		next.External = &x
+	}
 	if req.Libvirt != nil && h.Libvirt != nil {
 		l := *req.Libvirt
 		// The pinned host key belongs to the host: another host must be
@@ -339,6 +370,9 @@ func (a *app) handleHypervisorPreparation(w http.ResponseWriter, r *http.Request
 	switch h.Kind {
 	case hypervisor.KindProxmox:
 		steps, key = proxmox.HostPreparation(h.Name, h.Proxmox), ""
+	case hypervisor.KindExternal:
+		writeError(w, http.StatusBadRequest, "an external hypervisor is prepared by its own platform: see docs/guide/external-hypervisor.md")
+		return
 	default:
 		steps = libvirt.HostPreparation(h.Name, h.Libvirt, key)
 	}
@@ -374,6 +408,13 @@ func probe(ctx context.Context, h *hypervisor.Hypervisor) (hostKeyView, func(*hy
 		}
 		fp := proxmox.Fingerprint(cert.Raw)
 		return hostKeyView{Fingerprint: fp, Subject: cert.Subject.String(), Issuer: cert.Issuer.String()}, func(h *hypervisor.Hypervisor) { h.Proxmox.Fingerprint = fp }, nil
+	case h.External != nil:
+		cert, err := hypervisor.ProbeAPICertificate(ctx, h.External.Address())
+		if err != nil {
+			return hostKeyView{}, nil, err
+		}
+		fp := hypervisor.CertificateFingerprint(cert.Raw)
+		return hostKeyView{Fingerprint: fp, Subject: cert.Subject.String(), Issuer: cert.Issuer.String()}, func(h *hypervisor.Hypervisor) { h.External.Fingerprint = fp }, nil
 	}
 	return hostKeyView{}, nil, errors.New("nothing to read from this hypervisor")
 }
@@ -413,7 +454,7 @@ func (a *app) handleHypervisorTrust(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	confirmed := strings.TrimSpace(req.Fingerprint)
-	if h.Proxmox != nil {
+	if h.Libvirt == nil {
 		confirmed = hypervisor.NormalizeFingerprint(confirmed)
 	}
 	if v.Fingerprint != confirmed {

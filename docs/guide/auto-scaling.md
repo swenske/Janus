@@ -12,7 +12,8 @@ thresholds, and writes every step in the machine's journal.
 > traffic, adjust the thresholds, then turn it **On**.
 
 It's for the machines the Controller makes ([Hypervisors](../hypervisors.md)),
-on libvirt/KVM and Proxmox VE. It needs a node image from 2026-10-14 or
+on libvirt/KVM and Proxmox VE, and on an
+[external hypervisor](external-hypervisor.md) that resizes its machines. It needs a node image from 2026-10-14 or
 later: its kernel takes memory plugged in while it runs.
 
 ## How a machine grows
