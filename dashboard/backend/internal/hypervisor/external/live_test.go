@@ -3,6 +3,8 @@ package external
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"net"
 	"net/http/httptest"
@@ -17,6 +19,7 @@ import (
 	"github.com/swenske/Janus/dashboard/backend/internal/cidata"
 	"github.com/swenske/Janus/dashboard/backend/internal/hypervisor"
 	janusv1 "github.com/swenske/Janus/gen/janus/v1beta1"
+	"github.com/swenske/Janus/internal/ovmfvars"
 )
 
 // syncBuffer is a console read while the test goes on.
@@ -47,6 +50,8 @@ func (b *syncBuffer) String() string {
 //	                      the test reaches: the node answers there
 //	JANUS_EXTERNAL_GATEWAY  its gateway, when the test runs on another network
 //	JANUS_EXTERNAL_IMAGE  a janus-kvm.qcow2
+//	JANUS_EXTERNAL_SECURE_BOOT_CERT  the PEM certificate the image is signed by: also tries
+//	                      Secure Boot, and a size that changes while the node runs
 func TestLive(t *testing.T) {
 	base := os.Getenv("JANUS_EXTERNAL_URL")
 	if base == "" {
@@ -194,6 +199,9 @@ func TestLive(t *testing.T) {
 	}
 	time.Sleep(2 * time.Second)
 	answers("after a reset")
+	if cert := os.Getenv("JANUS_EXTERNAL_SECURE_BOOT_CERT"); cert != "" {
+		grows(ctx, t, d, *ref, spec.NICs, cert, power, answers)
+	}
 	other, err := New(h, "another-controller")
 	if err != nil {
 		t.Fatal(err)
@@ -202,4 +210,77 @@ func TestLive(t *testing.T) {
 	if err := other.DestroyMachine(ctx, *ref); !errors.Is(err, hypervisor.ErrNotOwned) {
 		t.Errorf("another Controller's: %v", err)
 	}
+}
+
+// grows gives the node Secure Boot with cert's keys, and room to grow: it
+// must still start, and see what it's given while it runs.
+func grows(ctx context.Context, t *testing.T, d *Driver, ref hypervisor.MachineRef, nics []hypervisor.NIC, cert string,
+	power func(hypervisor.PowerState) *hypervisor.MachineStatus, answers func(string),
+) {
+	t.Helper()
+	raw, err := os.ReadFile(cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		t.Fatalf("%s: no PEM certificate", cert)
+	}
+	trusted, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vars, err := ovmfvars.SecureBoot4M(trusted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Power(ctx, ref, hypervisor.PowerShutdown); err != nil {
+		t.Fatal(err)
+	}
+	power(hypervisor.PowerOff)
+	room := hypervisor.Hardware{VCPUs: 1, MemoryMiB: 1024, MaxVCPUs: 3, MaxMemoryMiB: 3072}
+	if err := d.Reconfigure(ctx, ref, room, nics, hypervisor.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSecureBoot(ctx, ref, vars); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Power(ctx, ref, hypervisor.PowerStart); err != nil {
+		t.Fatal(err)
+	}
+	if st := power(hypervisor.PowerRunning); st.VCPUs != 1 || st.MemoryMiB != 1024 || st.MaxVCPUs != 3 || st.MaxMemoryMiB != 3072 {
+		t.Errorf("with room to grow: %+v", st)
+	}
+	answers("with Secure Boot, and room to grow")
+	var console syncBuffer
+	go func() { _ = d.Console(ctx, ref, &console) }()
+	// The node says itself what it was given: "hotplug: 1 CPUs -> 3 - ...",
+	// "hotplug: memory 885 MiB -> 1909 MiB".
+	says := func(text string) {
+		t.Helper()
+		for began := time.Now(); time.Since(began) < time.Minute; time.Sleep(time.Second) {
+			if _, after, ok := strings.Cut(console.String(), text); ok {
+				line, _, _ := strings.Cut(after, "\n")
+				t.Logf("the node: %s%s", text, strings.TrimSpace(line))
+				return
+			}
+		}
+		t.Errorf("no %q on its console:\n%s", text, console.String())
+	}
+	for _, to := range []struct {
+		vcpus, memoryMiB int
+		cpus             string
+	}{{3, 2048, "hotplug: 1 CPUs -> 3"}, {1, 1024, "hotplug: 3 CPUs -> 1"}} {
+		if err := d.Resize(ctx, ref, to.vcpus, to.memoryMiB); err != nil {
+			t.Fatalf("resize to %d vCPUs, %d MiB: %v", to.vcpus, to.memoryMiB, err)
+		}
+		if st := power(hypervisor.PowerRunning); st.VCPUs != to.vcpus || st.MemoryMiB != to.memoryMiB {
+			t.Errorf("resized to %d vCPUs, %d MiB: %+v", to.vcpus, to.memoryMiB, st)
+		}
+		says(to.cpus)
+		if to.memoryMiB > 1024 {
+			says("hotplug: memory ")
+		}
+	}
+	answers("after both")
 }

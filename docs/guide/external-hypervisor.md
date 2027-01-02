@@ -192,6 +192,11 @@ JANUS_EXTERNAL_IMAGE=$PWD/janus-kvm.qcow2 \
   go test ./dashboard/backend/internal/hypervisor/external -run TestLive -v
 ```
 
+Add `JANUS_EXTERNAL_SECURE_BOOT_CERT=$PWD/image/secureboot/production-cert.pem`,
+the certificate the image is signed by, once yours has Secure Boot and
+changes a machine's size while it runs: the node must then start with both,
+and say on its console that it got the processors and the memory.
+
 The address must be free, and reached from where the test runs. Your token
 may then belong to the test's Controller: give the real one another.
 
