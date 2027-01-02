@@ -126,6 +126,7 @@ test('actions and verdicts', () => {
 test('listState', () => {
   assert.deepEqual(listState({ enabled: false, error: 'x' }), { text: 'disabled', tone: '' })
   assert.deepEqual(listState({ enabled: true, error: '404 Not Found', fetched_at_unix: 1 }), { text: '404 Not Found', tone: 'danger', error: true })
+  assert.deepEqual(listState({ enabled: true, error: '', wanted: true, fetched_at_unix: 1 }), { text: 'waiting to be given it', tone: 'warn' })
   assert.deepEqual(listState({ enabled: true, error: '', fetched_at_unix: 0 }), { text: 'not fetched yet', tone: 'warn' })
   assert.deepEqual(listState({ enabled: true, error: '', fetched_at_unix: 1700000000 }), { text: 'ok', tone: 'ok' })
 })

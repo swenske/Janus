@@ -270,6 +270,12 @@ var (
 // never a link-local, multicast or unspecified address, nor a cloud's
 // metadata service, whatever the list says.
 func (a Allowed) Personal() Guard {
+	return a.Guard("a personal connector", "AI › Private addresses their connectors may reach")
+}
+
+// Guard is the same for who - what someone other than an admin makes the
+// Controller reach -, the list of private addresses being at where.
+func (a Allowed) Guard(who, where string) Guard {
 	return func(ap netip.AddrPort) error {
 		ip := ap.Addr().Unmap()
 		// NAT64 (RFC 6052, 8215) and 6to4 carry an IPv4 address a
@@ -282,12 +288,12 @@ func (a Allowed) Personal() Guard {
 		switch {
 		case ip.IsLinkLocalUnicast(), ip.IsLinkLocalMulticast(), ip.IsInterfaceLocalMulticast(), ip.IsMulticast(), ip.IsUnspecified(), slicesContains(metadata, ip),
 			ip.Is4() && ip.As4() == [4]byte{255, 255, 255, 255}:
-			return fmt.Errorf("a personal connector may not reach %s", ip)
+			return fmt.Errorf("%s may not reach %s", who, ip)
 		case ip.IsLoopback(), ip.IsPrivate(), cgnat.Contains(ip), !ip.IsGlobalUnicast():
 			if a.has(netip.AddrPortFrom(ip, ap.Port())) {
 				return nil
 			}
-			return fmt.Errorf("%s is a private address: an admin must list it (AI › Private addresses their connectors may reach)", netip.AddrPortFrom(ip, ap.Port()))
+			return fmt.Errorf("%s is a private address: an admin must list it (%s)", netip.AddrPortFrom(ip, ap.Port()), where)
 		}
 		return nil
 	}

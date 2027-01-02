@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -388,5 +392,111 @@ func TestParseCrowdSec(t *testing.T) {
 	// No decision at all is an answer too: "new" is null then.
 	if set := parse(t, `{"new": null, "deleted": null}`, security.List{Name: "x", Format: "crowdsec"}); set.Len() != 0 {
 		t.Errorf("an empty stream: %d prefixes", set.Len())
+	}
+}
+
+func TestRunnerPushed(t *testing.T) {
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	r := NewRunner("janus-guard/test")
+	r.Now = func() time.Time { return now }
+	const url = "https://lists.example.net/bad.txt"
+	p := &security.Policy{Mode: "block", Fetch: &security.Fetch{Via: security.ViaPushed}, Lists: []security.List{{Name: "bad", URL: url, Refresh: "1h"}}}
+	r.SetPolicy([]byte("v1"), p)
+	state := func() security.GuardList { return r.Status("test").Lists[0] }
+	r.fetchDue(t.Context())
+	if st := state(); !st.Wanted || st.Via != security.ViaPushed || st.Error != "" {
+		t.Fatalf("a pushed list that is due: %+v", st)
+	}
+	// Nobody gives it: said after a while.
+	now = now.Add(11 * time.Minute)
+	r.fetchDue(t.Context())
+	if st := state(); !strings.Contains(st.Error, "nobody has given this list") {
+		t.Errorf("nobody gives it: %+v", st)
+	}
+	if st, err := r.Put("bad", url, strings.NewReader("203.0.114.7\n203.0.114.9\n")); err != nil || st.Entries != 2 || st.Wanted || st.Error != "" {
+		t.Fatalf("given: %+v %v", st, err)
+	}
+	r.fetchDue(t.Context())
+	if state().Wanted {
+		t.Error("wanted again before its pace")
+	}
+	// What isn't a list leaves the one there, and is asked for again soon.
+	if _, err := r.Put("bad", "", strings.NewReader("<html>sign in</html>\n")); err == nil || state().Entries != 2 || state().Error == "" {
+		t.Errorf("a page given for the list: %v, %+v", err, state())
+	}
+	now = now.Add(2 * time.Minute)
+	r.fetchDue(t.Context())
+	if !state().Wanted {
+		t.Error("not wanted again after a failure")
+	}
+	if err := r.PutFailure("bad", url, "its host answered 503"); err != nil || state().Entries != 2 || state().Error != "its host answered 503" || state().Wanted {
+		t.Errorf("a failure told: %v, %+v", err, state())
+	}
+	// Refused: another address than the policy's, a list it doesn't have,
+	// and one the node fetches itself.
+	if _, err := r.Put("bad", "https://elsewhere.example/", strings.NewReader("203.0.114.7\n")); !errors.Is(err, ErrMoved) {
+		t.Errorf("a list from another address: %v", err)
+	}
+	if _, err := r.Put("none", "", strings.NewReader("203.0.114.7\n")); !errors.Is(err, ErrNoList) {
+		t.Errorf("a list the policy doesn't have: %v", err)
+	}
+	direct := *p
+	direct.Fetch = nil
+	direct.Lists = []security.List{p.Lists[0]}
+	r.SetPolicy([]byte("v2"), &direct)
+	if _, err := r.Put("bad", "", strings.NewReader("203.0.114.7\n")); !errors.Is(err, ErrNotPushed) || state().Entries != 2 {
+		t.Errorf("a list the node fetches: %v, %+v", err, state())
+	}
+}
+
+func TestRunnerProxy(t *testing.T) {
+	// The list's host is known to the proxy only.
+	lists := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "203.0.114.7\n") }))
+	defer lists.Close()
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: lists.Certificate().Raw}))
+	var asked atomic.Value
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Proxy-Authorization") != "Basic "+base64.StdEncoding.EncodeToString([]byte("node:s3cret")) {
+			w.WriteHeader(http.StatusProxyAuthRequired)
+			return
+		}
+		asked.Store(req.Method + " " + req.Host)
+		if req.Method != http.MethodConnect {
+			fmt.Fprint(w, "203.0.114.8\n203.0.114.9\n")
+			return
+		}
+		up, err := net.Dial("tcp", lists.Listener.Addr().String())
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer up.Close()
+		down, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer down.Close()
+		fmt.Fprint(down, "HTTP/1.1 200 OK\r\n\r\n")
+		go func() { _, _ = io.Copy(up, buf) }()
+		_, _ = io.Copy(down, up)
+	}))
+	defer proxy.Close()
+	r := NewRunner("janus-guard/test")
+	x := &security.Proxy{URL: proxy.URL, Username: "node", Password: "s3cret"}
+	set, _, _, err := r.get(t.Context(), security.List{Name: "plain", URL: "http://lists.invalid/bad"}, x, "", "")
+	if err != nil || set.Len() != 2 || asked.Load() != "GET lists.invalid" {
+		t.Errorf("http through the proxy: %v, asked %v", err, asked.Load())
+	}
+	// Its certificate is for example.com (httptest's), which the proxy
+	// takes to the test's server.
+	set, _, _, err = r.get(t.Context(), security.List{Name: "tls", URL: "https://example.com/bad", CACert: ca}, x, "", "")
+	if err != nil || set.Len() != 1 || asked.Load() != "CONNECT example.com:443" {
+		t.Errorf("https through the proxy: %v, asked %v", err, asked.Load())
+	}
+	wrong := *x
+	wrong.Password = "other"
+	if _, _, _, err = r.get(t.Context(), security.List{Name: "plain", URL: "http://lists.invalid/bad"}, &wrong, "", ""); err == nil || strings.Contains(err.Error(), "other") {
+		t.Errorf("a wrong password: %v", err)
 	}
 }

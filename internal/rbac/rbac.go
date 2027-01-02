@@ -175,6 +175,7 @@ var Required = map[string][]string{
 	"/janus.v1beta1.SecurityService/SecurityExplain":           readers,
 	"/janus.v1beta1.SecurityService/SecurityReport":            operators,
 	"/janus.v1beta1.SecurityService/SecurityListRefresh":       operators,
+	"/janus.v1beta1.SecurityService/SecurityListPut":           operators,
 	"/janus.v1beta1.SecurityService/SecurityFingerprints":      readers,
 	"/janus.v1beta1.SecurityService/SecurityFingerprintDecide": operators,
 	"/janus.v1beta1.NetworkService/NetworkConfigGet":           readers, // no secrets in it

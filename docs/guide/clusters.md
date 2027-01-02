@@ -454,6 +454,10 @@ curl -X PUT https://controller:8080/api/clusters/$CLUSTER/security/secrets/ours 
   -H "Authorization: Bearer $JANUS_TOKEN" -d '{"value": "Bearer …"}'
 ```
 
+The password of the [proxy the lists come
+through](security-extension.md#a-node-without-internet) is one of them,
+under the name `fetch.proxy`.
+
 A credential given or replaced reaches the members at once; it is never
 shown again, and the journal names the list, not the value. An apply
 whose policy asks for a credential the cluster doesn't hold stops before

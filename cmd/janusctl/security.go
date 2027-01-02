@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"sort"
 	"strings"
@@ -53,6 +55,12 @@ func runSecurity(conn *grpc.ClientConn, endpoint string, redial redialer, args [
 		_, err := client.SecurityListRefresh(c, &janusv1beta1.SecurityListRefreshRequest{Name: name})
 		check("SecurityListRefresh", err)
 		fmt.Println("asked - `janusctl security lists` shows it once fetched")
+	case "list-put":
+		if len(args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: janusctl security list-put LIST FILE|-")
+			os.Exit(2)
+		}
+		putSecurityList(client, args[1], args[2])
 	case "policy":
 		runSecurityPolicy(client, endpoint, redial, args[1:])
 	case "decisions":
@@ -396,6 +404,8 @@ func printSecurityLists(lists []*janusv1beta1.SecurityList) {
 			state = "disabled"
 		case l.GetError() != "":
 			state = l.GetError()
+		case l.GetWanted():
+			state = "waiting to be given it"
 		case l.GetFetchedAtUnix() == 0:
 			state = "not fetched yet"
 		}
@@ -505,4 +515,26 @@ func printColumns(rows [][]string) {
 		fmt.Fprintln(t, strings.Join(r, "\t"))
 	}
 	_ = t.Flush()
+}
+
+// putSecurityList gives the node a pushed list from a file, or the
+// standard input.
+func putSecurityList(client janusv1beta1.SecurityServiceClient, name, file string) {
+	in := io.Reader(os.Stdin)
+	if file != "-" {
+		f, err := os.Open(file)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
+		in = f
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	resp, err := security.PutList(ctx, client, name, "", in)
+	if err != nil {
+		cancel()
+		log.Fatalf("SecurityListPut: %s", status.Convert(err).Message()) //nolint:gocritic // exitAfterDefer: the file is only read
+	}
+	fmt.Printf("%s: %d prefix(es), %d left out\n", name, resp.GetEntries(), resp.GetSkipped())
 }

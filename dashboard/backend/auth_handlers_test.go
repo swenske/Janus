@@ -166,6 +166,8 @@ func TestRoutesNeedTheirRole(t *testing.T) {
 		{"PUT", "/api/log-forwarding", auth.Admin},
 		{"POST", "/api/log-forwarding/test", auth.Admin},
 		{"PUT", "/api/security-sharing", auth.Admin},
+		{"GET", "/api/security-lists", auth.Admin},
+		{"PUT", "/api/security-lists", auth.Admin},
 		{"GET", "/api/geo", auth.Admin},
 		{"PUT", "/api/geo", auth.Admin},
 		{"POST", "/api/geo/refresh", auth.Admin},

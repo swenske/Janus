@@ -141,6 +141,7 @@ export const MODES = {
 export function listState(list) {
   if (!list.enabled) return { text: 'disabled', tone: '' }
   if (list.error) return { text: list.error, tone: 'danger', error: true }
+  if (list.wanted) return { text: 'waiting to be given it', tone: 'warn' }
   if (!list.fetched_at_unix) return { text: 'not fetched yet', tone: 'warn' }
   return { text: 'ok', tone: 'ok' }
 }

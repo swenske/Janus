@@ -332,6 +332,9 @@ func main() {
 		log.Fatalf("consul: %v", err)
 	}
 	go app.geo.Run(context.Background())
+	if err := app.startSecurityLists(); err != nil {
+		log.Fatalf("security lists: %v", err)
+	}
 	if err := app.startSecuritySharing(); err != nil {
 		log.Fatalf("security sharing: %v", err)
 	}
@@ -450,6 +453,7 @@ func (a *app) routes(spa http.Handler) *http.ServeMux {
 	a.registerConsulRoutes(mux)
 	a.registerSecuritySharingRoutes(mux)
 	a.registerGeoRoutes(mux)
+	a.registerSecurityListsRoutes(mux)
 	a.registerAIRoutes(mux)
 	a.registerRestoreRoutes(mux)
 	a.registerHypervisorRoutes(mux)
@@ -570,6 +574,8 @@ type app struct {
 	telemetryURL string
 	// geo says where an address comes from (geo.go).
 	geo *geo.Store
+	// seclists gives the nodes their lists (security_lists.go).
+	seclists *securityLists
 	// secureBoot is the variable store its machines get with Secure
 	// Boot on (machines_secureboot.go); nil: the release certificate's
 	// alone.

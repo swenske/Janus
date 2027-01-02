@@ -494,9 +494,11 @@ type SecurityList struct {
 	Skipped       uint32                 `protobuf:"varint,6,opt,name=skipped,proto3" json:"skipped,omitempty"`                                    // lines refused: private, too wide, not an address
 	FetchedAtUnix int64                  `protobuf:"varint,7,opt,name=fetched_at_unix,json=fetchedAtUnix,proto3" json:"fetched_at_unix,omitempty"` // last successful fetch
 	NextFetchUnix int64                  `protobuf:"varint,8,opt,name=next_fetch_unix,json=nextFetchUnix,proto3" json:"next_fetch_unix,omitempty"`
-	Error         string                 `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`    // the last fetch's failure
-	Hits          uint64                 `protobuf:"varint,10,opt,name=hits,proto3" json:"hits,omitempty"`    // connections it matched since the rules were loaded
-	Source        string                 `protobuf:"bytes,11,opt,name=source,proto3" json:"source,omitempty"` // its URL, without credentials
+	Error         string                 `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`     // the last fetch's failure
+	Hits          uint64                 `protobuf:"varint,10,opt,name=hits,proto3" json:"hits,omitempty"`     // connections it matched since the rules were loaded
+	Source        string                 `protobuf:"bytes,11,opt,name=source,proto3" json:"source,omitempty"`  // its URL, without credentials
+	Via           string                 `protobuf:"bytes,12,opt,name=via,proto3" json:"via,omitempty"`        // how it reaches the node: "direct", "proxy" or "pushed"; empty before the daemon answers
+	Wanted        bool                   `protobuf:"varint,13,opt,name=wanted,proto3" json:"wanted,omitempty"` // a pushed list that is due: the node waits for SecurityListPut
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -606,6 +608,20 @@ func (x *SecurityList) GetSource() string {
 		return x.Source
 	}
 	return ""
+}
+
+func (x *SecurityList) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+func (x *SecurityList) GetWanted() bool {
+	if x != nil {
+		return x.Wanted
+	}
+	return false
 }
 
 // SecurityHit is one refusal, or one match in observe mode.
@@ -1698,6 +1714,130 @@ func (*SecurityListRefreshResponse) Descriptor() ([]byte, []int) {
 	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{21}
 }
 
+// SecurityListPutRequest: the first message names the list; the data of
+// every message, put end to end, is its text.
+type SecurityListPutRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"` // first message only
+	// url is the address it was fetched from, first message only: when it
+	// isn't the policy's any more, the list is refused. Empty: not said.
+	Url           string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	Error         string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"` // first message only: why it couldn't be fetched, no data then
+	Data          []byte `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecurityListPutRequest) Reset() {
+	*x = SecurityListPutRequest{}
+	mi := &file_janus_v1beta1_security_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecurityListPutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecurityListPutRequest) ProtoMessage() {}
+
+func (x *SecurityListPutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_security_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecurityListPutRequest.ProtoReflect.Descriptor instead.
+func (*SecurityListPutRequest) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SecurityListPutRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SecurityListPutRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *SecurityListPutRequest) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *SecurityListPutRequest) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type SecurityListPutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       uint32                 `protobuf:"varint,1,opt,name=entries,proto3" json:"entries,omitempty"` // prefixes kept
+	Skipped       uint32                 `protobuf:"varint,2,opt,name=skipped,proto3" json:"skipped,omitempty"` // left out: private, too wide, not an address
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecurityListPutResponse) Reset() {
+	*x = SecurityListPutResponse{}
+	mi := &file_janus_v1beta1_security_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecurityListPutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecurityListPutResponse) ProtoMessage() {}
+
+func (x *SecurityListPutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_janus_v1beta1_security_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecurityListPutResponse.ProtoReflect.Descriptor instead.
+func (*SecurityListPutResponse) Descriptor() ([]byte, []int) {
+	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *SecurityListPutResponse) GetEntries() uint32 {
+	if x != nil {
+		return x.Entries
+	}
+	return 0
+}
+
+func (x *SecurityListPutResponse) GetSkipped() uint32 {
+	if x != nil {
+		return x.Skipped
+	}
+	return 0
+}
+
 // SecurityFingerprint is one TLS fingerprint: the MD5 of what a client's
 // software says in its ClientHello (JA3 on a frontend that ends TLS; the
 // node's own digest on TCP passed through).
@@ -1717,7 +1857,7 @@ type SecurityFingerprint struct {
 
 func (x *SecurityFingerprint) Reset() {
 	*x = SecurityFingerprint{}
-	mi := &file_janus_v1beta1_security_proto_msgTypes[22]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1729,7 +1869,7 @@ func (x *SecurityFingerprint) String() string {
 func (*SecurityFingerprint) ProtoMessage() {}
 
 func (x *SecurityFingerprint) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_security_proto_msgTypes[22]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1742,7 +1882,7 @@ func (x *SecurityFingerprint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecurityFingerprint.ProtoReflect.Descriptor instead.
 func (*SecurityFingerprint) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{22}
+	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SecurityFingerprint) GetFingerprint() string {
@@ -1810,7 +1950,7 @@ type SecurityFingerprintsRequest struct {
 
 func (x *SecurityFingerprintsRequest) Reset() {
 	*x = SecurityFingerprintsRequest{}
-	mi := &file_janus_v1beta1_security_proto_msgTypes[23]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1822,7 +1962,7 @@ func (x *SecurityFingerprintsRequest) String() string {
 func (*SecurityFingerprintsRequest) ProtoMessage() {}
 
 func (x *SecurityFingerprintsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_security_proto_msgTypes[23]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1835,7 +1975,7 @@ func (x *SecurityFingerprintsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecurityFingerprintsRequest.ProtoReflect.Descriptor instead.
 func (*SecurityFingerprintsRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{23}
+	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SecurityFingerprintsRequest) GetLimit() uint32 {
@@ -1857,7 +1997,7 @@ type SecurityFingerprintsResponse struct {
 
 func (x *SecurityFingerprintsResponse) Reset() {
 	*x = SecurityFingerprintsResponse{}
-	mi := &file_janus_v1beta1_security_proto_msgTypes[24]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1869,7 +2009,7 @@ func (x *SecurityFingerprintsResponse) String() string {
 func (*SecurityFingerprintsResponse) ProtoMessage() {}
 
 func (x *SecurityFingerprintsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_security_proto_msgTypes[24]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1882,7 +2022,7 @@ func (x *SecurityFingerprintsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecurityFingerprintsResponse.ProtoReflect.Descriptor instead.
 func (*SecurityFingerprintsResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{24}
+	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SecurityFingerprintsResponse) GetFingerprints() []*SecurityFingerprint {
@@ -1911,7 +2051,7 @@ type SecurityFingerprintDecideRequest struct {
 
 func (x *SecurityFingerprintDecideRequest) Reset() {
 	*x = SecurityFingerprintDecideRequest{}
-	mi := &file_janus_v1beta1_security_proto_msgTypes[25]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1923,7 +2063,7 @@ func (x *SecurityFingerprintDecideRequest) String() string {
 func (*SecurityFingerprintDecideRequest) ProtoMessage() {}
 
 func (x *SecurityFingerprintDecideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_security_proto_msgTypes[25]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1936,7 +2076,7 @@ func (x *SecurityFingerprintDecideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecurityFingerprintDecideRequest.ProtoReflect.Descriptor instead.
 func (*SecurityFingerprintDecideRequest) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{25}
+	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SecurityFingerprintDecideRequest) GetFingerprint() string {
@@ -1975,7 +2115,7 @@ type SecurityFingerprintDecideResponse struct {
 
 func (x *SecurityFingerprintDecideResponse) Reset() {
 	*x = SecurityFingerprintDecideResponse{}
-	mi := &file_janus_v1beta1_security_proto_msgTypes[26]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1987,7 +2127,7 @@ func (x *SecurityFingerprintDecideResponse) String() string {
 func (*SecurityFingerprintDecideResponse) ProtoMessage() {}
 
 func (x *SecurityFingerprintDecideResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_janus_v1beta1_security_proto_msgTypes[26]
+	mi := &file_janus_v1beta1_security_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2000,7 +2140,7 @@ func (x *SecurityFingerprintDecideResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SecurityFingerprintDecideResponse.ProtoReflect.Descriptor instead.
 func (*SecurityFingerprintDecideResponse) Descriptor() ([]byte, []int) {
-	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{26}
+	return file_janus_v1beta1_security_proto_rawDescGZIP(), []int{28}
 }
 
 var File_janus_v1beta1_security_proto protoreflect.FileDescriptor
@@ -2045,7 +2185,7 @@ const file_janus_v1beta1_security_proto_rawDesc = "" +
 	"\tambiguous\x18\x06 \x01(\x04R\tambiguous\x12\"\n" +
 	"\funattributed\x18\a \x01(\x04R\funattributed\x12$\n" +
 	"\x0elast_line_unix\x18\b \x01(\x03R\flastLineUnix\x12&\n" +
-	"\x0flast_match_unix\x18\t \x01(\x03R\rlastMatchUnix\"\xcf\x02\n" +
+	"\x0flast_match_unix\x18\t \x01(\x03R\rlastMatchUnix\"\xf9\x02\n" +
 	"\fSecurityList\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
 	"\x06action\x18\x02 \x01(\x0e2\x1d.janus.v1beta1.SecurityActionR\x06action\x12\x14\n" +
@@ -2058,7 +2198,9 @@ const file_janus_v1beta1_security_proto_rawDesc = "" +
 	"\x05error\x18\t \x01(\tR\x05error\x12\x12\n" +
 	"\x04hits\x18\n" +
 	" \x01(\x04R\x04hits\x12\x16\n" +
-	"\x06source\x18\v \x01(\tR\x06source\"~\n" +
+	"\x06source\x18\v \x01(\tR\x06source\x12\x10\n" +
+	"\x03via\x18\f \x01(\tR\x03via\x12\x16\n" +
+	"\x06wanted\x18\r \x01(\bR\x06wanted\"~\n" +
 	"\vSecurityHit\x12\x17\n" +
 	"\aat_unix\x18\x01 \x01(\x03R\x06atUnix\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x12\n" +
@@ -2138,7 +2280,15 @@ const file_janus_v1beta1_security_proto_rawDesc = "" +
 	"\ablocked\x18\x02 \x01(\bR\ablocked\"0\n" +
 	"\x1aSecurityListRefreshRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x1d\n" +
-	"\x1bSecurityListRefreshResponse\"\xdb\x01\n" +
+	"\x1bSecurityListRefreshResponse\"h\n" +
+	"\x16SecurityListPutRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x12\n" +
+	"\x04data\x18\x04 \x01(\fR\x04data\"M\n" +
+	"\x17SecurityListPutResponse\x12\x18\n" +
+	"\aentries\x18\x01 \x01(\rR\aentries\x12\x18\n" +
+	"\askipped\x18\x02 \x01(\rR\askipped\"\xdb\x01\n" +
 	"\x13SecurityFingerprint\x12 \n" +
 	"\vfingerprint\x18\x01 \x01(\tR\vfingerprint\x12\x12\n" +
 	"\x04seen\x18\x02 \x01(\x04R\x04seen\x12\x12\n" +
@@ -2169,7 +2319,8 @@ const file_janus_v1beta1_security_proto_rawDesc = "" +
 	"\x1bSECURITY_ACTION_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SECURITY_ACTION_BLOCK\x10\x01\x12\x19\n" +
 	"\x15SECURITY_ACTION_ALLOW\x10\x02\x12\x1b\n" +
-	"\x17SECURITY_ACTION_OBSERVE\x10\x032\xc0\t\n" +
+	"\x17SECURITY_ACTION_OBSERVE\x10\x032\xa4\n" +
+	"\n" +
 	"\x0fSecurityService\x12O\n" +
 	"\x0eSecurityStatus\x12\x16.google.protobuf.Empty\x1a%.janus.v1beta1.SecurityStatusResponse\x12U\n" +
 	"\x11SecurityGetPolicy\x12\x16.google.protobuf.Empty\x1a(.janus.v1beta1.SecurityGetPolicyResponse\x12l\n" +
@@ -2180,7 +2331,8 @@ const file_janus_v1beta1_security_proto_rawDesc = "" +
 	"\x0eSecurityRevoke\x12$.janus.v1beta1.SecurityRevokeRequest\x1a%.janus.v1beta1.SecurityRevokeResponse\x12`\n" +
 	"\x0fSecurityExplain\x12%.janus.v1beta1.SecurityExplainRequest\x1a&.janus.v1beta1.SecurityExplainResponse\x12]\n" +
 	"\x0eSecurityReport\x12$.janus.v1beta1.SecurityReportRequest\x1a%.janus.v1beta1.SecurityReportResponse\x12l\n" +
-	"\x13SecurityListRefresh\x12).janus.v1beta1.SecurityListRefreshRequest\x1a*.janus.v1beta1.SecurityListRefreshResponse\x12o\n" +
+	"\x13SecurityListRefresh\x12).janus.v1beta1.SecurityListRefreshRequest\x1a*.janus.v1beta1.SecurityListRefreshResponse\x12b\n" +
+	"\x0fSecurityListPut\x12%.janus.v1beta1.SecurityListPutRequest\x1a&.janus.v1beta1.SecurityListPutResponse(\x01\x12o\n" +
 	"\x14SecurityFingerprints\x12*.janus.v1beta1.SecurityFingerprintsRequest\x1a+.janus.v1beta1.SecurityFingerprintsResponse\x12~\n" +
 	"\x19SecurityFingerprintDecide\x12/.janus.v1beta1.SecurityFingerprintDecideRequest\x1a0.janus.v1beta1.SecurityFingerprintDecideResponseB9Z7github.com/swenske/Janus/gen/janus/v1beta1;janusv1beta1b\x06proto3"
 
@@ -2197,7 +2349,7 @@ func file_janus_v1beta1_security_proto_rawDescGZIP() []byte {
 }
 
 var file_janus_v1beta1_security_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_janus_v1beta1_security_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_janus_v1beta1_security_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_janus_v1beta1_security_proto_goTypes = []any{
 	(SecurityMode)(0),                         // 0: janus.v1beta1.SecurityMode
 	(SecurityAction)(0),                       // 1: janus.v1beta1.SecurityAction
@@ -2223,17 +2375,19 @@ var file_janus_v1beta1_security_proto_goTypes = []any{
 	(*SecurityReportResponse)(nil),            // 21: janus.v1beta1.SecurityReportResponse
 	(*SecurityListRefreshRequest)(nil),        // 22: janus.v1beta1.SecurityListRefreshRequest
 	(*SecurityListRefreshResponse)(nil),       // 23: janus.v1beta1.SecurityListRefreshResponse
-	(*SecurityFingerprint)(nil),               // 24: janus.v1beta1.SecurityFingerprint
-	(*SecurityFingerprintsRequest)(nil),       // 25: janus.v1beta1.SecurityFingerprintsRequest
-	(*SecurityFingerprintsResponse)(nil),      // 26: janus.v1beta1.SecurityFingerprintsResponse
-	(*SecurityFingerprintDecideRequest)(nil),  // 27: janus.v1beta1.SecurityFingerprintDecideRequest
-	(*SecurityFingerprintDecideResponse)(nil), // 28: janus.v1beta1.SecurityFingerprintDecideResponse
-	nil,                   // 29: janus.v1beta1.SecurityExplainResponse.ScoreEntry
-	(ModuleState)(0),      // 30: janus.v1beta1.ModuleState
-	(*emptypb.Empty)(nil), // 31: google.protobuf.Empty
+	(*SecurityListPutRequest)(nil),            // 24: janus.v1beta1.SecurityListPutRequest
+	(*SecurityListPutResponse)(nil),           // 25: janus.v1beta1.SecurityListPutResponse
+	(*SecurityFingerprint)(nil),               // 26: janus.v1beta1.SecurityFingerprint
+	(*SecurityFingerprintsRequest)(nil),       // 27: janus.v1beta1.SecurityFingerprintsRequest
+	(*SecurityFingerprintsResponse)(nil),      // 28: janus.v1beta1.SecurityFingerprintsResponse
+	(*SecurityFingerprintDecideRequest)(nil),  // 29: janus.v1beta1.SecurityFingerprintDecideRequest
+	(*SecurityFingerprintDecideResponse)(nil), // 30: janus.v1beta1.SecurityFingerprintDecideResponse
+	nil,                   // 31: janus.v1beta1.SecurityExplainResponse.ScoreEntry
+	(ModuleState)(0),      // 32: janus.v1beta1.ModuleState
+	(*emptypb.Empty)(nil), // 33: google.protobuf.Empty
 }
 var file_janus_v1beta1_security_proto_depIdxs = []int32{
-	30, // 0: janus.v1beta1.SecurityStatusResponse.state:type_name -> janus.v1beta1.ModuleState
+	32, // 0: janus.v1beta1.SecurityStatusResponse.state:type_name -> janus.v1beta1.ModuleState
 	0,  // 1: janus.v1beta1.SecurityStatusResponse.mode:type_name -> janus.v1beta1.SecurityMode
 	5,  // 2: janus.v1beta1.SecurityStatusResponse.lists:type_name -> janus.v1beta1.SecurityList
 	6,  // 3: janus.v1beta1.SecurityStatusResponse.recent:type_name -> janus.v1beta1.SecurityHit
@@ -2247,35 +2401,37 @@ var file_janus_v1beta1_security_proto_depIdxs = []int32{
 	11, // 11: janus.v1beta1.SecurityDecideResponse.decisions:type_name -> janus.v1beta1.SecurityDecision
 	1,  // 12: janus.v1beta1.SecurityExplainResponse.verdict:type_name -> janus.v1beta1.SecurityAction
 	11, // 13: janus.v1beta1.SecurityExplainResponse.decisions:type_name -> janus.v1beta1.SecurityDecision
-	29, // 14: janus.v1beta1.SecurityExplainResponse.score:type_name -> janus.v1beta1.SecurityExplainResponse.ScoreEntry
+	31, // 14: janus.v1beta1.SecurityExplainResponse.score:type_name -> janus.v1beta1.SecurityExplainResponse.ScoreEntry
 	6,  // 15: janus.v1beta1.SecurityExplainResponse.recent:type_name -> janus.v1beta1.SecurityHit
-	24, // 16: janus.v1beta1.SecurityFingerprintsResponse.fingerprints:type_name -> janus.v1beta1.SecurityFingerprint
-	31, // 17: janus.v1beta1.SecurityService.SecurityStatus:input_type -> google.protobuf.Empty
-	31, // 18: janus.v1beta1.SecurityService.SecurityGetPolicy:input_type -> google.protobuf.Empty
+	26, // 16: janus.v1beta1.SecurityFingerprintsResponse.fingerprints:type_name -> janus.v1beta1.SecurityFingerprint
+	33, // 17: janus.v1beta1.SecurityService.SecurityStatus:input_type -> google.protobuf.Empty
+	33, // 18: janus.v1beta1.SecurityService.SecurityGetPolicy:input_type -> google.protobuf.Empty
 	8,  // 19: janus.v1beta1.SecurityService.SecurityApplyPolicy:input_type -> janus.v1beta1.SecurityApplyPolicyRequest
-	31, // 20: janus.v1beta1.SecurityService.SecurityConfirm:input_type -> google.protobuf.Empty
+	33, // 20: janus.v1beta1.SecurityService.SecurityConfirm:input_type -> google.protobuf.Empty
 	12, // 21: janus.v1beta1.SecurityService.SecurityDecisions:input_type -> janus.v1beta1.SecurityDecisionsRequest
 	14, // 22: janus.v1beta1.SecurityService.SecurityDecide:input_type -> janus.v1beta1.SecurityDecideRequest
 	16, // 23: janus.v1beta1.SecurityService.SecurityRevoke:input_type -> janus.v1beta1.SecurityRevokeRequest
 	18, // 24: janus.v1beta1.SecurityService.SecurityExplain:input_type -> janus.v1beta1.SecurityExplainRequest
 	20, // 25: janus.v1beta1.SecurityService.SecurityReport:input_type -> janus.v1beta1.SecurityReportRequest
 	22, // 26: janus.v1beta1.SecurityService.SecurityListRefresh:input_type -> janus.v1beta1.SecurityListRefreshRequest
-	25, // 27: janus.v1beta1.SecurityService.SecurityFingerprints:input_type -> janus.v1beta1.SecurityFingerprintsRequest
-	27, // 28: janus.v1beta1.SecurityService.SecurityFingerprintDecide:input_type -> janus.v1beta1.SecurityFingerprintDecideRequest
-	2,  // 29: janus.v1beta1.SecurityService.SecurityStatus:output_type -> janus.v1beta1.SecurityStatusResponse
-	7,  // 30: janus.v1beta1.SecurityService.SecurityGetPolicy:output_type -> janus.v1beta1.SecurityGetPolicyResponse
-	9,  // 31: janus.v1beta1.SecurityService.SecurityApplyPolicy:output_type -> janus.v1beta1.SecurityApplyPolicyResponse
-	10, // 32: janus.v1beta1.SecurityService.SecurityConfirm:output_type -> janus.v1beta1.SecurityConfirmResponse
-	13, // 33: janus.v1beta1.SecurityService.SecurityDecisions:output_type -> janus.v1beta1.SecurityDecisionsResponse
-	15, // 34: janus.v1beta1.SecurityService.SecurityDecide:output_type -> janus.v1beta1.SecurityDecideResponse
-	17, // 35: janus.v1beta1.SecurityService.SecurityRevoke:output_type -> janus.v1beta1.SecurityRevokeResponse
-	19, // 36: janus.v1beta1.SecurityService.SecurityExplain:output_type -> janus.v1beta1.SecurityExplainResponse
-	21, // 37: janus.v1beta1.SecurityService.SecurityReport:output_type -> janus.v1beta1.SecurityReportResponse
-	23, // 38: janus.v1beta1.SecurityService.SecurityListRefresh:output_type -> janus.v1beta1.SecurityListRefreshResponse
-	26, // 39: janus.v1beta1.SecurityService.SecurityFingerprints:output_type -> janus.v1beta1.SecurityFingerprintsResponse
-	28, // 40: janus.v1beta1.SecurityService.SecurityFingerprintDecide:output_type -> janus.v1beta1.SecurityFingerprintDecideResponse
-	29, // [29:41] is the sub-list for method output_type
-	17, // [17:29] is the sub-list for method input_type
+	24, // 27: janus.v1beta1.SecurityService.SecurityListPut:input_type -> janus.v1beta1.SecurityListPutRequest
+	27, // 28: janus.v1beta1.SecurityService.SecurityFingerprints:input_type -> janus.v1beta1.SecurityFingerprintsRequest
+	29, // 29: janus.v1beta1.SecurityService.SecurityFingerprintDecide:input_type -> janus.v1beta1.SecurityFingerprintDecideRequest
+	2,  // 30: janus.v1beta1.SecurityService.SecurityStatus:output_type -> janus.v1beta1.SecurityStatusResponse
+	7,  // 31: janus.v1beta1.SecurityService.SecurityGetPolicy:output_type -> janus.v1beta1.SecurityGetPolicyResponse
+	9,  // 32: janus.v1beta1.SecurityService.SecurityApplyPolicy:output_type -> janus.v1beta1.SecurityApplyPolicyResponse
+	10, // 33: janus.v1beta1.SecurityService.SecurityConfirm:output_type -> janus.v1beta1.SecurityConfirmResponse
+	13, // 34: janus.v1beta1.SecurityService.SecurityDecisions:output_type -> janus.v1beta1.SecurityDecisionsResponse
+	15, // 35: janus.v1beta1.SecurityService.SecurityDecide:output_type -> janus.v1beta1.SecurityDecideResponse
+	17, // 36: janus.v1beta1.SecurityService.SecurityRevoke:output_type -> janus.v1beta1.SecurityRevokeResponse
+	19, // 37: janus.v1beta1.SecurityService.SecurityExplain:output_type -> janus.v1beta1.SecurityExplainResponse
+	21, // 38: janus.v1beta1.SecurityService.SecurityReport:output_type -> janus.v1beta1.SecurityReportResponse
+	23, // 39: janus.v1beta1.SecurityService.SecurityListRefresh:output_type -> janus.v1beta1.SecurityListRefreshResponse
+	25, // 40: janus.v1beta1.SecurityService.SecurityListPut:output_type -> janus.v1beta1.SecurityListPutResponse
+	28, // 41: janus.v1beta1.SecurityService.SecurityFingerprints:output_type -> janus.v1beta1.SecurityFingerprintsResponse
+	30, // 42: janus.v1beta1.SecurityService.SecurityFingerprintDecide:output_type -> janus.v1beta1.SecurityFingerprintDecideResponse
+	30, // [30:43] is the sub-list for method output_type
+	17, // [17:30] is the sub-list for method input_type
 	17, // [17:17] is the sub-list for extension type_name
 	17, // [17:17] is the sub-list for extension extendee
 	0,  // [0:17] is the sub-list for field type_name
@@ -2293,7 +2449,7 @@ func file_janus_v1beta1_security_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_janus_v1beta1_security_proto_rawDesc), len(file_janus_v1beta1_security_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   28,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

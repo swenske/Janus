@@ -85,6 +85,8 @@ type Policy struct {
 	Allow []string `json:"allow,omitempty"`
 	// Lists are addresses fetched from elsewhere.
 	Lists []List `json:"lists,omitempty"`
+	// Fetch is how they reach the node; nil: it fetches them itself.
+	Fetch *Fetch `json:"fetch,omitempty"`
 	// Table is HAProxy's stick table, janus_security.
 	Table *Table `json:"table,omitempty"`
 	// Detection is what the node finds hostile by itself.
@@ -102,6 +104,9 @@ type List struct {
 	Name string `json:"name"`
 	// URL is where the list is fetched: https, or http.
 	URL string `json:"url"`
+	// Via is how this list reaches the node, when it isn't as the
+	// policy's fetch says: "direct", "proxy" or "pushed".
+	Via string `json:"via,omitempty"`
 	// Format: "text" (an address or a prefix first on each line, the
 	// default), "json" (an array, or one object a line), "csv", "tsv", or
 	// "crowdsec" (a CrowdSec Local API's decisions stream).
@@ -381,6 +386,7 @@ func (p *Policy) Check() []string {
 	if p.MaxDecisions < 0 || p.MaxDecisions > MaxDecisions {
 		bad("max_decisions %d: %d at most", p.MaxDecisions, MaxDecisions)
 	}
+	errs = append(errs, p.checkFetch()...)
 	errs = append(errs, p.Detection.check()...)
 	errs = append(errs, p.Syslog.check()...)
 	return errs
@@ -422,6 +428,9 @@ func (p *Policy) Redacted() *Policy {
 			out.Lists[i].Header = &Header{Name: h.Name, Value: Secret}
 		}
 	}
+	if p.HasProxyPassword() {
+		out.Fetch = p.Fetch.withPassword(Secret)
+	}
 	return &out
 }
 
@@ -448,6 +457,15 @@ func (p *Policy) KeepSecrets(saved *Policy) []string {
 			continue
 		}
 		p.Lists[i].Header = &Header{Name: h.Name, Value: was.Value}
+	}
+	if p.HasProxyPassword() && p.Fetch.Proxy.Password == Secret {
+		// Kept for the same proxy and the same account only: a password
+		// isn't sent to another host for having been masked.
+		if x := p.Fetch.Proxy; saved.HasProxyPassword() && saved.Fetch.Proxy.URL == x.URL && saved.Fetch.Proxy.Username == x.Username {
+			p.SetProxyPassword(saved.Fetch.Proxy.Password)
+		} else {
+			errs = append(errs, "fetch: the proxy's password is masked and the node has none saved for this proxy and username: give it")
+		}
 	}
 	return errs
 }

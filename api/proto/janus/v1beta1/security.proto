@@ -46,6 +46,11 @@ service SecurityService {
   rpc SecurityReport(SecurityReportRequest) returns (SecurityReportResponse);
   // SecurityListRefresh fetches a list now rather than at its next turn.
   rpc SecurityListRefresh(SecurityListRefreshRequest) returns (SecurityListRefreshResponse);
+  // SecurityListPut gives the node a list its policy has pushed rather
+  // than fetched (a node without Internet): the list's text as its host
+  // serves it, in chunks, which the node reads and checks as if it had
+  // fetched it - or why it couldn't be had.
+  rpc SecurityListPut(stream SecurityListPutRequest) returns (SecurityListPutResponse);
   // SecurityFingerprints lists the TLS fingerprints HAProxy counted - how
   // a client's software greets a server, whatever address it comes from -
   // for the frontends that track them: the busiest first, and those
@@ -133,6 +138,8 @@ message SecurityList {
   string error = 9; // the last fetch's failure
   uint64 hits = 10; // connections it matched since the rules were loaded
   string source = 11; // its URL, without credentials
+  string via = 12; // how it reaches the node: "direct", "proxy" or "pushed"; empty before the daemon answers
+  bool wanted = 13; // a pushed list that is due: the node waits for SecurityListPut
 }
 
 // SecurityHit is one refusal, or one match in observe mode.
@@ -250,6 +257,22 @@ message SecurityListRefreshRequest {
 }
 
 message SecurityListRefreshResponse {}
+
+// SecurityListPutRequest: the first message names the list; the data of
+// every message, put end to end, is its text.
+message SecurityListPutRequest {
+  string name = 1; // first message only
+  // url is the address it was fetched from, first message only: when it
+  // isn't the policy's any more, the list is refused. Empty: not said.
+  string url = 2;
+  string error = 3; // first message only: why it couldn't be fetched, no data then
+  bytes data = 4;
+}
+
+message SecurityListPutResponse {
+  uint32 entries = 1; // prefixes kept
+  uint32 skipped = 2; // left out: private, too wide, not an address
+}
 
 // SecurityFingerprint is one TLS fingerprint: the MD5 of what a client's
 // software says in its ClientHello (JA3 on a frontend that ends TLS; the

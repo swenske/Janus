@@ -1700,6 +1700,10 @@ func TestClusterSecurity(t *testing.T) {
 	if _, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(`{"mode": "blok"}`)); err == nil || !strings.Contains(err.Error(), "security.json: mode") {
 		t.Fatalf("a version with a broken policy: %v", err)
 	}
+	proxied := `{"mode": "block", "fetch": {"via": "proxy", "proxy": {"url": "http://p.example:3128", "username": "u", "password": %q}}}`
+	if _, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(fmt.Sprintf(proxied, "pw"))); err == nil || !strings.Contains(err.Error(), "the password of the lists' proxy") {
+		t.Fatalf("a version with the proxy's password: %v", err)
+	}
 	v2, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(fmt.Sprintf(securityPolicyDoc, security.Secret)))
 	if err != nil {
 		t.Fatal(err)
@@ -1867,6 +1871,24 @@ func TestClusterSecurity(t *testing.T) {
 	// touched.
 	if err := a.clusters.SetSecuritySecret(ctx, c.ID, "ours", "Bearer new", "admin"); err != nil {
 		t.Fatal(err)
+	}
+	// The password of the lists' proxy is a credential too, under a name
+	// no list can have.
+	vp, err := a.clusters.Store.NewVersion(c.ID, "admin", "", files(fmt.Sprintf(proxied, security.Secret)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.clusters.Apply(ctx, c.ID, vp.Version, nil, "admin"); err == nil || !strings.Contains(err.Error(), security.ProxySecret) {
+		t.Errorf("an apply without the proxy's password: %v", err)
+	}
+	if err := a.clusters.SetSecuritySecret(ctx, c.ID, security.ProxySecret, "pr0xy-pw", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.clusters.Apply(ctx, c.ID, vp.Version, nil, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(f.nodes["lb-1"].modules["security"]); !strings.Contains(got, `"password": "pr0xy-pw"`) {
+		t.Errorf("lb-1's policy through the proxy: %s", got)
 	}
 	f.nodes["lb-2"].noSecurityLock = true
 	v3, _ := a.clusters.Store.NewVersion(c.ID, "admin", "", files(`{"mode": "observe"}`))

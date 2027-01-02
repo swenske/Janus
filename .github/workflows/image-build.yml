@@ -1010,6 +1010,12 @@ jobs:
       - name: Security - blocks shared across a fleet
         run: make qemu-security-share-test
 
+      # Its lists on a node without Internet: given by janusctl and by a
+      # native dashboardd, and through a proxy. See
+      # hack/qemu-security-lists-test.sh.
+      - name: Security - lists on a node without Internet
+        run: make qemu-security-lists-test
+
       # Its policy as a cluster's domain: three nodes in a cluster without
       # a Controller, a list's credential kept by the cluster. See
       # hack/qemu-security-cluster-test.sh.

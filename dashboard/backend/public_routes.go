@@ -124,6 +124,8 @@ var publicRoutes = []publicGroup{
 		Routes: []publicRoute{
 			{"GET /api/security-sharing", "Whether and how the nodes' blocks are shared, and for each node: its extension, the blocks it gives and those it holds from the others."},
 			{"PUT /api/security-sharing", "Sets the sharing: on or off, its scope (the fleet, or each cluster), how long a shared block is lent, a node's hourly bound."},
+			{"GET /api/security-lists", "Whether the Controller gives the nodes the address lists their security policies have pushed, the private addresses it may fetch them from, and each list given: its source, its last fetch, the nodes that got it."},
+			{"PUT /api/security-lists", "Turns it on or off (`enabled`) and sets the private addresses a list may come from (`private_addresses`: `10.1.2.3`, `10.1.2.3:8080`, `10.1.2.0/24`)."},
 			{"GET /api/geo", "Whether the Controller says which country and operator an address belongs to, and its two databases: where each comes from, when it was made and fetched, the last failure."},
 			{"PUT /api/geo", "Turns it on or off (`enabled`) and sets where the databases come from (`country_url`, `asn_url`; empty: DB-IP's)."},
 			{"POST /api/geo/refresh", "Fetches both databases now."},

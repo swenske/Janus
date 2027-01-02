@@ -154,6 +154,7 @@ var Effect = map[string]string{
 	"SecurityService/SecurityExplain":           EffectRead,
 	"SecurityService/SecurityReport":            EffectChange,
 	"SecurityService/SecurityListRefresh":       EffectChange,
+	"SecurityService/SecurityListPut":           EffectChange,
 	"SecurityService/SecurityFingerprints":      EffectRead,
 	"SecurityService/SecurityFingerprintDecide": EffectChange,
 	"NetworkService/NetworkConfigGet":           EffectRead,

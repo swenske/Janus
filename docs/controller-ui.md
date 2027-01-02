@@ -457,7 +457,11 @@ the witness (where it is - Consul or the S3 bucket -, the epoch it holds
 and whose, or why it can't be read; "none" with what to set up), then
 **Switch over** (`POST /api/ha/switchover`, a session's, its name
 typed: the page then says the standby is taking over) and **Remove the
-standby** (`DELETE /api/ha/standby`); **Country and operator of
+standby** (`DELETE /api/ha/standby`); **Lists for the nodes without
+Internet** (`SecurityLists.jsx`, `/api/security-lists`): on or off, each
+list given since the Controller started - when it was fetched, to which
+nodes, or why not -, and the private addresses a list may come from
+(folded); **Country and operator of
 addresses** (`Geolocation.jsx`, `/api/geo`): on or off, the two
 databases - what each says it is, when it was made and fetched, the last
 failure -, **Fetch now**, and where they come from (folded); and the

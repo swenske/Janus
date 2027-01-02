@@ -20,6 +20,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -107,6 +108,26 @@ func main() {
 			return
 		}
 		answer(w, p)
+	})
+	// A pushed list, as its host serves it - or why it couldn't be fetched.
+	mux.HandleFunc("PUT /v1/lists/{name}", func(w http.ResponseWriter, r *http.Request) {
+		l, err := runner.Put(r.PathValue("name"), r.URL.Query().Get("from"), http.MaxBytesReader(w, r.Body, feed.MaxBody))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+		answer(w, l)
+	})
+	mux.HandleFunc("POST /v1/lists/{name}/failure", func(w http.ResponseWriter, r *http.Request) {
+		why, err := io.ReadAll(io.LimitReader(r.Body, 1<<10))
+		if err == nil {
+			err = runner.PutFailure(r.PathValue("name"), r.URL.Query().Get("from"), string(why))
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+		answer(w, struct{}{})
 	})
 	mux.HandleFunc("GET /v1/contains", func(w http.ResponseWriter, r *http.Request) {
 		addr, err := netip.ParseAddr(r.URL.Query().Get("address"))

@@ -1518,6 +1518,14 @@ Fetch a list now, or every one.
 janusctl security refresh [LIST]
 ```
 
+#### janusctl security list-put
+
+Give a node without Internet a list its policy has pushed (FILE "-": the standard input).
+
+```text
+janusctl security list-put LIST FILE
+```
+
 #### janusctl security policy
 
 What the node finds hostile by itself, and from which lists.
