@@ -379,16 +379,147 @@ func (m *Manager) Trial() (pending bool, revertAt time.Time) {
 	return true, m.trial.revertAt
 }
 
-// Live is the ruleset the kernel has, as nft lists it.
+// Live is the ruleset the kernel has, as nft lists it - the tables janusd
+// keeps itself without what their sets hold.
 func Live() (string, error) {
 	if !Available() {
 		return "", ErrNotAvailable
 	}
-	out, stderr, err := run("", "list", "ruleset")
+	return liveRead.get(func() (string, error) {
+		tables, err := tables()
+		if err != nil {
+			return "", err
+		}
+		var b strings.Builder
+		for _, t := range tables {
+			args := []string{"list", "table", t.Family, t.Name}
+			if t.reserved() {
+				args = append([]string{"-t"}, args...)
+			}
+			out, err := list(args...)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(out)
+		}
+		return b.String(), nil
+	})
+}
+
+// table is one table of the live ruleset.
+type table struct {
+	Family string `json:"family"`
+	Name   string `json:"name"`
+}
+
+func (t table) reserved() bool { return ReservedTables.FindString(t.Name) == t.Name && t.Name != "" }
+
+// tables lists the kernel's tables. Everything that reads the ruleset
+// goes table by table from here, never "nft list ruleset" nor "nft list
+// sets": those read every element of every set, the security extension's
+// lists too - 67 MiB of memory and half a second for 50 000 addresses, at
+// each scrape of the metrics and every few seconds of an open page, which
+// took a node of 512 MiB down (2027-01-02). "nft list sets table ..."
+// reads them all as well; "nft list table" that table alone.
+func tables() ([]table, error) {
+	out, err := list("-j", "list", "tables")
 	if err != nil {
-		return "", fmt.Errorf("nft list ruleset: %v: %s", err, strings.TrimSpace(stderr))
+		return nil, err
+	}
+	var doc struct {
+		Nftables []struct {
+			Table *table `json:"table"`
+		} `json:"nftables"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		return nil, fmt.Errorf("nft's JSON: %w", err)
+	}
+	var ts []table
+	for _, o := range doc.Nftables {
+		if o.Table != nil {
+			ts = append(ts, *o.Table)
+		}
+	}
+	return ts, nil
+}
+
+// list runs nft to read; a table that went away since it was listed:
+// nothing.
+func list(args ...string) (string, error) {
+	out, stderr, err := run("", args...)
+	if err != nil {
+		if strings.Contains(stderr, "No such file or directory") {
+			return "", nil
+		}
+		return "", fmt.Errorf("nft %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr))
 	}
 	return out, nil
+}
+
+// listSets reads the named sets of the ruleset's own tables.
+func listSets() ([]Set, error) {
+	tables, err := tables()
+	if err != nil {
+		return nil, err
+	}
+	var all []Set
+	for _, t := range tables {
+		if t.reserved() {
+			continue
+		}
+		out, err := list("-j", "list", "table", t.Family, t.Name)
+		if err != nil {
+			return nil, err
+		}
+		if out == "" {
+			continue
+		}
+		sets, err := parseSets([]byte(out))
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, sets...)
+	}
+	return all, nil
+}
+
+// readMu has one reading of the ruleset at a time: a ruleset's own sets
+// may be big too.
+var readMu sync.Mutex
+
+var (
+	liveRead shared[string]
+	setsRead shared[[]Set]
+)
+
+// shared gives those who ask for the same reading at once the same
+// answer: never one that began before they asked.
+type shared[T any] struct {
+	mu      sync.Mutex
+	started uint64 // readings begun
+	done    uint64 // the last one ended
+	value   T
+	err     error
+}
+
+func (s *shared[T]) get(read func() (T, error)) (T, error) {
+	s.mu.Lock()
+	want := s.started + 1
+	s.mu.Unlock()
+	readMu.Lock()
+	defer readMu.Unlock()
+	s.mu.Lock()
+	if s.done >= want {
+		defer s.mu.Unlock()
+		return s.value, s.err
+	}
+	s.started++
+	s.mu.Unlock()
+	v, err := read()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.done, s.value, s.err = s.started, v, err
+	return v, err
 }
 
 // Set is one named set of the live ruleset.
@@ -408,18 +539,20 @@ type Element struct {
 	Persistent bool          // kept on STATE, added back after every apply
 }
 
-// Sets lists the live ruleset's named sets and their elements.
+// Sets lists the live ruleset's named sets and their elements - not those
+// of the tables janusd keeps itself.
 func (m *Manager) Sets() ([]Set, error) {
 	if !Available() {
 		return nil, ErrNotAvailable
 	}
-	out, stderr, err := run("", "-j", "list", "sets")
-	if err != nil {
-		return nil, fmt.Errorf("nft list sets: %v: %s", err, strings.TrimSpace(stderr))
-	}
-	sets, err := parseSets([]byte(out))
+	read, err := setsRead.get(listSets)
 	if err != nil {
 		return nil, err
+	}
+	// Each caller's own: the reading may be shared.
+	sets := slices.Clone(read)
+	for i := range sets {
+		sets[i].Elements = slices.Clone(sets[i].Elements)
 	}
 	kept := loadElements()
 	for i := range sets {
@@ -632,11 +765,9 @@ func (m *Manager) restoreElements() {
 		return
 	}
 	live := map[string]bool{}
-	if out, _, err := run("", "-j", "list", "sets"); err == nil {
-		if sets, err := parseSets([]byte(out)); err == nil {
-			for _, s := range sets {
-				live[setKey(s.Family, s.Table, s.Name)] = true
-			}
+	if sets, err := listSets(); err == nil {
+		for _, s := range sets {
+			live[setKey(s.Family, s.Table, s.Name)] = true
 		}
 	}
 	keys := make([]string, 0, len(kept))
@@ -661,11 +792,7 @@ func (m *Manager) pruneElements() {
 	if len(kept) == 0 {
 		return
 	}
-	out, _, err := run("", "-j", "list", "sets")
-	if err != nil {
-		return
-	}
-	sets, err := parseSets([]byte(out))
+	sets, err := listSets()
 	if err != nil {
 		return
 	}
