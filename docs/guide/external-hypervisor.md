@@ -177,6 +177,24 @@ The Controller's own tests run against a platform in memory,
 lines of Go that serve this API and make no machine. It's the shortest
 answer to what a request or an answer looks like.
 
+`TestLive` runs a node's life on your platform, with the Controller's driver:
+it uploads an image, makes a node and waits for its API, shuts it down,
+changes its size, resets it and destroys it. From a checkout of the Janus
+release you run:
+
+```bash
+JANUS_EXTERNAL_URL=https://cloud.example.net/janus/v1 \
+JANUS_EXTERNAL_TOKEN=... \
+JANUS_EXTERNAL_CA=ca.pem \
+JANUS_EXTERNAL_NETWORK=front \
+JANUS_EXTERNAL_ADDRESS=192.0.2.9/24 JANUS_EXTERNAL_GATEWAY=192.0.2.1 \
+JANUS_EXTERNAL_IMAGE=$PWD/janus-kvm.qcow2 \
+  go test ./dashboard/backend/internal/hypervisor/external -run TestLive -v
+```
+
+The address must be free, and reached from where the test runs. Your token
+may then belong to the test's Controller: give the real one another.
+
 Then, on the Controller: the hypervisor's card shows the host once its
 certificate is trusted. Create a node, read its console, shut it down,
 start it, change its memory, destroy it - and check that nothing of it is
